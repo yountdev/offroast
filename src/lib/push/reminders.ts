@@ -5,7 +5,7 @@ import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
 import { errorFields, log } from "../log";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
-import { todayIn } from "../../shared/dates";
+import { localHourIn, todayIn } from "../../shared/dates";
 
 export type ReminderKind = "ready" | "freeze" | "fading";
 
@@ -83,13 +83,11 @@ interface DeviceRow {
 }
 
 const REMIND_AT = 9;
-const localHour = (timeZone: string, now: number) =>
-  Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
 
 function safeLocalHour(timeZone: string, now: number): number | null {
   if (typeof timeZone !== "string" || !timeZone) return null;
   try {
-    return localHour(timeZone, now);
+    return localHourIn(timeZone, now);
   } catch (err: unknown) {
     if (err instanceof RangeError) return null;
     throw err;

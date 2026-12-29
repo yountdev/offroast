@@ -59,7 +59,7 @@
     {const title = $derived(titleOf(bag))}
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <a
-        class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
+        class="inline-flex min-h-6 min-w-6 max-w-full items-center font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
         data-bag-image={bagImageSrc(bag) ?? undefined}
         title={title}
@@ -69,7 +69,7 @@
       {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && (usesExplicitName(bag, true) || title !== bag.roaster.name)}<a
-        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
+        class="inline-flex min-h-6 min-w-6 max-w-full items-center wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
         href={route(`/all?roaster=${bag.roaster.id}`)}
         aria-label={`Filter History by ${bag.roaster.name}`}
         title={`Filter History by ${bag.roaster.name}`}
@@ -80,7 +80,7 @@
     {const primary = $derived(bagTablePrimary(bag))}
     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <a
-        class="min-w-0 font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
+        class="inline-flex min-h-6 min-w-6 max-w-full items-center font-body text-base leading-tight font-semibold text-ink no-underline hover:underline"
         href={route(`/bags/${bag.id}`)}
         data-bag-image={bagImageSrc(bag) ?? undefined}
         title={primary.text}
@@ -90,7 +90,7 @@
       {#if bag.id === upNextId}<span class="text-label font-semibold whitespace-nowrap text-accent">Up next</span>{/if}
     </div>
     {#if bag.roaster && !primary.usedRoaster}<a
-        class="mt-0.5 block max-w-full wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
+        class="inline-flex min-h-6 min-w-6 max-w-full items-center wrap-anywhere text-ui leading-snug text-muted no-underline hover:text-ink hover:underline"
         href={route(`/all?roaster=${bag.roaster.id}`)}
         aria-label={`Filter History by ${bag.roaster.name}`}
         title={`Filter History by ${bag.roaster.name}`}
@@ -110,7 +110,7 @@
   {const showOrigin = $derived(Boolean(explicit && bag.origin))}
   <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
     <a
-      class="min-w-0 font-body text-card leading-tight font-semibold text-ink no-underline hover:underline"
+      class="inline-flex min-h-6 min-w-6 max-w-full items-center font-body text-card leading-tight font-semibold text-ink no-underline hover:underline"
       href={route(`/bags/${bag.id}`)}
       data-bag-image={bagImageSrc(bag) ?? undefined}
       title={title}
@@ -121,7 +121,7 @@
   </div>
   {#if showRoaster || showOrigin}<p class="m-0 mt-0.5 text-ui leading-snug text-muted">
       {#if showRoaster && bag.roaster}<a
-          class="wrap-anywhere text-muted no-underline hover:text-ink hover:underline"
+          class="inline-flex min-h-6 min-w-6 items-center wrap-anywhere text-muted no-underline hover:text-ink hover:underline"
           href={route(`/all?roaster=${bag.roaster.id}`)}
           aria-label={`Filter History by ${bag.roaster.name}`}
           title={`Filter History by ${bag.roaster.name}`}
@@ -191,7 +191,7 @@
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
     <td data-bag-cell="state" class={td}>{@render stateBadges(bag)}</td>
-    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>{@render bagName(bag)}</td>
+    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 wrap-break-word`}>{@render bagName(bag)}</td>
     <td data-bag-cell="rested" class={td}>
       <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
         <div data-bag-rest-days><RestDays {bag} /></div>

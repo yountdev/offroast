@@ -258,6 +258,13 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
   });
 
+  test("/settings/data renders export and recently deleted", async () => {
+    const res = await renderPage("../../src/pages/settings/data.astro", "/settings/data");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Recently deleted");
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
   test("/settings/account fetches settings in parallel and omits settingsQuery from loadAppLayout", async () => {
     const res = await renderPage("../../src/pages/settings/account.astro", "/settings/account");
     expect(res.status).toBe(200);
@@ -267,22 +274,43 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
   });
 
-  test("/settings/prices runs zero pricing queries when price_tracking is off and loads them when on", async () => {
+  test("/settings/prices batches settings and pricing queries in one stage and hides pricing data when price_tracking is off", async () => {
+    state.orders = [
+      {
+        id: 7,
+        seller: "Hidden Roaster",
+        subscription_id: null,
+        bags_per_box: null,
+        subscription_name: null,
+        ordered_on: "2026-12-01",
+        items_cents: 2400,
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+        total_cents: 2400,
+        note: null,
+        bag_count: 1,
+      },
+    ];
     state.settings = [{ key: "price_tracking", value: "0" }];
     const resOff = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
     expect(resOff.status).toBe(200);
-    const offSqls = log.stages.flat();
-    expect(offSqls.some((sql) => /\bFROM (orders|subscriptions|sellers)\b/i.test(sql))).toBe(false);
+    const htmlOff = await resOff.text();
+    expect(htmlOff).not.toContain("Hidden Roaster");
+    expect(log.stages[0].some((sql) => /\bFROM settings\b/i.test(sql))).toBe(true);
+    expect(log.stages[0].some((sql) => /\bFROM orders\b/i.test(sql))).toBe(true);
     expect(settingsQueries()).toHaveLength(1);
 
     log = { stages: [] };
     state.settings = [{ key: "price_tracking", value: "1" }];
     const resOn = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
     expect(resOn.status).toBe(200);
-    const onSqls = log.stages.flat();
-    expect(onSqls.some((sql) => /\bFROM orders\b/i.test(sql))).toBe(true);
-    expect(onSqls.some((sql) => /\bFROM subscriptions\b/i.test(sql))).toBe(true);
-    expect(onSqls.some((sql) => /\bFROM sellers\b/i.test(sql))).toBe(true);
+    const htmlOn = await resOn.text();
+    expect(htmlOn).toContain("Hidden Roaster");
+    expect(log.stages[0].some((sql) => /\bFROM settings\b/i.test(sql))).toBe(true);
+    expect(log.stages[0].some((sql) => /\bFROM orders\b/i.test(sql))).toBe(true);
+    expect(log.stages[0].some((sql) => /\bFROM subscriptions\b/i.test(sql))).toBe(true);
+    expect(log.stages[0].some((sql) => /\bFROM sellers\b/i.test(sql))).toBe(true);
     expect(settingsQueries()).toHaveLength(1);
   });
 

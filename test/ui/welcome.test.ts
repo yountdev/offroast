@@ -174,8 +174,8 @@ it("reports missed photos and keeps the queue link when Copy bags only was chose
   await screen.findByRole("checkbox");
   await user.click(screen.getByRole("button", { name: "Copy bags only" }));
 
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("a photo didn’t copy");
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert.textContent).toContain("a photo didn’t copy"));
   expect(assign).not.toHaveBeenCalled();
   const primary = screen.getByRole("link", { name: "See your bags" });
   expect(primary.getAttribute("href")).toBe("/");
@@ -202,8 +202,8 @@ it("preserves the passkey setup primary link and quiet queue link when photo upl
   await screen.findByRole("checkbox");
   await user.click(screen.getByRole("button", { name: "Copy bags and add a passkey" }));
 
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("2 photos didn’t copy");
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert.textContent).toContain("2 photos didn’t copy"));
   expect(assign).not.toHaveBeenCalled();
   const passkeyLink = screen.getByRole("link", { name: "Add a passkey" });
   expect(passkeyLink.getAttribute("href")).toBe("/settings/account?from=email#passkeys");
@@ -211,4 +211,144 @@ it("preserves the passkey setup primary link and quiet queue link when photo upl
   const queueLink = screen.getByRole("link", { name: "See your bags" });
   expect(queueLink.getAttribute("href")).toBe("/");
   expect(queueLink.classList.contains("btn-quiet")).toBe(true);
+});
+
+it("keeps focus on the aria-disabled button, guards repeat and secondary activations, announces progress persistently, and focuses the primary link on missed photos", async () => {
+  readAddedBags.mockResolvedValue(makeBags(2, true));
+  let resolveImport!: (value: unknown) => void;
+  importDemoBags.mockImplementation(() => new Promise((resolve) => (resolveImport = resolve)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("err", { status: 500 })),
+  );
+
+  render(Welcome);
+  const user = userEvent.setup();
+  await screen.findByRole("checkbox");
+
+  // Persistent live regions are mounted before activation.
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  const status = screen.getByRole("status");
+  const alert = screen.getByRole("alert");
+  expect(status.getAttribute("aria-live")).toBe("polite");
+  expect(status.getAttribute("aria-atomic")).toBe("true");
+  expect(status.textContent).toBe("");
+  expect(alert.getAttribute("aria-live")).toBe("assertive");
+  expect(alert.getAttribute("aria-atomic")).toBe("true");
+  expect(alert.classList.contains("sr-only")).toBe(true);
+  expect(alert.textContent).toBe("");
+
+  const passkeyBtn = screen.getByRole("button", { name: "Copy bags and add a passkey" });
+  const copyOnlyBtn = screen.getByRole("button", { name: "Copy bags only" });
+
+  passkeyBtn.focus();
+  await user.keyboard("{Enter}");
+
+  // Both buttons use aria-disabled while busy, focus stays on the activated button.
+  expect(passkeyBtn.getAttribute("aria-disabled")).toBe("true");
+  expect(copyOnlyBtn.getAttribute("aria-disabled")).toBe("true");
+  expect(passkeyBtn.hasAttribute("disabled")).toBe(false);
+  expect(copyOnlyBtn.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(passkeyBtn);
+
+  // Repeat activations and clicks on the secondary button are ignored while busy.
+  await user.keyboard("{Enter}");
+  await user.keyboard(" ");
+  await user.click(copyOnlyBtn);
+  expect(importDemoBags).toHaveBeenCalledTimes(1);
+
+  await waitFor(() => expect(status.textContent).toBe("Copying…"));
+  expect(screen.getAllByRole("status")).toEqual([status]);
+
+  resolveImport({
+    data: {
+      bags: [
+        { id: 1, key: "1", photo: true },
+        { id: 2, key: "2", photo: true },
+      ],
+    },
+  });
+
+  await waitFor(() => expect(alert.textContent).toContain("2 photos didn’t copy"));
+  expect(screen.getAllByRole("alert")).toEqual([alert]);
+  expect(alert.classList.contains("sr-only")).toBe(false);
+  expect(screen.getAllByText(/2 photos didn’t copy/)).toHaveLength(1);
+  expect(status.textContent).toBe("");
+
+  // Target was not overwritten by the blocked secondary click, and focus moved to primary link.
+  const passkeyLink = screen.getByRole("link", { name: "Add a passkey" });
+  await waitFor(() => expect(document.activeElement).toBe(passkeyLink));
+});
+
+it("moves focus to See your bags when Copy bags only finishes with missed photos and does not steal focus when tabbed away", async () => {
+  readAddedBags.mockResolvedValue(makeBags(1, true));
+  importDemoBags.mockResolvedValue({ data: { bags: [{ id: 1, key: "1", photo: true }] } });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("err", { status: 500 })),
+  );
+
+  render(Welcome);
+  const user = userEvent.setup();
+  await screen.findByRole("checkbox");
+  const copyOnlyBtn = screen.getByRole("button", { name: "Copy bag only" });
+  copyOnlyBtn.focus();
+  await user.keyboard("{Enter}");
+
+  const seeBagLink = await screen.findByRole("link", { name: "See your bag" });
+  await waitFor(() => expect(document.activeElement).toBe(seeBagLink));
+
+  cleanup();
+
+  // Second check: moving focus outside the control container prevents focus stealing.
+  let resolveImport!: (value: unknown) => void;
+  importDemoBags.mockImplementation(() => new Promise((resolve) => (resolveImport = resolve)));
+  const outside = document.createElement("button");
+  outside.textContent = "Outside link";
+  document.body.appendChild(outside);
+
+  try {
+    render(Welcome);
+    await screen.findByRole("checkbox");
+    const btn = screen.getByRole("button", { name: "Copy bag only" });
+    btn.focus();
+    await user.keyboard("{Enter}");
+
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    resolveImport({ data: { bags: [{ id: 1, key: "1", photo: true }] } });
+    await screen.findByRole("link", { name: "See your bag" });
+    expect(document.activeElement).toBe(outside);
+  } finally {
+    outside.remove();
+  }
+});
+
+it("announces import errors via the persistent alert and keeps focus on the trigger button for immediate retry", async () => {
+  readAddedBags.mockResolvedValue(makeBags(1, false));
+  importDemoBags
+    .mockResolvedValueOnce({ error: { message: "The connection dropped. Try again." } })
+    .mockResolvedValueOnce({ data: { bags: [{ id: 1, key: "1", photo: false }] } });
+
+  render(Welcome);
+  const user = userEvent.setup();
+  await screen.findByRole("checkbox");
+
+  const alert = screen.getByRole("alert");
+  const copyOnlyBtn = screen.getByRole("button", { name: "Copy bag only" });
+  copyOnlyBtn.focus();
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(alert.textContent).toBe("The connection dropped. Try again."));
+  expect(screen.getAllByRole("alert")).toEqual([alert]);
+  expect(alert.classList.contains("sr-only")).toBe(false);
+  expect(copyOnlyBtn.getAttribute("aria-disabled")).toBeNull();
+  expect(document.activeElement).toBe(copyOnlyBtn);
+
+  // Immediate keyboard retry works without re-focusing.
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  expect(importDemoBags).toHaveBeenCalledTimes(2);
 });

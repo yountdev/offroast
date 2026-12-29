@@ -1,6 +1,6 @@
 <script lang="ts">
   import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { EmailLinkView } from "../lib/auth/email-link-page";
   import { actions } from "../lib/client";
   import { queueToast } from "../lib/toast";
@@ -15,9 +15,9 @@
 
   let { initialView, initialToken = "", initialSignup = false, preview = false }: Props = $props();
 
-  let view = $state<EmailLinkView>(initialView);
-  let token = $state(initialToken);
-  let signup = $state(initialSignup);
+  let view = $state<EmailLinkView>(untrack(() => initialView));
+  let token = $state(untrack(() => initialToken));
+  let signup = $state(untrack(() => initialSignup));
   let busy = $state(false);
   let error = $state("");
   let heading = $state<HTMLHeadingElement>();

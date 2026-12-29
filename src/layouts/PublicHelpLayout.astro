@@ -1,6 +1,6 @@
 ---
+import "../styles/help.css";
 import type { StructuredDataGraph } from "../lib/structured-data";
-import App from "./App.astro";
 import PublicShell from "./PublicShell.astro";
 
 interface Props {
@@ -11,11 +11,6 @@ interface Props {
 }
 
 const { title, description, markdown, structuredData } = Astro.props;
-const signedIn = Boolean(Astro.locals.session);
 ---
 
-{signedIn ? (
-  <App title={title}><slot /></App>
-) : (
-  <PublicShell {title} {description} {markdown} {structuredData}><slot /></PublicShell>
-)}
+<PublicShell {title} {description} {markdown} {structuredData}><slot /></PublicShell>

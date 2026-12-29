@@ -1,4 +1,5 @@
-import { canLeaveDemo } from "../../src/lib/unsaved";
+import { installNavigation } from "../../src/lib/client";
+import { canLeaveDemo, hasUnsavedChanges } from "../../src/lib/unsaved";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -86,10 +87,24 @@ it("asks before adding a bag without a roast date, and can freeze it on arrival"
   await user.click(screen.getByLabelText("Freeze on arrival"));
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   expect(submit).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert").textContent).toMatch(/can’t count/);
-  expect(document.activeElement).toBe(screen.getByLabelText("Roast date"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  const roastDate = screen.getByLabelText("Roast date");
+  const statusRegions = screen.getAllByRole("status");
+  expect(statusRegions.some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
+  for (const statusRegion of statusRegions) {
+    expect(within(statusRegion).queryAllByRole("button")).toEqual([]);
+  }
+  const describedByText = (roastDate.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+  expect(describedByText).toMatch(/Recommended/);
+  expect(describedByText).toMatch(/can’t count/);
+  expect(describedByText).not.toMatch(/Add date|Save anyway/);
+  expect(document.activeElement).toBe(roastDate);
   await user.click(screen.getByRole("button", { name: "Save anyway" }));
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ roast_date: null, frozen: true }));
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
 
   submit.mockClear();
   await user.click(screen.getByText("Empty"));
@@ -229,7 +244,8 @@ it("applies weight presets and Today roast-date shortcut with aria-pressed state
 });
 
 it("guards unsaved changes on Cancel and allows unload during successful submit", async () => {
-  const onCancel = vi.fn();
+  const navigateMock = vi.fn().mockResolvedValue(undefined);
+  installNavigation(navigateMock);
   const unloadPreventedDuringSubmit: boolean[] = [];
   const submit = vi.fn(async () => {
     const ev = new Event("beforeunload", { cancelable: true });
@@ -237,32 +253,43 @@ it("guards unsaved changes on Cancel and allows unload during successful submit"
     unloadPreventedDuringSubmit.push(ev.defaultPrevented);
     return null;
   });
-  render(BagForm, {
-    props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Add bag", submit, onCancel },
-  });
-  const user = userEvent.setup();
+  try {
+    render(BagForm, {
+      props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Add bag", submit, cancelHref: "/" },
+    });
+    const user = userEvent.setup();
 
-  // Clean form cancels immediately
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(onCancel).toHaveBeenCalledTimes(1);
+    // Clean form cancels immediately
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith("/", undefined);
 
-  // Dirty form blocks beforeunload and asks before discarding
-  await user.type(screen.getByLabelText("Name"), "Gesha");
-  const dirtyEvent = new Event("beforeunload", { cancelable: true });
-  window.dispatchEvent(dirtyEvent);
-  expect(dirtyEvent.defaultPrevented).toBe(true);
+    // Remount after navigation to exercise dirty-form unload guard and discard confirmation
+    cleanup();
+    render(BagForm, {
+      props: { initial: NEW_BAG, lists, today: "2026-12-10", submitLabel: "Add bag", submit, cancelHref: "/" },
+    });
 
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Add bag" })).toBeNull();
-  expect(onCancel).toHaveBeenCalledTimes(1);
+    // Dirty form blocks beforeunload and asks before discarding
+    await user.type(screen.getByLabelText("Name"), "Gesha");
+    const dirtyEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
 
-  await user.click(screen.getByRole("button", { name: "Keep editing" }));
-  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add bag" })).toBeNull();
+    expect(navigateMock).toHaveBeenCalledTimes(1);
 
-  // Successful submit does not trigger beforeunload
-  await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(unloadPreventedDuringSubmit).toEqual([false]);
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+
+    // Successful submit does not trigger beforeunload
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+    expect(unloadPreventedDuringSubmit).toEqual([false]);
+  } finally {
+    installNavigation(async () => {});
+  }
 });
 
 it("suggests regions for the chosen origin and autofills producer and farm", async () => {
@@ -363,6 +390,7 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
 
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
   expect(roastDate.value).toBe("");
+  expect(document.activeElement).toBe(roastDate);
 
   // Cross-year date includes the year
   cleanup();
@@ -449,14 +477,20 @@ it("clears roast-date validation error and stale askRoastDate prompt when a pres
   expect(screen.queryByRole("alert")).toBeNull();
   expect(roastDate.getAttribute("aria-invalid")).toBeNull();
 
-  // Trigger askRoastDate, pick Today, then Clear: alert should NOT pop back unprompted
+  // Trigger askRoastDate, pick Today, then Clear: prompt should NOT pop back unprompted
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
+  expect(document.activeElement).toBe(roastDate);
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toMatch(/can’t count/);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Save anyway" })).toBeTruthy();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
   await user.click(screen.getByRole("button", { name: "Today" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.activeElement).toBe(roastDate);
+  expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
 });
 
 it("wires aria-invalid and aria-describedby on Order Seller and Shipping/Tax/Discount errors", async () => {
@@ -531,7 +565,6 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
       lists,
       today: "2026-12-16",
       adding: true,
-      sectionNav: true,
       draftKey: key,
       submitLabel: "Add bag",
       submit,
@@ -572,7 +605,7 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
   await user.type(nameInput, "Fresh Bag");
   expect(liveStatus.textContent).toBe("");
 
-  // When coffeeName is false with sectionNav enabled, clearing a draft restores focus to the first identityBox input.
+  // When coffeeName is false, clearing a draft restores focus to the first identityBox input.
   cleanup();
   const namelessKey = "offroast:test-draft-nameless";
   sessionStorage.setItem(namelessKey, JSON.stringify({ values: { roaster: "Shoebox" } }));
@@ -583,7 +616,6 @@ it("restores and clears a saved sessionStorage draft when draftKey is set", asyn
       today: "2026-12-16",
       adding: true,
       coffeeName: false,
-      sectionNav: true,
       draftKey: namelessKey,
       submitLabel: "Add bag",
       submit,
@@ -645,7 +677,7 @@ it("supports Save & add another without invoking the primary redirect submit", a
   expect(submit).not.toHaveBeenCalled();
 });
 
-it("renders section navigation with jump links, required-field markers, and error state when sectionNav is enabled", async () => {
+it("renders section navigation with jump links, required-field markers, and error state", async () => {
   const submit = vi.fn(async () => null);
   render(BagForm, {
     props: {
@@ -654,7 +686,6 @@ it("renders section navigation with jump links, required-field markers, and erro
       today: "2026-12-16",
       adding: true,
       rest: true,
-      sectionNav: true,
       pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
       submitLabel: "Add bag",
       submit,
@@ -684,7 +715,7 @@ it("renders section navigation with jump links, required-field markers, and erro
   await user.type(screen.getByRole("textbox", { name: /Name/ }), "Kamwangi");
   expect(navButton("Bag").textContent).toContain("required fields filled");
   expect(navButton("Bag").textContent).not.toContain("Required");
-  expect(navButton("Bag").querySelector('[class*="icon-[ph--check-bold]"]')).toBeTruthy();
+  expect(navButton("Bag").querySelector('[data-icon="check"]')).toBeTruthy();
 
   // A new order adds required fields to its section
   await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "new");
@@ -701,7 +732,6 @@ it("renders section navigation with jump links, required-field markers, and erro
       adding: true,
       coffeeName: false,
       rest: false,
-      sectionNav: true,
       submitLabel: "Add bag",
       submit,
     },
@@ -721,18 +751,16 @@ it("renders section navigation with jump links, required-field markers, and erro
 it("allows the sticky action bar and discard confirmation buttons to wrap on narrow viewports", async () => {
   const submit = vi.fn(async () => null);
   const submitAndAddAnother = vi.fn(async () => null);
-  const onCancel = vi.fn();
   render(BagForm, {
     props: {
       initial: NEW_BAG,
       lists,
       today: "2026-12-16",
       adding: true,
-      sectionNav: true,
       submitLabel: "Add bag",
       submit,
       submitAndAddAnother,
-      onCancel,
+      cancelHref: "/",
     },
   });
   const user = userEvent.setup();
@@ -787,7 +815,6 @@ it("does not recreate IntersectionObserver across keystrokes when section keys s
         today: "2026-12-16",
         adding: true,
         rest: true,
-        sectionNav: true,
         pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
         submitLabel: "Add bag",
         submit: vi.fn(async () => null),
@@ -867,7 +894,8 @@ it("debounces sessionStorage draft writes across keystrokes and flushes on pageh
       expect(sessionStorage.getItem(key)).toContain("Kamwangi AA Lot 1");
 
       // Cancelling/discarding cancels any queued draft write and does not rewrite on unmount.
-      const onCancel = vi.fn();
+      const navigateMock = vi.fn().mockResolvedValue(undefined);
+      installNavigation(navigateMock);
       setItemSpy.mockClear();
       render(BagForm, {
         props: {
@@ -878,17 +906,19 @@ it("debounces sessionStorage draft writes across keystrokes and flushes on pageh
           draftKey: cancelKey,
           submitLabel: "Add bag",
           submit: vi.fn(async () => null),
-          onCancel,
+          cancelHref: "/",
         },
       });
       await user.type(screen.getByLabelText("Name"), "Discard Me");
       await user.click(screen.getByRole("button", { name: "Cancel" }));
       await user.click(screen.getByRole("button", { name: "Discard" }));
-      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+      expect(navigateMock).toHaveBeenCalledWith("/", undefined);
       cleanup();
       await vi.advanceTimersByTimeAsync(350);
       expect(sessionStorage.getItem(cancelKey)).toBeNull();
     } finally {
+      installNavigation(async () => {});
       setItemSpy.mockRestore();
       sessionStorage.removeItem(key);
       sessionStorage.removeItem(cancelKey);
@@ -897,9 +927,6 @@ it("debounces sessionStorage draft writes across keystrokes and flushes on pageh
 });
 
 it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edits", async () => {
-  const dirtyStates: boolean[] = [];
-  const lastDirty = () => dirtyStates[dirtyStates.length - 1];
-
   render(BagForm, {
     props: {
       initial: NEW_BAG,
@@ -915,45 +942,44 @@ it("tracks dirty state across scalar, array, freeze-on-arrival, and pricing edit
       },
       submitLabel: "Add bag",
       submit: vi.fn(async () => null),
-      onDirtyChange: (d: boolean) => dirtyStates.push(d),
     },
   });
 
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
   const user = userEvent.setup();
 
   // Scalar field edit and revert.
   const nameInput = screen.getByLabelText("Name");
   await user.type(nameInput, "Gesha");
-  expect(lastDirty()).toBe(true);
+  expect(hasUnsavedChanges()).toBe(true);
   await user.clear(nameInput);
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
 
   // String-array field edit and revert.
   const notesInput = screen.getByRole("combobox", { name: "Tasting notes" });
   await user.type(notesInput, "Blackcurrant{Enter}");
-  expect(lastDirty()).toBe(true);
+  expect(hasUnsavedChanges()).toBe(true);
   await user.click(screen.getByRole("button", { name: "Remove Blackcurrant" }));
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
 
   // Freeze on arrival toggle and revert.
   const freezeCheckbox = screen.getByLabelText("Freeze on arrival");
   await user.click(freezeCheckbox);
-  expect(lastDirty()).toBe(true);
+  expect(hasUnsavedChanges()).toBe(true);
   await user.click(freezeCheckbox);
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
 
   // Pricing edits: existing order, item price, new order, and revert.
   const orderSelect = screen.getByLabelText("Order");
   await user.selectOptions(orderSelect, "order:7");
-  expect(lastDirty()).toBe(true);
+  expect(hasUnsavedChanges()).toBe(true);
   await user.selectOptions(orderSelect, "none");
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
 
   await user.selectOptions(orderSelect, "new");
-  expect(lastDirty()).toBe(true);
+  expect(hasUnsavedChanges()).toBe(true);
   await user.selectOptions(orderSelect, "none");
-  expect(lastDirty()).toBe(false);
+  expect(hasUnsavedChanges()).toBe(false);
 });
 
 it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBottom is enabled, and above TabBar otherwise", () => {
@@ -963,7 +989,6 @@ it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBotto
       lists,
       today: "2026-12-16",
       adding: true,
-      sectionNav: true,
       dockBottom: true,
       submitLabel: "Add bag",
       submit: vi.fn(async () => null),
@@ -980,7 +1005,6 @@ it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBotto
       initial: NEW_BAG,
       lists,
       today: "2026-12-16",
-      sectionNav: true,
       submitLabel: "Save changes",
       submit: vi.fn(async () => null),
     },

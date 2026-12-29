@@ -1,6 +1,10 @@
 ---
-import LegalPage from "../components/LegalPage.astro";
+import LegalContent from "../components/LegalContent.astro";
 import text from "../content/legal/privacy.md?raw";
+import PublicHelpLayout from "../layouts/PublicHelpLayout.astro";
+import { PRIVACY_UPDATED } from "../content/legal/dates";
 ---
 
-<LegalPage title="Privacy" updated="December 25, 2026" {text} />
+<PublicHelpLayout title="Privacy">
+  <LegalContent title="Privacy" updated={PRIVACY_UPDATED} {text} />
+</PublicHelpLayout>

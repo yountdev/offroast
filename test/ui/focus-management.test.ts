@@ -333,6 +333,70 @@ describe("TagManager focus management", () => {
     await user.keyboard("{Enter}");
     expect(actions.options.merge).not.toHaveBeenCalled();
   });
+
+  it("moves focus deterministically on Discard when switching rows, collapsing a row, collapsing a family group, or discarding a filtered-out row", async () => {
+    const user = userEvent.setup();
+    const noteOptions: Options = {
+      roasters: [],
+      origins: [],
+      tags: [
+        { id: 10, kind: "tasting_note", name: "Bergamot", bags: 2, family: "yellow" },
+        { id: 11, kind: "tasting_note", name: "Yuzu", bags: 1, family: "yellow" },
+        { id: 12, kind: "tasting_note", name: "Jasmine", bags: 1, family: "pink" },
+      ],
+      producers: [],
+      farms: [],
+      regions: [],
+    };
+
+    render(TagManager, { props: { options: noteOptions, list: "tasting_note" } });
+
+    const citrusToggle = screen.getByRole("button", { name: /Citrus/ });
+    await user.click(citrusToggle);
+    const bergamotToggle = screen.getByRole("button", { name: /Bergamot/ });
+    await user.click(bergamotToggle);
+    await user.type(screen.getByLabelText("Name"), " Tea");
+
+    // 1. Confirming Discard while switching rows focuses the new row's Name input
+    await user.click(screen.getByRole("button", { name: /Yuzu/ }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(document.activeElement).toBe(document.getElementById("name-11"));
+
+    // 2. Confirming Discard while collapsing the active row focuses that row's toggle button
+    await user.type(screen.getByLabelText("Name"), " Zest");
+    const yuzuToggle = screen.getByRole("button", { name: /Yuzu/ });
+    await user.click(yuzuToggle);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(document.activeElement).toBe(yuzuToggle);
+
+    // 3. Confirming Discard while collapsing a family group focuses the family header button
+    await user.click(yuzuToggle);
+    await user.type(screen.getByLabelText("Name"), " Peel");
+    await user.click(citrusToggle);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(document.activeElement).toBe(citrusToggle);
+
+    // 4. Confirming Discard on a filtered-out row whose family still has a match falls back to the family header button
+    await user.click(citrusToggle);
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+    await user.type(screen.getByLabelText("Name"), " Oil");
+    const searchInput = screen.getByRole("searchbox");
+    await user.type(searchInput, "Yuzu");
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("button", { name: /Bergamot/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Citrus/ }));
+
+    // 5. Confirming Discard on a filtered-out row whose family also unmounts falls back to the toolbar search input
+    await user.clear(searchInput);
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+    await user.type(screen.getByLabelText("Name"), " Peel");
+    await user.type(searchInput, "Jasmine");
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("button", { name: /Citrus/ })).toBeNull();
+    expect(document.activeElement).toBe(searchInput);
+  });
 });
 
 describe("OrderPage focus management", () => {

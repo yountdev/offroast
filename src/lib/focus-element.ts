@@ -9,14 +9,29 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
+function isVisibleFocusable(el: HTMLElement): boolean {
+  if (el.matches(':disabled, [tabindex="-1"]') || el.closest('[inert], [aria-hidden="true"]')) return false;
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    if (cur.hidden || cur.style.display === "none") return false;
+    const style = getComputedStyle(cur);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
+/** Finds all enabled, visible focusable descendants inside a container. */
+export function focusableElements(container: FocusContainer | null | undefined): HTMLElement[] {
+  if (!container) return [];
+  const list: HTMLElement[] = [];
+  for (const el of container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
+    if (isVisibleFocusable(el)) list.push(el);
+  }
+  return list;
+}
+
 /** Finds the first enabled, focusable descendant inside a container. */
 export function firstFocusable(container: FocusContainer | null | undefined): HTMLElement | null {
-  if (!container) return null;
-  for (const el of container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
-    if (el.getAttribute("aria-hidden") === "true" || el.closest("[inert]")) continue;
-    return el;
-  }
-  return null;
+  return focusableElements(container)[0] ?? null;
 }
 
 /** Moves focus to a connected element without scrolling by default. */

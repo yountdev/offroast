@@ -6,6 +6,7 @@ import wasm from "sql.js/dist/sql-wasm-browser.wasm";
 import { adapter } from "../demo/adapter";
 import { populate } from "../demo/seed";
 import { HOME_TIME_ZONE, todayIn } from "../shared/dates";
+import { signedInRewritePath } from "../shared/public-routes";
 import { OWNER_ID } from "./auth/users";
 import { DAY, iso } from "./auth/time";
 import { plainPage } from "./plain-page";
@@ -142,7 +143,8 @@ export async function asSampleMember(context: APIContext, next: MiddlewareNext, 
       expiresAt: iso(now + 30 * DAY),
     };
     const path = context.url.pathname.replace(/\/+$/, "") || "/";
-    const target = path === "/" ? new URL("/queue" + context.url.search, context.url) : undefined;
+    const rewrite = signedInRewritePath(path);
+    const target = rewrite ? new URL(rewrite + context.url.search, context.url) : undefined;
     const response = (await withEnv({ ...env, DB, BACKUPS: samplePhotos(context.url.origin) }, () =>
       target ? next(target) : next(),
     )) as Response;

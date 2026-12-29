@@ -1,7 +1,6 @@
 import type { APIContext } from "astro";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { HELP_TOPICS } from "../../src/components/help/topics";
-import { SETTINGS_HOME } from "../../src/components/nav/links";
 import { createBearerSession } from "../../src/lib/auth/sessions";
 import { OWNER_ID } from "../../src/lib/auth/users";
 import { createBag } from "../../src/lib/db/bags";
@@ -161,6 +160,7 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(await missingRes.text()).toContain("Order not found");
 
     const order = await seedOrder({ seller: "Shoebox", total_cents: 5200 });
+    await seedBag({ name: "Loose Lot", roaster: "La Cabra" });
     const okRes = await renderPage(container, route, {
       url: `/orders/${order.id}?from=/settings/prices`,
       params: { id: String(order.id) },
@@ -168,6 +168,8 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(okRes.status).toBe(200);
     const okHtml = await okRes.text();
     expect(okHtml).toContain("Shoebox");
+    expect(okHtml).toContain("Loose Lot");
+    expect(okHtml).toContain("<option");
   });
 
   test("stats.astro renders D1 stats and spending summary", async () => {
@@ -239,19 +241,27 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(startedRes.headers.get("location")).toBe("/");
   });
 
-  test("settings/general.astro renders general settings from D1", async () => {
-    const res = await renderPage(container, "../../src/pages/settings/general.astro", { url: "/settings/general" });
+  test.each([
+    ["../../src/pages/settings/bags.astro", "/settings/bags", "Bag settings"],
+    ["../../src/pages/settings/app.astro", "/settings/app", "App preferences"],
+  ])("%s renders from D1", async (route, url, title) => {
+    const res = await renderPage(container, route, { url });
     expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("<title>General settings / Off Roast</title>");
+    expect(await res.text()).toContain(`<title>${title} / Off Roast</title>`);
   });
 
-  test("settings/index.astro renders noscript redirect to SETTINGS_HOME", async () => {
+  test("settings/general.astro keeps old links working", async () => {
+    const res = await renderPage(container, "../../src/pages/settings/general.astro", { url: "/settings/general" });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("0;url=/settings/bags");
+  });
+
+  test("settings/index.astro renders the Settings menu", async () => {
     const res = await renderPage(container, "../../src/pages/settings/index.astro", { url: "/settings" });
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("<title>Settings / Off Roast</title>");
-    expect(html).toContain(`0;url=${SETTINGS_HOME}`);
+    expect(html).toContain('href="/settings/bags"');
   });
 
   test("settings/tags.astro redirects to the requested list tab or defaults to roasters", async () => {

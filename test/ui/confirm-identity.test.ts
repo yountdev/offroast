@@ -23,7 +23,7 @@ vi.mock("@simplewebauthn/browser", () => webauthn);
 import Passkeys from "../../src/components/Passkeys.svelte";
 import ConfirmIdentity from "../../src/components/account/ConfirmIdentity.svelte";
 import { NETWORK_ERROR } from "../../src/lib/client";
-import { setHasPasskey, withRecentSignIn } from "../../src/lib/confirm-identity";
+import { setHasPasskey, withRecentSignIn } from "../../src/lib/confirm-identity.svelte";
 
 const KEY = { id: "k1", name: "Mac", createdAt: "2026-12-23T10:00:00.000Z", lastUsedAt: null };
 

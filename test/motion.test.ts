@@ -21,7 +21,7 @@ describe("pageMotion", () => {
 
   it("keeps the sidebar in place between Settings pages and between Help topics", () => {
     expect(pageMotion(url("/settings/account"), url("/settings/prices"))).toBe("sidebar");
-    expect(pageMotion(url("/settings/prices"), url("/settings/general"))).toBe("sidebar");
+    expect(pageMotion(url("/settings/prices"), url("/settings/bags"))).toBe("sidebar");
     expect(pageMotion(url("/help/freezing"), url("/help/rest-windows"))).toBe("sidebar");
   });
 

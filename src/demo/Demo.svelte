@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { showToast } from "../lib/toast";
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
@@ -15,23 +16,45 @@
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
-  import { load } from "./load";
-  import { connect } from "./actions";
+  import { DEMO_LOADERS, load } from "./load";
+  import { connect, loadActionDefinitions } from "./actions";
+  import {
+    classifyDemoError,
+    OFFLINE_SCREEN_ERROR,
+    OFFLINE_VIEW_DESCRIPTION,
+    OFFLINE_VIEW_TITLE,
+    scheduleDemoPreload,
+  } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
+  import { announceInRegion } from "../lib/live-region";
   import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
+  import LiveStatus from "../components/LiveStatus.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { hidesTabBar, mainClass } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
+  import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
-  import { isRewindSeason, rewindYearFor } from "../lib/rewind";
+  import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
   import { daysBetween, localToday } from "../shared/dates";
   import { DEFAULT_REST_CONFIG } from "../shared/rest-window";
+  function loadStylesheet(metaName: string): Promise<void> {
+    const href = document.querySelector<HTMLMetaElement>(`meta[name="${metaName}"]`)?.content;
+    if (!href || document.querySelector(`link[rel="stylesheet"][href="${CSS.escape(href)}"]`)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      document.head.append(link);
+    });
+  }
   // Only the Queue ships with the first load; other screens load when opened.
   const lazy = {
     Board: () => import("../views/Board.svelte"),
@@ -42,8 +65,13 @@
     PricesSettings: () => import("../components/pricing/PricesSettings.svelte"),
     AddBag: () => import("../components/bags/AddBag.svelte"),
     EditBag: () => import("../components/bags/EditBag.svelte"),
-    RewindDeck: () => import("../components/RewindDeck.svelte"),
-    General: () => import("../components/settings/General.svelte"),
+    RewindDeck: async () => {
+      const [mod] = await Promise.all([import("../components/RewindDeck.svelte"), loadStylesheet("demo-rewind-css")]);
+      return mod;
+    },
+    BagSettings: () => import("../components/settings/BagSettings.svelte"),
+    AppSettings: () => import("../components/settings/AppSettings.svelte"),
+    ListTabs: () => import("../components/settings/ListTabs.svelte"),
     RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
     TagManager: () => import("../components/TagManager.svelte"),
     board: () => import("../scripts/board"),
@@ -71,12 +99,15 @@
       case "Edit bag": return ["EditBag"];
       case "Rewind": return ["RewindDeck"];
       case "Settings":
-        return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
+        if (page.list) return ["TagManager", "ListTabs"];
+        if (page.prices) return ["PricesSettings"];
+        if (path === "/settings/rest") return ["RestWindowSettings"];
+        return path === "/settings/app" ? ["AppSettings"] : path === "/settings/bags" ? ["BagSettings"] : [];
       default: return [];
     }
   }
-  const settingsPage = (path: string): SettingsPage =>
-    SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
+  const settingsPage = (path: string): SettingsPage | null =>
+    Object.values(LIST_PAGES).some((p) => p.href === path) ? "lists" : (SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? null);
   let {
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
@@ -98,6 +129,16 @@
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
   let dispose = () => {};
+  let disposed = false;
+  let restoredHash: string | undefined;
+  let preloadStarted = false;
+  let cancelPreload = () => {};
+  function startPreload() {
+    if (disposed || preloadStarted) return;
+    preloadStarted = true;
+    const views = Object.values(lazy).filter((loader) => loader !== lazy.RewindDeck);
+    cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
+  }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
@@ -148,6 +189,7 @@
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();
+      if (request !== version) return;
       const typingInHistory =
         screenData?.page.view === "History" &&
         next.page.view === "History" &&
@@ -155,6 +197,7 @@
       const swap = async () => {
         dispose();
         previewing = false;
+        error = "";
         if (screenData) revokeScreenImage(screenData.page);
         screenData = next;
         updateTitle(next.page.view);
@@ -178,17 +221,58 @@
               : null;
           focusElement(spendControl ?? hashTarget ?? mainEl);
         }
+      } else {
+        const message =
+          document.querySelector("[data-history-results]")?.getAttribute("data-history-summary")?.trim() ||
+          document.querySelector("[data-history-count]")?.textContent?.trim() ||
+          "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       }
       flushQueuedToast();
     } catch (e) {
+      if (request !== version) return;
+      const kind = classifyDemoError(e);
+      if (kind === "offline" && screenData) {
+        previewing = false;
+        const failedHash = location.hash;
+        const previousHash = screenHash(screenData);
+        if (failedHash !== previousHash) {
+          restoredHash = previousHash;
+          history.replaceState(history.state, "", `/demo${previousHash}`);
+        }
+        showToast(OFFLINE_VIEW_TITLE, {
+          id: "demo-offline-view",
+          description: OFFLINE_VIEW_DESCRIPTION,
+          error: true,
+          action: {
+            label: "Retry",
+            onClick: () => {
+              if (failedHash && failedHash !== location.hash) {
+                location.hash = failedHash;
+              } else {
+                void render(true);
+              }
+            },
+          },
+        });
+        return;
+      }
+      if (kind === "offline") {
+        error = OFFLINE_SCREEN_ERROR;
+        return;
+      }
       console.error(e);
       dispose();
       dispose = () => {};
-      previewing = false;
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
+  const screenHash = (screen: Screen) => `#${screen.path}${screen.search}${screen.hash ?? ""}`;
   const sidebarTop = () => document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
   /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
   async function transition(sidebar: boolean, swap: () => Promise<void>) {
@@ -212,7 +296,7 @@
     const saved = await import("./queue-snapshot.json")
       .then((m) => m.default as unknown as QueueSnapshot)
       .catch(() => null);
-    if (!saved || !isQueueHash() || screenData || error) return;
+    if (disposed || !saved || !isQueueHash() || screenData || error) return;
     const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
     screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
     previewing = true;
@@ -221,12 +305,14 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const disposeSheets = initMobileSheets();
     const disposeToasts = initToastHost();
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
     resetButton.disabled = false;
     void open(showSnapshot)
       .then(async (value) => {
+        if (disposed) return;
         store = value;
         connect(store);
         // Only the tab that seeded this database can reuse the rendered sample Queue.
@@ -237,20 +323,27 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
-          // Preload the Queue loader so reloading /demo offline works after a single online visit.
-          void import("../views/Queue").catch(() => {});
+          startPreload();
           return;
         }
-        return render();
+        await render();
+        if (screenData && !error) startPreload();
       })
-      .catch((e) => {
+      .catch(async (e) => {
         console.error(e);
+        if (disposed) return;
         dispose();
         dispose = () => {};
-        previewing = false;
+        if (previewing) {
+          previewing = false;
+          await tick();
+        }
         error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
+      const restored = restoredHash;
+      restoredHash = undefined;
+      if (restored === location.hash) return;
       if (store && canLeaveDemo(event)) void render(true);
     };
     const refresh = () => {
@@ -259,8 +352,12 @@
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
     return () => {
+      disposed = true;
+      version++;
+      cancelPreload();
       dispose();
       disposeNav();
+      disposeSheets();
       disposeToasts();
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
@@ -269,6 +366,7 @@
   });
   async function restart() {
     if (!confirm("Reset the demo? This clears your changes and photos in this browser.")) return;
+    error = "";
     try {
       if (store) await store.restart();
       else await reset();
@@ -277,11 +375,12 @@
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");
       if (!store) location.reload();
-      else {
-        error = "";
-        await render(true);
-      }
+      else await render(true);
     } catch {
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
@@ -289,12 +388,19 @@
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
-  {#if error}
-    <div role="alert" class="my-6 max-w-md space-y-3">
-      <p class="m-0 text-body text-ink">{error}</p>
+  <div class={error ? "my-6 max-w-md space-y-3" : undefined}>
+    <LiveStatus
+      message={error}
+      politeness="alert"
+      visibility={error ? "visible" : "sr-only"}
+      class={error ? "block m-0 text-body text-ink" : ""}
+    />
+    {#if error}
       <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
-    </div>
-  {:else if screenData}
+    {/if}
+  </div>
+  {#if !error}
+    {#if screenData}
     {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
@@ -310,13 +416,16 @@
       {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
-        <div class="page-head"><h1 class="page-title">Settings</h1></div>
-        <div class="md:grid md:grid-cols-[10.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-14">
-          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
+        {const current = $derived(settingsPage(screenData.path))}
+        <div class={`page-head ${current ? "max-md:sr-only" : ""}`}><h1 class="page-title">Settings</h1></div>
+        <div class="md:grid md:grid-cols-[13.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-12">
+          <SettingsNav page={current} hide={["data", "account"]} values={{ rest: page.rest.enabled ? "On" : "Off", prices: screenData.settings.price_tracking ? "On" : "Off" }} />
           <div class="min-w-0">
             {#if page.list}
               {const meta = $derived(LIST_PAGES[page.list])}
               {const TagManager = $derived(mods.TagManager!.default)}
+              {const ListTabs = $derived(mods.ListTabs!.default)}
+              <ListTabs list={page.list} />
               <section class="settings-section">
                 <h2>{meta.label}</h2>
                 <p class="settings-intro">{meta.intro}</p>
@@ -324,12 +433,14 @@
               </section>
             {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
+            {:else if screenData.path === "/settings/app"}{const AppSettings = $derived(mods.AppSettings!.default)}<AppSettings settings={screenData.settings} rewindOn={screenData.rewindOn} />
+            {:else if screenData.path === "/settings/bags"}{const BagSettings = $derived(mods.BagSettings!.default)}<BagSettings settings={screenData.settings} />{/if}
           </div>
         </div>
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
+  {/if}
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
 {#if !hideTabBar}<TabBar path={navPath} />{/if}

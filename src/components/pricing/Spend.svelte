@@ -10,6 +10,7 @@
   );
   const activeMonths = $derived(spend.months.filter((m) => m.cents > 0).length);
   const maxMonth = $derived(Math.max(1, ...spend.months.map((m) => m.cents)));
+  const peakMonthKey = $derived(spend.months.find((m) => m.cents > 0 && m.cents === maxMonth)?.key ?? null);
   const maxSeller = $derived(Math.max(1, ...spend.sellers.map((s) => s.cents)));
   const maxRoaster = $derived(Math.max(1, ...spend.roasters.map((r) => r.per100)));
   const pct = (share: number) => `${Math.round(share * 100)}%`;
@@ -76,17 +77,37 @@
   </dl>
 
   {#if activeMonths >= 3}
-  <h3 class="mt-0 mb-2 text-ui font-semibold">Per month</h3>
-  <ol class="m-0 mb-6 flex h-36 list-none items-end gap-1.5 p-0" aria-label="Spend per month">
-    {#each spend.months as m}<li class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-        <span class="text-micro text-muted">{m.cents ? whole(m.cents) : ""}</span>
-        <span
-          class="w-full max-w-10 rounded-t-[3px]"
-          style={`height: ${(m.cents / maxMonth) * 75}%; min-height: ${m.cents ? 3 : 1}px; background: ${m.cents ? "var(--color-accent)" : "var(--color-line)"}`}
-        ></span>
-        <span class="text-micro text-muted"><span class="sr-only">{m.label}: {formatMoney(m.cents)}</span><span aria-hidden="true">{m.label}</span></span>
-      </li>{/each}
-  </ol>
+  <div data-chart class="mb-6">
+    <div class="mb-2 flex items-baseline justify-between gap-3">
+      <h3 class="m-0 text-ui font-semibold">Per month</h3>
+      <p
+        data-tip-out
+        class="m-0 min-h-[1.25rem] text-right text-label text-muted"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></p>
+    </div>
+    <ol data-rows class="m-0 flex h-36 list-none items-end gap-1.5 p-0" aria-label="Spend per month">
+      {#each spend.months as m}<!-- svelte-ignore a11y_no_noninteractive_tabindex (Focus and taps reveal the month total.) --><li
+          data-row
+          tabindex="0"
+          data-tip={`${m.label}: ${formatMoney(m.cents)}`}
+          class="group flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center justify-end gap-1 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <span class={`text-micro text-muted whitespace-nowrap${m.key === peakMonthKey ? "" : " max-sm:hidden"}`}>
+            {m.cents ? whole(m.cents) : ""}
+          </span>
+          <span
+            class="w-full max-w-10 rounded-t-[3px] transition-shadow duration-100 motion-reduce:transition-none group-data-on:ring-1 group-data-on:ring-ink"
+            style={`height: ${(m.cents / maxMonth) * 75}%; min-height: ${m.cents ? 3 : 1}px; background: ${m.cents ? "var(--color-accent)" : "var(--color-line)"}`}
+          ></span>
+          <span class="text-micro text-muted group-data-on:font-semibold group-data-on:text-ink">
+            <span class="sr-only">{m.label}: {formatMoney(m.cents)}</span><span aria-hidden="true"><span class="sm:hidden">{m.label.slice(0, 1)}</span><span class="max-sm:hidden">{m.label}</span></span>
+          </span>
+        </li>{/each}
+    </ol>
+  </div>
   {/if}
 
   <div class="mb-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
@@ -97,7 +118,7 @@
             href={route(`/settings/prices?seller=${encodeURIComponent(s.name)}`)}
             class={linkRow}
           >
-            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{s.name}</span>
+            <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{s.name}</span>
             <span class="inline-flex items-center gap-1 text-label text-muted">
               <span>{whole(s.cents)}</span>
               <span
@@ -108,7 +129,7 @@
             </span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </a>{:else}<div class={`${row} px-1.5`}>
-            <span class="break-words">{s.name}</span>
+            <span class="wrap-break-word">{s.name}</span>
             <span class="text-label text-muted">{whole(s.cents)}</span>
             <span class={bar} style={`width: ${(s.cents / maxSeller) * 100}%`}></span>
           </div>{/if}{/each}
@@ -122,7 +143,7 @@
             class={linkRow}
             title={plural(r.bags, "bag")}
           >
-            <span class="break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
+            <span class="wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-focus-visible:underline">{r.name}</span>
             <span class="inline-flex items-center gap-1 text-label text-muted">
               <span>{formatMoney(r.per100)}</span>
               <span
@@ -133,7 +154,7 @@
             </span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </a>{:else}<div class={`${row} px-1.5`} title={plural(r.bags, "bag")}>
-            <span class="break-words">{r.name}</span>
+            <span class="wrap-break-word">{r.name}</span>
             <span class="text-label text-muted">{formatMoney(r.per100)}</span>
             <span class={bar} style={`width: ${(r.per100 / maxRoaster) * 100}%`}></span>
           </div>{/if}{/each}

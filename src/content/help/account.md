@@ -24,8 +24,8 @@ Signed-in devices lists every browser and phone in use. Sign out one from the li
 
 ## Can I get a deleted bag back?
 
-Yes, for 30 days. Deleted bags are under Recently deleted in [Settings](app:/settings/account), and come back with their photo, notes and freezes.
+Yes, for 30 days. Deleted bags are under Recently deleted in [Settings, Data](app:/settings/data), and come back with their photo, notes and freezes.
 
 ## What happens when I delete my account?
 
-You’re signed out everywhere, and 7 days later your bags, photos and settings are deleted. Sign in before then and choose Keep my account to stop it. [Export your data](app:/settings/account) first if you want a copy.
+You’re signed out everywhere, and 7 days later your bags, photos and settings are deleted. Sign in before then and choose Keep my account to stop it. [Export your data](app:/settings/data) first if you want a copy.

@@ -9,6 +9,7 @@ import RoasterChart from "../../src/components/RoasterChart.svelte";
 import TagManager from "../../src/components/TagManager.svelte";
 import UpNext from "../../src/components/bags/UpNext.svelte";
 import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
+import Demo from "../../src/demo/Demo.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { Options } from "../../src/lib/db/options";
 import { announceInRegion } from "../../src/lib/live-region";
@@ -18,9 +19,24 @@ import { initHelpSearch } from "../../src/scripts/help-search";
 import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
 import { actions } from "../helpers/astro-actions";
 
+const demoDb = vi.hoisted(() => ({
+  open: vi.fn(),
+  reset: vi.fn(),
+}));
+
+vi.mock("../../src/demo/database", () => ({
+  open: demoDb.open,
+  reset: demoDb.reset,
+}));
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  demoDb.open.mockReset();
+  demoDb.reset.mockReset();
+  for (const el of document.querySelectorAll("[data-demo-reset]")) el.remove();
   delete actions.auth;
   delete actions.bags;
   delete actions.settings;
@@ -653,5 +669,165 @@ describe("Login live alerts and code error bindings", () => {
     expect(nextCodeError!.textContent).toBe("");
     expect(nextCodeInput.getAttribute("aria-invalid")).toBeNull();
     expect(nextCodeInput.getAttribute("aria-describedby")).toBeNull();
+  });
+});
+
+describe("Demo live alerts", () => {
+  function mountResetButton() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.demoReset = "";
+    button.disabled = true;
+    button.textContent = "Reset demo";
+    document.body.appendChild(button);
+    return button;
+  }
+
+  it("keeps the demo alert mounted when empty, populates on load failure, and excludes Refresh page from [aria-live]", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mountResetButton();
+    let rejectOpen!: (reason: Error) => void;
+    demoDb.open.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectOpen = reject;
+        }),
+    );
+
+    const { container } = render(Demo);
+    const main = container.querySelector("#main-content");
+    expect(main).not.toBeNull();
+
+    const alert = main!.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert!.getAttribute("aria-live")).toBe("assertive");
+    expect(alert!.getAttribute("aria-atomic")).toBe("true");
+    expect(alert!.classList.contains("sr-only")).toBe(true);
+    expect(alert!.classList.contains("hidden")).toBe(false);
+    expect(alert!.hasAttribute("hidden")).toBe(false);
+    expect(alert!.textContent).toBe("");
+    expect(screen.queryByRole("button", { name: "Refresh page" })).toBeNull();
+
+    rejectOpen(new Error("IndexedDB unavailable"));
+
+    await waitFor(() => {
+      expect(alert!.textContent).toBe(
+        "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.",
+      );
+    });
+    expect(main!.querySelector('[role="alert"]')).toBe(alert);
+    expect(alert!.classList.contains("sr-only")).toBe(false);
+
+    const refreshButton = screen.getByRole("button", { name: "Refresh page" });
+    expect(refreshButton.closest("[aria-live]")).toBeNull();
+    expect(alert!.contains(refreshButton)).toBe(false);
+  });
+
+  it("clears inert on #main-content before announcing when open fails during preview", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    window.history.replaceState(null, "", "/demo");
+    mountResetButton();
+
+    let rejectOpen!: (reason: Error) => void;
+    demoDb.open.mockImplementation((onPreview?: () => void) => {
+      onPreview?.();
+      return new Promise((_, reject) => {
+        rejectOpen = reject;
+      });
+    });
+
+    const { container } = render(Demo);
+    const main = container.querySelector("#main-content");
+    expect(main).not.toBeNull();
+    const alert = main!.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+
+    await waitFor(() => {
+      expect(main!.hasAttribute("inert")).toBe(true);
+    });
+
+    let inertDuringAnnouncement: boolean | null = null;
+    const observer = new MutationObserver(() => {
+      if (alert!.textContent) {
+        inertDuringAnnouncement = main!.hasAttribute("inert");
+      }
+    });
+    observer.observe(alert!, { childList: true, characterData: true, subtree: true });
+
+    try {
+      rejectOpen(new Error("IndexedDB failed during preview"));
+
+      await waitFor(() => {
+        expect(alert!.textContent).toBe(
+          "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.",
+        );
+      });
+      expect(main!.hasAttribute("inert")).toBe(false);
+      expect(inertDuringAnnouncement).toBe(false);
+      expect(main!.querySelector('[role="alert"]')).toBe(alert);
+
+      const refreshButton = screen.getByRole("button", { name: "Refresh page" });
+      expect(refreshButton.closest("[aria-live]")).toBeNull();
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("clears the alert before retrying in restart so repeated reset failures re-announce on the same node", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true),
+    );
+    const resetButton = mountResetButton();
+
+    let rejectSecondReset!: (reason: Error) => void;
+    demoDb.open.mockRejectedValueOnce(new Error("IndexedDB unavailable"));
+    demoDb.reset.mockRejectedValueOnce(new Error("Storage blocked")).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectSecondReset = reject;
+        }),
+    );
+
+    const { container } = render(Demo);
+    const main = container.querySelector("#main-content");
+    expect(main).not.toBeNull();
+    const alert = main!.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+
+    await waitFor(() => {
+      expect(alert!.textContent).toBe(
+        "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.",
+      );
+    });
+
+    const user = userEvent.setup();
+    await user.click(resetButton);
+
+    await waitFor(() => {
+      expect(alert!.textContent).toBe(
+        "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.",
+      );
+    });
+    expect(main!.querySelector('[role="alert"]')).toBe(alert);
+
+    // Retrying clears the error before the second identical failure re-announces.
+    await user.click(resetButton);
+    await waitFor(() => {
+      expect(alert!.textContent).toBe("");
+    });
+    expect(main!.querySelector('[role="alert"]')).toBe(alert);
+
+    rejectSecondReset(new Error("Storage still blocked"));
+    await waitFor(() => {
+      expect(alert!.textContent).toBe(
+        "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.",
+      );
+    });
+    expect(main!.querySelector('[role="alert"]')).toBe(alert);
+
+    const refreshButton = screen.getByRole("button", { name: "Refresh page" });
+    expect(refreshButton.closest("[aria-live]")).toBeNull();
   });
 });

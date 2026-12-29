@@ -1,4 +1,4 @@
-import { hasRewindHistory } from "../rewind";
+import { hasRewindHistory } from "../rewind-dates";
 import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../opening";
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
@@ -193,24 +193,21 @@ interface TagStatRow {
   kind: "processing" | "varietal" | "tasting_note";
   name: string;
   family: Family | null;
-  bags: number;
+  bags: number | null;
   bag_ids: string | null;
 }
 
 function allTagStatsStatement(db: D1Database, userId: number, includeProcessingBagIds: boolean): D1PreparedStatement {
-  const bagIdsExpr = includeProcessingBagIds
-    ? "CASE WHEN t.kind != 'varietal' THEN group_concat(bt.bag_id) END"
-    : "CASE WHEN t.kind = 'tasting_note' THEN group_concat(bt.bag_id) END";
+  const countCond = includeProcessingBagIds ? "t.kind = 'varietal'" : "t.kind != 'tasting_note'";
+  const bagIdsCond = includeProcessingBagIds ? "t.kind != 'varietal'" : "t.kind = 'tasting_note'";
   return db
     .prepare(
       `SELECT t.id, t.kind, t.name,
               CASE WHEN t.kind = 'tasting_note' THEN ${familySql("t.family", "t.name")} END AS family,
-              count(bt.bag_id) AS bags,
-              ${bagIdsExpr} AS bag_ids
-         FROM tags t JOIN bag_tags bt ON bt.tag_id = t.id
-        WHERE t.user_id = ?
-        GROUP BY t.id
-        ORDER BY t.kind, bags DESC, t.name COLLATE NOCASE`,
+              CASE WHEN ${countCond} THEN (SELECT count(*) FROM bag_tags bt WHERE bt.tag_id = t.id) END AS bags,
+              CASE WHEN ${bagIdsCond} THEN (SELECT group_concat(bt.bag_id) FROM bag_tags bt WHERE bt.tag_id = t.id) END AS bag_ids
+         FROM tags t
+        WHERE t.user_id = ?`,
     )
     .bind(userId);
 }
@@ -224,15 +221,19 @@ function parseTagStatRows(rows: TagStatRow[]) {
   const processingBagIds = new Set<string>();
 
   for (const row of rows) {
+    const ids = row.bag_ids ? row.bag_ids.split(",") : null;
+    const bags = ids ? ids.length : (row.bags ?? 0);
+    if (bags <= 0) continue;
+
     if (row.kind === "processing") {
-      processes.push({ id: row.id, name: row.name, bags: row.bags });
-      if (row.bag_ids) {
-        for (const id of row.bag_ids.split(",")) processingBagIds.add(id);
+      processes.push({ id: row.id, name: row.name, bags });
+      if (ids) {
+        for (const id of ids) processingBagIds.add(id);
       }
     } else if (row.kind === "varietal") {
-      varieties.push({ id: row.id, name: row.name, bags: row.bags });
+      varieties.push({ id: row.id, name: row.name, bags });
     } else {
-      const note: TastingNoteCount = { id: row.id, name: row.name, family: row.family, bags: row.bags };
+      const note: TastingNoteCount = { id: row.id, name: row.name, family: row.family, bags };
       if (row.family === null) {
         unclassifiedNotes.push(note);
       } else {
@@ -247,18 +248,23 @@ function parseTagStatRows(rows: TagStatRow[]) {
           bagSet = new Set();
           bagsByFamily.set(row.family, bagSet);
         }
-        if (row.bag_ids) {
-          for (const id of row.bag_ids.split(",")) bagSet.add(id);
+        if (ids) {
+          for (const id of ids) bagSet.add(id);
         }
       }
     }
   }
 
+  const byCountThenName = (a: NamedCount, b: NamedCount) => b.bags - a.bags || compareNoCase(a.name, b.name);
+  processes.sort(byCountThenName);
+  varieties.sort(byCountThenName);
+  unclassifiedNotes.sort(byCountThenName);
+
   const families: FamilyStat[] = [...bagsByFamily.entries()]
     .map(([family, bagSet]) => ({
       family,
       bags: bagSet.size,
-      notes: notesByFamily.get(family) ?? [],
+      notes: (notesByFamily.get(family) ?? []).sort(byCountThenName),
     }))
     .sort((a, b) => b.bags - a.bags || compareBinary(a.family, b.family));
 

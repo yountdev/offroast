@@ -87,7 +87,7 @@ beforeEach(async () => {
 });
 
 describe("loadHistory and loadCollection sort modes", () => {
-  it("runs a single bounded D1 batch with LIMIT/OFFSET and scopes note search to matching bags", async () => {
+  it("runs bounded D1 batches: 1 when unfiltered or empty, 2 when filtered with matches, and scopes note search to matching bags", async () => {
     const bag = await createBag(
       local.db,
       OWNER_ID,
@@ -116,10 +116,137 @@ describe("loadHistory and loadCollection sort modes", () => {
 
     const searchSpy = spyDb(local.db);
     const searched = await loadHistory(searchSpy.db, OWNER_ID, TODAY, "?q=jasmine");
-    expect(searchSpy.log.batchCalls).toBe(1);
+    expect(searchSpy.log.batchCalls).toBe(2);
     expect(searchSpy.log.unbatchedCalls).toBe(0);
     expect(searchSpy.log.statements.some((s) => s.includes("bag_notes"))).toBe(true);
     expect([...searched.inNotes]).toEqual([bag.id]);
+
+    const emptySpy = spyDb(local.db);
+    const empty = await loadHistory(emptySpy.db, OWNER_ID, TODAY, "?q=does-not-match-anything");
+    expect(emptySpy.log.batchCalls).toBe(1);
+    expect(emptySpy.log.unbatchedCalls).toBe(0);
+    expect(empty.bags).toEqual([]);
+    expect(empty.inNotes.size).toBe(0);
+  });
+
+  it("hydrates filtered history pages by bound bag IDs without re-embedding SELECT b.id FROM bags", async () => {
+    const bag1 = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({
+        name: "Worka Jasmine",
+        roaster: "Sey",
+        origin: "Ethiopia",
+        processing: ["Washed"],
+        varietals: ["Heirloom"],
+        tasting_notes: ["Jasmine", "Bergamot"],
+        roast_date: "2026-12-20",
+      }),
+      TODAY,
+    );
+    const bag2 = await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({
+        name: "Gedeb Lot",
+        roaster: "April",
+        origin: "Ethiopia",
+        processing: ["Natural"],
+        varietals: ["SL28"],
+        tasting_notes: ["Peach", "Jasmine"],
+        roast_date: "2026-12-10",
+      }),
+      TODAY,
+    );
+    await local.db.batch([
+      local.db
+        .prepare(
+          "INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2026-12-22', '2026-12-24', 'sealed')",
+        )
+        .bind(OWNER_ID, bag1.id),
+      local.db
+        .prepare(
+          "INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before) VALUES (?, ?, '2026-12-12', '2026-12-14', 'sealed')",
+        )
+        .bind(OWNER_ID, bag2.id),
+    ]);
+    await addNote(local.db, OWNER_ID, bag1.id, "Fragrant jasmine tea");
+    await addNote(local.db, OWNER_ID, bag2.id, "Sweet jasmine finish");
+
+    const captured: { sql: string; params: unknown[] }[] = [];
+    const traceParams = (raw: D1Database): D1Database => {
+      const meta = new WeakMap<object, { sql: string; params: unknown[] }>();
+      const wrapStmt = (stmt: D1PreparedStatement, sql: string, params: unknown[]): D1PreparedStatement => {
+        meta.set(stmt, { sql, params });
+        return new Proxy(stmt, {
+          get(target, prop, receiver) {
+            if (prop === "bind") return (...args: unknown[]) => wrapStmt(target.bind(...args), sql, args);
+            if (prop === "__raw") return target;
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+      };
+      return new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql, []);
+          if (prop === "batch") {
+            return (stmts: D1PreparedStatement[]) => {
+              const unwrapped = stmts.map((s) => {
+                const rawStmt = (s as unknown as { __raw?: D1PreparedStatement }).__raw ?? s;
+                const entry = meta.get(rawStmt);
+                if (entry) captured.push(entry);
+                return rawStmt;
+              });
+              return target.batch(unwrapped);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    };
+
+    const traced = traceParams(local.db);
+    const searched = await loadHistory(traced, OWNER_ID, TODAY, "?q=jasmine", 1);
+    expect(searched.bags.map((b) => b.id)).toEqual([bag1.id]);
+    expect(searched.bags[0].tasting_notes.map((t) => t.name)).toEqual(["Jasmine", "Bergamot"]);
+    expect(searched.bags[0].freezes).toHaveLength(1);
+    expect([...searched.inNotes]).toEqual([bag1.id]);
+
+    const isHydrationQuery = (sql: string) =>
+      /^SELECT bt\.bag_id\b/i.test(sql.trim()) ||
+      /\bFROM freezes\b/i.test(sql) ||
+      /^SELECT DISTINCT bn\.bag_id FROM bag_notes bn\b/i.test(sql.trim());
+
+    const hydrationQueries = captured.filter((c) => isHydrationQuery(c.sql));
+    expect(hydrationQueries).toHaveLength(3);
+
+    for (const stmt of hydrationQueries) {
+      expect(stmt.sql).not.toMatch(/SELECT\s+b\.id\s+FROM\s+bags\b/i);
+      expect(stmt.sql).toMatch(/\bIN\s*\(\?(?:,\s*\?)*\)/i);
+
+      const { results } = await local.db
+        .prepare(`EXPLAIN QUERY PLAN ${stmt.sql}`)
+        .bind(...stmt.params)
+        .all<{ detail: string }>();
+      const plan = results.map((r) => r.detail).join("\n");
+      expect(plan).not.toMatch(/LIST SUBQUERY/i);
+      expect(plan).not.toMatch(/CORRELATED/i);
+    }
+
+    // Out-of-range page clamping must clamp before hydrating child rows (only 1 hydration batch for the clamped page).
+    captured.length = 0;
+    const clamped = await loadHistory(traced, OWNER_ID, TODAY, "?q=jasmine&page=99", 1);
+    expect(clamped.page).toBe(2);
+    expect(clamped.bags.map((b) => b.id)).toEqual([bag2.id]);
+    expect(clamped.bags[0].tasting_notes.map((t) => t.name)).toEqual(["Peach", "Jasmine"]);
+    expect(clamped.bags[0].freezes).toHaveLength(1);
+    expect([...clamped.inNotes]).toEqual([bag2.id]);
+
+    const clampedHydrationQueries = captured.filter((c) => isHydrationQuery(c.sql));
+    expect(clampedHydrationQueries).toHaveLength(3);
+    for (const stmt of clampedHydrationQueries) {
+      expect(stmt.sql).not.toMatch(/SELECT\s+b\.id\s+FROM\s+bags\b/i);
+    }
   });
 
   it("derives deduplicated, sorted options from bags, omitting zero-bag items and farms, and merges spellings", async () => {

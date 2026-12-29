@@ -1,20 +1,15 @@
 ---
-import { env } from "cloudflare:workers";
-import General from "../../components/settings/General.svelte";
-import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { getSettings, rewindReady } from "../../lib/db/stats";
-import { isRewindSeason, rewindYearFor } from "../../lib/rewind";
-import { todayIn } from "../../shared/dates";
+import Base from "../../layouts/Base.astro";
 
-const { userId, timeZone } = Astro.locals.session!;
-const today = todayIn(timeZone);
-const [settings, rewindOn] = await Promise.all([
-  getSettings(env.DB, userId),
-  rewindReady(env.DB, userId, today),
-]);
-const rewindInNav = isRewindSeason(today) && settings.rewind_enabled && settings.rewind_dismissed !== rewindYearFor(today) && rewindOn;
+// General was split between Bags and App preferences. A section is named after the #, which never reaches the server.
 ---
 
-<SettingsShell page="general" title="General settings" {settings} {rewindInNav}>
-  <General client:load {settings} {rewindOn} />
-</SettingsShell>
+<Base title="Settings">
+  <noscript slot="head"><meta http-equiv="refresh" content="0;url=/settings/bags" /></noscript>
+</Base>
+
+<script>
+  import { settingsTarget } from "../../components/settings/pages";
+
+  location.replace(settingsTarget(location.search, location.hash) ?? "/settings/bags");
+</script>

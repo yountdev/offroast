@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
-  import FieldStatus from "../FieldStatus.svelte";
+  import { tick } from "svelte";
   import { actions, refresh } from "../../lib/client";
-  import { withRecentSignIn } from "../../lib/confirm-identity";
+  import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
+  import DiscardConfirm from "../DiscardConfirm.svelte";
   import LiveStatus from "../LiveStatus.svelte";
 
-  let { email, timeZone }: { email: string; timeZone: string } = $props();
+  let { email }: { email: string } = $props();
 
   let step = $state<"idle" | "address" | "code">("idle");
   let address = $state("");
@@ -18,11 +18,6 @@
   let busy = $state<"send" | "confirm" | null>(null);
   let error = $state("");
   let status = $state("");
-  let zoneError = $state("");
-  let zone = $state(untrack(() => timeZone));
-  let zoneStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
-  let zoneTimer: ReturnType<typeof setTimeout> | undefined;
-  let zones = $state<string[]>(untrack(() => [timeZone]));
   let input = $state<HTMLInputElement>();
   let trigger = $state<HTMLButtonElement>();
   let cancelBtn = $state<HTMLButtonElement>();
@@ -36,12 +31,6 @@
   });
 
   $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
-
-  onMount(() => {
-    zones = [...new Set([...Intl.supportedValuesOf("timeZone"), timeZone])].sort();
-  });
-
-  $effect(() => () => clearTimeout(zoneTimer));
 
   function show(next: typeof step) {
     step = next;
@@ -153,33 +142,6 @@
     await refocus(event.submitter);
   }
 
-  async function saveZone(event: Event & { currentTarget: HTMLSelectElement }) {
-    if (zoneStatus === "saving") return;
-    const next = event.currentTarget.value;
-    const previous = zone;
-    clearTimeout(zoneTimer);
-    zone = next;
-    zoneError = "";
-    zoneStatus = "saving";
-    try {
-      const result = await actions.account.setTimeZone({ timeZone: next });
-      if (result.error) {
-        zone = previous;
-        zoneError = result.error.message;
-        zoneStatus = "error";
-        return;
-      }
-    } catch (err) {
-      zone = previous;
-      zoneError = err instanceof Error ? err.message : "Couldn’t save.";
-      zoneStatus = "error";
-      return;
-    }
-    zoneStatus = "saved";
-    zoneTimer = setTimeout(() => {
-      if (zoneStatus === "saved") zoneStatus = "idle";
-    }, 2000);
-  }
 </script>
 
 <div class="settings-panel">
@@ -234,24 +196,14 @@
         {/if}
         {#if status}<p class="note text-ui text-muted" role="status">{status}</p>{/if}
         {#if pendingStep}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <div
-            class="flex flex-wrap items-center gap-2 font-ui text-ui"
-            role="group"
-            aria-labelledby="profile-discard-label"
-            onkeydown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                dismissDiscard();
-              }
-            }}
-          >
-            <span id="profile-discard-label" class="text-muted">
-              {step === "code" ? "Discard this verification code?" : "Discard unsaved changes?"}
-            </span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busy !== null} onclick={confirmDiscard}>Discard</button>
-            <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy !== null} onclick={dismissDiscard}>Keep editing</button>
-          </div>
+          <DiscardConfirm
+            labelId="profile-discard-label"
+            message={step === "code" ? "Discard this verification code?" : "Discard unsaved changes?"}
+            disabled={busy !== null}
+            onDiscard={confirmDiscard}
+            onKeepEditing={dismissDiscard}
+            bind:keepEditingBtn
+          />
         {:else}
           <div class="flex flex-wrap gap-2">
             <button class="btn" type="submit" disabled={busy !== null}>
@@ -272,33 +224,6 @@
       politeness="alert"
       visibility={error ? "visible" : "sr-only"}
       class={error ? "block note note-error w-full text-ui" : ""}
-    />
-  </div>
-  <div class="settings-row settings-row-wrap">
-    <label class="settings-row-text" for="time-zone">
-      <span class="settings-row-title">Time zone</span>
-      <span class="settings-row-hint">Sets when a new day of rest starts.</span>
-    </label>
-    <div class="settings-row-control max-w-full">
-      <FieldStatus status={zoneStatus} inline />
-      <select
-        id="time-zone"
-        class="field max-w-64"
-        value={zone}
-        disabled={zoneStatus === "saving"}
-        aria-invalid={zoneError ? "true" : undefined}
-        aria-describedby={zoneError ? "time-zone-error" : undefined}
-        onchange={saveZone}
-      >
-        {#each zones as z (z)}<option value={z}>{z.replaceAll("_", " ")}</option>{/each}
-      </select>
-    </div>
-    <LiveStatus
-      id="time-zone-error"
-      message={zoneError}
-      politeness="alert"
-      visibility={zoneError ? "visible" : "sr-only"}
-      class={zoneError ? "block note note-error w-full text-ui" : ""}
     />
   </div>
 </div>

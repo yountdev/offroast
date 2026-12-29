@@ -15,7 +15,7 @@ import {
 } from "../auth/account";
 import { relyingParty } from "../auth/config";
 import { randomToken } from "../auth/crypto";
-import { type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
+import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
 import {
@@ -33,29 +33,17 @@ import {
   readBearerSession,
   type Session,
 } from "../auth/sessions";
+import { siteKey } from "../auth/site-key";
 import { iso } from "../auth/time";
-import { resolveUserForEmail } from "../auth/users";
+import { resolveUserForEmail, signupMode } from "../auth/users";
 import { readCapped } from "../body";
 import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
-import {
-  beforeBagWriteStatements,
-  beforeWrite,
-  checkBeforeWrite,
-  whenEmailWorks,
-  type WritePreflightResult,
-} from "../limits";
+import { beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
 import { notifyNewMember, notifyOperator } from "../notify";
-import {
-  HEIF_REASON,
-  imageBytesUsedQuery,
-  isHeif,
-  MAX_IMAGE_BYTES,
-  readBagImage,
-  storeBagImageBytes,
-} from "../scrape-image";
+import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -76,7 +64,8 @@ export type ApiEnv = Pick<
   | "VERIFY_LIMITER"
   | "APPLE_APP_IDS"
   | "ACTIVITYSMITH_API_KEY"
->;
+> &
+  TurnstileEnv;
 
 type ErrorCode =
   | "BAD_REQUEST"
@@ -247,21 +236,61 @@ on(
   false,
 );
 
+function requireEmailInApps(env: ApiEnv) {
+  if (!env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+}
+
+/** What an app needs to show its sign-up screen. */
+on(
+  "GET",
+  "auth/signup",
+  async ({ env }) => {
+    requireEmailInApps(env);
+    const pause = await openSignupPause(env.DB);
+    return {
+      mode: await signupMode(env.DB),
+      paused: !!pause,
+      paused_until: pause?.until ?? null,
+      site_key: siteKey(env as Env) ?? null,
+    };
+  },
+  false,
+);
+
 on(
   "POST",
   "auth/email",
   async (call) => {
-    if (!call.env.APPLE_APP_IDS) throw new ApiError("NOT_FOUND", "Email sign-in isn't available in apps yet.");
+    requireEmailInApps(call.env);
     await limitSignIn(call, "email");
-    const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
+    const { email, signup, invite, turnstile_token } = parse(
+      z.object({
+        email: z.string().trim().max(320),
+        signup: z.boolean().optional(),
+        invite: z.string().trim().max(40).optional(),
+        turnstile_token: z.string().max(4096).optional(),
+      }),
+      await bodyInput(call.request),
+    );
+    const rp = relyingParty(call.env as Env, call.request);
+    if (signup) {
+      if (!(await passesTurnstile(call.env.TURNSTILE_SECRET_KEY, turnstile_token, rp))) {
+        throw new ApiError("FORBIDDEN", "The spam check didn't go through. Try again.");
+      }
+      // Decided by the form, never the address, so it can't show who has an account.
+      if (await openSignupPause(call.env.DB)) {
+        throw new ApiError("SERVICE_UNAVAILABLE", "Sign-ups are paused right now. Try again later.");
+      }
+    }
     await whenEmailWorks(call.env.DB);
     // Every caller gets a request id, and the lookup and email happen after the response, so nothing reveals who has an account.
     const request = randomToken();
     call.defer(
-      emailSignIn(call.env, relyingParty(call.env as Env, call.request), {
+      emailSignIn(call.env, rp, {
         email,
-        // There's no spam check here, so accounts are only created on the web.
-        newAccounts: false,
+        invite: signup ? invite || undefined : undefined,
+        // Only a sign-up screen shows the terms and passes the spam check.
+        newAccounts: signup === true,
         browser: request,
         via: "app",
       }),
@@ -484,40 +513,21 @@ const TOO_BIG = "Image must be under 5 MB.";
 
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
-  const id = idParam(call);
-  const userId = call.session!.userId;
-  const [bagResult, modeResult, usesResult, usedResult] = await call.env.DB.batch([
-    call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
-    ...beforeBagWriteStatements(call.env.DB, userId, id),
-    imageBytesUsedQuery(call.env.DB, userId, id),
-  ]);
-  const row = bagResult.results[0] as { image_key: string | null } | undefined;
-  if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
-  checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
-  const type = call.request.headers.get("content-type") ?? "";
-  const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
-  if (!bytes) throw new ApiError("PAYLOAD_TOO_LARGE", TOO_BIG);
-  if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
-  const usedBytes = Number((usedResult.results[0] as { n: number } | undefined)?.n ?? 0);
-  const res = await storeBagImageBytes(
+  const res = await uploadBagImage(
     call.env.BACKUPS,
     call.env.DB,
-    userId,
-    id,
-    bytes,
-    type,
-    row.image_key,
-    undefined,
-    { usedBytes, defer: call.defer },
+    call.session!.userId,
+    idParam(call),
+    async () => {
+      const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
+      if (!bytes) return { ok: false, kind: "payload_too_large", reason: TOO_BIG };
+      return { ok: true, bytes, contentType: call.request.headers.get("content-type") ?? "" };
+    },
+    call.defer,
   );
   if (!res.ok) {
-    const code =
-      res.kind === "storage_unavailable"
-        ? "SERVICE_UNAVAILABLE"
-        : res.kind === "unsupported_media_type"
-          ? "UNSUPPORTED_MEDIA_TYPE"
-          : "BAD_REQUEST";
-    throw new ApiError(code, res.reason);
+    if (res.kind === "not_found") throw new ApiError("NOT_FOUND", "Bag not found.");
+    throw new ApiError(res.code, res.reason);
   }
   return { image_key: res.key };
 });

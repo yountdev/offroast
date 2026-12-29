@@ -31,6 +31,7 @@
     Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
   const mobile = typeof matchMedia === "function" ? new MediaQuery("(width < 64rem)") : null;
+  const dark = typeof matchMedia === "function" ? new MediaQuery("(prefers-color-scheme: dark)") : null;
   const hasCoffee = $derived(
     Boolean(
       bag &&
@@ -58,6 +59,7 @@
   const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
   let viewer: HTMLDialogElement;
   let edge = $state<string | null>(null);
+  const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
   const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
@@ -77,7 +79,7 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid grid-cols-1 items-start gap-4 lg:gap-5" class:columns={hasDetails} class:solo={!hasDetails}>
+      {#snippet children(history)}<div class={["grid grid-cols-1 items-start gap-4 lg:gap-5", hasDetails ? "columns" : "solo"]}>
         <section class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
@@ -118,15 +120,34 @@
           </div>
 
           {#if imgSrc && imgStatus !== "failed"}
-            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
+            <figure class={["m-0 overflow-hidden", imgStatus === "loaded" && "bag-photo-frame border-line bg-sunken", matchedEdge !== null && "matched"]} style:background-color={matchedEdge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
                 <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
               </button>
             </figure>
-            <dialog bind:this={viewer} aria-label={title} class="m-auto max-h-[94dvh] max-w-[94vw] rounded-md bg-transparent backdrop:bg-black/70">
-              <button type="button" aria-label="Close photo" class="block cursor-zoom-out" onclick={() => viewer.close()}>
-                <img src={imgSrc} alt={title} loading="lazy" decoding="async" class="max-h-[94dvh] max-w-[94vw] rounded-md" />
+            <dialog
+              bind:this={viewer}
+              aria-label={title}
+              class="m-auto max-h-[94dvh] max-w-[94vw] gap-2 overflow-visible bg-transparent p-0 backdrop:bg-[rgb(20_18_16/0.72)] open:flex open:flex-col open:items-end"
+              onclick={(event) => {
+                if (event.target === viewer) viewer.close();
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Close photo"
+                class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink shadow-float transition-colors duration-150 hover:bg-sunken motion-reduce:transition-none"
+                onclick={() => viewer.close()}
+              >
+                <Icon name="x" size={18} />
               </button>
+              <img
+                src={imgSrc}
+                alt={title}
+                loading="lazy"
+                decoding="async"
+                class="h-auto max-h-[calc(94dvh-3.5rem)] w-auto max-w-[94vw] rounded-md"
+              />
             </dialog>
           {/if}
           <RestTimeline {bag} showLevel={roastLevel} />
@@ -280,6 +301,23 @@
     padding: 4px;
     cursor: zoom-in;
     outline-offset: -3px;
+  }
+  dialog button {
+    position: relative;
+    outline-offset: -3px;
+  }
+  dialog button:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid var(--color-surface);
+    border-radius: calc(var(--radius-md, 0.375rem) - 3px);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    dialog button:focus-visible::after {
+      display: none;
+    }
   }
   .bag-photo {
     width: auto;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { helpQuestions, renderHelp, slugify } from "../src/components/help/render";
-import { HELP_TOPICS } from "../src/components/help/topics";
+import { HELP_GROUPS, HELP_TOPICS } from "../src/components/help/topics";
 
 vi.mock("../src/lib/client", () => ({ route: (path: string) => path }));
 
@@ -12,7 +12,7 @@ describe("help content", () => {
   it("gives every heading an anchor and routes app links", () => {
     const html = renderHelp("rest-windows");
     expect(html).toContain('<h2 id="how-is-a-rest-window-worked-out" tabindex="-1">');
-    expect(html).toContain('<a href="/settings/rest">Settings, Rest</a>');
+    expect(html).toContain('<a href="/settings/rest">Settings, Rest windows</a>');
     expect(html).not.toContain("app:");
   });
 
@@ -81,4 +81,15 @@ describe("popular questions", () => {
         `${slug}#${id}`,
       ).toBe(true);
   });
+});
+
+it("serves the topic list and the privacy policy as Markdown", async () => {
+  const { GET: topics } = await import("../src/pages/help/topics.json");
+  const { GET: privacy } = await import("../src/pages/privacy.md");
+  const context = { site: new URL("https://example.com"), url: new URL("https://example.com/") } as never;
+  expect(await (await topics(context)).json()).toEqual({ groups: HELP_GROUPS });
+  const text = await (await privacy(context)).text();
+  expect(text).toMatch(/^# Privacy\n\n> Last updated \w+ \d+, \d{4}\n/);
+  expect(text).toContain("(https://example.com/terms)");
+  expect(text).not.toMatch(/\]\(\//);
 });

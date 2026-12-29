@@ -1,4 +1,4 @@
-import { hasRewindHistory, isRewindSeason } from "../lib/rewind";
+import { hasRewindHistory, isRewindSeason } from "../lib/rewind-dates";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
 import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
@@ -9,8 +9,9 @@ import type { open } from "./database";
 
 const MOVED: Record<string, string> = {
   "/roasters": "/stats",
-  "/settings": "/settings/general",
-  "/settings/account": "/settings/general",
+  "/settings/account": "/settings/bags",
+  "/settings/data": "/settings/bags",
+  "/settings/general": "/settings/bags",
 };
 
 function parseDemoHash(): URL | null {
@@ -24,10 +25,24 @@ function parseDemoHash(): URL | null {
   }
 }
 
+export const DEMO_LOADERS: ReadonlyArray<() => Promise<unknown>> = [
+  () => import("../views/Queue"),
+  () => import("../views/History"),
+  () => import("../views/Board"),
+  () => import("../views/Stats"),
+  () => import("../views/Detail"),
+  () => import("../views/AddBag"),
+  () => import("../views/Prices"),
+  () => import("../lib/db/rest"),
+  () => import("../lib/db/options"),
+];
+
 export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = parseDemoHash();
   let search = url?.search ?? "";
   let path = url ? (MOVED[url.pathname] ?? url.pathname) : "";
+  // Only phones stay on the Settings menu.
+  if (path === "/settings" && (globalThis.matchMedia?.("(min-width: 48rem)").matches ?? true)) path = "/settings/bags";
   if (url && isPublicRoute(url.pathname)) {
     const targetPath = url.pathname.replace(/\/+$/, "") || "/";
     location.replace(`${targetPath}${url.search}${url.hash}`);
@@ -85,7 +100,13 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
       const returnTo = safeOrderReturnPath(url!.searchParams.get("from"));
-      return { view: "Order", data: { ...(await loadOrderPage(db, OWNER_ID, path.slice(8))), returnTo } } as const;
+      return {
+        view: "Order",
+        data: {
+          ...(await loadOrderPage(db, OWNER_ID, path.slice(8), { coffeeNameEnabled: settings.coffee_name_enabled })),
+          returnTo,
+        },
+      } as const;
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);

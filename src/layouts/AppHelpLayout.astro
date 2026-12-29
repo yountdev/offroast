@@ -1,0 +1,12 @@
+---
+import "../styles/help.css";
+import App from "./App.astro";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<App {title}><slot /></App>

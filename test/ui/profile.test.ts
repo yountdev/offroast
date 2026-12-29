@@ -14,7 +14,7 @@ vi.mock("../../src/lib/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/lib/client")>();
   return { ...actual, ...client };
 });
-vi.mock("../../src/lib/confirm-identity", () => ({
+vi.mock("../../src/lib/confirm-identity.svelte", () => ({
   withRecentSignIn: (work: () => unknown) => work(),
 }));
 
@@ -36,7 +36,7 @@ afterEach(() => {
 describe("Profile email change", () => {
   it("resends a new code for the pending address without retyping it", async () => {
     const user = userEvent.setup();
-    render(Profile, { email: "old@example.com", timeZone: "America/Los_Angeles" });
+    render(Profile, { email: "old@example.com" });
 
     await user.click(screen.getByRole("button", { name: "Change email" }));
     await user.type(screen.getByLabelText(/New email/), "new@example.com");
@@ -73,7 +73,7 @@ describe("Profile email change", () => {
 
   it("recovers and keeps focus when a send or resend throws", async () => {
     const user = userEvent.setup();
-    render(Profile, { email: "old@example.com", timeZone: "America/Los_Angeles" });
+    render(Profile, { email: "old@example.com" });
     // Browsers drop focus from a disabled button; happy-dom doesn't.
     const drop = async () => {
       (document.activeElement as HTMLElement).blur();

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { actions } from "../lib/client";
-  import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity";
+  import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { guardUnsavedChanges } from "../lib/unsaved";
+  import DiscardConfirm from "./DiscardConfirm.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
@@ -26,7 +27,7 @@
 
   type PendingDiscard = { kind: "cancel"; id: string } | { kind: "rename"; passkey: Passkey };
 
-  let passkeys = $state<Passkey[]>([...initial]);
+  let passkeys = $state<Passkey[]>(untrack(() => [...initial]));
   let supported = $state(true);
   let busyAction = $state<"add" | "remove" | null>(null);
   let error = $state("");
@@ -249,22 +250,13 @@
             }}
           />
           {#if pendingDiscard}
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-            <span
-              class="flex flex-wrap items-center gap-2 font-ui text-ui"
-              role="group"
-              aria-labelledby="passkey-discard-label"
-              onkeydown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  dismissDiscard();
-                }
-              }}
-            >
-              <span id="passkey-discard-label" class="text-muted">Discard unsaved changes?</span>
-              <button class="btn btn-small btn-danger" type="button" onclick={confirmDiscard}>Discard</button>
-              <button bind:this={keepEditingBtn} class="btn btn-small btn-quiet" type="button" onclick={dismissDiscard}>Keep editing</button>
-            </span>
+            <DiscardConfirm
+              as="span"
+              labelId="passkey-discard-label"
+              onDiscard={confirmDiscard}
+              onKeepEditing={dismissDiscard}
+              bind:keepEditingBtn
+            />
           {:else}
             <button class="btn" type="submit">Save</button>
             <button bind:this={cancelRenameBtn} class="btn btn-quiet" type="button" onclick={() => cancelRename(passkey.id)}>Cancel</button>

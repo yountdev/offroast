@@ -359,10 +359,39 @@ describe("TagManager unsaved-change guard and inline confirmation", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep editing" }));
     expect(restInput.value).toBe("999");
 
-    // Confirming Discard switches to Sey and clears unsaved state
+    // Confirming Discard switches to Sey, focuses its name input, and clears unsaved state
     await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(hasUnsavedChanges()).toBe(false);
     expect(screen.getByLabelText("Sey minimum rest (days)")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+  });
+
+  it("restores focus when confirming Discard on active row collapse and family group collapse", async () => {
+    const user = userEvent.setup();
+    render(TagManager, { props: { options: noteOptions, list: "tasting_note" } });
+
+    const citrusToggle = screen.getByRole("button", { name: /Citrus/ });
+    await user.click(citrusToggle);
+    const bergamotToggle = screen.getByRole("button", { name: /Bergamot/ });
+    await user.click(bergamotToggle);
+
+    const nameInput = screen.getByLabelText("Name");
+    await user.type(nameInput, " Tea");
+    expect(hasUnsavedChanges()).toBe(true);
+
+    // Collapsing the active row and confirming Discard restores focus to the row toggle
+    await user.click(bergamotToggle);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    expect(document.activeElement).toBe(bergamotToggle);
+
+    // Re-open, dirty again, then collapse the parent family group and confirm Discard
+    await user.click(bergamotToggle);
+    await user.type(screen.getByLabelText("Name"), " Peel");
+    await user.click(citrusToggle);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    expect(document.activeElement).toBe(citrusToggle);
   });
 });
 
@@ -402,13 +431,22 @@ describe("TagManager with a save in flight or a filtered list", () => {
     });
   });
 
-  it("keeps a row with unsaved edits listed while searching", async () => {
+  it("keeps a row with unsaved edits listed while searching and falls back to toolbar on discard", async () => {
     const user = userEvent.setup();
     await openApril(user);
     await user.type(screen.getByLabelText("Name"), " Coffee");
-    await user.type(screen.getByRole("searchbox"), "Sey");
+    const searchInput = screen.getByRole("searchbox");
+    await user.type(searchInput, "Sey");
     await user.click(screen.getByRole("button", { name: /Sey/ }));
     expect(screen.getByRole("button", { name: "Keep editing" })).toBeTruthy();
+
+    // Dismiss and collapse the filtered-out dirty row instead, then confirm Discard
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /April/ }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    expect(screen.queryByRole("button", { name: /April/ })).toBeNull();
+    expect(document.activeElement).toBe(searchInput);
   });
 });
 
@@ -483,7 +521,7 @@ describe("Profile unsaved-change guard and inline confirmation", () => {
       unsavedDuringRefresh = hasUnsavedChanges();
     });
 
-    render(Profile, { props: { email: "old@example.com", timeZone: "America/Los_Angeles" } });
+    render(Profile, { props: { email: "old@example.com" } });
     expect(hasUnsavedChanges()).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Change email" }));

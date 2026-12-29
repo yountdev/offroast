@@ -112,20 +112,21 @@ describe("History search", () => {
     expect(go).toHaveBeenCalledWith("/all?q=ethi");
   });
 
-  it("toggles the More filters panel and closes an open filter sheet on select change", () => {
+  it("toggles the More filters panel and submits immediately on desktop select change", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <div id="history-filters" popover data-filter-sheet>
+      <dialog id="history-filters" open data-filter-sheet>
         <select name="state"><option value=""></option><option value="open">Open</option></select>
-        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters">More filters</button>
-        <div id="history-more-filters" data-more-panel class="sm:hidden"></div>
-      </div>
+        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+        <div id="history-more-filters" data-more-panel hidden></div>
+      </dialog>
     </form>`;
-    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
-    const hidePopover = vi.fn();
-    sheet.hidePopover = hidePopover;
-    const origMatches = sheet.matches.bind(sheet);
-    vi.spyOn(sheet, "matches").mockImplementation((sel) => (sel === ":popover-open" ? true : origMatches(sel)));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
 
     const stop = initHistory(go);
     const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
@@ -133,17 +134,98 @@ describe("History search", () => {
 
     moreBtn.click();
     expect(moreBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(morePanel.classList.contains("sm:hidden")).toBe(false);
+    expect(morePanel.hidden).toBe(false);
 
     moreBtn.click();
     expect(moreBtn.getAttribute("aria-expanded")).toBe("false");
-    expect(morePanel.classList.contains("sm:hidden")).toBe(true);
+    expect(morePanel.hidden).toBe(true);
 
     const select = document.querySelector("select")!;
     select.value = "open";
     select.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
     expect(go).toHaveBeenCalledWith("/all?state=open", { history: "push" });
+    stop();
+  });
+
+  it("keeps the mobile filter sheet open across multiple select changes until Apply filters is submitted", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog id="history-filters" open data-filter-sheet>
+        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+        <select name="roaster" class="text-muted"><option value=""></option><option value="1">Sey</option></select>
+        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+        <div id="history-more-filters" data-more-panel hidden>
+          <select name="caffeine" class="text-muted"><option value=""></option><option value="decaf">Decaf</option></select>
+        </div>
+        <a data-clear-filters class="hidden" href="/all">Clear</a>
+        <button type="submit" data-apply-filters>Apply filters</button>
+      </dialog>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
+
+    const stop = initHistory(go);
+    const stateSelect = form.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const roasterSelect = form.querySelector("select[name='roaster']") as unknown as HTMLSelectElement;
+    const caffeineSelect = form.querySelector("select[name='caffeine']") as unknown as HTMLSelectElement;
+    const moreLabel = form.querySelector<HTMLElement>("[data-more-filters-label]")!;
+    const clearLink = form.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).not.toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(stateSelect.classList.contains("border-ink")).toBe(true);
+    expect(clearLink.classList.contains("hidden")).toBe(false);
+
+    roasterSelect.value = "1";
+    roasterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    caffeineSelect.value = "decaf";
+    caffeineSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).not.toHaveBeenCalled();
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(moreLabel.textContent).toBe("More filters (1)");
+
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
+    expect(go).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledWith("/all?state=sealed&roaster=1&caffeine=decaf", { history: "push" });
+    stop();
+  });
+
+  it("restores staged mobile select values when the filter sheet is dismissed without applying", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog id="history-filters" open data-filter-sheet>
+        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+        <a data-clear-filters class="hidden" href="/all">Clear</a>
+      </dialog>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const stop = initHistory(go);
+    const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(stateSelect.value).toBe("sealed");
+    expect(clearLink.classList.contains("hidden")).toBe(false);
+
+    sheet.dispatchEvent(new Event("close"));
+
+    expect(stateSelect.value).toBe("");
+    expect(clearLink.classList.contains("hidden")).toBe(true);
+    expect(go).not.toHaveBeenCalled();
     stop();
   });
 
@@ -153,24 +235,27 @@ describe("History search", () => {
         <input type="search" name="q" />
         <span data-clear-all-slot></span>
       </form>
-      <div data-history-results><p>All bags</p></div>`;
+      <span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-history-status></span>
+      <div data-history-results data-history-summary="10 bags"><p>All bags</p></div>`;
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       redirected: false,
       text: async () =>
         `<span data-history-count>2 of 10 bags</span>
          <span data-clear-all-slot><a href="/all">Clear</a></span>
-         <div data-history-results><p>Filtered bags</p></div>`,
+         <div data-history-results data-history-summary="2 of 10 bags"><p>Filtered bags</p></div>`,
     });
     vi.stubGlobal("fetch", fetchMock);
     const replaceState = vi.spyOn(history, "replaceState").mockImplementation(() => {});
 
+    const status = document.querySelector<HTMLElement>("[data-history-status]")!;
     const stop = initHistory(go);
     const input = document.querySelector<HTMLInputElement>("input[type='search']")!;
     input.focus();
     input.value = "eth";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    vi.advanceTimersToNextFrame();
 
     expect(go).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -178,7 +263,114 @@ describe("History search", () => {
     expect(document.activeElement).toBe(input);
     expect(document.querySelector("[data-history-count]")?.textContent).toBe("2 of 10 bags");
     expect(document.querySelector("[data-history-results]")?.textContent).toBe("Filtered bags");
+    expect(document.querySelector("[data-history-status]")).toBe(status);
+    expect(status.textContent).toBe("2 of 10 bags");
     expect(replaceState).toHaveBeenCalledWith(history.state, "", "/all?q=eth");
+    replaceState.mockRestore();
+    stop();
+  });
+
+  it("announces filtered counts, zero-match states, cleared searches, and repeated identical counts in the persistent status region", async () => {
+    document.body.innerHTML = `<span data-history-count>10 bags</span>
+      <form data-autosubmit>
+        <input type="search" name="q" />
+        <span data-clear-all-slot></span>
+      </form>
+      <span role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-history-status></span>
+      <div data-history-results data-history-summary="10 bags"><p>All bags</p></div>`;
+
+    const responses = [
+      `<span data-history-count>2 of 10 bags</span>
+       <span data-clear-all-slot><a href="/all">Clear</a></span>
+       <div data-history-results data-history-summary="2 of 10 bags"><p>Two bags</p></div>`,
+      `<span data-history-count>2 of 10 bags</span>
+       <span data-clear-all-slot><a href="/all">Clear</a></span>
+       <div data-history-results data-history-summary="2 of 10 bags"><p>Still two bags</p></div>`,
+      `<span data-history-count>0 of 10 bags</span>
+       <span data-clear-all-slot><a href="/all">Clear</a></span>
+       <div data-history-results data-history-summary="No bags match these filters."><p>No bags match these filters.</p></div>`,
+      `<span data-history-count>0 of 10 bags</span>
+       <span data-clear-all-slot><a href="/all">Clear</a></span>
+       <div data-history-results data-history-summary="No bags match these filters."><p>No bags match these filters.</p></div>`,
+      `<span data-history-count>10 bags</span>
+       <span data-clear-all-slot></span>
+       <div data-history-results data-history-summary="10 bags"><p>All bags</p></div>`,
+    ];
+    let call = 0;
+    const fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      redirected: false,
+      text: async () => responses[call++]!,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const replaceState = vi.spyOn(history, "replaceState").mockImplementation(() => {});
+
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const status = document.querySelector<HTMLElement>("[data-history-status]")!;
+    const stop = initHistory(go);
+    const input = document.querySelector<HTMLInputElement>("input[type='search']")!;
+    input.focus();
+
+    const flushFrame = () => {
+      const cb = frames.shift();
+      expect(cb).toBeDefined();
+      cb!(16);
+    };
+
+    // 1. Filtered count
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(status.textContent).toBe("");
+    flushFrame();
+    expect(document.querySelector("[data-history-status]")).toBe(status);
+    expect(status.textContent).toBe("2 of 10 bags");
+
+    // 2. Repeated identical count clears and re-announces on next animation frame
+    input.value = "ethi";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(status.textContent).toBe("");
+    flushFrame();
+    expect(document.querySelector("[data-history-status]")).toBe(status);
+    expect(status.textContent).toBe("2 of 10 bags");
+
+    // 3. Zero-match state
+    input.value = "zzzz";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(status.textContent).toBe("");
+    flushFrame();
+    expect(status.textContent).toBe("No bags match these filters.");
+
+    // 4. Repeated zero-match state clears and re-announces on next animation frame
+    input.value = "zzzzz";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+    expect(status.textContent).toBe("");
+    flushFrame();
+    expect(status.textContent).toBe("No bags match these filters.");
+
+    // 5. Clearing search while focused announces restored total count
+    input.value = "";
+    input.dispatchEvent(new Event("search", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    });
+    await Promise.resolve();
+    expect(status.textContent).toBe("");
+    flushFrame();
+    expect(document.querySelector("[data-history-status]")).toBe(status);
+    expect(status.textContent).toBe("10 bags");
+
+    raf.mockRestore();
+    caf.mockRestore();
     replaceState.mockRestore();
     stop();
   });
@@ -229,11 +421,11 @@ describe("History search", () => {
 describe("History mobile filter button", () => {
   afterEach(cleanup);
 
-  const renderHistory = (search = "") => {
+  const renderHistory = (search = "", overrides: { totalCount?: number; filteredCount?: number } = {}) => {
     const data = {
       bags: [],
-      totalCount: 0,
-      filteredCount: 0,
+      totalCount: overrides.totalCount ?? 0,
+      filteredCount: overrides.filteredCount ?? 0,
       totalGrams: 0,
       gramsOnHand: 0,
       firstRoast: null,
@@ -264,13 +456,43 @@ describe("History mobile filter button", () => {
     render(History, { props: { data, search } as never });
   };
 
+  it("renders a persistent, initially empty status region outside results and exposes derived summary text", () => {
+    renderHistory("", { totalCount: 0, filteredCount: 0 });
+    const status = document.querySelector<HTMLElement>("[data-history-status]");
+    const results = document.querySelector<HTMLElement>("[data-history-results]");
+    expect(status).not.toBeNull();
+    expect(status!.getAttribute("role")).toBe("status");
+    expect(status!.getAttribute("aria-live")).toBe("polite");
+    expect(status!.getAttribute("aria-atomic")).toBe("true");
+    expect(status!.classList.contains("sr-only")).toBe(true);
+    expect(status!.textContent).toBe("");
+    expect(results?.contains(status)).toBe(false);
+    expect(results?.getAttribute("data-history-summary")).toBe("0 bags");
+
+    cleanup();
+    renderHistory("?q=eth", { totalCount: 10, filteredCount: 2 });
+    expect(document.querySelector("[data-history-status]")?.textContent).toBe("");
+    expect(document.querySelector("[data-history-results]")?.getAttribute("data-history-summary")).toBe("2 of 10 bags");
+
+    cleanup();
+    renderHistory("?q=zzz", { totalCount: 10, filteredCount: 0 });
+    expect(document.querySelector("[data-history-status]")?.textContent).toBe("");
+    expect(document.querySelector("[data-history-results]")?.getAttribute("data-history-summary")).toBe(
+      "No bags match these filters.",
+    );
+  });
+
   it("renders a filter icon button targeting the filter sheet without counting search text", () => {
     renderHistory("?q=sey");
     const button = screen.getByRole("button", { name: "Filters" });
-    expect(button.getAttribute("popovertarget")).toBe("history-filters");
+    expect(button.getAttribute("data-sheet-trigger")).toBe("history-filters");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("aria-controls")).toBe("history-filters");
     expect(button.textContent?.trim()).toBe("");
     const sheet = document.getElementById("history-filters");
-    expect(sheet?.hasAttribute("popover")).toBe(true);
+    expect(sheet?.tagName).toBe("DIALOG");
+    expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
+    expect(sheet?.getAttribute("aria-labelledby")).toBe("history-filters-title");
   });
 
   it("shows the active filter count across primary and secondary filters and preserves q when clearing filters", () => {
@@ -278,7 +500,50 @@ describe("History mobile filter button", () => {
     const button = screen.getByRole("button", { name: "Filters (2 active)" });
     expect(button.textContent?.trim()).toBe("2");
     const sheet = document.getElementById("history-filters")!;
-    const clearInSheet = sheet.querySelector<HTMLAnchorElement>("a[href*='/all']");
+    const clearInSheet = sheet.querySelector<HTMLAnchorElement>("a[data-clear-filters]");
     expect(clearInSheet?.getAttribute("href")).toBe("/all?q=washed");
+  });
+
+  it("collapses More filters by default and expands automatically when a secondary filter is active", () => {
+    renderHistory("?state=sealed");
+    const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
+    const morePanel = document.querySelector<HTMLElement>("[data-more-panel]")!;
+    expect(moreBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(morePanel.hidden).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>("[data-apply-filters]")?.textContent?.trim()).toBe(
+      "Apply filters",
+    );
+
+    cleanup();
+    renderHistory("?caffeine=decaf");
+    const expandedBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
+    const expandedPanel = document.querySelector<HTMLElement>("[data-more-panel]")!;
+    expect(expandedBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(expandedPanel.hidden).toBe(false);
+    expect(expandedBtn.textContent?.trim()).toBe("More filters (1)");
+  });
+
+  it("renders removable mobile active filter chips and a Clear link preserving q", () => {
+    renderHistory("?q=eth");
+    const emptyRow = document.querySelector<HTMLElement>("[data-active-filters]")!;
+    expect(emptyRow.classList.contains("hidden")).toBe(true);
+
+    cleanup();
+    renderHistory("?q=eth&state=sealed&roaster=1&page=2");
+    const chipRow = document.querySelector<HTMLElement>("[data-active-filters]")!;
+    expect(chipRow.classList.contains("hidden")).toBe(false);
+    expect(chipRow.textContent).toContain("State: Sealed");
+    expect(chipRow.textContent).toContain("Roaster: Sey");
+
+    const removeState = chipRow.querySelector<HTMLAnchorElement>("[data-remove-filter='state']")!;
+    expect(removeState.getAttribute("aria-label")).toBe("Remove State: Sealed filter");
+    expect(removeState.getAttribute("href")).toBe("/all?q=eth&roaster=1");
+
+    const removeRoaster = chipRow.querySelector<HTMLAnchorElement>("[data-remove-filter='roaster']")!;
+    expect(removeRoaster.getAttribute("aria-label")).toBe("Remove Roaster: Sey filter");
+    expect(removeRoaster.getAttribute("href")).toBe("/all?q=eth&state=sealed");
+
+    const clearChips = chipRow.querySelector<HTMLAnchorElement>("[data-clear-active-filters]")!;
+    expect(clearChips.getAttribute("href")).toBe("/all?q=eth");
   });
 });

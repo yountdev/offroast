@@ -1,8 +1,6 @@
-import { demo, route } from "../../lib/client";
+import { route } from "../../lib/client";
 
-/** The demo has no account. */
-export const SETTINGS_HOME = demo ? "/settings/general" : "/settings/account";
-export const navRoute = (href: string) => route(href === "/settings" ? SETTINGS_HOME : href);
+export const navRoute = (href: string) => route(href);
 
 export const TOP_LINKS = [
   { href: "/", label: "Queue" },
@@ -23,8 +21,11 @@ const MAIN_BASE =
 
 export const MAIN_CLASS = `${MAIN_BASE} pb-[calc(6rem+env(safe-area-inset-bottom))]`;
 
+const BAG_EDIT_PATH = /^\/bags\/[^/]+\/edit$/;
+
 export function hidesTabBar(path: string) {
-  return isOn(path, "/add");
+  const normalized = normalizePath(path);
+  return isOn(normalized, "/add") || BAG_EDIT_PATH.test(normalized);
 }
 
 export function mainClass(path: string) {

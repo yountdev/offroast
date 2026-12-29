@@ -11,12 +11,10 @@
     bag,
     imgSrc = null,
     alt = "",
-    disabled = false,
   }: {
     bag: Bag;
     imgSrc?: string | null;
     alt?: string;
-    disabled?: boolean;
   } = $props();
 
   let busyAction = $state<"pick" | "upload" | "remove" | null>(null);
@@ -31,7 +29,7 @@
   let removeTrigger = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
   let ownedObjectUrl: string | null = null;
-  const busy = $derived(disabled || busyAction !== null);
+  const busy = $derived(busyAction !== null);
   const photoAlt = $derived(alt || bag.name || "Bag photo");
 
   function revokeOwnedUrl() {

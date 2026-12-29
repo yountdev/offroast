@@ -1,0 +1,13 @@
+---
+import { env } from "cloudflare:workers";
+import BagSettings from "../../components/settings/BagSettings.svelte";
+import SettingsShell from "../../components/settings/SettingsShell.astro";
+import { getSettingsAndRest } from "../../lib/db/rest";
+
+const loaded = await getSettingsAndRest(env.DB, Astro.locals.session!.userId);
+const { settings } = loaded;
+---
+
+<SettingsShell page="bags" title="Bag settings" {loaded}>
+  <BagSettings client:load {settings} />
+</SettingsShell>

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ExportData from "../../src/components/ExportData.svelte";
@@ -6,7 +6,7 @@ import Passkeys from "../../src/components/Passkeys.svelte";
 import ConfirmIdentity from "../../src/components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 import Profile from "../../src/components/account/Profile.svelte";
-import * as confirmIdentity from "../../src/lib/confirm-identity";
+import * as confirmIdentity from "../../src/lib/confirm-identity.svelte";
 import { actions } from "../helpers/astro-actions";
 
 vi.mock("@simplewebauthn/browser", () => ({
@@ -163,7 +163,7 @@ describe("ConfirmIdentity focus recovery with withRecentSignIn", () => {
       });
 
       render(ConfirmIdentity, { props: { email: "a@example.com", hasPasskey: true } });
-      render(Profile, { props: { email: "a@example.com", timeZone: "America/New_York" } });
+      render(Profile, { props: { email: "a@example.com" } });
 
       await user.click(screen.getByRole("button", { name: "Change email" }));
       await user.type(screen.getByLabelText(/New email/i), "b@example.com");
@@ -320,26 +320,19 @@ describe("Persistent LiveStatus alerts and ARIA error bindings", () => {
     expect(codeInput.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("Profile uses persistent LiveStatus alerts and wires aria-invalid/aria-describedby for email, code, and time zone", async () => {
+  it("Profile uses persistent LiveStatus alerts and wires aria-invalid/aria-describedby for email and code", async () => {
     const user = userEvent.setup();
     accountMocks.requestEmailChange
       .mockResolvedValueOnce({ error: { message: "That address is already in use." } })
       .mockResolvedValueOnce({ data: { ok: true } });
     accountMocks.confirmEmailChange.mockResolvedValue({ error: { message: "Code expired." } });
-    accountMocks.setTimeZone
-      .mockResolvedValueOnce({ error: { message: "Unknown time zone." } })
-      .mockResolvedValueOnce({ data: { ok: true } });
 
-    const { container } = render(Profile, { props: { email: "a@example.com", timeZone: "America/New_York" } });
+    const { container } = render(Profile, { props: { email: "a@example.com" } });
 
     const emailAlert = container.querySelector("#profile-email-error")!;
-    const zoneAlert = container.querySelector("#time-zone-error")!;
     expect(emailAlert.getAttribute("role")).toBe("alert");
     expect(emailAlert.getAttribute("aria-live")).toBe("assertive");
     expect(emailAlert.classList.contains("sr-only")).toBe(true);
-    expect(zoneAlert.getAttribute("role")).toBe("alert");
-    expect(zoneAlert.getAttribute("aria-live")).toBe("assertive");
-    expect(zoneAlert.classList.contains("sr-only")).toBe(true);
 
     // Email step error
     await user.click(screen.getByRole("button", { name: "Change email" }));
@@ -370,23 +363,6 @@ describe("Persistent LiveStatus alerts and ARIA error bindings", () => {
     expect(codeInput.getAttribute("aria-invalid")).toBe("true");
     expect(codeInput.getAttribute("aria-describedby")).toBe("profile-email-error");
     expect(container.querySelector("#profile-email-error")).toBe(emailAlert);
-
-    // Time zone select error and clear
-    const zoneSelect = screen.getByLabelText(/Time zone/i);
-    expect(zoneSelect.getAttribute("aria-invalid")).toBeNull();
-    expect(zoneSelect.getAttribute("aria-describedby")).toBeNull();
-
-    await fireEvent.change(zoneSelect, { target: { value: "America/Los_Angeles" } });
-    await waitFor(() => expect(zoneAlert.textContent).toBe("Unknown time zone."));
-    expect(zoneAlert.classList.contains("sr-only")).toBe(false);
-    expect(zoneSelect.getAttribute("aria-invalid")).toBe("true");
-    expect(zoneSelect.getAttribute("aria-describedby")).toBe("time-zone-error");
-    expect(container.querySelector("#time-zone-error")).toBe(zoneAlert);
-
-    await fireEvent.change(zoneSelect, { target: { value: "America/Chicago" } });
-    await waitFor(() => expect(zoneAlert.textContent).toBe(""));
-    expect(zoneSelect.getAttribute("aria-invalid")).toBeNull();
-    expect(zoneSelect.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("DeleteAccount uses a persistent LiveStatus alert and wires aria-invalid/aria-describedby on confirmation input", async () => {

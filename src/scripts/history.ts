@@ -1,4 +1,5 @@
 import { demo, route } from "../lib/client";
+import { announceInRegion } from "../lib/live-region";
 import { safeGetJson, safeRemoveItem, safeSetItem } from "../lib/storage";
 import { initBagRowTags } from "./bag-row-tags";
 
@@ -25,10 +26,54 @@ export function initHistory(go: Go = reload) {
   document.querySelectorAll<HTMLFormElement>("form[data-autosubmit]").forEach((form) => {
     const search = form.querySelector<HTMLInputElement>("input[type='search']");
     const sheet = form.querySelector<HTMLElement>("[data-filter-sheet]");
+    const moreToggle = form.querySelector<HTMLButtonElement>("[data-more-filters]");
+    const moreLabel = form.querySelector<HTMLElement>("[data-more-filters-label]");
+    const morePanel = form.querySelector<HTMLElement>("[data-more-panel]");
+    const sheetSelects = [...form.querySelectorAll("[data-filter-sheet] select")] as unknown as HTMLSelectElement[];
+    const initialValues = new Map(sheetSelects.map((el) => [el, el.value]));
+    let applying = false;
+
     const closeSheet = () => {
-      if (sheet?.matches(":popover-open")) sheet.hidePopover();
+      if (sheet instanceof HTMLDialogElement && sheet.open) sheet.close("navigate");
     };
     const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
+    const isDesktop = () => desktop === null || desktop.matches;
+
+    const syncSelectStyle = (el: HTMLSelectElement) => {
+      const active = el.value.trim().length > 0;
+      el.classList.toggle("border-ink", active);
+      el.classList.toggle("bg-sunken", active);
+      el.classList.toggle("font-semibold", active);
+      el.classList.toggle("text-ink", active);
+      el.classList.toggle("text-muted", !active);
+    };
+
+    const syncStagedSheetState = () => {
+      let stagedTotal = 0;
+      let stagedSecondary = 0;
+      for (const el of sheetSelects) {
+        syncSelectStyle(el);
+        if (el.value.trim()) {
+          stagedTotal += 1;
+          if (morePanel?.contains(el)) stagedSecondary += 1;
+        }
+      }
+      if (moreLabel) {
+        moreLabel.textContent = stagedSecondary > 0 ? `More filters (${stagedSecondary})` : "More filters";
+      }
+      const sheetClear = form.querySelector<HTMLElement>("[data-clear-filters]");
+      if (sheetClear) {
+        sheetClear.classList.toggle("hidden", stagedTotal === 0);
+      }
+    };
+
+    const restoreStagedSelects = () => {
+      for (const el of sheetSelects) {
+        el.value = initialValues.get(el) ?? "";
+      }
+      syncStagedSheetState();
+    };
+
     if (desktop && sheet) {
       desktop.addEventListener(
         "change",
@@ -39,22 +84,42 @@ export function initHistory(go: Go = reload) {
       );
     }
     sheet?.addEventListener(
+      "close",
+      () => {
+        if (!applying) {
+          restoreStagedSelects();
+        }
+        applying = false;
+      },
+      { signal },
+    );
+    sheet?.addEventListener(
       "click",
       (event) => {
-        if ((event.target as Element | null)?.closest("a")) closeSheet();
+        const link = (event.target as Element | null)?.closest("a");
+        if (!link) return;
+        if (link.hasAttribute("data-clear-filters")) {
+          const hasCommittedFilter = [...initialValues.values()].some((v) => v.trim().length > 0);
+          if (!hasCommittedFilter) {
+            event.preventDefault();
+            restoreStagedSelects();
+            closeSheet();
+            return;
+          }
+          applying = true;
+        }
+        closeSheet();
       },
       { signal },
     );
 
-    const moreToggle = form.querySelector<HTMLButtonElement>("[data-more-filters]");
-    const morePanel = form.querySelector<HTMLElement>("[data-more-panel]");
     if (moreToggle && morePanel) {
       moreToggle.addEventListener(
         "click",
         () => {
           const open = moreToggle.getAttribute("aria-expanded") === "true";
           moreToggle.setAttribute("aria-expanded", String(!open));
-          morePanel.classList.toggle("sm:hidden", open);
+          morePanel.hidden = open;
         },
         { signal },
       );
@@ -120,9 +185,15 @@ export function initHistory(go: Go = reload) {
         const nextHref = doc.querySelector<HTMLAnchorElement>("[data-clear-filters]")?.getAttribute("href");
         const curSheetClear = form.querySelector<HTMLAnchorElement>("[data-clear-filters]");
         if (nextHref && curSheetClear) curSheetClear.setAttribute("href", nextHref);
+        const nextChips = doc.querySelector("[data-active-filters]");
+        const curChips = form.querySelector("[data-active-filters]");
+        if (nextChips && curChips) curChips.replaceWith(nextChips);
         stopRowTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
         currentSearch = next;
         history.replaceState(history.state, "", target);
+        const message =
+          nextResults.getAttribute("data-history-summary")?.trim() || nextCount?.textContent?.trim() || "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
         remember(new URLSearchParams(next).get("q") ?? "");
@@ -139,7 +210,10 @@ export function initHistory(go: Go = reload) {
       }
       params.delete("page");
       const next = params.toString();
-      if (next === currentSearch) return;
+      if (next === currentSearch) {
+        if (!typed) closeSheet();
+        return;
+      }
       const target = route("/all" + (next ? "?" + next : ""));
       if (typed && !demo && document.querySelector("[data-history-results]")) {
         void liveSwap(target, next);
@@ -147,6 +221,7 @@ export function initHistory(go: Go = reload) {
       }
       if (typed) remember(params.get("q") ?? "");
       else {
+        applying = sheet instanceof HTMLDialogElement && sheet.open;
         safeRemoveItem(FOCUS_KEY);
         closeSheet();
       }
@@ -156,7 +231,13 @@ export function initHistory(go: Go = reload) {
     form.addEventListener(
       "change",
       (event) => {
-        if ((event.target as HTMLElement).tagName === "SELECT") submit();
+        const target = event.target as HTMLElement;
+        if (target.tagName !== "SELECT") return;
+        if (!isDesktop() && sheet?.contains(target)) {
+          syncStagedSheetState();
+          return;
+        }
+        submit();
       },
       { signal },
     );

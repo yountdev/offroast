@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bag } from "../../src/lib/db/bags";
 import type { DetailData } from "../../src/views/Detail";
@@ -107,6 +108,57 @@ describe("Detail image attachment", () => {
     expect(frame.style.backgroundColor).toBe(matched ? "rgb(120, 120, 120)" : "");
   });
 
+  it("skips edge-color matching in dark mode and toggles on theme changes without reloading", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(600);
+    const pixels = new Uint8ClampedArray(64 * 64 * 4).fill(120);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: pixels }),
+    } as unknown as CanvasRenderingContext2D);
+
+    const darkMql = Object.assign(new EventTarget(), {
+      media: "(prefers-color-scheme: dark)",
+      matches: true,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+    });
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        (query === "(prefers-color-scheme: dark)"
+          ? darkMql
+          : Object.assign(new EventTarget(), {
+              media: query,
+              matches: false,
+              addListener: vi.fn(),
+              removeListener: vi.fn(),
+              onchange: null,
+            })) as unknown as MediaQueryList,
+    );
+
+    const { container } = render(Detail, { props: { data: detailData() } });
+    const frame = container.querySelector("figure")!;
+    expect(frame.classList.contains("matched")).toBe(false);
+    expect(frame.style.backgroundColor).toBe("");
+
+    darkMql.matches = false;
+    darkMql.dispatchEvent(new Event("change"));
+    await tick();
+
+    expect(frame.classList.contains("matched")).toBe(true);
+    expect(frame.style.backgroundColor).toBe("rgb(120, 120, 120)");
+
+    darkMql.matches = true;
+    darkMql.dispatchEvent(new Event("change"));
+    await tick();
+
+    expect(frame.classList.contains("matched")).toBe(false);
+    expect(frame.style.backgroundColor).toBe("");
+  });
+
   it("immediately hides already-cached broken images", () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
@@ -162,5 +214,90 @@ describe("Detail image attachment", () => {
 
     expect(removeSpy).toHaveBeenCalledWith("load", expect.any(Function));
     expect(removeSpy).toHaveBeenCalledWith("error", expect.any(Function));
+  });
+
+  it("applies columns when hasDetails is truthy and solo when falsy", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
+
+    const withDetails = render(Detail, { props: { data: detailData() } });
+    const columnsGrid = withDetails.container.querySelector(".columns");
+    expect(columnsGrid).not.toBeNull();
+    expect(columnsGrid?.classList.contains("solo")).toBe(false);
+    expect(columnsGrid?.classList.contains("grid")).toBe(true);
+    expect(withDetails.container.querySelector(".solo")).toBeNull();
+    withDetails.unmount();
+
+    const minimalBag: Bag = {
+      ...sampleBag,
+      origin: null,
+      region: null,
+      producer: null,
+      farm: null,
+      processing: [],
+      varietals: [],
+      tasting_notes: [],
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      product_url: null,
+    };
+    const withoutDetails = render(Detail, {
+      props: { data: { ...detailData(null), bag: minimalBag } },
+    });
+    const soloGrid = withoutDetails.container.querySelector(".solo");
+    expect(soloGrid).not.toBeNull();
+    expect(soloGrid?.classList.contains("columns")).toBe(false);
+    expect(soloGrid?.classList.contains("grid")).toBe(true);
+    expect(withoutDetails.container.querySelector(".columns")).toBeNull();
+  });
+});
+
+describe("Detail photo lightbox", () => {
+  it("renders a visible close button, dismisses on button or backdrop click, and uses a warm espresso backdrop", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+
+    const { container } = render(Detail, { props: { data: detailData() } });
+    const dialog = container.querySelector("dialog");
+    expect(dialog).not.toBeNull();
+    if (!dialog) return;
+
+    const showModal = vi.fn();
+    const close = vi.fn();
+    dialog.showModal = showModal;
+    dialog.close = close;
+
+    const enlargeButton = container.querySelector<HTMLButtonElement>('button[aria-label="Enlarge bag photo"]');
+    expect(enlargeButton).not.toBeNull();
+    if (enlargeButton) await fireEvent.click(enlargeButton);
+    expect(showModal).toHaveBeenCalledTimes(1);
+
+    const closeButton = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close photo"]');
+    const photo = dialog.querySelector<HTMLImageElement>("img");
+    expect(closeButton).not.toBeNull();
+    expect(photo).not.toBeNull();
+    if (!closeButton || !photo) return;
+
+    expect(closeButton.contains(photo)).toBe(false);
+    expect(closeButton.querySelector('[data-icon="x"]')).not.toBeNull();
+    expect(closeButton.className).toContain("min-h-11");
+    expect(closeButton.className).toContain("min-w-11");
+    expect(closeButton.className).toContain("rounded-md");
+    expect(closeButton.className).toContain("border-line");
+    expect(closeButton.className).toContain("bg-surface");
+    expect(closeButton.className).toContain("text-ink");
+    expect(closeButton.className).toContain("shadow-float");
+
+    expect(dialog.className).not.toContain("backdrop:bg-black/70");
+    expect(dialog.className).toContain("backdrop:bg-[rgb(20_18_16/0.72)]");
+
+    await fireEvent.click(photo);
+    expect(close).not.toHaveBeenCalled();
+
+    await fireEvent.click(dialog);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(closeButton);
+    expect(close).toHaveBeenCalledTimes(2);
   });
 });

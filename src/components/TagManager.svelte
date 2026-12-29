@@ -2,12 +2,13 @@
   import { actions, demo, route } from "../lib/client";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import { guardUnsavedChanges } from "../lib/unsaved";
   import { FAMILIES, type Family } from "../shared/enums";
   import type { MergeUndo } from "../shared/schemas";
+  import DiscardConfirm from "./DiscardConfirm.svelte";
   import Icon from "./Icon.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import SearchField from "./SearchField.svelte";
@@ -143,8 +144,26 @@
   }
 
   function perform(action: PendingDiscard) {
-    if (action.kind === "toggle") applyToggle(action.row);
-    else applyToggleGroup(action.family);
+    if (action.kind === "toggle") {
+      applyToggle(action.row);
+      if (expanded === action.row.id) {
+        void focusFirstAfterTick(() => panelEl?.querySelector<HTMLElement>(`#edit-${action.row.id}`));
+      } else {
+        void restoreFocus(
+          () => panelEl?.querySelector<HTMLElement>(`[data-row-toggle="${action.row.id}"]`),
+          () =>
+            panelEl?.querySelector<HTMLElement>(`#family-${groupKey(action.row.family)} button`) ??
+            firstFocusable(toolbarEl) ??
+            emptyEl,
+        );
+      }
+    } else {
+      applyToggleGroup(action.family);
+      void restoreFocus(
+        () => panelEl?.querySelector<HTMLElement>(`#family-${groupKey(action.family)} button`),
+        () => firstFocusable(toolbarEl) ?? emptyEl,
+      );
+    }
   }
 
   $effect(() => guardUnsavedChanges(() => renameDirty));
@@ -471,22 +490,14 @@
     {#if open}
       <div id={`edit-${row.id}`} class={`grid gap-4 border-t border-line bg-sunken/40 py-4 ${nested ? "pr-4 pl-9 sm:pr-5 sm:pl-10" : "px-4 sm:px-5"}`}>
         {#if pendingDiscard && !waiting}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <div
-            class="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 font-ui text-ui"
-            role="group"
-            aria-labelledby={`discard-tag-${row.id}`}
-            onkeydown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                dismissDiscard();
-              }
-            }}
-          >
-            <span id={`discard-tag-${row.id}`} class="text-muted">Discard unsaved changes?</span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={confirmDiscard}>Discard</button>
-            <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
-          </div>
+          <DiscardConfirm
+            labelId={`discard-tag-${row.id}`}
+            class="rounded-md border border-line bg-surface px-3 py-2"
+            disabled={busy}
+            onDiscard={confirmDiscard}
+            onKeepEditing={dismissDiscard}
+            bind:keepEditingBtn
+          />
         {/if}
         <form
           class="editor-field"

@@ -1,4 +1,6 @@
 ---
+import Icon from "../Icon.svelte";
+
 interface Props {
   align?: "left" | "right";
 }
@@ -10,7 +12,7 @@ const { align = "right" } = Astro.props;
   <label for="help-search" class="sr-only">Search help</label>
   <span class="relative flex max-w-none! min-w-[min(12rem,100%)] flex-[1_1_14rem] items-center">
     <span class="pointer-events-none absolute left-3 inline-flex text-muted">
-      <span aria-hidden="true" class="icon-[ph--magnifying-glass-bold] shrink-0" style="font-size:16px"></span>
+      <Icon name="magnifying-glass" size={16} />
     </span>
     <input
       id="help-search"

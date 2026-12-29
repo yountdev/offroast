@@ -4,7 +4,31 @@ import { shrinkPhoto } from "./shrink-photo";
 
 const UPLOAD_CONCURRENCY = 4;
 
+export const DEMO_IMPORT_EXCLUDED_NOTE = "Orders, prices and demo settings stay behind.";
+
 export type ImportAddedResult = { ok: true; count: number; missed: number } | { ok: false; error: string };
+
+/** Formats the partial-import warning when one or more demo bag photos fail to upload. */
+export function missedPhotosMessage(missed: number): string {
+  return `Your bags are here, but ${missed === 1 ? "a photo" : `${missed} photos`} didn’t copy. You can add ${missed === 1 ? "it" : "them"} from each bag’s page.`;
+}
+
+/**
+ * Lazily loads browser-saved demo bags, bounding the read so a slow WASM/IndexedDB
+ * load never holds up the account UI. Returns null on timeout or error.
+ */
+export async function loadAddedBags(timeoutMs = 10_000): Promise<AddedBags | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = import("../demo/added").then((demo) => demo.readAddedBags()).catch(() => null);
+  const limit = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    return await Promise.race([read, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Copies demo bags into the signed-in account and uploads any saved browser photos

@@ -27,8 +27,8 @@
 {#snippet rowBody(bar: RoasterBar)}
   <span
     class={bar.id !== null
-      ? "break-words decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
-      : "break-words"}>{bar.name}</span
+      ? "wrap-break-word decoration-line decoration-1 underline-offset-[0.2em] group-hover:underline group-data-on:underline group-focus-visible:underline"
+      : "wrap-break-word"}>{bar.name}</span
   >
   <span class="inline-flex items-center justify-end gap-1 text-right tabular-nums text-muted @xl:col-start-3 @xl:row-start-1">
     <span>{bar.total}</span>

@@ -1,22 +1,15 @@
 ---
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
-import FeedbackLinks from "../../components/FeedbackLinks.astro";
-import ExportData from "../../components/ExportData.svelte";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { listPasskeys, passkeyAccount } from "../../lib/auth/passkeys";
 import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../components/account/DeleteAccount.svelte";
-import DeletedBags from "../../components/account/DeletedBags.svelte";
 import Devices from "../../components/account/Devices.svelte";
-import ImportDemoBags from "../../components/account/ImportDemoBags.svelte";
 import Profile from "../../components/account/Profile.svelte";
 import { accountOverview } from "../../lib/auth/account";
 import type { SecurityEvent } from "../../lib/auth/events";
-import { listDeletedBags } from "../../lib/db/trash";
-import { todayIn } from "../../shared/dates";
-import { getSettings } from "../../lib/db/stats";
 
 const signedOut = Astro.getActionResult(actions.auth.signOut) ?? Astro.getActionResult(actions.auth.signOutEverywhere);
 if (signedOut?.data) return Astro.redirect("/login", 303);
@@ -24,22 +17,15 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, { name: passkeyName }, account, deleted, settings] = await Promise.all([
+const [passkeys, { name: passkeyName }, account] = await Promise.all([
   listPasskeys(env.DB, userId),
   passkeyAccount(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
-  listDeletedBags(env.DB, userId),
-  getSettings(env.DB, userId),
 ]);
 
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });
 const moment = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone });
 const devices = account.devices.map(({ id, label, current, lastUsedAt }) => ({ id, label, current, active: day.format(new Date(lastUsedAt)) }));
-const deletedBags = deleted.map((b) => ({
-  id: b.id,
-  title: b.name || b.origin || "Unnamed bag",
-  detail: `${b.roaster ? `${b.roaster}, deleted` : "Deleted"} ${day.format(new Date(b.deleted_at))}`,
-}));
 const EVENTS: Record<SecurityEvent, string> = {
   signin_passkey: "Signed in with a passkey",
   signin_email: "Signed in by email",
@@ -51,28 +37,17 @@ const EVENTS: Record<SecurityEvent, string> = {
 };
 ---
 
-<SettingsShell page="account" title="Account settings" {settings}>
+<SettingsShell page="account" title="Account settings">
   <ConfirmIdentity client:load email={account.email} hasPasskey={passkeys.length > 0} />
 
   <section id="profile" class="settings-section">
     <h2>Profile</h2>
-    <Profile client:load email={account.email} timeZone={account.timeZone} />
+    <Profile client:load email={account.email} />
   </section>
 
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
     <Passkeys client:load initial={passkeys} accountName={passkeyName} prompt={fromEmail} />
-  </section>
-
-  <section id="export" class="settings-section">
-    <h2>Data</h2>
-    <ExportData client:visible today={todayIn(timeZone)} />
-    <ImportDemoBags client:idle />
-  </section>
-
-  <section id="deleted" class="settings-section">
-    <h2>Recently deleted</h2>
-    <DeletedBags client:visible initial={deletedBags} />
   </section>
 
   <section id="devices" class="settings-section">
@@ -94,12 +69,6 @@ const EVENTS: Record<SecurityEvent, string> = {
         </ul>
       </details>
     )}
-  </section>
-
-  <section id="feedback" class="settings-section">
-    <h2>Feedback</h2>
-    <p class="settings-intro">Both open GitHub, where you'll need an account.</p>
-    <FeedbackLinks />
   </section>
 
   <section id="sign-out" class="settings-section">
@@ -143,4 +112,7 @@ const EVENTS: Record<SecurityEvent, string> = {
 <script>
   import { clearNoteDraftsOnSignOut } from "../../lib/note-drafts";
   clearNoteDraftsOnSignOut();
+
+  // Export and Recently deleted used to be here.
+  if (location.hash === "#export" || location.hash === "#deleted") location.replace(`/settings/data${location.hash}`);
 </script>

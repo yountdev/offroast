@@ -2,6 +2,7 @@
   import FieldStatus from "../FieldStatus.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import Icon from "../Icon.svelte";
+  import { showSettingsValue } from "../../lib/settings-value";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { tick, untrack } from "svelte";
@@ -76,6 +77,7 @@
         return;
       }
       enabled = next;
+      showSettingsValue("rest", next);
     } catch (err) {
       toggleError = err instanceof Error ? err.message : "Couldn’t update rest windows.";
     } finally {
@@ -190,15 +192,17 @@
   <p class="settings-intro">
     When each roast level is ready, at its best, and starting to fade.
   </p>
-  <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
-    <span class="mt-0.5 text-accent"><Icon name="hourglass" size={22} /></span>
-    <div>
-      <p class="m-0 text-panel font-semibold">Rest windows are rough estimates, not a measure of your coffee.</p>
-      <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">
-        They come from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. The only way to know when a coffee is at its best is to taste it. Rest windows are off by default, and you can turn them on below.
-      </p>
+  {#if !enabled}
+    <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
+      <span class="mt-0.5 text-accent"><Icon name="hourglass" size={22} /></span>
+      <div>
+        <p class="m-0 text-panel font-semibold">Rest windows are rough estimates, not a measure of your coffee.</p>
+        <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">
+          They come from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. The only way to know when a coffee is at its best is to taste it. Rest windows are off by default, and you can turn them on below.
+        </p>
+      </div>
     </div>
-  </div>
+  {/if}
   <div class="settings-panel">
     <div class="settings-row">
       <div class="settings-row-text">

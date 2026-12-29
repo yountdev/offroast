@@ -2,6 +2,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { NETWORK_ERROR, actions, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
+  import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
   import { deviceToday } from "../../lib/device-today.svelte";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
@@ -119,19 +120,6 @@
     }
   }
 
-  function positionMenu(popover: HTMLElement, trigger: HTMLElement) {
-    const r = trigger.getBoundingClientRect();
-    const width = popover.offsetWidth;
-    const height = popover.offsetHeight;
-    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
-    const bar = document.querySelector<HTMLElement>("[data-tabbar]");
-    const floor =
-      bar && getComputedStyle(bar).display !== "none" ? bar.getBoundingClientRect().top : window.innerHeight;
-    const below = r.bottom + 4 + height <= floor - 8;
-    popover.style.left = `${left}px`;
-    popover.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - height)}px`;
-  }
-
   function onMenuToggle(event: Event) {
     const open = (event as ToggleEvent).newState === "open";
     menuOpen = open;
@@ -141,7 +129,7 @@
       }
       return;
     }
-    if (menuEl && menuButtonEl) positionMenu(menuEl, menuButtonEl);
+    if (menuEl && menuButtonEl) positionBagMenu(menuEl, menuButtonEl);
     menuEl?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
   }
 
@@ -154,22 +142,7 @@
       menuButtonEl?.focus();
       return;
     }
-    const items = [...menuEl.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
-    if (!items.length) return;
-    const idx = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      items[(idx + 1) % items.length]?.focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      items[(idx - 1 + items.length) % items.length]?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    }
+    handleBagMenuKeydown(menuEl, event);
   }
 
   function startEditFreeze(f: Freeze) {
@@ -365,7 +338,7 @@
       ontoggle={onMenuToggle}
       onkeydown={onMenuKeydown}
     >
-      <p id={`${menuId}-title`} class="bag-menu-title">{fullTitle}</p>
+      <p id={`${menuId}-title`} role="presentation" class="bag-menu-title">{fullTitle}</p>
       {#if editInMenu}
         <a role="menuitem" class="bag-menu-item no-underline" href={route(`/bags/${bag.id}/edit`)}>
           <Icon name="pencil-simple" size={16} /> Edit
@@ -506,7 +479,7 @@
           </li>
         {/each}
       </ul>
-      {#if bag.state !== "empty" && bag.days_open}
+      {#if bag.state === "open" && bag.days_open}
         <div class="relative mt-3 border-t border-line pt-2">
           <span class="{gapLabel} left-3 top-0">{plural(bag.days_open, "day")} open</span>
         </div>

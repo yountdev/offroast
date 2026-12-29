@@ -6,6 +6,20 @@ export function isHelpPath(pathname: string): boolean {
   return normalized === "/help" || normalized.startsWith("/help/");
 }
 
+export function isInternalRoute(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  return normalized === "/queue" || normalized === "/in" || normalized.startsWith("/in/");
+}
+
+export function signedInRewritePath(pathname: string): string | null {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  if (normalized === "/") return "/queue";
+  if ((isHelpPath(normalized) && !normalized.endsWith(".md")) || OPEN_PAGES.has(normalized)) {
+    return `/in${normalized}`;
+  }
+  return null;
+}
+
 export function isPublicRoute(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
   let pathname: string;
