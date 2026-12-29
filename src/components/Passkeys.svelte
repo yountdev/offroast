@@ -1,6 +1,6 @@
 <script lang="ts">
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { actions } from "../lib/client";
   import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
@@ -27,7 +27,7 @@
 
   type PendingDiscard = { kind: "cancel"; id: string } | { kind: "rename"; passkey: Passkey };
 
-  let passkeys = $state<Passkey[]>([...initial]);
+  let passkeys = $state<Passkey[]>(untrack(() => [...initial]));
   let supported = $state(true);
   let busyAction = $state<"add" | "remove" | null>(null);
   let error = $state("");
