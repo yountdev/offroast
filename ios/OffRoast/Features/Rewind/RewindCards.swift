@@ -42,7 +42,7 @@ private struct RewindEntrance: ViewModifier {
     let kind: Kind
     var delay = 0.0
 
-    @Environment(\.isRewindActive) private var isActive
+    @Environment(\.isRewindOnScreen) private var isOnScreen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
 
@@ -53,11 +53,11 @@ private struct RewindEntrance: ViewModifier {
             .scaleEffect(y: kind == .growUp && !done ? 0.001 : 1, anchor: .bottom)
             .opacity(kind == .rise && !done ? 0 : 1)
             .offset(y: kind == .rise && !done ? 10 : 0)
-            // A card you leave keeps its contents until it has slid away, then resets for the next visit.
-            .task(id: isActive) {
-                if isActive {
+            // It only resets once the card is out of sight, so nothing you can see ever blanks.
+            .onChange(of: isOnScreen, initial: true) {
+                if isOnScreen {
                     withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.55).delay(delay)) { isShown = true }
-                } else if (try? await Task.sleep(for: .seconds(0.6))) != nil {
+                } else {
                     isShown = false
                 }
             }

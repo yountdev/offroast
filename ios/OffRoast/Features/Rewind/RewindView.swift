@@ -49,6 +49,7 @@ struct RewindView: View {
     @State private var guess: Int?
     @State private var spending: SpendRows?
     @State private var isAdding = false
+    @State private var onScreen: Set<RewindSlide> = []
     @State private var controlsHeight: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
 
@@ -91,20 +92,29 @@ struct RewindView: View {
                     if report.availableYears.count > 1 { years(report) }
                     progress(slides, index: index)
                     ZStack(alignment: .bottom) {
-                        TabView(selection: $slide) {
-                            ForEach(slides) { item in
-                                ScrollView {
-                                    card(item, report: report, spend: spend)
-                                        .environment(\.isRewindActive, item == slides[index])
-                                        .padding(.horizontal)
-                                        .padding(.vertical, 12)
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(slides) { item in
+                                    ScrollView {
+                                        card(item, report: report, spend: spend)
+                                            .environment(\.isRewindOnScreen, onScreen.contains(item))
+                                            .padding(.horizontal)
+                                            .padding(.vertical, 12)
+                                    }
+                                    // The end of a card can scroll clear of the floating buttons.
+                                    .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
+                                    .containerRelativeFrame(.horizontal)
+                                    .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+                                        if isVisible { onScreen.insert(item) } else { onScreen.remove(item) }
+                                    }
+                                    .id(item)
                                 }
-                                // The end of a card can scroll clear of the floating buttons.
-                                .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
-                                .tag(item)
                             }
+                            .scrollTargetLayout()
                         }
-                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .scrollTargetBehavior(.paging)
+                        .scrollPosition(id: Binding(get: { slide }, set: { if let next = $0 { slide = next } }))
+                        .scrollIndicators(.hidden)
                         .ignoresSafeArea(edges: .bottom)
                         // Cards fade out under the chapter bar instead of being cut off.
                         .mask {
@@ -216,18 +226,13 @@ struct RewindView: View {
             .disabled(index == 0)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(spacing: 0) {
-                Text("\(index + 1) / \(slides.count)")
-                    .brandFont(.subheadline, monospacedDigits: true)
-                Text(slides[index].label)
-                    .brandFont(.footnote)
-                    .foregroundStyle(Color.inkMuted)
-            }
-            .fixedSize()
-            .padding(.horizontal, 16)
-            .padding(.vertical, 5)
-            .glassEffect(.regular, in: .capsule)
-            .accessibilityElement(children: .combine)
+            Text("\(index + 1) / \(slides.count)")
+                .brandFont(.subheadline, monospacedDigits: true)
+                .fixedSize()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityLabel("\(index + 1) of \(slides.count), \(slides[index].label)")
 
             // Both stay in place: swapping one for the other mid-slide cancels the slide.
             ZStack(alignment: .trailing) {
@@ -317,6 +322,6 @@ private struct TrailingIconLabelStyle: LabelStyle {
 }
 
 extension EnvironmentValues {
-    /// True for the card on screen, so its animations play when you reach it.
-    @Entry var isRewindActive = true
+    /// True while any of the card shows, so its animations play as it arrives.
+    @Entry var isRewindOnScreen = true
 }
