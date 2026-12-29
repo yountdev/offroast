@@ -67,9 +67,11 @@ final class QueueUITests: XCTestCase {
 
     @MainActor
     func testTabs() throws {
-        for (tab, title) in [("Stats", "Stats"), ("History", "History"), ("Settings", "Settings"), ("Queue", "Queue")] {
+        for (tab, title) in [("Stats", "Stats"), ("History", "History"), ("Queue", "Queue")] {
             app.tabBars.buttons[tab].tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), tab)
         }
+        app.buttons["settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 }
