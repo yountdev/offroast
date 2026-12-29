@@ -22,7 +22,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           case "$TITLE" in
-            feat:*|feat\(*) ;;
+            feat:*|feat!:*|feat\(*) ;;
             *) echo "Not a feat PR, skipping."; exit 0 ;;
           esac
           case ",$LABELS," in
