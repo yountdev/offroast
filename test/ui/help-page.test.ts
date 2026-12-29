@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import HelpNav from "../../src/components/help/HelpNav.svelte";
 import { HELP_GROUPS, HELP_TOPICS } from "../../src/components/help/topics";
-import { initHelpSearch } from "../../src/scripts/help-search";
+import { initHelpSearch, snippet } from "../../src/scripts/help-search";
 
 const HELP_SEARCH_HTML = `
   <div class="relative font-ui" role="search" data-help-search>
@@ -234,6 +234,143 @@ describe("help-search", () => {
         const region = document.querySelector('[role="search"] [data-search-results]');
         expect(region?.querySelector("ul a")).not.toBeNull();
       });
+    } finally {
+      vi.doUnmock("../../src/components/help/search");
+      vi.resetModules();
+    }
+  });
+
+  it("constrains popover width on mobile, preserves desktop alignment, and bounds height with internal scrolling", async () => {
+    mountHelpSearch();
+    const input = screen.getByLabelText<HTMLInputElement>("Search help");
+
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: "rest" } });
+
+    const rightRegion = await waitFor(() => {
+      const region = document.querySelector<HTMLElement>('[role="search"] [data-search-results]');
+      expect(region?.querySelector("ul a")).not.toBeNull();
+      return region!;
+    });
+
+    expect(rightRegion.className).toContain("right-0");
+    expect(rightRegion.className).toContain("w-full");
+    expect(rightRegion.className).toContain("sm:w-[min(32rem,calc(100vw-2.5rem))]");
+    expect(rightRegion.className).toContain("max-h-[min(32rem,calc(100dvh-14rem))]");
+    expect(rightRegion.className).toContain("overflow-y-auto");
+    expect(rightRegion.className).toContain("overscroll-contain");
+
+    dispose!();
+    dispose = null;
+
+    document.body.innerHTML = HELP_SEARCH_HTML.replace(
+      "data-help-search>",
+      'data-help-search data-search-align="left">',
+    );
+    dispose = initHelpSearch();
+    const leftInput = screen.getByLabelText<HTMLInputElement>("Search help");
+    await fireEvent.focus(leftInput);
+    await fireEvent.input(leftInput, { target: { value: "rest" } });
+
+    const leftRegion = await waitFor(() => {
+      const region = document.querySelector<HTMLElement>('[role="search"] [data-search-results]');
+      expect(region?.querySelector("ul a")).not.toBeNull();
+      return region!;
+    });
+
+    expect(leftRegion.className).toContain("left-0");
+    expect(leftRegion.className).toContain("w-full");
+    expect(leftRegion.className).toContain("sm:w-[min(32rem,calc(100vw-2.5rem))]");
+  });
+
+  it("truncates snippets at word boundaries with a typographic ellipsis and falls back for unspaced tokens", () => {
+    const short = "Rest windows are rough estimates.";
+    expect(snippet(short)).toBe(short);
+
+    const longText =
+      "Rest windows are rough estimates, not a measure of your coffee. They come from roast level and roaster guidance, independently verified.";
+    const truncated = snippet(longText);
+    expect(truncated).toBe(
+      "Rest windows are rough estimates, not a measure of your coffee. They come from roast level and roaster guidance…",
+    );
+    expect(truncated.length).toBeLessThanOrEqual(120);
+    expect(truncated.endsWith("…")).toBe(true);
+    expect(truncated).not.toContain("...");
+
+    const singleLongWord = "a".repeat(150);
+    const hardCut = snippet(singleLongWord);
+    expect(hardCut).toBe(`${"a".repeat(119)}…`);
+    expect(hardCut.length).toBe(120);
+  });
+
+  it("applies consistent inner padding across searching, empty, error, and result states", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+
+    vi.doMock("../../src/components/help/search", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/components/help/search")>();
+      return {
+        ...actual,
+        createHelpIndex: () => {
+          if (shouldFail) throw new Error("network error");
+          return actual.createHelpIndex();
+        },
+      };
+    });
+
+    try {
+      const { initHelpSearch: freshInit } = await import("../../src/scripts/help-search");
+      document.body.innerHTML = HELP_SEARCH_HTML;
+      dispose = freshInit();
+
+      const input = screen.getByLabelText<HTMLInputElement>("Search help");
+      await fireEvent.input(input, { target: { value: "rest" } });
+
+      const searchingEl = document.querySelector<HTMLElement>('[role="search"] [data-search-results] p');
+      expect(searchingEl?.textContent).toBe("Searching…");
+      expect(searchingEl?.className).toContain("px-4");
+      expect(searchingEl?.className).toContain("py-3");
+      expect(searchingEl?.className).toContain("sm:px-5");
+
+      const errorWrap = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[role="search"] [data-search-results] > div');
+        expect(el?.textContent).toContain("Couldn’t load help search.");
+        return el!;
+      });
+      expect(errorWrap.className).toContain("px-4");
+      expect(errorWrap.className).toContain("py-3");
+      expect(errorWrap.className).toContain("sm:px-5");
+
+      shouldFail = false;
+      const retryButton = screen.getByRole<HTMLButtonElement>("button", { name: "Try again" });
+      await fireEvent.click(retryButton);
+
+      const firstLink = await waitFor(() => {
+        const link = document.querySelector<HTMLAnchorElement>('[role="search"] [data-search-results] ul a');
+        expect(link).not.toBeNull();
+        return link!;
+      });
+      expect(firstLink.className).toContain("px-4");
+      expect(firstLink.className).toContain("py-3");
+      expect(firstLink.className).toContain("sm:px-5");
+
+      const snippetSpans = [
+        ...document.querySelectorAll<HTMLElement>('[role="search"] [data-search-results] ul a span:last-child'),
+      ];
+      expect(snippetSpans.length).toBeGreaterThan(0);
+      for (const span of snippetSpans) {
+        expect(span.textContent).not.toContain("...");
+      }
+
+      await fireEvent.input(input, { target: { value: "zzzqqqnotopic" } });
+      const emptyEl = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>('[role="search"] [data-search-results] p');
+        expect(el?.textContent).toContain("No help matches");
+        return el!;
+      });
+      expect(emptyEl.className).toContain("px-4");
+      expect(emptyEl.className).toContain("py-3");
+      expect(emptyEl.className).toContain("sm:px-5");
     } finally {
       vi.doUnmock("../../src/components/help/search");
       vi.resetModules();

@@ -11,10 +11,18 @@ interface HelpSearchHit {
 
 const STATUS_DEBOUNCE_MS = 250;
 const LOAD_ERROR_MESSAGE = "Couldn’t load help search.";
+const SNIPPET_LIMIT = 120;
 const RESULTS_BASE_CLASSES =
-  "absolute top-full z-30 mt-2 w-[min(32rem,calc(100vw-2.5rem))] rounded-md border border-line bg-surface p-2 shadow-float";
+  "absolute top-full z-30 mt-2 max-h-[min(32rem,calc(100dvh-14rem))] w-full overflow-y-auto overscroll-contain rounded-md border border-line bg-surface p-2 shadow-float sm:w-[min(32rem,calc(100vw-2.5rem))]";
 
-const snippet = (text: string) => (text.length > 120 ? `${text.slice(0, 117).trimEnd()}...` : text);
+export function snippet(text: string): string {
+  if (text.length <= SNIPPET_LIMIT) return text;
+  const truncated = text.slice(0, SNIPPET_LIMIT);
+  const lastSpace = truncated.search(/\s\S*$/);
+  const cut = lastSpace > 0 ? truncated.slice(0, lastSpace) : truncated.slice(0, SNIPPET_LIMIT - 1);
+  const cleaned = cut.replace(/[\s,.;:!?—–-]+$/u, "");
+  return `${cleaned || truncated.slice(0, SNIPPET_LIMIT - 1).trimEnd()}…`;
+}
 
 let cachedIndex: MiniSearchType | null = null;
 let loadingIndex: Promise<MiniSearchType> | null = null;
@@ -35,14 +43,14 @@ function loadIndex(): Promise<MiniSearchType> {
 
 function buildSearchingState(): HTMLParagraphElement {
   const p = document.createElement("p");
-  p.className = "m-0 text-ui text-muted";
+  p.className = "m-0 px-4 py-3 text-ui text-muted sm:px-5";
   p.textContent = "Searching…";
   return p;
 }
 
 function buildErrorState(onRetry: () => void): HTMLDivElement {
   const wrap = document.createElement("div");
-  wrap.className = "flex flex-wrap items-center justify-between gap-3 px-2 py-1.5";
+  wrap.className = "flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5";
 
   const p = document.createElement("p");
   p.className = "m-0 text-ui text-danger";
@@ -61,7 +69,7 @@ function buildErrorState(onRetry: () => void): HTMLDivElement {
 
 function buildEmptyState(query: string): HTMLParagraphElement {
   const p = document.createElement("p");
-  p.className = "m-0 text-ui text-muted";
+  p.className = "m-0 px-4 py-3 text-ui text-muted sm:px-5";
   p.appendChild(document.createTextNode(`No help matches “${query}”. Try fewer or different words, or `));
 
   const link = document.createElement("a");

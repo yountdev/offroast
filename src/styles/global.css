@@ -707,13 +707,13 @@
 
 /* Unlayered so dark-mode matte frame background beats Tailwind bg-sunken utility */
 @media (prefers-color-scheme: dark) {
-  .bag-photo-frame:not(.matched) {
+  .bag-photo-frame {
     background-color: color-mix(in srgb, var(--color-bg) 45%, var(--color-surface));
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 7%, transparent),
       inset 0 2px 8px rgb(0 0 0 / 0.35);
   }
-  .bag-photo-frame:not(.matched) .bag-photo {
+  .bag-photo-frame .bag-photo {
     border-radius: 4px;
     filter: brightness(0.88) contrast(0.95) saturate(0.95);
     outline: 1px solid rgb(255 255 255 / 0.06);
@@ -1481,22 +1481,25 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     max-width: 32rem;
     max-height: 85dvh;
     margin: 0 auto;
-    overflow-y: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     border: solid var(--color-line);
     border-width: 1px 0 0;
     border-radius: 0.9rem 0.9rem 0 0;
-    padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+    padding: 0;
     background: var(--color-surface);
     color: var(--color-ink);
   }
   .history-filters:popover-open {
-    display: grid;
-    gap: 0.5rem;
+    display: flex;
+    flex-direction: column;
     animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .history-filters::backdrop {
     background: rgb(20 18 16 / 0.35);
+  }
+  [data-more-panel] > select:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 39.99rem) and (prefers-reduced-motion: reduce) {

@@ -170,14 +170,27 @@ test("App.astro uses originPathname so Queue stays active when / is internally r
   expect(activeQueueLinks.length).toBeGreaterThanOrEqual(2);
 });
 
-test("App.astro hides TabBar, removes excess mobile main padding, and renders Back link on /add", async () => {
-  const addReq = new Request("https://offroast.example/add");
-  const addHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Add bag", back: true }, addReq);
-  expect(addHtml).not.toContain("data-tabbar");
-  expect(addHtml).toContain("data-back");
-  const addMain = /<main id="main-content"[^>]*>/.exec(addHtml)![0];
-  expect(addMain).toContain("pb-0");
-  expect(addMain).not.toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+test("App.astro hides TabBar, removes excess mobile main padding, and renders Back link on /add and /bags/:id/edit", async () => {
+  for (const [url, title] of [
+    ["https://offroast.example/add", "Add bag"],
+    ["https://offroast.example/bags/7/edit", "Edit bag"],
+    ["https://offroast.example/bags/7/edit/", "Edit bag"],
+  ] as const) {
+    const req = new Request(url);
+    const html = await renderApp("2026-12-23T10:00:00.000Z", { title, back: true }, req);
+    expect(html).not.toContain("data-tabbar");
+    expect(html).toContain("data-back");
+    const main = /<main id="main-content"[^>]*>/.exec(html)![0];
+    expect(main).toContain("pb-0");
+    expect(main).not.toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+  }
+
+  const detailReq = new Request("https://offroast.example/bags/7");
+  const detailHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Bag", back: true }, detailReq);
+  expect(detailHtml).toContain("data-tabbar");
+  expect(detailHtml).toContain("data-back");
+  const detailMain = /<main id="main-content"[^>]*>/.exec(detailHtml)![0];
+  expect(detailMain).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
 
   const queueReq = new Request("https://offroast.example/");
   const queueHtml = await renderApp("2026-12-23T10:00:00.000Z", { title: "Queue" }, queueReq);

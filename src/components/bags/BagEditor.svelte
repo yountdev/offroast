@@ -506,7 +506,7 @@
           </li>
         {/each}
       </ul>
-      {#if bag.state !== "empty" && bag.days_open}
+      {#if bag.state === "open" && bag.days_open}
         <div class="relative mt-3 border-t border-line pt-2">
           <span class="{gapLabel} left-3 top-0">{plural(bag.days_open, "day")} open</span>
         </div>

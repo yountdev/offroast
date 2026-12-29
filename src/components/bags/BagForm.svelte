@@ -1686,6 +1686,10 @@
       </div>
     </div>
   </div>
-  {#if footerRight}{@render footerRight()}{/if}
+  {#if footerRight}
+    <div data-form-footer class={dockBottom ? "max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))]" : undefined}>
+      {@render footerRight()}
+    </div>
+  {/if}
   </div>
 </form>

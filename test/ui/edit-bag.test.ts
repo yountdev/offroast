@@ -217,6 +217,18 @@ it("goes back after saving when it was opened from inside the app", async () => 
   }
 });
 
+it("docks [data-form-actions] to bottom: 0 with safe-area padding and preserves Delete bag bottom breathing room", () => {
+  const { container } = setup(bag({}));
+  const actionsBar = container.querySelector("[data-form-actions]")!;
+  expect(actionsBar.className).toContain("max-md:bottom-0");
+  expect(actionsBar.className).toContain("max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]");
+  expect(actionsBar.className).not.toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
+
+  const footer = container.querySelector("[data-form-footer]")!;
+  expect(footer.className).toContain("max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))]");
+  expect(within(footer as HTMLElement).getByRole("heading", { name: "Delete bag" })).toBeTruthy();
+});
+
 it("keeps warning about unsaved edits when deleting fails", async () => {
   sessionStorage.clear();
   actions.bags.delete = vi.fn().mockResolvedValue({ error: { message: "Nope" } });

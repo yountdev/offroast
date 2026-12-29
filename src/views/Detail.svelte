@@ -31,6 +31,7 @@
     Boolean(bag && restConfig?.enabled && bag.state !== "empty" && bag.days_rested !== null && !bag.roast_level),
   );
   const mobile = typeof matchMedia === "function" ? new MediaQuery("(width < 64rem)") : null;
+  const dark = typeof matchMedia === "function" ? new MediaQuery("(prefers-color-scheme: dark)") : null;
   const hasCoffee = $derived(
     Boolean(
       bag &&
@@ -58,6 +59,7 @@
   const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
   let viewer: HTMLDialogElement;
   let edge = $state<string | null>(null);
+  const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
   const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
@@ -118,15 +120,34 @@
           </div>
 
           {#if imgSrc && imgStatus !== "failed"}
-            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
+            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={matchedEdge !== null} style:background-color={matchedEdge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
                 <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
               </button>
             </figure>
-            <dialog bind:this={viewer} aria-label={title} class="m-auto max-h-[94dvh] max-w-[94vw] rounded-md bg-transparent backdrop:bg-black/70">
-              <button type="button" aria-label="Close photo" class="block cursor-zoom-out" onclick={() => viewer.close()}>
-                <img src={imgSrc} alt={title} loading="lazy" decoding="async" class="max-h-[94dvh] max-w-[94vw] rounded-md" />
+            <dialog
+              bind:this={viewer}
+              aria-label={title}
+              class="m-auto max-h-[94dvh] max-w-[94vw] gap-2 overflow-visible bg-transparent p-0 backdrop:bg-[rgb(20_18_16/0.72)] open:flex open:flex-col open:items-end"
+              onclick={(event) => {
+                if (event.target === viewer) viewer.close();
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Close photo"
+                class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink shadow-float transition-colors duration-150 hover:bg-sunken motion-reduce:transition-none"
+                onclick={() => viewer.close()}
+              >
+                <Icon name="x" size={18} />
               </button>
+              <img
+                src={imgSrc}
+                alt={title}
+                loading="lazy"
+                decoding="async"
+                class="h-auto max-h-[calc(94dvh-3.5rem)] w-auto max-w-[94vw] rounded-md"
+              />
             </dialog>
           {/if}
           <RestTimeline {bag} showLevel={roastLevel} />

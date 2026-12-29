@@ -43,7 +43,58 @@
   };
   const filtered = $derived(Boolean(q || activeFilterCount > 0));
   const clearFiltersHref = $derived(q ? route(`/all?q=${encodeURIComponent(q)}`) : route("/all"));
-  const sel = (on: boolean) => `field field-small max-w-[11.5rem] max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
+  const removeFilterHref = (key: string) => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    next.delete("page");
+    const qs = next.toString();
+    return route("/all" + (qs ? "?" + qs : ""));
+  };
+  const activeFilters = $derived.by(() => {
+    const chips: { key: string; label: string; value: string }[] = [];
+    if (state) chips.push({ key: "state", label: "State", value: STATE_LABEL[state] });
+    if (roaster) {
+      chips.push({
+        key: "roaster",
+        label: "Roaster",
+        value: options.roasters.find((o) => o.id === roaster)?.name ?? String(roaster),
+      });
+    }
+    if (origin) {
+      chips.push({
+        key: "origin",
+        label: "Origin",
+        value: options.origins.find((o) => o.id === origin)?.name ?? String(origin),
+      });
+    }
+    if (family) chips.push({ key: "family", label: "Flavor family", value: FAMILY_LABEL[family] });
+    if (caffeine) chips.push({ key: "caffeine", label: "Caffeine", value: CAFFEINE_LABEL[caffeine] });
+    if (level) chips.push({ key: "level", label: "Roast level", value: ROAST_LEVEL_LABEL[level] });
+    if (region) {
+      chips.push({
+        key: "region",
+        label: "Region",
+        value: textChoices(options.regions, region).find((r) => sameText(region, r)) ?? region,
+      });
+    }
+    if (producer) {
+      chips.push({
+        key: "producer",
+        label: "Producer",
+        value: textChoices(options.producers, producer).find((p) => sameText(producer, p)) ?? producer,
+      });
+    }
+    for (const f of tagFilters) {
+      const id = tagIds[f.key];
+      if (id) {
+        const name = options.tags.find((t) => t.kind === f.kind && t.id === id)?.name ?? String(id);
+        chips.push({ key: f.key, label: f.label, value: name });
+      }
+    }
+    return chips;
+  });
+  const sel = (on: boolean) =>
+    `field field-small max-w-[11.5rem] max-sm:min-h-11 max-sm:w-full max-sm:max-w-none ${on ? "border-ink bg-sunken font-semibold text-ink" : "text-muted"}`;
   const pageHref = (targetPage: number) => {
     const next = new URLSearchParams(params);
     if (targetPage <= 1) next.delete("page");
@@ -73,90 +124,131 @@
     </button>
 
     <div id="history-filters" popover role="group" class="history-filters" data-filter-sheet aria-label="Filters">
-      <div class="flex items-center justify-between gap-2 pb-2 sm:hidden">
+      <div class="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-2 sm:hidden">
         <span class="font-ui text-panel font-semibold text-ink">Filters</span>
-        <div class="flex items-center gap-1">
-          {#if activeFilterCount > 0}
-            <a class="btn btn-small btn-quiet" data-clear-filters href={clearFiltersHref}>Clear</a>
-          {/if}
-          <button
-            type="button"
-            popovertarget="history-filters"
-            popovertargetaction="hide"
-            aria-label="Close filters"
-            class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Icon name="x" size={18} />
-          </button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2 sm:contents">
-        <select class={sel(Boolean(state))} name="state" aria-label="State">
-          <option value="">State</option>
-          {#each BAG_STATES as s}<option value={s} selected={s === state}>{STATE_LABEL[s]}</option>{/each}
-        </select>
-        <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster">
-          <option value="">Roaster</option>
-          {#each options.roasters as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
-        </select>
-        <select class={sel(Boolean(origin))} name="origin" aria-label="Origin">
-          <option value="">Origin</option>
-          {#each options.origins as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
-        </select>
-        <select class={sel(Boolean(family))} name="family" aria-label="Flavor family">
-          <option value="">Flavor family</option>
-          {#each FAMILIES as f}<option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>{/each}
-        </select>
-        <span class="contents" data-clear-all-slot>
-          {#if filtered}<a class="btn btn-small btn-quiet max-sm:hidden" href={route("/all")}>Clear</a>{/if}
-        </span>
-      </div>
-
-      <div class="sm:mt-0.5 sm:basis-full">
         <button
           type="button"
-          data-more-filters
-          aria-expanded={secondaryCount > 0 ? "true" : "false"}
-          aria-controls="history-more-filters"
-          class="muted hidden cursor-pointer items-center gap-1 font-ui text-label hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex pointer-coarse:min-h-11"
+          popovertarget="history-filters"
+          popovertargetaction="hide"
+          aria-label="Close filters"
+          class="-mr-1.5 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <span class="inline-flex transition-transform duration-150 motion-reduce:transition-none [[aria-expanded=true]_&]:rotate-180">
-            <Icon name="caret-down" size={14} />
-          </span>
-          <span>{secondaryCount > 0 ? `More filters (${secondaryCount})` : "More filters"}</span>
+          <Icon name="x" size={18} />
         </button>
-        <div
-          id="history-more-filters"
-          data-more-panel
-          class={`grid grid-cols-2 gap-2 sm:mt-2 sm:flex sm:flex-wrap sm:items-center ${secondaryCount > 0 ? "" : "sm:hidden"}`}
-        >
-          <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine">
-            <option value="">Caffeine</option>
-            {#each CAFFEINE_LEVELS as c}<option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>{/each}
+      </div>
+
+      <div class="grid flex-1 content-start gap-2.5 overflow-y-auto overscroll-contain px-4 pb-3 sm:contents">
+        <div class="grid grid-cols-2 gap-2 sm:contents">
+          <select class={sel(Boolean(state))} name="state" aria-label="State" value={state ?? ""}>
+            <option value="">State</option>
+            {#each BAG_STATES as s}<option value={s} selected={s === state}>{STATE_LABEL[s]}</option>{/each}
           </select>
-          {#if settings.show_roast_level}<select class={sel(Boolean(level))} name="level" aria-label="Roast level">
-              <option value="">Roast level</option>
-              {#each ROAST_LEVELS as l}<option value={l} selected={l === level}>{ROAST_LEVEL_LABEL[l]}</option>{/each}
-            </select>{/if}
-          <select class={sel(Boolean(region))} name="region" aria-label="Region">
-            <option value="">Region</option>
-            {#each textChoices(options.regions, region) as r}<option value={r} selected={sameText(region, r)}>{r}</option>{/each}
+          <select class={sel(Boolean(roaster))} name="roaster" aria-label="Roaster" value={roaster ? String(roaster) : ""}>
+            <option value="">Roaster</option>
+            {#each options.roasters as o}<option value={o.id} selected={o.id === roaster}>{o.name}</option>{/each}
           </select>
-          <select class={sel(Boolean(producer))} name="producer" aria-label="Producer">
-            <option value="">Producer</option>
-            {#each textChoices(options.producers, producer) as p}<option value={p} selected={sameText(producer, p)}>{p}</option>{/each}
+          <select class={sel(Boolean(origin))} name="origin" aria-label="Origin" value={origin ? String(origin) : ""}>
+            <option value="">Origin</option>
+            {#each options.origins as o}<option value={o.id} selected={o.id === origin}>{o.name}</option>{/each}
           </select>
-          {#each tagFilters as f}<select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label}>
-              <option value="">{f.label}</option>
-              {#each options.tags.filter((t) => t.kind === f.kind) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
-                  {t.name}
-                </option>{/each}
-            </select>{/each}
+          <select class={sel(Boolean(family))} name="family" aria-label="Flavor family" value={family ?? ""}>
+            <option value="">Flavor family</option>
+            {#each FAMILIES as f}<option value={f} selected={f === family}>{FAMILY_LABEL[f]}</option>{/each}
+          </select>
+          <span class="contents" data-clear-all-slot>
+            {#if filtered}<a class="btn btn-small btn-quiet max-sm:hidden" href={route("/all")}>Clear</a>{/if}
+          </span>
+        </div>
+
+        <div class="sm:mt-0.5 sm:basis-full">
+          <button
+            type="button"
+            data-more-filters
+            aria-expanded={secondaryCount > 0 ? "true" : "false"}
+            aria-controls="history-more-filters"
+            class="muted inline-flex cursor-pointer items-center gap-1 font-ui text-label hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:min-h-11 pointer-coarse:min-h-11"
+          >
+            <span class="inline-flex transition-transform duration-150 motion-reduce:transition-none [[aria-expanded=true]_&]:rotate-180">
+              <Icon name="caret-down" size={14} />
+            </span>
+            <span data-more-filters-label>{secondaryCount > 0 ? `More filters (${secondaryCount})` : "More filters"}</span>
+          </button>
+          <div
+            id="history-more-filters"
+            data-more-panel
+            hidden={secondaryCount === 0}
+            class="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&[hidden]]:hidden"
+          >
+            <select class={sel(Boolean(caffeine))} name="caffeine" aria-label="Caffeine" value={caffeine ?? ""}>
+              <option value="">Caffeine</option>
+              {#each CAFFEINE_LEVELS as c}<option value={c} selected={c === caffeine}>{CAFFEINE_LABEL[c]}</option>{/each}
+            </select>
+            {#if settings.show_roast_level}<select class={sel(Boolean(level))} name="level" aria-label="Roast level" value={level ?? ""}>
+                <option value="">Roast level</option>
+                {#each ROAST_LEVELS as l}<option value={l} selected={l === level}>{ROAST_LEVEL_LABEL[l]}</option>{/each}
+              </select>{/if}
+            <select
+              class={sel(Boolean(region))}
+              name="region"
+              aria-label="Region"
+              value={region ? (textChoices(options.regions, region).find((r) => sameText(region, r)) ?? region) : ""}
+            >
+              <option value="">Region</option>
+              {#each textChoices(options.regions, region) as r}<option value={r} selected={sameText(region, r)}>{r}</option>{/each}
+            </select>
+            <select
+              class={sel(Boolean(producer))}
+              name="producer"
+              aria-label="Producer"
+              value={producer ? (textChoices(options.producers, producer).find((p) => sameText(producer, p)) ?? producer) : ""}
+            >
+              <option value="">Producer</option>
+              {#each textChoices(options.producers, producer) as p}<option value={p} selected={sameText(producer, p)}>{p}</option>{/each}
+            </select>
+            {#each tagFilters as f}<select class={sel(Boolean(tagIds[f.key]))} name={f.key} aria-label={f.label} value={tagIds[f.key] ? String(tagIds[f.key]) : ""}>
+                <option value="">{f.label}</option>
+                {#each options.tags.filter((t) => t.kind === f.kind) as t}<option value={t.id} selected={t.id === tagIds[f.key]}>
+                    {t.name}
+                  </option>{/each}
+              </select>{/each}
+          </div>
         </div>
       </div>
-      <noscript><button class="btn btn-small mt-1 sm:hidden" type="submit">Filter</button></noscript>
+
+      <div
+        data-filter-footer
+        class="flex shrink-0 items-center gap-2.5 border-t border-line bg-surface px-4 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))] sm:hidden"
+      >
+        <a
+          class={`btn btn-quiet shrink-0 ${activeFilterCount > 0 ? "" : "hidden"}`}
+          data-clear-filters
+          href={clearFiltersHref}
+        >Clear</a>
+        <button type="submit" class="btn flex-1" data-apply-filters>Apply filters</button>
+      </div>
     </div>
+  </div>
+  <div data-active-filters class={activeFilters.length > 0 ? "flex flex-wrap items-center gap-2 sm:hidden" : "hidden"}>
+    {#if activeFilters.length > 0}
+      {#each activeFilters as chip (chip.key)}
+        <a
+          href={removeFilterHref(chip.key)}
+          data-remove-filter={chip.key}
+          aria-label={`Remove ${chip.label}: ${chip.value} filter`}
+          class="inline-flex max-w-full items-center gap-1.5 rounded border border-line bg-surface px-2.5 py-1 font-ui text-label text-ink no-underline transition-colors duration-100 hover:border-muted hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+        >
+          <span class="truncate">{chip.label}: {chip.value}</span>
+          <span class="inline-flex shrink-0 text-muted"><Icon name="x" size={12} /></span>
+        </a>
+      {/each}
+      <a
+        href={clearFiltersHref}
+        data-clear-active-filters
+        class="inline-flex items-center rounded px-1.5 font-ui text-label text-muted no-underline transition-colors duration-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent hit-inline"
+      >
+        Clear
+      </a>
+    {/if}
   </div>
   <noscript><button class="btn btn-small max-sm:hidden" type="submit">Filter</button></noscript>
 </form>

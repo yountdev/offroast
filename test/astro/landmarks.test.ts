@@ -1,7 +1,7 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, expect, test, vi } from "vitest";
-import { MAIN_CLASS, mainClass } from "../../src/components/nav/links";
+import { hidesTabBar, MAIN_CLASS, mainClass } from "../../src/components/nav/links";
 import { setPageMode } from "../../src/lib/auth/users";
 import { TOUCH_ICON } from "../../src/shared/brand";
 
@@ -289,9 +289,17 @@ test("AppHeader, TabBar, MAIN_CLASS, and mainClass(/add) include horizontal safe
   expect(tabBarMatch![1]).toContain("pl-[env(safe-area-inset-left,0px)]");
   expect(tabBarMatch![1]).toContain("pr-[env(safe-area-inset-right,0px)]");
 
-  for (const cls of [MAIN_CLASS, mainClass("/"), mainClass("/add")]) {
+  for (const cls of [MAIN_CLASS, mainClass("/"), mainClass("/add"), mainClass("/bags/7/edit"), mainClass("/bags/7")]) {
     expect(cls).toContain("pl-[max(1.25rem,env(safe-area-inset-left,0px))]");
     expect(cls).toContain("pr-[max(1.25rem,env(safe-area-inset-right,0px))]");
   }
+  expect(hidesTabBar("/add")).toBe(true);
+  expect(hidesTabBar("/bags/7/edit")).toBe(true);
+  expect(hidesTabBar("/bags/7/edit/")).toBe(true);
+  expect(hidesTabBar("/bags/7")).toBe(false);
+  expect(hidesTabBar("/")).toBe(false);
   expect(mainClass("/add")).toContain("pb-0");
+  expect(mainClass("/bags/7/edit")).toContain("pb-0");
+  expect(mainClass("/bags/7/edit/")).toContain("pb-0");
+  expect(mainClass("/bags/7")).toBe(MAIN_CLASS);
 });
