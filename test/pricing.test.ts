@@ -12,13 +12,14 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  listSubscriptionsWithRecentBoxes,
   listUnlinkedBags,
   loadSpend,
   orderChoices,
   updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
-import { loadPrices } from "../src/views/Prices";
+import { emptyPrices, loadPrices, loadPricesPage } from "../src/views/Prices";
 import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
 import { safeOrderReturnPath } from "../src/shared/cost";
@@ -1206,6 +1207,201 @@ describe("price tracking", () => {
     expect(res500).toEqual(res50);
     expect(rows500).toBe(rows50);
     expect(bytes500).toBe(bytes50);
+  }, 60_000);
+
+  it("uses orders_user_subscription_ordered without window temp B-tree, batches loadPrices/loadPricesPage into one D1 call, and bounds rows_read", async () => {
+    const rawDb = db();
+
+    const { id: busySubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "Shoebox",
+      name: "Monthly",
+      bags_per_box: 2,
+      price_cents: 4000,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+    const { id: sparseSubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "SEY",
+      name: "Quarterly",
+      bags_per_box: 2,
+      price_cents: 3600,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+    const { id: emptySubId } = await createSubscription(rawDb, OWNER_ID, {
+      seller: "La Cabra",
+      name: "Empty",
+      bags_per_box: 1,
+      price_cents: 2200,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+
+    const shoeboxSellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'Shoebox'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+    const seySellerId = (await rawDb
+      .prepare("SELECT id FROM sellers WHERE user_id = ? AND name = 'SEY'")
+      .bind(OWNER_ID)
+      .first<{ id: number }>())!.id;
+
+    const seedBatch = async (stmts: D1PreparedStatement[]) => {
+      for (let i = 0; i < stmts.length; i += 100) {
+        await rawDb.batch(stmts.slice(i, i + 100));
+      }
+    };
+
+    // Seed 2 boxes on the same day for sparseSub (fewer than 6, tests ordered_on DESC, id DESC tie-break)
+    const sparseFirst = await rawDb
+      .prepare(
+        "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, '2026-11-15', 0, 0, 0, 3600)",
+      )
+      .bind(OWNER_ID, seySellerId, sparseSubId)
+      .run();
+    const sparseSecond = await rawDb
+      .prepare(
+        "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, '2026-11-15', 0, 0, 0, 3600)",
+      )
+      .bind(OWNER_ID, seySellerId, sparseSubId)
+      .run();
+
+    // Seed 48 subscription orders for busySub (total 50 subscription orders)
+    const makeSubOrderStmts = (count: number, startYear: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const year = startYear - Math.floor(i / 240);
+        const month = String((Math.floor(i / 20) % 12) + 1).padStart(2, "0");
+        const day = String((i % 20) + 1).padStart(2, "0");
+        return rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, ?, ?, 0, 0, 0, 4000)",
+          )
+          .bind(OWNER_ID, shoeboxSellerId, busySubId, `${year}-${month}-${day}`);
+      });
+    await seedBatch(makeSubOrderStmts(48, 2026));
+
+    // Instrument D1 to count round trips (batch vs standalone), capture SQL, and sum rows_read
+    type CapturedStmt = { sql: string; params: unknown[] };
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    let captured: CapturedStmt[] = [];
+    let batchCalls = 0;
+    let standaloneCalls = 0;
+    let rowsRead = 0;
+    const resetMetrics = () => {
+      captured = [];
+      batchCalls = 0;
+      standaloneCalls = 0;
+      rowsRead = 0;
+    };
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "first" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              standaloneCalls++;
+              captured.push({ sql, params });
+              const res = await (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+              rowsRead += res?.meta?.rows_read ?? 0;
+              return res;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            batchCalls++;
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            const results = await target.batch(raws);
+            for (const r of results) rowsRead += r?.meta?.rows_read ?? 0;
+            return results;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    // 1. Verify EXPLAIN QUERY PLAN for listSubscriptionsWithRecentBoxes
+    resetMetrics();
+    const subs50 = await listSubscriptionsWithRecentBoxes(trackedDb, OWNER_ID, 6);
+    expect(batchCalls).toBe(1);
+    expect(standaloneCalls).toBe(0);
+    const rankedStmt = captured.find((s) => s.sql.includes("ROW_NUMBER()"))!;
+    expect(rankedStmt).toBeDefined();
+    const planRows = (
+      await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${rankedStmt.sql}`)
+        .bind(...rankedStmt.params)
+        .all<{ detail: string }>()
+    ).results.map((r) => r.detail);
+    expect(planRows.join("\n")).toMatch(/USING COVERING INDEX orders_user_subscription_ordered/);
+    // Only the outer ORDER BY r.ordered_on DESC, r.id DESC over <=6 rows/sub may sort; no window-partition temp B-tree
+    const tempBtrees = planRows.filter((d) => d.includes("USE TEMP B-TREE FOR ORDER BY"));
+    expect(tempBtrees).toHaveLength(1);
+
+    // Verify edge cases: 0 orders, <6 boxes with same-day tie, and capped at 6 boxes
+    expect(subs50.subscriptions.find((s) => s.id === emptySubId)?.boxIds).toEqual([]);
+    expect(subs50.subscriptions.find((s) => s.id === sparseSubId)?.boxIds).toEqual([
+      sparseSecond.meta.last_row_id,
+      sparseFirst.meta.last_row_id,
+    ]);
+    expect(subs50.subscriptions.find((s) => s.id === busySubId)?.boxIds).toHaveLength(6);
+
+    // 2. Verify loadPricesPage returns emptyPrices() in 1 batch when price_tracking is false
+    resetMetrics();
+    const pageDisabled = await loadPricesPage(trackedDb, OWNER_ID);
+    expect(batchCalls).toBe(1);
+    expect(standaloneCalls).toBe(0);
+    expect(pageDisabled.settings.price_tracking).toBe(false);
+    expect(pageDisabled.data).toEqual(emptyPrices());
+
+    // 3. Enable price_tracking and verify loadPrices & loadPricesPage each run in 1 db.batch call
+    await updateSettings(rawDb, OWNER_ID, { price_tracking: true });
+
+    resetMetrics();
+    const prices50 = await loadPrices(trackedDb, OWNER_ID);
+    const rows50 = rowsRead;
+    expect(batchCalls).toBe(1);
+    expect(standaloneCalls).toBe(0);
+
+    resetMetrics();
+    const pageEnabled = await loadPricesPage(trackedDb, OWNER_ID);
+    expect(batchCalls).toBe(1);
+    expect(standaloneCalls).toBe(0);
+    expect(pageEnabled.settings.price_tracking).toBe(true);
+    expect(pageEnabled.data).toEqual(prices50);
+
+    // 4. Grow subscription order history from 50 to 500 orders and verify rows_read stays bounded
+    await seedBatch(makeSubOrderStmts(450, 2024));
+    const subOrderCount = (await rawDb
+      .prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ? AND subscription_id IS NOT NULL")
+      .bind(OWNER_ID)
+      .first<{ n: number }>())!.n;
+    expect(subOrderCount).toBe(500);
+
+    resetMetrics();
+    const prices500 = await loadPrices(trackedDb, OWNER_ID);
+    const rows500 = rowsRead;
+    expect(batchCalls).toBe(1);
+    expect(standaloneCalls).toBe(0);
+    expect(prices500.subscriptions.find((s) => s.id === busySubId)?.boxIds).toHaveLength(6);
+    // With covering index orders_user_subscription_ordered and no window temp B-tree sort,
+    // adding 450 subscription orders adds at most 3 row reads per order (index scan + window coroutine, no per-order joins)
+    expect(rows500 - rows50).toBeLessThanOrEqual(450 * 3);
   }, 60_000);
 
   it("exposes pricing.orderChoices as a read-only action matching orderChoices", async () => {
