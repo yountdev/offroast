@@ -258,6 +258,13 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(doc.querySelector('nav[aria-label="Page not found"] a[href="/demo"]')).not.toBeNull();
   });
 
+  test("/settings/data renders export and recently deleted", async () => {
+    const res = await renderPage("../../src/pages/settings/data.astro", "/settings/data");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Recently deleted");
+    expect(settingsQueries()).toHaveLength(1);
+  });
+
   test("/settings/account fetches settings in parallel and omits settingsQuery from loadAppLayout", async () => {
     const res = await renderPage("../../src/pages/settings/account.astro", "/settings/account");
     expect(res.status).toBe(200);

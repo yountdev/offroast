@@ -240,7 +240,7 @@ describe("browser demo", () => {
     }
   });
 
-  it("opens Settings on General, since the demo has no account", async () => {
+  it("opens Settings on Bags, since the demo has no account", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const replaceState = vi.fn();
     vi.stubGlobal("history", { state: null, replaceState });
@@ -248,8 +248,8 @@ describe("browser demo", () => {
       const store = await open();
       for (const path of ["/settings", "/settings/account"]) {
         vi.stubGlobal("location", new URL("https://example.org/demo#" + path));
-        expect((await load(store)).path).toBe("/settings/general");
-        expect(replaceState).toHaveBeenLastCalledWith(null, "", "/demo#/settings/general");
+        expect((await load(store)).path).toBe("/settings/bags");
+        expect(replaceState).toHaveBeenLastCalledWith(null, "", "/demo#/settings/bags");
       }
     } finally {
       vi.unstubAllGlobals();

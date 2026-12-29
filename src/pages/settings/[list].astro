@@ -1,6 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
 import TagManager from "../../components/TagManager.svelte";
+import ListTabs from "../../components/settings/ListTabs.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
 import { LIST_PAGES, type ListKey } from "../../components/settings/pages";
 import { listOptionsForList } from "../../lib/db/options";
@@ -15,12 +16,12 @@ if (!entry) Astro.response.status = 404;
 
 const data = entry
   ? await Promise.all([listOptionsForList(env.DB, userId, entry[0]), getSettingsAndRest(env.DB, userId)]).then(
-      ([options, { settings, rest: parsedRest }]) => ({
+      ([options, loaded]) => ({
         list: entry[0],
         meta: entry[1],
         options,
-        settings,
-        rest: entry[0] === "roasters" ? parsedRest : null,
+        loaded,
+        rest: entry[0] === "roasters" ? loaded.rest : null,
       }),
     )
   : null;
@@ -29,12 +30,13 @@ const data = entry
 {!data ? (
   <NotFoundPage />
 ) : (
-  <SettingsShell page={data.list} title={`${data.meta.label} settings`} settings={data.settings}>
+  <SettingsShell page="lists" title={`${data.meta.label} settings`} loaded={data.loaded}>
+    <ListTabs list={data.list} />
     <section class="settings-section">
       <h2>{data.meta.label}</h2>
       <p class="settings-intro">
         {data.meta.intro}
-        {data.list === "roasters" && !data.rest?.enabled && <>Turn on rest windows in <a href="/settings/rest">Rest</a> to set minimums.</>}
+        {data.list === "roasters" && !data.rest?.enabled && <>Turn on rest windows in <a href="/settings/rest">Rest windows</a> to set minimums.</>}
       </p>
       <TagManager client:load options={data.options} list={data.list} restEnabled={data.rest?.enabled ?? false} />
     </section>

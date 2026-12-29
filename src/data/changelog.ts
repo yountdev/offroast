@@ -25,8 +25,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-29",
     date: "2026-12-29",
-    title: "Your time zone follows your device",
+    title: "A tidier Settings and automatic time zones",
     highlights: [
+      {
+        lead: "Find settings faster",
+        body: "Bags, App preferences and Data now have their own pages. On your phone, Settings opens as a list.",
+        href: "/settings",
+        linkLabel: "Open Settings",
+      },
       {
         lead: "No time zone to set",
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
@@ -60,7 +66,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       {
         lead: "Create an account",
-        body: "Sign up with your email address. You can keep the bags you added in the demo now or import them later from Account settings.",
+        body: "Sign up with your email address. You can keep the bags you added in the demo now or import them later from Data settings.",
         href: "/signup",
         linkLabel: "Sign up",
       },
@@ -96,7 +102,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "Turn off keyboard shortcuts",
         body: "If single keys like n and / get in your way, you can switch them off in Settings. Arrow keys still move through Rewind.",
-        href: "/settings/general#keyboard",
+        href: "/settings/app#keyboard",
         linkLabel: "Keyboard settings",
       },
     ],
@@ -170,7 +176,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "Restore deleted bags",
         body: "Bags you delete can be brought back for 30 days.",
-        href: "/settings/account#deleted",
+        href: "/settings/data#deleted",
         linkLabel: "Recently deleted",
       },
     ],

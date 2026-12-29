@@ -1,16 +1,21 @@
 ---
-import Base from "../../layouts/Base.astro";
-import { SETTINGS_HOME } from "../../components/nav/links";
-
-// Old links name a section after the #, which never reaches the server, so this blank page sends them on.
+import SettingsShell from "../../components/settings/SettingsShell.astro";
 ---
 
-<Base title="Settings">
-  <noscript slot="head"><meta http-equiv="refresh" content={`0;url=${SETTINGS_HOME}`} /></noscript>
-</Base>
+<SettingsShell page={null} title="Settings">
+</SettingsShell>
 
 <script>
+  import { navigate } from "astro:transitions/client";
   import { settingsTarget } from "../../components/settings/pages";
 
-  location.replace(settingsTarget(location.search, location.hash));
+  // Phones stay on the menu. Wider screens show it beside a page, so go to the first one.
+  const wide = matchMedia("(min-width: 48rem)");
+  const forward = () => {
+    if (location.pathname.replace(/\/+$/, "") !== "/settings") return;
+    const target = settingsTarget(location.search, location.hash) ?? (wide.matches ? "/settings/bags" : null);
+    if (target) void navigate(target, { history: "replace" });
+  };
+  wide.addEventListener("change", forward);
+  document.addEventListener("astro:page-load", forward);
 </script>

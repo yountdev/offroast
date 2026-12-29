@@ -21,7 +21,7 @@ vi.mock("../../src/lib/client", () => ({
   },
 }));
 
-import General from "../../src/components/settings/General.svelte";
+import AppSettings from "../../src/components/settings/AppSettings.svelte";
 import { initAppNav } from "../../src/scripts/app-nav";
 
 const baseSettings = (keyboard_shortcuts_enabled = true): Settings => ({
@@ -52,9 +52,9 @@ afterEach(() => {
 });
 
 describe("keyboard_shortcuts_enabled setting and app-nav shortcuts", () => {
-  it("renders a Keyboard shortcuts switch in General settings and updates live client state immediately", async () => {
+  it("renders a Keyboard shortcuts switch in App preferences and updates live client state immediately", async () => {
     const user = userEvent.setup();
-    render(General, { props: { settings: baseSettings(true) } });
+    render(AppSettings, { props: { settings: baseSettings(true) } });
 
     const toggle = screen.getByRole("switch", { name: "Keyboard shortcuts" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
@@ -84,8 +84,8 @@ describe("keyboard_shortcuts_enabled setting and app-nav shortcuts", () => {
       const upNext = document.querySelector<HTMLButtonElement>("[data-up-next-action]")!;
       vi.spyOn(upNext, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
 
-      // Render General settings alongside the active app-nav listener to test live toggle without reload
-      render(General, { props: { settings: baseSettings(true) } });
+      // Render App preferences alongside the active app-nav listener to test live toggle without reload
+      render(AppSettings, { props: { settings: baseSettings(true) } });
       const toggle = screen.getByRole("switch", { name: "Keyboard shortcuts" });
 
       // Turn shortcuts off

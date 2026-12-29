@@ -1,6 +1,7 @@
 <script lang="ts">
   import FieldStatus from "./FieldStatus.svelte";
   import { actions } from "../lib/client";
+  import { showSettingsValue } from "../lib/settings-value";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { untrack } from "svelte";
 
@@ -29,6 +30,7 @@
       const { error: err } = await actions.settings.update({ [key]: next });
       if (err) throw new Error(err.message);
       values[key] = next;
+      if (key === "price_tracking") showSettingsValue("prices", next);
       if (key === "rewind_enabled") {
         document.querySelectorAll<HTMLElement>("[data-rewind-nav]").forEach((el) => el.style.setProperty("display", next ? "" : "none"));
       } else if (key === "keyboard_shortcuts_enabled") {

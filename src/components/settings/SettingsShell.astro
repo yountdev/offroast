@@ -1,26 +1,30 @@
 ---
+import { env } from "cloudflare:workers";
 import App from "../../layouts/App.astro";
-import type { Settings } from "../../lib/db/stats";
+import { getSettingsAndRest } from "../../lib/db/rest";
 import SettingsNav from "../nav/SettingsNav.svelte";
 import type { SettingsPage } from "./pages";
 
 interface Props {
-  page: SettingsPage;
+  page: SettingsPage | null;
   title: string;
-  settings?: Settings;
+  /** Pages that already read the settings pass them on, so they aren't read twice. */
+  loaded?: Awaited<ReturnType<typeof getSettingsAndRest>>;
   rewindInNav?: boolean;
 }
 
-const { page, title, settings, rewindInNav } = Astro.props;
+const { page, title, rewindInNav } = Astro.props;
+const { settings, rest } = Astro.props.loaded ?? (await getSettingsAndRest(env.DB, Astro.locals.session!.userId));
+const values = { rest: rest.enabled ? "On" : "Off", prices: settings.price_tracking ? "On" : "Off" };
 ---
 
 <App title={title} settings={settings} rewindInNav={rewindInNav}>
-  <div class="page-head">
+  <div class={`page-head ${page ? "max-md:sr-only" : ""}`}>
     <h1 class="page-title">Settings</h1>
   </div>
 
-  <div class="md:grid md:grid-cols-[10.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-14">
-    <SettingsNav {page} />
+  <div class="md:grid md:grid-cols-[13.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-12">
+    <SettingsNav {page} {values} />
 
     <div class="min-w-0">
       <slot />

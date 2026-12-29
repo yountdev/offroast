@@ -66,7 +66,9 @@
       const [mod] = await Promise.all([import("../components/RewindDeck.svelte"), loadStylesheet("demo-rewind-css")]);
       return mod;
     },
-    General: () => import("../components/settings/General.svelte"),
+    BagSettings: () => import("../components/settings/BagSettings.svelte"),
+    AppSettings: () => import("../components/settings/AppSettings.svelte"),
+    ListTabs: () => import("../components/settings/ListTabs.svelte"),
     RestWindowSettings: () => import("../components/rest/RestWindowSettings.svelte"),
     TagManager: () => import("../components/TagManager.svelte"),
     board: () => import("../scripts/board"),
@@ -94,12 +96,15 @@
       case "Edit bag": return ["EditBag"];
       case "Rewind": return ["RewindDeck"];
       case "Settings":
-        return [page.list ? "TagManager" : page.prices ? "PricesSettings" : path === "/settings/rest" ? "RestWindowSettings" : "General"];
+        if (page.list) return ["TagManager", "ListTabs"];
+        if (page.prices) return ["PricesSettings"];
+        if (path === "/settings/rest") return ["RestWindowSettings"];
+        return path === "/settings/app" ? ["AppSettings"] : path === "/settings/bags" ? ["BagSettings"] : [];
       default: return [];
     }
   }
-  const settingsPage = (path: string): SettingsPage =>
-    SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? "general";
+  const settingsPage = (path: string): SettingsPage | null =>
+    Object.values(LIST_PAGES).some((p) => p.href === path) ? "lists" : (SETTINGS_GROUPS.flatMap((g) => g.pages).find((p) => p.href === path)?.key ?? null);
   let {
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
@@ -385,13 +390,16 @@
       {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
         <RewindDeck report={page.report} spend={page.spend} />
       {:else if page.view === "Settings"}
-        <div class="page-head"><h1 class="page-title">Settings</h1></div>
-        <div class="md:grid md:grid-cols-[10.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-14">
-          <SettingsNav page={settingsPage(screenData.path)} hide={["account"]} />
+        {const current = $derived(settingsPage(screenData.path))}
+        <div class={`page-head ${current ? "max-md:sr-only" : ""}`}><h1 class="page-title">Settings</h1></div>
+        <div class="md:grid md:grid-cols-[13.5rem_minmax(0,46rem)] md:items-start md:gap-8 lg:gap-12">
+          <SettingsNav page={current} hide={["data", "account"]} values={{ rest: page.rest.enabled ? "On" : "Off", prices: screenData.settings.price_tracking ? "On" : "Off" }} />
           <div class="min-w-0">
             {#if page.list}
               {const meta = $derived(LIST_PAGES[page.list])}
               {const TagManager = $derived(mods.TagManager!.default)}
+              {const ListTabs = $derived(mods.ListTabs!.default)}
+              <ListTabs list={page.list} />
               <section class="settings-section">
                 <h2>{meta.label}</h2>
                 <p class="settings-intro">{meta.intro}</p>
@@ -399,7 +407,8 @@
               </section>
             {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
-            {:else}{const General = $derived(mods.General!.default)}<General settings={screenData.settings} rewindOn={screenData.rewindOn} />{/if}
+            {:else if screenData.path === "/settings/app"}{const AppSettings = $derived(mods.AppSettings!.default)}<AppSettings settings={screenData.settings} rewindOn={screenData.rewindOn} />
+            {:else if screenData.path === "/settings/bags"}{const BagSettings = $derived(mods.BagSettings!.default)}<BagSettings settings={screenData.settings} />{/if}
           </div>
         </div>
       {/if}
