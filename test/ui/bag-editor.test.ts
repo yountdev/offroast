@@ -117,6 +117,22 @@ describe("header actions and overflow menu", () => {
       expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
 
       const menu = screen.getByRole("menu", { name: "Kamwangi AA" });
+      const titleId = menu.getAttribute("aria-labelledby");
+      expect(titleId).toBe(`bag-detail-menu-${c.bag.id}-title`);
+      const titleEl = document.getElementById(titleId!);
+      expect(titleEl).not.toBeNull();
+      expect(titleEl!.tagName).toBe("P");
+      expect(titleEl!.classList.contains("bag-menu-title")).toBe(true);
+      expect(titleEl!.getAttribute("role")).toBe("presentation");
+      expect(titleEl!.getAttribute("aria-hidden")).toBeNull();
+      expect(titleEl!.textContent?.trim()).toBe("Kamwangi AA");
+      for (const child of Array.from(menu.children)) {
+        if (child === titleEl) {
+          expect(child.getAttribute("role")).toBe("presentation");
+        } else {
+          expect(child.getAttribute("role")).toBe("menuitem");
+        }
+      }
       const items = within(menu).getAllByRole("menuitem");
       expect(items.map((el) => el.textContent?.trim())).toEqual(c.menuLabels);
       if (c.primary) {

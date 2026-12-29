@@ -139,9 +139,21 @@ describe("BagList responsive views and shared popover menu", () => {
         }
 
         const fullName = bagFullTitle(bags[i]);
-        expect(popover.querySelector(".bag-menu-title")?.textContent).toBe(fullName);
+        const titleEl = popover.querySelector(".bag-menu-title");
+        expect(titleEl).not.toBeNull();
+        expect(titleEl?.tagName).toBe("P");
+        expect(titleEl?.getAttribute("role")).toBe("presentation");
+        expect(titleEl?.getAttribute("aria-hidden")).toBeNull();
+        expect(titleEl?.textContent).toBe(fullName);
         expect(screen.getByRole("menu", { name: fullName })).toBe(popover);
-        expect(popover.getAttribute("aria-labelledby")).toBe(popover.querySelector(".bag-menu-title")?.id);
+        expect(popover.getAttribute("aria-labelledby")).toBe(titleEl?.id);
+        for (const child of Array.from(popover.children)) {
+          if (child === titleEl) {
+            expect(child.getAttribute("role")).toBe("presentation");
+          } else {
+            expect(child.getAttribute("role")).toBe("menuitem");
+          }
+        }
         const items = [...popover.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
         expect(items.map((el) => el.dataset.bagAction)).toEqual(expected[i].actions);
         expect(items.map((el) => el.textContent?.trim())).toEqual(expected[i].labels);

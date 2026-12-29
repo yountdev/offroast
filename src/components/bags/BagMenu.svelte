@@ -18,7 +18,7 @@
   <div id="bag-menu" popover role="menu" class="bag-menu" data-bag-menu data-shared-bag-menu></div>
 {:else if bag && items.length > 0}
   <div id={`bag-menu-${bag.id}`} popover role="menu" aria-labelledby={`bag-menu-title-${bag.id}`} class="bag-menu" data-bag-menu>
-    <p id={`bag-menu-title-${bag.id}`} class="bag-menu-title">{title}</p>
+    <p id={`bag-menu-title-${bag.id}`} role="presentation" class="bag-menu-title">{title}</p>
     {#each items as item}<button
         type="button"
         role="menuitem"
