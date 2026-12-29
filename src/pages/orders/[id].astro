@@ -2,13 +2,12 @@
 import { env } from "cloudflare:workers";
 import OrderPage from "../../components/pricing/OrderPage.svelte";
 import App from "../../layouts/App.astro";
-import { loadOrderPage } from "../../views/Prices";
-import { getSettings } from "../../lib/db/stats";
+import { loadOrderPageWithSettings } from "../../views/Prices";
 import { safeOrderReturnPath } from "../../shared/cost";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [settings, data] = await Promise.all([getSettings(env.DB, userId), loadOrderPage(env.DB, userId, Astro.params.id ?? "")]);
+const { settings, ...data } = await loadOrderPageWithSettings(env.DB, userId, Astro.params.id ?? "");
 if (!settings.price_tracking) return Astro.redirect("/settings/prices");
 if (!data.order) Astro.response.status = 404;
 const returnTo = safeOrderReturnPath(Astro.url.searchParams.get("from"));

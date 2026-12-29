@@ -161,6 +161,7 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(await missingRes.text()).toContain("Order not found");
 
     const order = await seedOrder({ seller: "Shoebox", total_cents: 5200 });
+    await seedBag({ name: "Loose Lot", roaster: "La Cabra" });
     const okRes = await renderPage(container, route, {
       url: `/orders/${order.id}?from=/settings/prices`,
       params: { id: String(order.id) },
@@ -168,6 +169,8 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(okRes.status).toBe(200);
     const okHtml = await okRes.text();
     expect(okHtml).toContain("Shoebox");
+    expect(okHtml).toContain("Loose Lot");
+    expect(okHtml).toContain("<option");
   });
 
   test("stats.astro renders D1 stats and spending summary", async () => {

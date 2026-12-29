@@ -85,7 +85,13 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     if (path.startsWith("/orders/") && settings.price_tracking) {
       const { loadOrderPage } = await import("../views/Prices");
       const returnTo = safeOrderReturnPath(url!.searchParams.get("from"));
-      return { view: "Order", data: { ...(await loadOrderPage(db, OWNER_ID, path.slice(8))), returnTo } } as const;
+      return {
+        view: "Order",
+        data: {
+          ...(await loadOrderPage(db, OWNER_ID, path.slice(8), { coffeeNameEnabled: settings.coffee_name_enabled })),
+          returnTo,
+        },
+      } as const;
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);

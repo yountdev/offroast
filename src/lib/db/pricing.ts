@@ -283,8 +283,12 @@ export async function bagPrice(db: D1Database, userId: number, bagId: number, kn
   };
 }
 
-export async function getOrder(db: D1Database, userId: number, id: number) {
-  const [orders, bagRows, tagRows, setting] = await db.batch([
+export function orderDetailStatements(
+  db: D1Database,
+  userId: number,
+  id: number,
+): [D1PreparedStatement, D1PreparedStatement, D1PreparedStatement] {
+  return [
     db.prepare(`${ORDER_SELECT} WHERE o.user_id = ? AND o.id = ?`).bind(userId, id),
     db
       .prepare(
@@ -307,11 +311,12 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
           ORDER BY t.name COLLATE NOCASE`,
       )
       .bind(userId, id),
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-  ]);
+  ];
+}
+
+export function buildOrderView(orders: D1Result, bagRows: D1Result, tagRows: D1Result, coffeeNameEnabled: boolean) {
   const order = orders.results[0] as unknown as OrderRow | undefined;
   if (!order) return null;
-  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
   const bags = priceOrderBags(
     order,
     resolveOrderBags(
@@ -349,6 +354,15 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
     missing_cents: order.total_cents - added,
     lines,
   };
+}
+
+export async function getOrder(db: D1Database, userId: number, id: number) {
+  const [orders, bagRows, tagRows, setting] = await db.batch([
+    ...orderDetailStatements(db, userId, id),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  return buildOrderView(orders, bagRows, tagRows, coffeeNameEnabled);
 }
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
@@ -421,8 +435,20 @@ export async function createOrder(db: D1Database, userId: number, input: OrderCr
   return { id: results.at(-1)!.meta.last_row_id };
 }
 
-export async function listUnlinkedBags(db: D1Database, userId: number) {
-  const [bagRows, tagRows, setting] = await db.batch([
+interface RawUnlinkedBag {
+  id: number;
+  name: string;
+  amount_g: number;
+  roast_date: string | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
+  roaster: string | null;
+  origin: string | null;
+}
+
+export function unlinkedBagsStatements(db: D1Database, userId: number): [D1PreparedStatement, D1PreparedStatement] {
+  return [
     db
       .prepare(
         `SELECT b.id, b.name, b.amount_g, b.roast_date, b.region, b.producer, b.farm,
@@ -444,23 +470,12 @@ export async function listUnlinkedBags(db: D1Database, userId: number) {
           ORDER BY t.name COLLATE NOCASE`,
       )
       .bind(userId),
-    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-  ]);
-  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  ];
+}
+
+export function buildUnlinkedBags(bagRows: D1Result, tagRows: D1Result, coffeeNameEnabled: boolean) {
   const tagsByBag = Map.groupBy(tagRows.results as unknown as BagTagRow[], (t) => t.bag_id);
-  return (
-    bagRows.results as unknown as Array<{
-      id: number;
-      name: string;
-      amount_g: number;
-      roast_date: string | null;
-      region: string | null;
-      producer: string | null;
-      farm: string | null;
-      roaster: string | null;
-      origin: string | null;
-    }>
-  ).map((b) => {
+  return (bagRows.results as unknown as RawUnlinkedBag[]).map((b) => {
     const bagTags = tagsByBag.get(b.id) ?? [];
     return {
       id: b.id,
@@ -482,6 +497,15 @@ export async function listUnlinkedBags(db: D1Database, userId: number) {
       roast_date: b.roast_date,
     };
   });
+}
+
+export async function listUnlinkedBags(db: D1Database, userId: number) {
+  const [bagRows, tagRows, setting] = await db.batch([
+    ...unlinkedBagsStatements(db, userId),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  return buildUnlinkedBags(bagRows, tagRows, coffeeNameEnabled);
 }
 export type UnlinkedBag = Awaited<ReturnType<typeof listUnlinkedBags>>[number];
 
