@@ -15,5 +15,13 @@
   X-Robots-Tag: noindex
   X-Content-Type-Options: nosniff
 
+/privacy.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+  X-Content-Type-Options: nosniff
+
+/help/topics.json
+  X-Robots-Tag: noindex
+
 /llms-full.txt
   X-Robots-Tag: noindex
