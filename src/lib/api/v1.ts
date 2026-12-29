@@ -41,14 +41,7 @@ import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
-import {
-  beforeBagWriteStatements,
-  beforeWrite,
-  checkBeforeWrite,
-  openSignupPause,
-  whenEmailWorks,
-  type WritePreflightResult,
-} from "../limits";
+import { beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
 import { notifyNewMember, notifyOperator } from "../notify";
 import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
