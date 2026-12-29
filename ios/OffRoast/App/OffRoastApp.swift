@@ -76,6 +76,7 @@ struct RootView: View {
         .brandFont(.body)
         .environment(\.typeface, typeface)
         .task { await connectivity.monitor() }
+        .task(id: session.isSignedIn) { await session.followDeviceTimeZone() }
         .onChange(of: connectivity.isConnected) { _, connected in
             if connected, bags.isOffline { sync() }
         }
@@ -88,6 +89,7 @@ struct RootView: View {
             case .active where wasInBackground:
                 wasInBackground = false
                 sync()
+                Task { await session.followDeviceTimeZone() }
             default:
                 break
             }

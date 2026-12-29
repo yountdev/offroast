@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Email, time zone, signed-in devices and account deletion, as on the website's Account page.
+/// Email, signed-in devices and account deletion, as on the website's Account page.
 struct AccountView: View {
     @Environment(SessionStore.self) private var session
     @State private var account: AccountDetails?
@@ -71,18 +71,11 @@ struct AccountView: View {
                 notice = nil
                 isChangingEmail = true
             }
-            NavigationLink {
-                TimeZonePicker(current: account.timeZone, pick: setTimeZone)
-            } label: {
-                LabeledContent("Time Zone", value: ZoneName(account.timeZone).city)
-            }
         } footer: {
             if let error {
                 SectionNote(error: error)
             } else if let notice {
                 SectionNote(notice)
-            } else {
-                SectionNote("The time zone sets when a new day of rest starts.")
             }
         }
     }
@@ -156,14 +149,6 @@ struct AccountView: View {
         }
     }
 
-    private func setTimeZone(_ identifier: String) {
-        guard let before = account?.timeZone, before != identifier else { return }
-        account?.timeZone = identifier
-        perform(undo: { account?.timeZone = before }) { () async throws(APIError) in
-            account?.timeZone = try await session.client.setTimeZone(identifier)
-        }
-    }
-
     private func end(_ device: AccountDetails.DeviceSession) {
         busyDevice = device.id
         perform(undo: {}) { () async throws(APIError) in
@@ -200,76 +185,5 @@ struct AccountView: View {
                 session.handle(error)
             }
         }
-    }
-}
-
-/// "America/New_York" as a person would say it: the city, then its region and zone.
-private struct ZoneName {
-    let city: String
-    let detail: String
-
-    init(_ identifier: String) {
-        let parts = identifier.replacing("_", with: " ").split(separator: "/").map(String.init)
-        city = parts.last ?? identifier
-        let zone = TimeZone(identifier: identifier)?.localizedName(for: .generic, locale: .current)
-        detail = [parts.count > 1 ? parts.first : nil, zone].compactMap(\.self).joined(separator: ", ")
-    }
-}
-
-private struct TimeZonePicker: View {
-    let current: String
-    let pick: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var search = ""
-
-    private var zones: [String] {
-        let all = Set(TimeZone.knownTimeZoneIdentifiers).union([current]).sorted()
-        guard !search.isEmpty else { return all }
-        return all.filter {
-            let name = ZoneName($0)
-            return [$0.replacing("_", with: " "), name.city, name.detail].contains { $0.localizedStandardContains(search) }
-        }
-    }
-
-    private func row(_ zone: String) -> some View {
-        Button {
-            pick(zone)
-            dismiss()
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ZoneName(zone).city)
-                        .foregroundStyle(Color.primary)
-                    Text(ZoneName(zone).detail)
-                        .brandFont(.footnote)
-                        .foregroundStyle(Color.inkMuted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if zone == current {
-                    Image(systemName: "checkmark")
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .accessibilityAddTraits(zone == current ? .isSelected : [])
-    }
-
-    var body: some View {
-        List {
-            Group {
-                // The list is long, so the choice in use leads it.
-                if search.isEmpty {
-                    Section(titled: "Current") { row(current) }
-                }
-                Section {
-                    ForEach(zones, id: \.self, content: row)
-                }
-            }
-            .warmRows()
-        }
-        .warmBackground()
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
-        .navigationTitle("Time Zone")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

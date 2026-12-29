@@ -83,6 +83,18 @@ final class SessionStore {
         signIn(token: response.token)
     }
 
+    /// Keeps the account's time zone on the phone's, for reminders and the website. A failure waits for the next launch.
+    func followDeviceTimeZone() async {
+        guard isSignedIn else { return }
+        let client = client
+        let device = TimeZone.current.identifier
+        do throws(APIError) {
+            if try await client.accountDetails().timeZone != device { _ = try await client.setTimeZone(device) }
+        } catch {
+            handle(error)
+        }
+    }
+
     func signIn(token: String) {
         storage.write(token)
         self.token = token
