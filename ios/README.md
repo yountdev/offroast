@@ -49,9 +49,9 @@ This builds Release, which uses the production server. With a free Apple team th
 
 ## Open work
 
-Parity with the website comes first. Account management, export, the full Stats page, Rewind, price tracking and the Lists extras are built but not yet checked by hand.
+Parity with the website comes first. The screens have been reviewed on the simulator; changes that write to an account (orders, email, devices, deletion) are still untried by hand.
 
-- Price tracking: New Order and Stats spending need [PR #332](https://github.com/yountdev/offroast/pull/332) merged and deployed.
 - Account: a second review before it ships. Sign Out Everywhere revokes devices one at a time.
 - Needs the paid Apple Developer Program: passkeys, push notifications and TestFlight.
 - Why a bag is Up Next is not shown, matching the website.
+- Where the app differs from the website: flavor families and tasting notes share one Stats section, Regions and Producers are left out of Stats, and Origins and Processes start as bars.
