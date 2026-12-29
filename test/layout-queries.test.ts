@@ -3,11 +3,12 @@ import { NAMED_SINCE, passkeyAccount, registerPasskey, registrationOptions } fro
 import { OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
 import { createBag } from "../src/lib/db/bags";
 import { addNote } from "../src/lib/db/notes";
+import { getOrder, listUnlinkedBags } from "../src/lib/db/pricing";
 import { updateSettings } from "../src/lib/db/stats";
 import { loadAppLayout } from "../src/lib/layout";
 import { bagCreate } from "../src/shared/schemas";
 import { loadDetail, loadEditBag } from "../src/views/Detail";
-import { loadOrderPageWithSettings } from "../src/views/Prices";
+import { loadOrderPage, loadOrderPageWithSettings } from "../src/views/Prices";
 import { loadRewindPage } from "../src/views/Rewind";
 import { loadStats } from "../src/views/Stats";
 import { authenticator } from "./helpers/authenticator";
@@ -449,16 +450,24 @@ describe("query batching and index regressions", () => {
     expect(noUnlinkedSpy.log.roundTrips).toBe(1);
     expect(noUnlinkedSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
     expect(noUnlinked.settings.price_tracking).toBe(true);
-    expect(noUnlinked.order?.id).toBe(linked.order_id);
+    expect(noUnlinked.order).toEqual(await getOrder(local.db, OWNER_ID, linked.order_id!));
     expect(noUnlinked.sellers).toEqual(["Sey"]);
-    expect(noUnlinked.hasUnlinkedBags).toBe(false);
+    expect(noUnlinked.unlinkedBags).toEqual([]);
 
     await createBag(
       local.db,
       OWNER_ID,
-      makeBag({ name: "Loose Lot", roaster: "La Cabra", amount_g: 250, roast_date: "2026-12-09" }),
+      makeBag({
+        name: "Loose Lot",
+        roaster: "La Cabra",
+        origin: "Ethiopia",
+        processing: ["Washed"],
+        amount_g: 250,
+        roast_date: "2026-12-09",
+      }),
       TODAY,
     );
+    await updateSettings(local.db, OWNER_ID, { coffee_name_enabled: false });
 
     const withUnlinkedSpy = spyDb(local.db);
     const withUnlinked = await loadOrderPageWithSettings(withUnlinkedSpy.db, OWNER_ID, String(linked.order_id));
@@ -466,14 +475,33 @@ describe("query batching and index regressions", () => {
     expect(withUnlinkedSpy.log.unbatchedCalls).toBe(0);
     expect(withUnlinkedSpy.log.roundTrips).toBe(1);
     expect(withUnlinkedSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
-    expect(withUnlinked.hasUnlinkedBags).toBe(true);
+    expect(withUnlinked.settings.coffee_name_enabled).toBe(false);
+    expect(withUnlinked.order).toEqual(await getOrder(local.db, OWNER_ID, linked.order_id!));
+    expect(withUnlinked.unlinkedBags).toEqual(await listUnlinkedBags(local.db, OWNER_ID));
+    expect(withUnlinked.unlinkedBags).toHaveLength(1);
+    expect(withUnlinked.unlinkedBags[0].name).toContain("Washed");
+
+    const demoSpy = spyDb(local.db);
+    const demoPage = await loadOrderPage(demoSpy.db, OWNER_ID, String(linked.order_id), { coffeeNameEnabled: false });
+    expect(demoSpy.log.batchCalls).toBe(1);
+    expect(demoSpy.log.unbatchedCalls).toBe(0);
+    expect(demoSpy.log.roundTrips).toBe(1);
+    expect(demoSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(0);
+    expect(demoPage).toEqual({
+      order: withUnlinked.order,
+      sellers: withUnlinked.sellers,
+      unlinkedBags: withUnlinked.unlinkedBags,
+    });
 
     const invalidSpy = spyDb(local.db);
     const invalid = await loadOrderPageWithSettings(invalidSpy.db, OWNER_ID, "not-an-id");
     expect(invalidSpy.log.batchCalls).toBe(1);
     expect(invalidSpy.log.unbatchedCalls).toBe(0);
+    expect(invalidSpy.log.roundTrips).toBe(1);
+    expect(invalidSpy.log.statements.filter((s) => s.includes("FROM settings"))).toHaveLength(1);
     expect(invalid.order).toBeNull();
-    expect(invalid.hasUnlinkedBags).toBe(false);
+    expect(invalid.sellers).toEqual(["Sey"]);
+    expect(invalid.unlinkedBags).toEqual([]);
   });
 
   test("loadAppLayout returns no rename code for passkeys created at or after NAMED_SINCE", async () => {

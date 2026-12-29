@@ -339,7 +339,6 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "pricing.orderChoices": () => ({ ok: { today: TODAY, current: a.order } }),
   "pricing.spend": () => ({ ok: { today: TODAY } }),
   "pricing.getOrder": () => [{ id: a.order }],
-  "pricing.unlinkedBags": () => ({ ok: { limit: 25 } }),
   "pricing.createOrder": () => ({
     ok: {
       seller: "Airworks",

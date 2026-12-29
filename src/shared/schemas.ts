@@ -275,19 +275,6 @@ export const ordersPageInput = z
   .default({ limit: 24 });
 export type OrdersCursor = z.output<typeof ordersCursor>;
 
-const unlinkedBagsCursor = z.object({
-  sort_date: isoDate,
-  id,
-});
-export const unlinkedBagsInput = z
-  .object({
-    limit: z.number().int().min(1).max(80).default(25),
-    cursor: unlinkedBagsCursor.nullable().optional(),
-    query: z.string().trim().max(120).optional(),
-  })
-  .default({ limit: 25 });
-export type UnlinkedBagsCursor = z.output<typeof unlinkedBagsCursor>;
-
 const subscriptionBase = z.object({
   seller: sellerName,
   name: z

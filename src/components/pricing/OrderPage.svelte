@@ -8,7 +8,6 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { formatMoney, moneyInput, orderPartsError, parseMoney, safeOrderReturnPath } from "../../shared/cost";
   import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
-  import type { UnlinkedBagsCursor } from "../../shared/schemas";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
   import FormError from "../FormError.svelte";
@@ -16,63 +15,30 @@
 
   const errorId = "order-error";
 
-  const UNLINKED_PAGE_SIZE = 25;
-
   let {
     order,
     sellers = [],
-    hasUnlinkedBags = false,
+    unlinkedBags = [],
     today,
     returnTo,
   }: {
     order: OrderView | null;
     sellers?: string[];
-    hasUnlinkedBags?: boolean;
+    unlinkedBags?: UnlinkedBag[];
     today: string;
     returnTo?: string;
   } = $props();
 
   let currentOrder = $state(untrack(() => order));
-  let hasUnlinked = $state(untrack(() => hasUnlinkedBags));
-  let attachOpen = $state(false);
-  let loadedOnce = $state(false);
-  let loadingUnlinked = $state(false);
-  let availableBags = $state<UnlinkedBag[]>([]);
-  let hasMoreUnlinked = $state(false);
-  let unlinkedCursor = $state<UnlinkedBagsCursor | null>(null);
-  let unlinkedQuery = $state("");
+  let availableBags = $state(untrack(() => unlinkedBags));
   let selectedBagId = $state("");
   let bagBusy = $state(false);
   let bagError = $state("");
-  let filterTimer: ReturnType<typeof setTimeout> | undefined;
-  let unlinkedRequestId = 0;
-  let trackedOrderId = untrack(() => order?.id ?? null);
-
   $effect(() => {
-    const nextOrder = order;
-    const nextHasUnlinked = hasUnlinkedBags;
-    currentOrder = nextOrder;
-    const nextId = nextOrder?.id ?? null;
-    if (nextId !== trackedOrderId) {
-      trackedOrderId = nextId;
-      hasUnlinked = nextHasUnlinked;
-      attachOpen = false;
-      loadedOnce = false;
-      loadingUnlinked = false;
-      availableBags = [];
-      hasMoreUnlinked = false;
-      unlinkedCursor = null;
-      unlinkedQuery = "";
-      selectedBagId = "";
-      bagError = "";
-      clearTimeout(filterTimer);
-      unlinkedRequestId++;
-    } else if (!untrack(() => loadedOnce)) {
-      hasUnlinked = nextHasUnlinked;
-    }
+    currentOrder = order;
   });
-  $effect(() => () => {
-    clearTimeout(filterTimer);
+  $effect(() => {
+    availableBags = unlinkedBags;
   });
 
   type Draft = { seller: string | null; date: string; total: string; items: string; shipping: string; tax: string; discount: string; note: string };
@@ -95,7 +61,6 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
-  let filterInput = $state<HTMLInputElement>();
   let addBagLink = $state<HTMLAnchorElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   const sortedAvailableBags = $derived.by(() => {
@@ -237,61 +202,6 @@
     navigate(safeOrderReturnPath(returnTo));
   }
 
-  async function fetchUnlinkedBags({ reset }: { reset: boolean }) {
-    if (!actions.pricing.unlinkedBags) return;
-    const reqId = ++unlinkedRequestId;
-    loadingUnlinked = true;
-    bagError = "";
-    const query = unlinkedQuery.trim();
-    const res = await actions.pricing.unlinkedBags({
-      limit: UNLINKED_PAGE_SIZE,
-      cursor: reset ? null : unlinkedCursor,
-      query: query || undefined,
-    });
-    if (reqId !== unlinkedRequestId) return;
-    loadingUnlinked = false;
-    if (res.error) {
-      bagError = res.error.message;
-      return;
-    }
-    const page = res.data;
-    loadedOnce = true;
-    if (reset) {
-      availableBags = page.bags;
-    } else {
-      const seen = new Set(availableBags.map((b) => b.id));
-      availableBags = [...availableBags, ...page.bags.filter((b) => !seen.has(b.id))];
-    }
-    hasMoreUnlinked = page.hasMore;
-    unlinkedCursor = page.nextCursor;
-    if (!query && availableBags.length === 0 && !page.hasMore) {
-      hasUnlinked = false;
-      attachOpen = false;
-    }
-  }
-
-  function openAttachPicker() {
-    attachOpen = true;
-    if (!loadedOnce && !loadingUnlinked) {
-      void fetchUnlinkedBags({ reset: true });
-    }
-    void focusAfterTick(() => filterInput ?? attachSelect);
-  }
-
-  function onUnlinkedFilterInput(event: Event) {
-    unlinkedQuery = (event.currentTarget as HTMLInputElement).value;
-    selectedBagId = "";
-    clearTimeout(filterTimer);
-    filterTimer = setTimeout(() => {
-      void fetchUnlinkedBags({ reset: true });
-    }, 200);
-  }
-
-  function loadMoreUnlinked() {
-    if (!hasMoreUnlinked || loadingUnlinked) return;
-    void fetchUnlinkedBags({ reset: false });
-  }
-
   async function unlinkBag(bag: OrderView["bags"][number]) {
     if (!currentOrder || bagBusy || busy) return;
     const index = currentOrder.bags.findIndex((b) => b.id === bag.id);
@@ -307,16 +217,11 @@
     bagBusy = false;
     if (refreshed && "data" in refreshed && refreshed.data) {
       currentOrder = refreshed.data;
-      hasUnlinked = true;
-      if (loadedOnce && !availableBags.some((b) => b.id === bag.id)) {
-        const q = unlinkedQuery.trim().toLowerCase();
-        const haystack = `${bag.name} ${bag.roaster ?? ""} ${bag.roast_date ?? ""}`.toLowerCase();
-        if (!q || haystack.includes(q)) {
-          availableBags = [
-            { id: bag.id, name: bag.name, roaster: bag.roaster, amount_g: bag.amount_g, roast_date: bag.roast_date },
-            ...availableBags,
-          ];
-        }
+      if (!availableBags.some((b) => b.id === bag.id)) {
+        availableBags = [
+          { id: bag.id, name: bag.name, roaster: bag.roaster, amount_g: bag.amount_g, roast_date: bag.roast_date },
+          ...availableBags,
+        ];
       }
       showToast(`Unlinked ${bag.name}.`);
       const next = currentOrder.bags[index] ?? currentOrder.bags[index - 1];
@@ -347,10 +252,6 @@
       currentOrder = refreshed.data;
       availableBags = availableBags.filter((b) => b.id !== bagId);
       selectedBagId = "";
-      if (availableBags.length === 0 && !hasMoreUnlinked && !unlinkedQuery.trim()) {
-        hasUnlinked = false;
-        attachOpen = false;
-      }
       showToast(picked ? `Added ${picked.name} to this order.` : "Added bag to this order.");
       void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
       return;
@@ -431,43 +332,24 @@
       {#if bagError}<p class="note note-error mx-5 mb-3" role="alert">{bagError}</p>{/if}
       {#if currentOrder.missing > 0 || !currentOrder.box}<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <a bind:this={addBagLink} href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
-          {#if hasUnlinked}
-            {#if !attachOpen}
-              <button type="button" class="btn btn-small btn-quiet" disabled={busy || bagBusy} onclick={openAttachPicker}>Attach existing bag</button>
-            {:else}
-              <div class="flex max-w-full flex-wrap items-center gap-2">
-                <input
-                  bind:this={filterInput}
-                  type="search"
-                  class="field field-small w-40 max-w-full sm:w-48"
-                  placeholder="Filter bags…"
-                  aria-label="Filter unlinked bags"
-                  disabled={busy || bagBusy}
-                  value={unlinkedQuery}
-                  oninput={onUnlinkedFilterInput}
-                />
-                <select
-                  bind:this={attachSelect}
-                  class="field field-small w-auto max-w-full text-muted sm:max-w-[24rem]"
-                  aria-label="Attach existing bag"
-                  disabled={busy || bagBusy || loadingUnlinked}
-                  bind:value={selectedBagId}
-                >
-                  <option value="">{loadingUnlinked ? "Loading bags…" : availableBags.length === 0 ? "No matching bags" : "Attach existing bag…"}</option>
-                  {#each sortedAvailableBags as bag (bag.id)}
-                    <option value={String(bag.id)}>
-                      {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)}, {formatDate(bag.roast_date)})
-                    </option>
-                  {/each}
-                </select>
-                <button type="button" class="btn btn-small btn-quiet" disabled={busy || bagBusy || loadingUnlinked || !selectedBagId} onclick={attachBag}>Attach</button>
-                {#if hasMoreUnlinked}
-                  <button type="button" class="btn btn-small btn-quiet" disabled={busy || bagBusy || loadingUnlinked} onclick={loadMoreUnlinked}>
-                    {loadingUnlinked ? "Loading…" : "Load more"}
-                  </button>
-                {/if}
-              </div>
-            {/if}
+          {#if availableBags.length > 0}
+            <div class="flex max-w-full flex-wrap items-center gap-2">
+              <select
+                bind:this={attachSelect}
+                class="field field-small w-auto max-w-full text-muted sm:max-w-[24rem]"
+                aria-label="Attach existing bag"
+                disabled={busy || bagBusy}
+                bind:value={selectedBagId}
+              >
+                <option value="">Attach existing bag…</option>
+                {#each sortedAvailableBags as bag (bag.id)}
+                  <option value={String(bag.id)}>
+                    {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)}, {formatDate(bag.roast_date)})
+                  </option>
+                {/each}
+              </select>
+              <button type="button" class="btn btn-small btn-quiet" disabled={busy || bagBusy || !selectedBagId} onclick={attachBag}>Attach</button>
+            </div>
           {/if}
         </div>{/if}
     </section>

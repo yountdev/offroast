@@ -13,7 +13,6 @@ const READ_ACTIONS = new Set([
   "ordersPage",
   "orderChoices",
   "getOrder",
-  "unlinkedBags",
   "subscriptions",
 ]);
 

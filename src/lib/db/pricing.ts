@@ -1,4 +1,4 @@
-import { bagTitle, usesExplicitName } from "../../shared/bag-title";
+import { bagTitle } from "../../shared/bag-title";
 import { addDays } from "../../shared/dates";
 import { formatMoney, splitOrder, type BagCost } from "../../shared/cost";
 import type {
@@ -8,7 +8,6 @@ import type {
   OrderUpdate,
   SubscriptionFields,
   SubscriptionUpdate,
-  UnlinkedBagsCursor,
 } from "../../shared/schemas";
 import { conflict, notFound } from "./errors";
 
@@ -357,11 +356,7 @@ export function buildOrderView(orders: D1Result, bagRows: D1Result, tagRows: D1R
   };
 }
 
-export async function getOrder(db: D1Database, userId: number, id: number, options?: { coffeeNameEnabled?: boolean }) {
-  if (options?.coffeeNameEnabled !== undefined) {
-    const [orders, bagRows, tagRows] = await db.batch(orderDetailStatements(db, userId, id));
-    return buildOrderView(orders, bagRows, tagRows, options.coffeeNameEnabled);
-  }
+export async function getOrder(db: D1Database, userId: number, id: number) {
   const [orders, bagRows, tagRows, setting] = await db.batch([
     ...orderDetailStatements(db, userId, id),
     db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
@@ -440,23 +435,11 @@ export async function createOrder(db: D1Database, userId: number, input: OrderCr
   return { id: results.at(-1)!.meta.last_row_id };
 }
 
-export function hasUnlinkedBagsStatement(db: D1Database, userId: number): D1PreparedStatement {
-  return db.prepare("SELECT 1 AS found FROM bags WHERE user_id = ? AND order_id IS NULL LIMIT 1").bind(userId);
-}
-
-interface UnlinkedBagsOptions {
-  limit?: number;
-  cursor?: UnlinkedBagsCursor | null;
-  query?: string;
-  coffeeNameEnabled?: boolean;
-}
-
 interface RawUnlinkedBag {
   id: number;
   name: string;
   amount_g: number;
   roast_date: string | null;
-  sort_date: string;
   region: string | null;
   producer: string | null;
   farm: string | null;
@@ -464,94 +447,35 @@ interface RawUnlinkedBag {
   origin: string | null;
 }
 
-const TAG_CHUNK_SIZE = 80;
-const escapeLike = (term: string) => term.replace(/[\\%_]/g, "\\$&");
+export function unlinkedBagsStatements(db: D1Database, userId: number): [D1PreparedStatement, D1PreparedStatement] {
+  return [
+    db
+      .prepare(
+        `SELECT b.id, b.name, b.amount_g, b.roast_date, b.region, b.producer, b.farm,
+                r.name AS roaster, o.name AS origin
+           FROM bags b
+           LEFT JOIN roasters r ON r.id = b.roaster_id
+           LEFT JOIN origins o ON o.id = b.origin_id
+          WHERE b.user_id = ? AND b.order_id IS NULL
+          ORDER BY COALESCE(b.roast_date, substr(b.created_at, 1, 10)) DESC, b.id DESC`,
+      )
+      .bind(userId),
+    db
+      .prepare(
+        `SELECT bt.bag_id, t.kind, t.name
+           FROM bags b
+           CROSS JOIN bag_tags bt ON bt.bag_id = b.id
+           CROSS JOIN tags t ON t.id = bt.tag_id AND t.user_id = b.user_id AND t.kind IN ('processing', 'varietal')
+          WHERE b.user_id = ? AND b.order_id IS NULL
+          ORDER BY t.name COLLATE NOCASE`,
+      )
+      .bind(userId),
+  ];
+}
 
-async function queryUnlinkedBags(db: D1Database, userId: number, options: UnlinkedBagsOptions = {}) {
-  const limit = options.limit !== undefined ? Math.max(1, Math.min(80, options.limit)) : undefined;
-  const cursor = options.cursor ?? null;
-  const query = options.query?.trim() ?? "";
-
-  const extraWhere: string[] = [];
-  const params: unknown[] = [userId];
-
-  if (cursor) {
-    extraWhere.push("(COALESCE(b.roast_date, substr(b.created_at, 1, 10)), b.id) < (?, ?)");
-    params.push(cursor.sort_date, cursor.id);
-  }
-
-  if (query) {
-    const pattern = `%${escapeLike(query.toLowerCase())}%`;
-    extraWhere.push(
-      `(LOWER(b.name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(r.name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(o.name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(b.region, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(b.producer, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(b.farm, '')) LIKE ? ESCAPE '\\' OR COALESCE(b.roast_date, '') LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id AND t.user_id = bt.user_id AND t.kind IN ('processing', 'varietal') WHERE bt.user_id = b.user_id AND bt.bag_id = b.id AND LOWER(t.name) LIKE ? ESCAPE '\\'))`,
-    );
-    params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
-  }
-
-  const extraWhereSql = extraWhere.length > 0 ? ` AND ${extraWhere.join(" AND ")}` : "";
-  const limitSql = limit !== undefined ? " LIMIT ?" : "";
-  if (limit !== undefined) params.push(limit + 1);
-
-  const bagsStmt = db
-    .prepare(
-      `SELECT b.id, b.name, b.amount_g, b.roast_date,
-              COALESCE(b.roast_date, substr(b.created_at, 1, 10)) AS sort_date,
-              b.region, b.producer, b.farm,
-              r.name AS roaster, o.name AS origin
-         FROM bags b
-         LEFT JOIN roasters r ON r.id = b.roaster_id
-         LEFT JOIN origins o ON o.id = b.origin_id
-        WHERE b.user_id = ? AND b.order_id IS NULL${extraWhereSql}
-        ORDER BY COALESCE(b.roast_date, substr(b.created_at, 1, 10)) DESC, b.id DESC${limitSql}`,
-    )
-    .bind(...params);
-
-  let rawBags: RawUnlinkedBag[];
-  let coffeeNameEnabled: boolean;
-
-  if (options.coffeeNameEnabled !== undefined) {
-    const { results } = await bagsStmt.all<RawUnlinkedBag>();
-    rawBags = results;
-    coffeeNameEnabled = options.coffeeNameEnabled;
-  } else {
-    const [bagRes, settingRes] = await db.batch([
-      bagsStmt,
-      db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
-    ]);
-    rawBags = bagRes.results as unknown as RawUnlinkedBag[];
-    coffeeNameEnabled = ((settingRes.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
-  }
-
-  const hasMore = limit !== undefined && rawBags.length > limit;
-  const pageRows = hasMore ? rawBags.slice(0, limit) : rawBags;
-
-  const idsNeedingTags = pageRows.filter((b) => !usesExplicitName(b, coffeeNameEnabled)).map((b) => b.id);
-  const tagRows: BagTagRow[] = [];
-  if (idsNeedingTags.length > 0) {
-    const tagStmts: D1PreparedStatement[] = [];
-    for (let i = 0; i < idsNeedingTags.length; i += TAG_CHUNK_SIZE) {
-      const chunk = idsNeedingTags.slice(i, i + TAG_CHUNK_SIZE);
-      const placeholders = chunk.map(() => "?").join(", ");
-      tagStmts.push(
-        db
-          .prepare(
-            `SELECT bt.bag_id, t.kind, t.name
-               FROM bag_tags bt
-               JOIN tags t ON t.id = bt.tag_id AND t.user_id = bt.user_id AND t.kind IN ('processing', 'varietal')
-              WHERE bt.user_id = ? AND bt.bag_id IN (${placeholders})
-              ORDER BY t.name COLLATE NOCASE`,
-          )
-          .bind(userId, ...chunk),
-      );
-    }
-    const tagResults = await db.batch(tagStmts);
-    for (const res of tagResults) {
-      tagRows.push(...(res.results as unknown as BagTagRow[]));
-    }
-  }
-
-  const tagsByBag = Map.groupBy(tagRows, (t) => t.bag_id);
-  const bags = pageRows.map((b) => {
+export function buildUnlinkedBags(bagRows: D1Result, tagRows: D1Result, coffeeNameEnabled: boolean) {
+  const tagsByBag = Map.groupBy(tagRows.results as unknown as BagTagRow[], (t) => t.bag_id);
+  return (bagRows.results as unknown as RawUnlinkedBag[]).map((b) => {
     const bagTags = tagsByBag.get(b.id) ?? [];
     return {
       id: b.id,
@@ -573,18 +497,15 @@ async function queryUnlinkedBags(db: D1Database, userId: number, options: Unlink
       roast_date: b.roast_date,
     };
   });
-
-  const last = pageRows.at(-1);
-  const nextCursor: UnlinkedBagsCursor | null = hasMore && last ? { sort_date: last.sort_date, id: last.id } : null;
-  return { bags, hasMore, nextCursor };
 }
 
-export async function listUnlinkedBags(db: D1Database, userId: number, options?: UnlinkedBagsOptions) {
-  return (await queryUnlinkedBags(db, userId, options)).bags;
-}
-
-export async function listUnlinkedBagsPage(db: D1Database, userId: number, options: UnlinkedBagsOptions = {}) {
-  return queryUnlinkedBags(db, userId, { ...options, limit: options.limit ?? 25 });
+export async function listUnlinkedBags(db: D1Database, userId: number) {
+  const [bagRows, tagRows, setting] = await db.batch([
+    ...unlinkedBagsStatements(db, userId),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  return buildUnlinkedBags(bagRows, tagRows, coffeeNameEnabled);
 }
 export type UnlinkedBag = Awaited<ReturnType<typeof listUnlinkedBags>>[number];
 

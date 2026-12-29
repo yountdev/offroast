@@ -1,9 +1,10 @@
 import {
   buildOrderView,
-  hasUnlinkedBagsStatement,
+  buildUnlinkedBags,
   listOrdersPage,
   listSubscriptionsWithRecentBoxes,
   orderDetailStatements,
+  unlinkedBagsStatements,
   type CompactSubscriptionView,
   type OrderListItem,
 } from "../lib/db/pricing";
@@ -64,19 +65,19 @@ export async function loadOrderPageWithSettings(db: D1Database, userId: number, 
     const [settingsRes, sellersRes] = await db.batch([settingsQuery(db, userId), sellerNamesStatement(db, userId)]);
     const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
     const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
-    return { settings, order: null, sellers, hasUnlinkedBags: false };
+    return { settings, order: null, sellers, unlinkedBags: [] };
   }
-  const [orderRes, bagsRes, tagsRes, sellersRes, hasUnlinkedRes, settingsRes] = await db.batch([
+  const [orderRes, bagsRes, tagsRes, sellersRes, unlinkedRes, unlinkedTagsRes, settingsRes] = await db.batch([
     ...orderDetailStatements(db, userId, id),
     sellerNamesStatement(db, userId),
-    hasUnlinkedBagsStatement(db, userId),
+    ...unlinkedBagsStatements(db, userId),
     settingsQuery(db, userId),
   ]);
   const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
   const order = buildOrderView(orderRes, bagsRes, tagsRes, settings.coffee_name_enabled);
   const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
-  const hasUnlinkedBags = hasUnlinkedRes.results.length > 0;
-  return { settings, order, sellers, hasUnlinkedBags };
+  const unlinkedBags = buildUnlinkedBags(unlinkedRes, unlinkedTagsRes, settings.coffee_name_enabled);
+  return { settings, order, sellers, unlinkedBags };
 }
 
 export async function loadOrderPage(
@@ -86,22 +87,22 @@ export async function loadOrderPage(
   options?: { coffeeNameEnabled?: boolean },
 ) {
   if (options?.coffeeNameEnabled === undefined) {
-    const { order, sellers, hasUnlinkedBags } = await loadOrderPageWithSettings(db, userId, idParam);
-    return { order, sellers, hasUnlinkedBags };
+    const { order, sellers, unlinkedBags } = await loadOrderPageWithSettings(db, userId, idParam);
+    return { order, sellers, unlinkedBags };
   }
   const id = Number(idParam);
   const validId = Number.isInteger(id) && id > 0;
   if (!validId) {
     const sellers = await sellerNames(db, userId);
-    return { order: null, sellers, hasUnlinkedBags: false };
+    return { order: null, sellers, unlinkedBags: [] };
   }
-  const [orderRes, bagsRes, tagsRes, sellersRes, hasUnlinkedRes] = await db.batch([
+  const [orderRes, bagsRes, tagsRes, sellersRes, unlinkedRes, unlinkedTagsRes] = await db.batch([
     ...orderDetailStatements(db, userId, id),
     sellerNamesStatement(db, userId),
-    hasUnlinkedBagsStatement(db, userId),
+    ...unlinkedBagsStatements(db, userId),
   ]);
   const order = buildOrderView(orderRes, bagsRes, tagsRes, options.coffeeNameEnabled);
   const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
-  const hasUnlinkedBags = hasUnlinkedRes.results.length > 0;
-  return { order, sellers, hasUnlinkedBags };
+  const unlinkedBags = buildUnlinkedBags(unlinkedRes, unlinkedTagsRes, options.coffeeNameEnabled);
+  return { order, sellers, unlinkedBags };
 }
