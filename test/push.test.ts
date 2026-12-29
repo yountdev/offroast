@@ -21,7 +21,7 @@ import {
   type Reminder,
 } from "../src/lib/push/reminders";
 import { isHeif } from "../src/lib/scrape-image";
-import { addDays } from "../src/shared/dates";
+import { addDays, resetDateTimeFormatCaches } from "../src/shared/dates";
 import { bagCreate } from "../src/shared/schemas";
 import { createConcurrencyBarrier } from "./helpers/timing";
 import { localD1 } from "./helpers/d1";
@@ -1255,6 +1255,90 @@ describe("sending rest reminders", () => {
     expect(concurrent.maxInFlight).toBeGreaterThan(1);
     expect(concurrent.maxInFlight).toBeLessThanOrEqual(5);
   }, 15_000);
+
+  it("caches Intl.DateTimeFormat per unique time zone across devices, users, and runs", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await db.prepare("DELETE FROM users WHERE id != ?").bind(OWNER_ID).run();
+
+    const now = new Date().toISOString();
+    const roastDate = addDays(TODAY, -10);
+    await db.batch([
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'ny2@example.com', X'02', 'America/New_York', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (3, 'la1@example.com', X'03', 'America/Los_Angeles', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (4, 'la2@example.com', X'04', 'America/Los_Angeles', '', '')",
+      ),
+      db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (5, 'bad@example.com', X'05', 'Mars/Olympus_Mons', '', '')",
+      ),
+    ]);
+
+    const setup: D1PreparedStatement[] = [];
+    for (const userId of [OWNER_ID, 2, 3, 4, 5]) {
+      setup.push(
+        db
+          .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'rest_enabled', '1')")
+          .bind(userId),
+        db
+          .prepare(
+            "INSERT INTO bags (user_id, name, state, amount_g, roast_date, roast_level, rest_days) VALUES (?, ?, 'sealed', 250, ?, 'light', 10)",
+          )
+          .bind(userId, `Lot ${userId}`, roastDate),
+      );
+      const session = await createBearerSession(db, userId, "passkey", null);
+      const hash = await sha256(session.token);
+      for (const suffix of ["a", "b"]) {
+        setup.push(
+          db
+            .prepare(
+              "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+            )
+            .bind(`${suffix}${userId}`.padEnd(64, "c"), hash, now, now),
+        );
+      }
+    }
+    await db.batch(setup);
+
+    resetDateTimeFormatCaches();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const dtfSpy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+      const first = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
+      expect(first).toMatchObject({ devices: 4, reminders: 2, delivered: 4, invalidTimeZones: 2 });
+
+      const callsFor = (tz: string, locale: string) =>
+        dtfSpy.mock.calls.filter(
+          ([loc, opts]) => loc === locale && (opts as Intl.DateTimeFormatOptions | undefined)?.timeZone === tz,
+        ).length;
+
+      // 4 devices across 2 NY users -> 1 hour formatter + 1 date formatter.
+      expect(callsFor("America/New_York", "en-US")).toBe(1);
+      expect(callsFor("America/New_York", "en-CA")).toBe(1);
+      // 4 devices across 2 LA users (not 9 AM) -> 1 hour formatter, 0 date formatters.
+      expect(callsFor("America/Los_Angeles", "en-US")).toBe(1);
+      expect(callsFor("America/Los_Angeles", "en-CA")).toBe(0);
+      // Invalid zone is never cached, so both devices attempt construction and fail with RangeError.
+      expect(callsFor("Mars/Olympus_Mons", "en-US")).toBe(2);
+
+      // A second run reuses all valid cached formatters without constructing new ones.
+      const second = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
+      expect(second).toMatchObject({ devices: 4, reminders: 0, delivered: 0, invalidTimeZones: 2 });
+      expect(callsFor("America/New_York", "en-US")).toBe(1);
+      expect(callsFor("America/New_York", "en-CA")).toBe(1);
+      expect(callsFor("America/Los_Angeles", "en-US")).toBe(1);
+      expect(callsFor("Mars/Olympus_Mons", "en-US")).toBe(4);
+    } finally {
+      dtfSpy.mockRestore();
+      errSpy.mockRestore();
+    }
+  });
 });
 
 describe("app site association", () => {

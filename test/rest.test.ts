@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { daysBetween, isIsoDate, todayIn } from "../src/shared/dates";
+import { describe, expect, it, vi } from "vitest";
+import { daysBetween, isIsoDate, localHourIn, resetDateTimeFormatCaches, todayIn } from "../src/shared/dates";
 import {
   daysFrozen,
   daysFrozenBetween,
@@ -88,6 +88,86 @@ describe("todayIn", () => {
   it("rest days use the local date, not UTC", () => {
     const today = todayIn("America/New_York", new Date("2026-12-11T00:30:00Z"));
     expect(daysRested(bag(), today)).toBe(39);
+  });
+
+  it("matches uncached ISO dates across time zones and DST boundaries", () => {
+    const instants = [
+      new Date("2026-03-08T04:59:59Z"), // just before midnight EST on US spring-forward day
+      new Date("2026-03-08T05:00:00Z"), // local midnight EST on spring-forward day
+      new Date("2026-03-08T07:30:00Z"), // after 2 AM -> 3 AM EDT jump
+      new Date("2026-03-09T03:59:59Z"), // 23:59:59 EDT
+      new Date("2026-03-09T04:00:00Z"), // midnight EDT
+      new Date("2026-11-01T03:59:59Z"), // just before midnight EDT on US fall-back day
+      new Date("2026-11-01T04:00:00Z"), // midnight EDT on fall-back day
+      new Date("2026-11-01T06:30:00Z"), // after 2 AM -> 1 AM EST repeat
+      new Date("2026-11-02T04:59:59Z"), // 23:59:59 EST
+      new Date("2026-11-02T05:00:00Z"), // midnight EST
+    ];
+    const zones = ["America/New_York", "America/Los_Angeles", "UTC", "Asia/Tokyo", "Pacific/Auckland"];
+    for (const tz of zones) {
+      const reference = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      });
+      for (const at of instants) {
+        expect(todayIn(tz, at)).toBe(reference.format(at));
+      }
+    }
+  });
+
+  it("throws RangeError for invalid time zones without caching them", () => {
+    resetDateTimeFormatCaches();
+    expect(() => todayIn("Mars/Olympus_Mons", new Date("2026-12-11T00:00:00Z"))).toThrow(RangeError);
+    expect(() => todayIn("Mars/Olympus_Mons", new Date("2026-12-11T00:00:00Z"))).toThrow(RangeError);
+    expect(todayIn("UTC", new Date("2026-12-11T00:00:00Z"))).toBe("2026-12-11");
+  });
+
+  it("reuses Intl.DateTimeFormat per time zone while tracking advancing dates", () => {
+    resetDateTimeFormatCaches();
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      expect(todayIn("America/New_York", new Date("2026-12-10T12:00:00Z"))).toBe("2026-12-10");
+      expect(todayIn("America/New_York", new Date("2026-12-11T12:00:00Z"))).toBe("2026-12-11");
+      expect(todayIn("Asia/Tokyo", new Date("2026-12-10T16:00:00Z"))).toBe("2026-12-11");
+      expect(todayIn("Asia/Tokyo", new Date("2026-12-11T16:00:00Z"))).toBe("2026-12-12");
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("localHourIn", () => {
+  it("returns 0-23 local hours across DST boundaries and midnight", () => {
+    expect(localHourIn("America/New_York", Date.parse("2026-03-08T05:00:00Z"))).toBe(0);
+    expect(localHourIn("America/New_York", Date.parse("2026-03-08T06:59:00Z"))).toBe(1);
+    expect(localHourIn("America/New_York", Date.parse("2026-03-08T07:00:00Z"))).toBe(3);
+    expect(localHourIn("America/New_York", Date.parse("2026-11-01T05:30:00Z"))).toBe(1);
+    expect(localHourIn("America/New_York", Date.parse("2026-11-01T06:30:00Z"))).toBe(1);
+    expect(localHourIn("America/New_York", Date.parse("2026-11-01T07:30:00Z"))).toBe(2);
+    expect(localHourIn("Asia/Tokyo", Date.parse("2026-12-14T00:00:00Z"))).toBe(9);
+  });
+
+  it("throws RangeError for invalid time zones without caching them", () => {
+    resetDateTimeFormatCaches();
+    expect(() => localHourIn("Mars/Olympus_Mons", Date.parse("2026-12-14T00:00:00Z"))).toThrow(RangeError);
+    expect(() => localHourIn("Mars/Olympus_Mons", Date.parse("2026-12-14T00:00:00Z"))).toThrow(RangeError);
+  });
+
+  it("reuses Intl.DateTimeFormat per unique time zone", () => {
+    resetDateTimeFormatCaches();
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      expect(localHourIn("America/New_York", Date.parse("2026-12-14T14:00:00Z"))).toBe(9);
+      expect(localHourIn("America/New_York", Date.parse("2026-12-14T15:00:00Z"))).toBe(10);
+      expect(localHourIn("Europe/London", Date.parse("2026-12-14T14:00:00Z"))).toBe(14);
+      expect(localHourIn("Europe/London", Date.parse("2026-12-14T15:00:00Z"))).toBe(15);
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
