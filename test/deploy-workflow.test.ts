@@ -1,18 +1,34 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { DATABASE_ID } from "../cloudflare.config";
 
 const run = promisify(execFile);
 const workflow = await readFile(".github/workflows/deploy.yml", "utf8");
+const mainConfig = await readFile("cloudflare.config.ts", "utf8");
+const backupConfig = await readFile("workers/backup/cloudflare.config.ts", "utf8");
+
+function extractConfigureScript(): string {
+  const match = workflow.match(/- name: Configure production domain and email[\s\S]*?node -e '\n([\s\S]*?)\n {10}'/);
+  if (!match) throw new Error("Could not find inline node script in Configure production domain and email step");
+  return match[1];
+}
 
 function extractD1CheckScript(): string {
   const match = workflow.match(/- name: Check the D1 database[\s\S]*?node -e '\n([\s\S]*?)\n {10}'/);
   if (!match) throw new Error("Could not find inline node script in Check the D1 database step");
   return match[1];
+}
+
+async function writeConfigFixture(dir: string, overrides: { main?: string; backup?: string } = {}) {
+  await writeFile(join(dir, "cloudflare.config.ts"), overrides.main ?? mainConfig);
+  await mkdir(join(dir, "workers/backup"), { recursive: true });
+  await writeFile(join(dir, "workers/backup/cloudflare.config.ts"), overrides.backup ?? backupConfig);
 }
 
 async function writeFixture(
@@ -87,6 +103,8 @@ describe("deploy workflow", () => {
       "node scripts/check-live-build.mjs",
       "run: npm run build --prefix workers/backup",
       "name: Check the D1 database",
+      "name: Upload bundle checksums",
+      "path: deploy-checksums.txt",
       "name: Check that one version of each Worker is live",
       "name: Upload both Workers",
       "npx cf workers versions create --prebuilt",
@@ -112,6 +130,10 @@ describe("deploy workflow", () => {
     expect(prebuiltDeploys).toHaveLength(2);
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).not.toContain("continue-on-error: true");
+    expect(workflow).toContain("permissions:\n  contents: read\n");
+    expect(workflow).toMatch(
+      /- name: Upload bundle checksums\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n[\s\S]*? {10}path: deploy-checksums\.txt\n[\s\S]*? {10}retention-days: [1-9]\d*\n/,
+    );
   });
 
   it("stops on conflicts before migrations unless forced", () => {
@@ -136,6 +158,243 @@ describe("deploy workflow", () => {
     }
   });
 
+  it("includes both lockfiles in npm cache-dependency-path for every job installing workers/backup", async () => {
+    interface WorkflowStep {
+      if?: string;
+      uses?: string;
+      run?: string;
+      with?: {
+        cache?: string;
+        "cache-dependency-path"?: string;
+      };
+    }
+    interface WorkflowJob {
+      steps?: WorkflowStep[];
+    }
+
+    const expectedLockfiles = ["package-lock.json", "workers/backup/package-lock.json"];
+    const parseLockfiles = (step: WorkflowStep | undefined) =>
+      (step?.with?.["cache-dependency-path"] ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+    const matchedJobs: string[] = [];
+
+    for (const file of [".github/workflows/ci.yml", ".github/workflows/deploy.yml"]) {
+      const { jobs } = parse(await readFile(file, "utf8")) as { jobs: Record<string, WorkflowJob> };
+      for (const [jobName, job] of Object.entries(jobs)) {
+        const steps = job.steps ?? [];
+        const backupInstall = steps.find((step) => step.run?.includes("npm ci --prefix workers/backup"));
+        if (!backupInstall) continue;
+
+        matchedJobs.push(`${file}:${jobName}`);
+        const setupSteps = steps.filter((step) => step.uses?.startsWith("actions/setup-node@"));
+        const matchingSetup = setupSteps.find((step) => step.if === backupInstall.if);
+        expect(matchingSetup, `${file}:${jobName} should configure setup-node for workers/backup`).toBeDefined();
+        expect(matchingSetup?.with?.cache).toBe("npm");
+        expect(parseLockfiles(matchingSetup)).toEqual(expectedLockfiles);
+
+        if (jobName === "test") {
+          expect(backupInstall.if).toBe("matrix.project == 'server'");
+          const nonServerSetup = setupSteps.find((step) => step.if === "matrix.project != 'server'");
+          expect(nonServerSetup, "non-server test matrix entries should have their own setup-node step").toBeDefined();
+          expect(nonServerSetup?.with?.cache).toBe("npm");
+          expect(nonServerSetup?.with?.["cache-dependency-path"]).toBeUndefined();
+          expect(setupSteps).toHaveLength(2);
+        }
+      }
+    }
+
+    expect(matchedJobs).toEqual([
+      ".github/workflows/ci.yml:verify",
+      ".github/workflows/ci.yml:test",
+      ".github/workflows/deploy.yml:deploy",
+    ]);
+  });
+
+  it("substitutes production domain and email placeholders in both worker configs", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-config-"));
+    try {
+      await writeConfigFixture(dir);
+
+      await run(process.execPath, ["-e", extractConfigureScript()], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          APP_DOMAIN: "roast.example.org",
+          OWNER_EMAIL: "owner@roast.example.org",
+          MAIL_FROM: "hello@roast.example.org",
+        },
+      });
+
+      const updatedMain = await readFile(join(dir, "cloudflare.config.ts"), "utf8");
+      expect(updatedMain).toContain('ORIGIN: text("https://roast.example.org")');
+      expect(updatedMain).toContain('RP_ID: text("roast.example.org")');
+      expect(updatedMain).toContain('MAIL_FROM: text("hello@roast.example.org")');
+      expect(updatedMain).toContain('allowedSenderAddresses: ["hello@roast.example.org"]');
+      expect(updatedMain).toContain('"roast.example.org"');
+      expect(updatedMain).toContain('hostname: "beta.roast.example.org"');
+      expect(updatedMain).not.toMatch(/example\.com/i);
+
+      const updatedBackup = await readFile(join(dir, "workers/backup/cloudflare.config.ts"), "utf8");
+      expect(updatedBackup).toContain('OWNER_EMAIL: text("owner@roast.example.org")');
+      expect(updatedBackup).toContain('MAIL_FROM: text("hello@roast.example.org")');
+      expect(updatedBackup).toContain('ORIGIN: text("https://roast.example.org")');
+      expect(updatedBackup).toContain('destinationAddress: "owner@roast.example.org"');
+      expect(updatedBackup).not.toMatch(/example\.com/i);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves $ replacement patterns literally in email secrets", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-config-dollar-"));
+    try {
+      await writeConfigFixture(dir);
+
+      await run(process.execPath, ["-e", extractConfigureScript()], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          APP_DOMAIN: "roast.example.org",
+          OWNER_EMAIL: "owner+$&$$@roast.example.org",
+          MAIL_FROM: "mail+$&$$@roast.example.org",
+        },
+      });
+
+      const updatedMain = await readFile(join(dir, "cloudflare.config.ts"), "utf8");
+      expect(updatedMain).toContain('MAIL_FROM: text("mail+$&$$@roast.example.org")');
+      expect(updatedMain).toContain('allowedSenderAddresses: ["mail+$&$$@roast.example.org"]');
+
+      const updatedBackup = await readFile(join(dir, "workers/backup/cloudflare.config.ts"), "utf8");
+      expect(updatedBackup).toContain('OWNER_EMAIL: text("owner+$&$$@roast.example.org")');
+      expect(updatedBackup).toContain('destinationAddress: "owner+$&$$@roast.example.org"');
+      expect(updatedBackup).toContain('MAIL_FROM: text("mail+$&$$@roast.example.org")');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"] as const)(
+    "fails configuration when %s secret is missing",
+    async (missingSecret) => {
+      const dir = await mkdtemp(join(tmpdir(), "deploy-config-missing-secret-"));
+      try {
+        await writeConfigFixture(dir);
+        const env: NodeJS.ProcessEnv = {
+          ...process.env,
+          APP_DOMAIN: "roast.example.org",
+          OWNER_EMAIL: "owner@roast.example.org",
+          MAIL_FROM: "hello@roast.example.org",
+          [missingSecret]: "",
+        };
+
+        await expect(run(process.execPath, ["-e", extractConfigureScript()], { cwd: dir, env })).rejects.toThrow(
+          `Missing secret: ${missingSecret}`,
+        );
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([
+    [
+      "main config missing coffee.example.com",
+      { main: mainConfig.replaceAll("coffee.example.com", "roast.example.org") },
+      "cloudflare.config.ts",
+      "cloudflare.config.ts is missing placeholder: coffee.example.com",
+    ],
+    [
+      "main config missing coffee@example.com",
+      { main: mainConfig.replaceAll("coffee@example.com", "hello@roast.example.org") },
+      "cloudflare.config.ts",
+      "cloudflare.config.ts is missing placeholder: coffee@example.com",
+    ],
+    [
+      "backup config missing coffee.example.com",
+      { backup: backupConfig.replaceAll("coffee.example.com", "roast.example.org") },
+      "workers/backup/cloudflare.config.ts",
+      "workers/backup/cloudflare.config.ts is missing placeholder: coffee.example.com",
+    ],
+    [
+      "backup config missing owner@example.com",
+      { backup: backupConfig.replaceAll("owner@example.com", "owner@roast.example.org") },
+      "workers/backup/cloudflare.config.ts",
+      "workers/backup/cloudflare.config.ts is missing placeholder: owner@example.com",
+    ],
+    [
+      "backup config missing coffee@example.com",
+      { backup: backupConfig.replaceAll("coffee@example.com", "hello@roast.example.org") },
+      "workers/backup/cloudflare.config.ts",
+      "workers/backup/cloudflare.config.ts is missing placeholder: coffee@example.com",
+    ],
+  ])("fails configuration on %s", async (_label, overrides, targetFile, expectedError) => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-config-missing-placeholder-"));
+    try {
+      await writeConfigFixture(dir, overrides);
+      const before = await readFile(join(dir, targetFile), "utf8");
+
+      await expect(
+        run(process.execPath, ["-e", extractConfigureScript()], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            APP_DOMAIN: "roast.example.org",
+            OWNER_EMAIL: "owner@roast.example.org",
+            MAIL_FROM: "hello@roast.example.org",
+          },
+        }),
+      ).rejects.toThrow(expectedError);
+
+      expect(await readFile(join(dir, targetFile), "utf8")).toBe(before);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [
+      "extra example.com in main config",
+      { main: `${mainConfig}\n// fallback: extra.example.com\n` },
+      {},
+      "cloudflare.config.ts still contains example.com",
+    ],
+    [
+      "extra uppercase EXAMPLE.COM in backup config",
+      { backup: `${backupConfig}\n// fallback: EXTRA.EXAMPLE.COM\n` },
+      {},
+      "workers/backup/cloudflare.config.ts still contains example.com",
+    ],
+    [
+      "example.com value in APP_DOMAIN secret",
+      {},
+      { APP_DOMAIN: "prod.example.com" },
+      "cloudflare.config.ts still contains example.com",
+    ],
+  ])("fails configuration on %s", async (_label, overrides, envOverrides, expectedError) => {
+    const dir = await mkdtemp(join(tmpdir(), "deploy-config-residue-"));
+    try {
+      await writeConfigFixture(dir, overrides);
+
+      await expect(
+        run(process.execPath, ["-e", extractConfigureScript()], {
+          cwd: dir,
+          env: {
+            ...process.env,
+            APP_DOMAIN: "roast.example.org",
+            OWNER_EMAIL: "owner@roast.example.org",
+            MAIL_FROM: "hello@roast.example.org",
+            ...envOverrides,
+          },
+        }),
+      ).rejects.toThrow(expectedError);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("verifies both prebuilt workers and writes both results to GITHUB_STEP_SUMMARY", async () => {
     const dir = await mkdtemp(join(tmpdir(), "deploy-verify-"));
     try {
@@ -148,10 +407,28 @@ describe("deploy workflow", () => {
         env: { ...process.env, D1_DATABASE_ID: DATABASE_ID, GITHUB_STEP_SUMMARY: summaryPath },
       });
 
+      const mainBundlePath = ".cloudflare/output/v1/workers/default/bundle/entry.mjs";
+      const backupBundlePath = "workers/backup/.cloudflare/output/v1/workers/default/bundle/index.js";
+      const mainSha256 = createHash("sha256")
+        .update(await readFile(join(dir, mainBundlePath)))
+        .digest("hex");
+      const backupSha256 = createHash("sha256")
+        .update(await readFile(join(dir, backupBundlePath)))
+        .digest("hex");
+      expect(mainSha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(backupSha256).toMatch(/^[0-9a-f]{64}$/);
+
       const summary = await readFile(summaryPath, "utf8");
-      expect(summary).toContain(`Verified prebuilt Worker: offroast -> D1 offroast (\`${DATABASE_ID}\`)`);
-      expect(summary).toContain(`Verified prebuilt Worker: offroast-backup -> D1 offroast (\`${DATABASE_ID}\`)`);
+      expect(summary).toContain(
+        `Verified prebuilt Worker: offroast -> D1 offroast (\`${DATABASE_ID}\`) — \`${mainBundlePath}\` SHA-256 \`${mainSha256}\``,
+      );
+      expect(summary).toContain(
+        `Verified prebuilt Worker: offroast-backup -> D1 offroast (\`${DATABASE_ID}\`) — \`${backupBundlePath}\` SHA-256 \`${backupSha256}\``,
+      );
       expect(summary).toContain(`Verified D1 database: offroast (\`${DATABASE_ID}\`)`);
+
+      const checksums = await readFile(join(dir, "deploy-checksums.txt"), "utf8");
+      expect(checksums).toBe(`${mainSha256}  ${mainBundlePath}\n${backupSha256}  ${backupBundlePath}\n`);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
