@@ -41,7 +41,13 @@ export function moduleGraph() {
         const demo = files.find((file) => /^Demo\.[\w-]+\.js$/.test(file));
         if (demo) {
           const page = new URL("demo.html", root);
-          const html = await readFile(page, "utf8");
+          let html = await readFile(page, "utf8");
+          // Defer RewindDeck CSS until the visitor navigates to #/rewind.
+          const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          html = html.replace(
+            new RegExp(`<link rel="stylesheet" href="(${escapedBase}RewindDeck\\.[\\w-]+\\.css)"\\s*/?>`),
+            '<meta name="demo-rewind-css" content="$1">',
+          );
           const chunks = new Set([demo]);
           for (const file of chunks) for (const dep of graph[file] ?? []) chunks.add(dep);
           const links = [...chunks].map((file) => `<link rel="modulepreload" href="${base}${file}">`).join("");

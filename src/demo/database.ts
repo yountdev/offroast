@@ -3,6 +3,54 @@ import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { localToday } from "../shared/dates";
 import { adapter } from "./adapter";
 import { REPLACED_IMAGES } from "./replaced-images";
+import { initWithWasmModule } from "./wasm";
+
+let compiledWasm: Promise<WebAssembly.Module | null> | undefined;
+
+async function compileWasm(): Promise<WebAssembly.Module | null> {
+  if (
+    typeof window === "undefined" ||
+    typeof location === "undefined" ||
+    typeof WebAssembly === "undefined" ||
+    typeof fetch === "undefined"
+  ) {
+    return null;
+  }
+  const url = new URL(wasm, location.href).href;
+  try {
+    const response = fetch(url);
+    if (typeof WebAssembly.compileStreaming === "function") {
+      try {
+        return await WebAssembly.compileStreaming(response);
+      } catch {
+        // Fall back to ArrayBuffer compilation when streaming is unavailable or MIME type mismatches.
+        const res = await response;
+        if (!res.ok) return null;
+        if (res.bodyUsed) {
+          const retry = await fetch(url);
+          if (!retry.ok) return null;
+          return await WebAssembly.compile(await retry.arrayBuffer());
+        }
+        return await WebAssembly.compile(await res.arrayBuffer());
+      }
+    }
+    const res = await response;
+    if (!res.ok) return null;
+    return await WebAssembly.compile(await res.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+function getWasmModule(): Promise<WebAssembly.Module | null> {
+  if (!compiledWasm) {
+    compiledWasm = compileWasm().then((mod) => {
+      if (!mod) compiledWasm = undefined;
+      return mod;
+    });
+  }
+  return compiledWasm;
+}
 
 // A new migration reseeds saved demos. Bump the number when only the sample data changes.
 export const SNAPSHOT = `v8-${__DEMO_SCHEMA__}`;
@@ -65,27 +113,50 @@ export async function reset() {
   await complete(tx);
 }
 
-function seedInWorker(today: string) {
+function seedInWorker(today: string, wasmReady: Promise<WebAssembly.Module | null>) {
   return new Promise<Uint8Array>((resolve, reject) => {
     const worker = new Worker(new URL("./seed.worker.ts", import.meta.url), { type: "module" });
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      reject(error);
+    };
     worker.onmessage = ({ data }) => {
+      if (settled) return;
+      settled = true;
       worker.terminate();
       if (data) resolve(data);
       else reject(new Error("Could not seed demo"));
     };
     worker.onerror = (event) => {
       event.preventDefault();
-      worker.terminate();
-      reject(event.error);
+      fail(event.error ?? new Error("Could not seed demo"));
     };
-    worker.postMessage({ today, wasm: new URL(wasm, location.href).href });
+    void wasmReady.then(
+      (module) => {
+        if (settled) return;
+        try {
+          if (module) {
+            worker.postMessage({ today, module });
+          } else {
+            const url = typeof location !== "undefined" ? new URL(wasm, location.href).href : wasm;
+            worker.postMessage({ today, wasm: url });
+          }
+        } catch (error) {
+          fail(error);
+        }
+      },
+      (error) => fail(error),
+    );
   });
 }
 
-async function fresh(sqlReady: Promise<SqlJsStatic>, today: string) {
+async function fresh(sqlReady: Promise<SqlJsStatic>, wasmReady: Promise<WebAssembly.Module | null>, today: string) {
   if (typeof Worker !== "undefined") {
     try {
-      return await seedInWorker(today);
+      return await seedInWorker(today, wasmReady);
     } catch {
       // Fall back when browser policy blocks workers.
     }
@@ -114,8 +185,9 @@ function updateImages(sql: Database) {
 }
 
 export async function open(onFresh?: () => void) {
-  // Compile sql.js while IndexedDB opens and the saved demo is read.
-  const sqlReady = init({ locateFile: () => wasm });
+  // Compile sql.js WASM once while IndexedDB opens and the saved demo is read.
+  const wasmReady = getWasmModule();
+  const sqlReady = wasmReady.then((module) => (module ? initWithWasmModule(module) : init({ locateFile: () => wasm })));
   // Prevent an unhandled rejection if IndexedDB throws before sqlReady is awaited.
   sqlReady.catch(() => {});
   const db = await storage();
@@ -136,7 +208,7 @@ export async function open(onFresh?: () => void) {
   if (!snapshot) {
     onFresh?.();
     const today = localToday();
-    const seeded = await fresh(sqlReady, today);
+    const seeded = await fresh(sqlReady, wasmReady, today);
     // Another tab may have saved its own copy while this one was seeding.
     const tx = db.transaction("collection", "readwrite");
     const store = tx.objectStore("collection");
@@ -196,7 +268,7 @@ export async function open(onFresh?: () => void) {
   }
   function restart() {
     return enqueue(async () => {
-      const bytes = await fresh(sqlReady, localToday());
+      const bytes = await fresh(sqlReady, getWasmModule(), localToday());
       const next = new SQL.Database(bytes);
       try {
         await save(bytes, true);
