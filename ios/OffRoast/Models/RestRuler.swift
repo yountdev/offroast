@@ -25,7 +25,7 @@ nonisolated struct RestRuler: Equatable, Sendable {
               let reason = RestQueue.upNextReason(for: bag) else { return nil }
         let window = status.window
         let stage = status.stage
-        // Doses frozen (mode `doses`) are not in the bag payload, so only a fully frozen bag pauses the ruler.
+        // Frozen doses don't pause the ruler; only a fully frozen bag does.
         let frozen = bag.state == .frozen
         let fadingTail = max(14, Int((Double(window.peakEnd) * 0.35).rounded()))
         let scale = Double(max(window.peakEnd + fadingTail, daysRested, 1))

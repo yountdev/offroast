@@ -15,7 +15,7 @@ struct BagDetailView: View {
     /// The store's copy, so actions taken here or in the list show up right away.
     private var bag: Bag { store.bags.first { $0.id == initial.id } ?? initial }
     private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
-    private var actions: [BagAction] { BagAction.available(for: bag.state) }
+    private var actions: [BagAction] { BagAction.available(for: bag) }
     /// A finished bag has no next step to push, so reopening it stays in the menu.
     private var primary: BagAction? { bag.state == .empty ? nil : actions.first.flatMap { $0.isDestructive ? nil : $0 } }
 
@@ -112,8 +112,13 @@ struct BagDetailView: View {
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)
                 }
-                StateChip(state: bag.state)
-                    .padding(.top, 2)
+                HStack(spacing: 6) {
+                    StateChip(state: bag.state)
+                    if bag.dosesFrozen {
+                        DosesChip()
+                    }
+                }
+                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

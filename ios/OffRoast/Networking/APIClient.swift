@@ -263,7 +263,9 @@ extension APIClient {
         case .finish: return try await update(id, StatePatch(state: .empty))
         case .putBack: return try await update(id, StatePatch(state: .open))
         case .freeze: return try await send(.post, "bags/\(id)/freeze", body: NoBody())
-        case .thaw: return try await send(.post, "bags/\(id)/thaw", body: NoBody())
+        case .thaw, .thawDoses: return try await send(.post, "bags/\(id)/thaw", body: NoBody())
+        case .freezeDoses: return try await send(.post, "bags/\(id)/freeze", body: ["mode": "doses"])
+        case .seal: return try await update(id, StatePatch(state: .sealed))
         case .delete:
             _ = try await send(.delete, "bags/\(id)", as: Empty.self)
             return nil

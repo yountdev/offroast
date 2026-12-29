@@ -69,6 +69,9 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     var orderId: Int? = nil
     var itemCents: Int? = nil
 
+    /// Some of an open bag is in the freezer as single doses.
+    var dosesFrozen: Bool { freezes?.contains { $0.mode == "doses" && $0.endedOn == nil } ?? false }
+
     /// Mirrors the web app: the name, else what identifies the coffee.
     var title: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

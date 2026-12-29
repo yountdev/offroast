@@ -6,12 +6,16 @@ import Testing
 struct BagActionTests {
     @Test(arguments: [
         (BagState.sealed, [BagAction.open, .freeze, .finish, .delete]),
-        (.open, [.finish, .freeze, .delete]),
+        (.open, [.finish, .freeze, .freezeDoses, .seal, .delete]),
         (.frozen, [.thaw, .delete]),
-        (.empty, [.putBack, .delete]),
+        (.empty, [.putBack, .seal, .delete]),
     ])
     func offersActionsForEachState(state: BagState, expected: [BagAction]) {
         #expect(BagAction.available(for: state) == expected)
+    }
+
+    @Test func frozenDosesOfferThawingThem() {
+        #expect(BagAction.available(for: .open, dosesFrozen: true) == [.thawDoses, .finish, .delete])
     }
 
     @Test func deleteIsLastAndDestructive() {

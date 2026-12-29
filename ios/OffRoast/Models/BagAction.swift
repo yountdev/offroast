@@ -2,18 +2,23 @@ import Foundation
 
 /// What can be done to a bag from its row or its detail screen.
 nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
-    case open, freeze, thaw, finish, putBack, delete
+    case open, freeze, thaw, finish, putBack, seal, freezeDoses, thawDoses, delete
 
     var id: Self { self }
 
-    /// In the order they're offered. The first is the bag's main next step.
-    static func available(for state: BagState) -> [BagAction] {
+    /// In the website's order. The first is the bag's main next step.
+    static func available(for state: BagState, dosesFrozen: Bool = false) -> [BagAction] {
         switch state {
         case .sealed: [.open, .freeze, .finish, .delete]
-        case .open: [.finish, .freeze, .delete]
+        case .open where dosesFrozen: [.thawDoses, .finish, .delete]
+        case .open: [.finish, .freeze, .freezeDoses, .seal, .delete]
         case .frozen: [.thaw, .delete]
-        case .empty: [.putBack, .delete]
+        case .empty: [.putBack, .seal, .delete]
         }
+    }
+
+    static func available(for bag: Bag) -> [BagAction] {
+        available(for: bag.state, dosesFrozen: bag.dosesFrozen)
     }
 
     var title: String {
@@ -23,6 +28,9 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .thaw: String(localized: "Thaw")
         case .finish: String(localized: "Finish")
         case .putBack: String(localized: "Reopen")
+        case .seal: String(localized: "Mark Sealed")
+        case .freezeDoses: String(localized: "Freeze Doses")
+        case .thawDoses: String(localized: "Thaw Doses")
         case .delete: String(localized: "Delete")
         }
     }
@@ -34,6 +42,9 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .thaw: "sun.max"
         case .finish: "checkmark.circle"
         case .putBack: "arrow.uturn.backward.circle"
+        case .seal: "shippingbox"
+        case .freezeDoses: "testtube.2"
+        case .thawDoses: "sun.max"
         case .delete: "trash"
         }
     }
@@ -48,6 +59,9 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         case .thaw: String(localized: "Thawed \(bag.fullTitle)")
         case .finish: String(localized: "Finished \(bag.fullTitle)")
         case .putBack: String(localized: "Reopened \(bag.fullTitle)")
+        case .seal: String(localized: "Sealed \(bag.fullTitle)")
+        case .freezeDoses: String(localized: "Froze doses of \(bag.fullTitle)")
+        case .thawDoses: String(localized: "Thawed doses of \(bag.fullTitle)")
         case .delete: String(localized: "Deleted \(bag.fullTitle)")
         }
     }

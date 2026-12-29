@@ -86,6 +86,18 @@ struct StateChip: View {
     }
 }
 
+struct DosesChip: View {
+    var body: some View {
+        Label("Doses", systemImage: "testtube.2")
+            .brandFont(.subheadline, weight: .semibold)
+            .foregroundStyle(BagState.frozen.tone.foreground)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(BagState.frozen.tone.background, in: .rect(cornerRadius: 4))
+            .accessibilityLabel("Frozen as doses")
+    }
+}
+
 struct StateDot: View {
     let state: BagState
     @ScaledMetric(relativeTo: .caption) private var size = 12.0
@@ -103,8 +115,8 @@ extension BagAction {
     var fill: Color {
         switch self {
         case .open: .green
-        case .freeze: .purple
-        case .thaw, .putBack: .blue
+        case .freeze, .freezeDoses: .purple
+        case .thaw, .thawDoses, .putBack, .seal: .blue
         // Secondary: finishing is the quiet step.
         case .finish: Color(uiColor: .systemGray5)
         case .delete: .red

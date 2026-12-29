@@ -243,7 +243,9 @@ struct HistoryView: View {
         store.bags.filter { $0.state == .empty }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
     }
 
-    private var finished: [Bag] { allFinished.filter { $0.matches(query) } }
+    @State private var filter = HistoryFilter()
+
+    private var finished: [Bag] { allFinished.filter { $0.matches(query) && filter.includes($0) } }
 
     /// Finished bags by month, newest first. Bags without a date come last.
     private var months: [(title: String, bags: [Bag])] {
@@ -253,6 +255,31 @@ struct HistoryView: View {
                 let date = bags.first?.emptiedOn.flatMap(LocalDate.parse)
                 return (date?.formatted(.dateTime.month(.wide).year()) ?? String(localized: "No Date"), bags)
             }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
+                let choices = kind.choices(in: allFinished)
+                if !choices.isEmpty, kind != .roastLevel || store.stats?.settings.showRoastLevel ?? true {
+                    Picker(selection: Binding(get: { filter.selected[kind] }, set: { filter.selected[kind] = $0 })) {
+                        Text("Any").tag(String?.none)
+                        ForEach(choices, id: \.self) { Text($0).tag(Optional($0)) }
+                    } label: {
+                        Text(kind.title)
+                        if let value = filter.selected[kind] { Text(value) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+            if !filter.isEmpty {
+                Divider()
+                Button("Clear Filters", systemImage: "xmark") { filter = HistoryFilter() }
+            }
+        } label: {
+            Label("Filter", systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .accessibilityIdentifier("history-filter")
     }
 
     var body: some View {
@@ -272,7 +299,13 @@ struct HistoryView: View {
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
-            if finished.isEmpty, !allFinished.isEmpty {
+            if finished.isEmpty, !allFinished.isEmpty, !filter.isEmpty {
+                ContentUnavailableView {
+                    EmptyTitle("No Matching Bags", systemImage: "line.3.horizontal.decrease")
+                } actions: {
+                    Button("Clear Filters") { filter = HistoryFilter() }
+                }
+            } else if finished.isEmpty, !allFinished.isEmpty {
                 EmptySearch(query: query)
             } else if finished.isEmpty, let error = store.lastError {
                 ContentUnavailableView {
@@ -294,6 +327,11 @@ struct HistoryView: View {
         }
         .overlay(alignment: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
+        .toolbar {
+            if !allFinished.isEmpty {
+                ToolbarItem(placement: .primaryAction) { filterMenu }
+            }
+        }
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
@@ -444,6 +482,12 @@ private struct BagHeadline: View {
                         .brandFont(.footnote)
                         .foregroundStyle(Color.inkMuted)
                 }
+                if bag.dosesFrozen {
+                    Image(systemName: "testtube.2")
+                        .font(.caption)
+                        .foregroundStyle(BagState.frozen.tone.foreground)
+                        .accessibilityLabel("Frozen as doses")
+                }
                 if bag.caffeine != .regular {
                     Text(bag.caffeine.title)
                         .brandFont(.caption2, weight: .semibold)
@@ -534,14 +578,16 @@ struct RestDays: View {
 extension View {
     /// The bag's main next step on a leading swipe, the rest on a trailing swipe, and all of them on a long press.
     func bagActions(for bag: Bag) -> some View {
-        let actions = BagAction.available(for: bag.state)
+        let actions = BagAction.available(for: bag)
+        // Sealing again is a correction, so it stays out of the swipes.
+        let swipes = actions.dropFirst().filter { $0 != .seal }
         return swipeActions(edge: .leading) {
             if let first = actions.first, !first.isDestructive {
                 BagActionButton(action: first, bag: bag).tint(first.swipeTint)
             }
         }
         .swipeActions(edge: .trailing) {
-            ForEach(actions.dropFirst().reversed()) { action in
+            ForEach(swipes.reversed()) { action in
                 BagActionButton(action: action, bag: bag, isSwipe: true)
                     .tint(action.swipeTint)
             }

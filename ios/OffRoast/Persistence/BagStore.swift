@@ -185,15 +185,16 @@ final class BagStore {
     func undo(_ change: Change, using client: APIClient) async throws(APIError) {
         guard change.action.canUndo else { return }
         dismiss(change)
-        if change.action == .freeze {
+        if change.action == .freeze || change.action == .freezeDoses {
             let previous = Set(change.before.freezes?.map(\.id) ?? [])
             guard let thawed = try await client.perform(.thaw, on: change.before.id) else { return }
             replace(thawed)
             if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
                 replace(try await client.deleteFreeze(added.id))
             }
-        } else if change.action == .thaw {
-            if let refrozen = try await client.perform(.freeze, on: change.before.id) { replace(refrozen) }
+        } else if change.action == .thaw || change.action == .thawDoses {
+            let again: BagAction = change.action == .thaw ? .freeze : .freezeDoses
+            if let refrozen = try await client.perform(again, on: change.before.id) { replace(refrozen) }
         } else {
             replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
         }
