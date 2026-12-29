@@ -11,7 +11,6 @@
     title: string;
     unit: [one: string, many?: string];
     items: StatBarItem[];
-    limit?: number;
     class?: string;
     /** Adds a donut of the top five plus Other, toggled against the bars and remembered under this id. */
     donut?: string;
@@ -20,11 +19,12 @@
     note?: string;
   }
 
-  let { title, unit, items, limit = 8, class: className = "", donut, bagTotal, note }: Props = $props();
+  let { title, unit, items, class: className = "", donut, bagTotal, note }: Props = $props();
   const max = $derived(Math.max(1, ...items.map((i) => i.bags)));
-  const shown = $derived(items.slice(0, limit));
-  const hidden = $derived(items.slice(limit));
+  const shown = $derived(items.slice(0, LIMIT));
+  const hidden = $derived(items.slice(LIMIT));
   const label = (item: StatBarItem) => ("label" in item ? item.label : item.name);
+  const LIMIT = 8;
   const TOP = 5;
   const tone = (i: number) =>
     i < TOP

@@ -11,14 +11,13 @@
   interface Props {
     bag: Bag;
     coffeeName?: boolean;
-    demoPreview?: boolean;
   }
 
-  let { bag, coffeeName = true, demoPreview = false }: Props = $props();
+  let { bag, coffeeName = true }: Props = $props();
 
   const title = $derived(bagTitle(bag, coffeeName));
   const fullTitle = $derived(bagFullTitle(bag, coffeeName));
-  const bagHref = $derived(demoPreview ? `/demo#/bags/${bag.id}` : route(`/bags/${bag.id}`));
+  const bagHref = $derived(route(`/bags/${bag.id}`));
   const frozen = $derived(bag.state === "frozen");
   const reasonInfo = $derived(upNextReason(bag));
   const waiting = $derived(bag.rest?.stage === "resting");
@@ -70,7 +69,7 @@
     <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 sm:col-span-2 md:col-span-1 md:col-start-3 md:row-start-1">
       <a
         href={bagHref}
-        data-bag-image={demoPreview ? undefined : (bagImageSrc(bag) ?? undefined)}
+        data-bag-image={bagImageSrc(bag) ?? undefined}
         title={title}
         class="line-clamp-2 min-w-0 text-panel leading-snug font-semibold text-ink no-underline hover:underline pointer-coarse:underline pointer-coarse:decoration-line pointer-coarse:underline-offset-2"
       >{title}</a>
@@ -83,7 +82,7 @@
 
     <p class="m-0 min-w-0 overflow-hidden text-ui max-sm:text-label leading-snug text-muted sm:col-start-1 md:col-start-3 md:row-start-2">
       <span class="-ml-[1em] flex flex-wrap items-baseline gap-y-0.5">
-        {#if place && !demoPreview}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span title={place}>{place}</span></span>{/if}
+        {#if place}<span class="inline-flex min-w-0 items-baseline sm:hidden">{@render sep()}<span title={place}>{place}</span></span>{/if}
         <span class={`inline-flex max-w-full items-baseline${urgencyClass ? ` ${urgencyClass}` : ""}`}>{@render sep()}<span>{reasonText ?? fallback}</span></span>
         {#if bag.days_rested !== null}
           <span class="inline-flex max-w-full shrink-0 items-baseline whitespace-nowrap tabular-nums" title={restTitle}>
@@ -94,27 +93,23 @@
     </p>
 
     <div class="flex shrink-0 items-center justify-start pt-0.5 max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-2 max-sm:justify-end max-sm:pt-0 sm:col-start-2 sm:row-start-3 sm:justify-end sm:pt-0 md:col-start-4 md:row-start-1 md:row-span-2 md:pl-2">
-      {#if demoPreview}
-        <a href={bagHref} class="btn btn-small">View in demo</a>
-      {:else}
-        <button
-          type="button"
-          class={`btn btn-small${waiting ? " btn-quiet" : ""}`}
-          data-bag-action={action}
-          data-up-next-action=""
-          data-id={bag.id}
-          data-prev-state={bag.state}
-          data-bag-name={fullTitle}
-        >
-          <span class="grid place-items-center">
-            <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Icon name={actionIcon} size={15} />
-              <span>{actionLabel}<span class="sr-only">{" "}({fullTitle})</span></span>
-            </span>
-            <span data-action-busy aria-hidden="true" class="invisible col-start-1 row-start-1 whitespace-nowrap">Saving…</span>
+      <button
+        type="button"
+        class={`btn btn-small${waiting ? " btn-quiet" : ""}`}
+        data-bag-action={action}
+        data-up-next-action=""
+        data-id={bag.id}
+        data-prev-state={bag.state}
+        data-bag-name={fullTitle}
+      >
+        <span class="grid place-items-center">
+          <span data-action-label class="col-start-1 row-start-1 inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Icon name={actionIcon} size={15} />
+            <span>{actionLabel}<span class="sr-only">{" "}({fullTitle})</span></span>
           </span>
-        </button>
-      {/if}
+          <span data-action-busy aria-hidden="true" class="invisible col-start-1 row-start-1 whitespace-nowrap">Saving…</span>
+        </span>
+      </button>
     </div>
   </div>
 
