@@ -115,13 +115,13 @@ nonisolated enum Rewind {
     }
 
     static func money(_ cents: Int, whole: Bool = false) -> String {
-        (Decimal(cents) / 100).formatted(Decimal.FormatStyle.Currency(code: "USD", locale: Locale(identifier: "en_US"))
-            .precision(.fractionLength(whole && cents % 100 == 0 ? 0 : 2)))
+        Money.format(cents, whole: whole)
     }
 
-    /// Money to the nearest dollar.
+    /// Money to the nearest whole unit of the currency.
     static func dollars(_ cents: Int) -> String {
-        money(rounded(Double(cents) / 100) * 100, whole: true)
+        let factor = Money.factor()
+        return money(rounded(Double(cents) / Double(factor)) * factor, whole: true)
     }
 
     /// `Math.round`, so halves go up as on the website.

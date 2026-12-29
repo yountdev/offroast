@@ -155,7 +155,7 @@ struct SubscriptionEditor: View {
         if draft.seller.trimmed.isEmpty { return String(localized: "Name the seller you subscribe to.") }
         if draft.name.trimmed.count > 40 { return String(localized: "The name can be at most 40 characters.") }
         if Money.parse(draft.price) == .empty { return String(localized: "Enter the price of one box.") }
-        if [draft.price, draft.shipping, draft.tax].map(Money.parse).contains(.invalid) {
+        if [draft.price, draft.shipping, draft.tax].map { Money.parse($0) }.contains(.invalid) {
             return String(localized: "Amounts look like 32 or 32.50, with no minus sign.")
         }
         return nil
