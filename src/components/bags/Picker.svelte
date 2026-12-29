@@ -156,6 +156,8 @@
     return { items, totalMatches: matched.length, truncated: matched.length > 40, alreadyChosen };
   });
   const items = $derived(search.items);
+  const hasOptions = $derived(open && items.length > 0);
+  const hasNotice = $derived(open && (search.alreadyChosen || search.truncated));
 
   $effect(() => {
     if (!open) return;
@@ -433,13 +435,13 @@
       bind:this={input}
       id={`${uid}-input`}
       role="combobox"
-      aria-expanded={open && (items.length > 0 || search.alreadyChosen)}
-      aria-controls={open && (items.length > 0 || search.alreadyChosen) ? `${uid}-list` : undefined}
-      aria-activedescendant={open && items[active] ? `${uid}-opt-${active}` : undefined}
+      aria-expanded={hasOptions}
+      aria-controls={hasOptions ? `${uid}-list` : undefined}
+      aria-activedescendant={hasOptions && items[active] ? `${uid}-opt-${active}` : undefined}
       aria-autocomplete="list"
       aria-required={required ? "true" : undefined}
       aria-invalid={invalid ? "true" : undefined}
-      aria-describedby={[required ? `${uid}-req` : null, describedBy].filter(Boolean).join(" ") || undefined}
+      aria-describedby={[required ? `${uid}-req` : null, describedBy, hasNotice ? `${uid}-notice` : null].filter(Boolean).join(" ") || undefined}
       autocomplete="off"
       class={`min-h-8 w-0 min-w-24 scroll-mb-36 ${multiple ? "first:pl-[0.35rem] " : ""}flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]`}
       autocapitalize={casing === "sentence" ? "sentences" : "words"}
@@ -478,37 +480,45 @@
       </button>
     {/if}
   </div>
-  {#if open && (items.length || search.alreadyChosen)}
-    <ul class="absolute top-full right-0 left-0 z-30 mt-1 mb-0 max-h-64 list-none overflow-y-auto rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float" id={`${uid}-list`} role="listbox" aria-label={label}>
-      {#each items as item, i (item.name + item.isNew)}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li
-          id={`${uid}-opt-${i}`}
-          role="option"
-          aria-selected={i === active}
-          class="cursor-pointer rounded-md px-[0.6rem] py-[0.45rem] aria-selected:bg-sunken pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => choose(item.name)}
-          onmouseenter={() => (active = i)}
-        >
-          {#if item.isNew}
-            <span class="font-semibold text-accent">Add “{item.name}”</span>
-          {:else if colored}
-            <span class={item.tone ? `chip tone-${item.tone}` : "chip chip-plain"}>{item.name}</span>
-          {:else}
-            {item.name}
+  {#if hasOptions || hasNotice}
+    <div class="absolute top-full right-0 left-0 z-30 mt-1 rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float">
+      {#if items.length > 0}
+        <ul class="m-0 max-h-64 list-none overflow-y-auto p-0" id={`${uid}-list`} role="listbox" aria-label={label}>
+          {#each items as item, i (item.name + item.isNew)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <li
+              id={`${uid}-opt-${i}`}
+              role="option"
+              aria-selected={i === active}
+              class="cursor-pointer rounded-md px-[0.6rem] py-[0.45rem] aria-selected:bg-sunken pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => choose(item.name)}
+              onmouseenter={() => (active = i)}
+            >
+              {#if item.isNew}
+                <span class="font-semibold text-accent">Add “{item.name}”</span>
+              {:else if colored}
+                <span class={item.tone ? `chip tone-${item.tone}` : "chip chip-plain"}>{item.name}</span>
+              {:else}
+                {item.name}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if search.alreadyChosen || search.truncated}
+        <div id={`${uid}-notice`} role="status" aria-live="polite" class={items.length > 0 ? "mt-1 border-t border-line" : undefined}>
+          {#if search.alreadyChosen}
+            <p class="m-0 px-[0.6rem] py-[0.45rem] text-label text-muted">Already added</p>
           {/if}
-        </li>
-      {/each}
-      {#if search.alreadyChosen}
-        <li role="presentation" class="px-[0.6rem] py-[0.45rem] text-label text-muted">Already added</li>
+          {#if search.truncated}
+            <p class="m-0 px-[0.6rem] pt-1.5 pb-1 text-label text-muted">
+              Showing 40 of {search.totalMatches} — type to filter
+            </p>
+          {/if}
+        </div>
       {/if}
-      {#if search.truncated}
-        <li role="presentation" class="mt-1 border-t border-line px-[0.6rem] pt-1.5 pb-1 text-label text-muted">
-          Showing 40 of {search.totalMatches} — type to filter
-        </li>
-      {/if}
-    </ul>
+    </div>
   {/if}
   {#if movable && selected !== null && place >= 0}
     <div role="group" aria-label={`Move ${selected}`} class="flex items-center gap-2 font-ui text-label text-muted">
