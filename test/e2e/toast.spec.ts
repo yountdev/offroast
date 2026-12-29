@@ -102,6 +102,12 @@ test.describe("undo toast duration, route dismissal, and form clearance", () => 
     await expect(frozenTab).toHaveAttribute("aria-current", "page");
     const firstMenu = page.locator("[data-bag-menu-button]").first();
     await expect(firstMenu).toBeVisible();
+    // Any scroll closes a bag menu, and a scroll event arrives a frame after the scroll. Settle it
+    // before opening, or the click's own scrolling can close the menu it just opened.
+    await firstMenu.evaluate(async (el) => {
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
     await firstMenu.click();
     await page.getByRole("menuitem", { name: "Thaw" }).click();
 
