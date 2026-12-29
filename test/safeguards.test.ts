@@ -83,3 +83,55 @@ it.each([
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it("checks feat, feat!, and scoped feat PR titles in the changelog workflow", async () => {
+  const { jobs } = parse(await readFile(".github/workflows/changelog.yml", "utf8"));
+  const step = jobs.changelog.steps[0];
+  const dir = await mkdtemp(join(tmpdir(), "changelog-"));
+  try {
+    await writeFile(join(dir, "gh"), '#!/bin/sh\nprintf "%s\\n" "$CHANGED_FILES"\n', { mode: 0o755 });
+    const check = (title: string, labels = "", changedFiles = "") =>
+      run("bash", ["-e", "-c", step.run], {
+        env: {
+          PATH: `${dir}:${process.env.PATH ?? ""}`,
+          TITLE: title,
+          LABELS: labels,
+          PR: "1",
+          REPO: "yountdev/offroast",
+          CHANGED_FILES: changedFiles,
+        },
+      });
+
+    for (const title of [
+      "feat: add timer",
+      "feat!: remove legacy import",
+      "feat(scope): add filter",
+      "feat(scope)!: drop field",
+    ]) {
+      await expect(check(title)).rejects.toMatchObject({
+        code: 1,
+        stdout: expect.stringContaining("::error::No changelog entry."),
+      });
+    }
+
+    await expect(check("feat!: remove legacy import", "no-changelog")).resolves.toMatchObject({
+      stdout: expect.stringContaining("Labeled no-changelog, skipping."),
+    });
+    await expect(check("feat!: remove legacy import", "", "src/data/changelog.ts")).resolves.toMatchObject({
+      stdout: expect.stringContaining("Changelog updated."),
+    });
+
+    for (const title of [
+      "fix: handle empty notes",
+      "fix!: change error format",
+      "chore: update deps",
+      "feature: not conventional",
+    ]) {
+      await expect(check(title)).resolves.toMatchObject({
+        stdout: expect.stringContaining("Not a feat PR, skipping."),
+      });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
