@@ -75,6 +75,7 @@
   {suppressUnload}
   draftKey={`${demo ? "demo" : "offroast"}:edit-draft:${bag.id}`}
   sectionNav
+  dockBottom
   extraSections={[{ key: "photo", label: "Photo", body: photo }]}
   submitLabel="Save changes"
   submit={save}
