@@ -707,13 +707,13 @@
 
 /* Unlayered so dark-mode matte frame background beats Tailwind bg-sunken utility */
 @media (prefers-color-scheme: dark) {
-  .bag-photo-frame:not(.matched) {
+  .bag-photo-frame {
     background-color: color-mix(in srgb, var(--color-bg) 45%, var(--color-surface));
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 7%, transparent),
       inset 0 2px 8px rgb(0 0 0 / 0.35);
   }
-  .bag-photo-frame:not(.matched) .bag-photo {
+  .bag-photo-frame .bag-photo {
     border-radius: 4px;
     filter: brightness(0.88) contrast(0.95) saturate(0.95);
     outline: 1px solid rgb(255 255 255 / 0.06);
