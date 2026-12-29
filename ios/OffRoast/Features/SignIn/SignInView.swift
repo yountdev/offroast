@@ -211,7 +211,7 @@ struct SignInView: View {
     }
 
     @ViewBuilder private var modeSwitch: some View {
-        if let options, options.mode != .closed {
+        if let options, isCreating || options.mode != .closed {
             Button {
                 isCreating.toggle()
                 error = nil
