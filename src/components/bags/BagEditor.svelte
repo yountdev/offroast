@@ -338,7 +338,7 @@
       ontoggle={onMenuToggle}
       onkeydown={onMenuKeydown}
     >
-      <p id={`${menuId}-title`} class="bag-menu-title">{fullTitle}</p>
+      <p id={`${menuId}-title`} role="presentation" class="bag-menu-title">{fullTitle}</p>
       {#if editInMenu}
         <a role="menuitem" class="bag-menu-item no-underline" href={route(`/bags/${bag.id}/edit`)}>
           <Icon name="pencil-simple" size={16} /> Edit

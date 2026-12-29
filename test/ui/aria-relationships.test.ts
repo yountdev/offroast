@@ -322,7 +322,15 @@ describe("BagMenu.svelte ARIA relationships", () => {
     const titleEl = document.getElementById("bag-menu-title-7");
     expect(titleEl).not.toBeNull();
     expect(titleEl!.tagName).toBe("P");
+    expect(titleEl!.getAttribute("role")).toBe("presentation");
     expect(titleEl!.getAttribute("aria-hidden")).toBeNull();
     expect(titleEl!.textContent?.trim()).toBe(expectedTitle);
+    for (const child of Array.from(menu.children)) {
+      if (child === titleEl) {
+        expect(child.getAttribute("role")).toBe("presentation");
+      } else {
+        expect(child.getAttribute("role")).toBe("menuitem");
+      }
+    }
   });
 });
