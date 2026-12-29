@@ -66,11 +66,36 @@ jobs:
             for (const k of ["APP_DOMAIN", "OWNER_EMAIL", "MAIL_FROM"]) {
               if (!process.env[k]) throw new Error(`Missing secret: ${k}`);
             }
-            for (const file of ["cloudflare.config.ts", "workers/backup/cloudflare.config.ts"]) {
-              const cfg = fs.readFileSync(file, "utf8")
-                .replaceAll("coffee.example.com", process.env.APP_DOMAIN)
-                .replaceAll("owner@example.com", process.env.OWNER_EMAIL)
-                .replaceAll("coffee@example.com", process.env.MAIL_FROM);
+            const targets = [
+              {
+                file: "cloudflare.config.ts",
+                replacements: [
+                  ["coffee.example.com", "APP_DOMAIN"],
+                  ["coffee@example.com", "MAIL_FROM"],
+                ],
+              },
+              {
+                file: "workers/backup/cloudflare.config.ts",
+                replacements: [
+                  ["coffee.example.com", "APP_DOMAIN"],
+                  ["owner@example.com", "OWNER_EMAIL"],
+                  ["coffee@example.com", "MAIL_FROM"],
+                ],
+              },
+            ];
+            for (const { file, replacements } of targets) {
+              let cfg = fs.readFileSync(file, "utf8");
+              for (const [placeholder] of replacements) {
+                if (!cfg.includes(placeholder)) {
+                  throw new Error(`${file} is missing placeholder: ${placeholder}`);
+                }
+              }
+              for (const [placeholder, k] of replacements) {
+                cfg = cfg.replaceAll(placeholder, () => process.env[k]);
+              }
+              if (/example\.com/i.test(cfg)) {
+                throw new Error(`${file} still contains example.com after substitution`);
+              }
               fs.writeFileSync(file, cfg);
             }
           '
