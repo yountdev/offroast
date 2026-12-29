@@ -39,6 +39,7 @@ export interface Bag {
   low_caf_reason: string | null;
   product_url: string | null;
   image_key: string | null;
+  image_scrape_error?: string | null;
   roaster: Named | null;
   origin: Named | null;
   region: string | null;
@@ -82,6 +83,7 @@ interface BagRow {
   low_caf_reason: string | null;
   product_url: string | null;
   image_key: string | null;
+  image_scrape_error: string | null;
   region: string | null;
   producer: string | null;
   farm: string | null;
@@ -344,6 +346,7 @@ function hydrateBags(
       low_caf_reason: row.low_caf_reason,
       product_url: row.product_url,
       image_key: row.image_key,
+      ...(row.image_scrape_error ? { image_scrape_error: row.image_scrape_error } : {}),
       roaster: named(row.roaster_id, row.roaster_name),
       origin: named(row.origin_id, row.origin_name),
       region: row.region,
@@ -379,7 +382,7 @@ function hydrateBags(
 function bagRowsStatement(db: D1Database, where: Where, orderAndLimit: string, params: unknown[]) {
   return db
     .prepare(
-      `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
+      `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.image_scrape_error, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
               b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
          FROM bags b
          ${BAG_JOINS}
@@ -1217,7 +1220,10 @@ export async function updateBagForAction(
     if (input.caffeine === "decaf") set("low_caf_reason", null);
     else if (input.low_caf_reason !== undefined) set("low_caf_reason", input.low_caf_reason);
   }
-  if (input.product_url !== undefined) set("product_url", input.product_url);
+  if (input.product_url !== undefined) {
+    set("product_url", input.product_url);
+    if (input.product_url !== before.product_url) set("image_scrape_error", null);
+  }
   if (input.region !== undefined) set("region", input.region);
   if (input.producer !== undefined) set("producer", input.producer);
   if (input.farm !== undefined) set("farm", input.farm);

@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
 import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bag } from "../../src/lib/db/bags";
 import type { DetailData } from "../../src/views/Detail";
 import Detail from "../../src/views/Detail.svelte";
+import { actions as rawActions } from "../helpers/astro-actions";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -299,5 +301,101 @@ describe("Detail photo lightbox", () => {
 
     await fireEvent.click(closeButton);
     expect(close).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Detail inline photo recovery bar", () => {
+  const recoveryData = (bagOverrides: Partial<Bag> = {}, imgSrc: string | null = null): DetailData => ({
+    ...detailData(imgSrc),
+    bag: {
+      ...sampleBag,
+      product_url: "https://www.hydrangea.coffee/products/las-flores-sidra",
+      image_key: null,
+      image_scrape_error: null,
+      ...bagOverrides,
+    },
+  });
+
+  it("renders a compact recovery bar inside the summary card when product_url exists but no photo is stored", () => {
+    const { container } = render(Detail, {
+      props: { data: recoveryData({ image_scrape_error: "No product images found on that page." }) },
+    });
+
+    const bar = container.querySelector("[data-photo-recovery]");
+    expect(bar).not.toBeNull();
+    expect(bar?.closest("section.summary")).not.toBeNull();
+    expect(screen.getByText("Couldn’t fetch a photo from hydrangea.coffee.")).toBeTruthy();
+    expect(screen.getByText("No product images found on that page.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry fetch" })).toBeTruthy();
+    expect(screen.getByText("Upload photo")).toBeTruthy();
+  });
+
+  it("does not render the recovery bar when product_url is null", () => {
+    const { container } = render(Detail, {
+      props: { data: { ...detailData(null), bag: { ...sampleBag, product_url: null, image_key: null } } },
+    });
+
+    expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+  });
+
+  it("calls actions.bags.refreshImage on Retry fetch and shows either the fetched photo or an inline error", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    const refreshMock = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Product page returned HTTP 403." } })
+      .mockResolvedValueOnce({ data: { image_key: "users/1/images/bags/1-recovered.jpg" } });
+    rawActions.bags.refreshImage = refreshMock;
+
+    const { container } = render(Detail, { props: { data: recoveryData() } });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Retry fetch" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+    });
+    expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Retry fetch" }));
+    await vi.waitFor(() => {
+      expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+    });
+    const img = container.querySelector<HTMLImageElement>("figure img");
+    expect(img?.getAttribute("src")).toBe("/api/bags/1/image?v=users%2F1%2Fimages%2Fbags%2F1-recovered.jpg");
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    expect(refreshMock).toHaveBeenCalledWith({ id: 1 });
+  });
+
+  it("uploads a photo inline from the recovery bar and replaces the bar with the saved photo", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:detail-upload-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ image_key: "users/1/images/bags/1-manual.jpg" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const { container, unmount } = render(Detail, { props: { data: recoveryData() } });
+      const user = userEvent.setup();
+
+      const input = container.querySelector<HTMLInputElement>('[data-photo-recovery] input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "label.jpg", { type: "image/jpeg" });
+      await user.upload(input, file);
+
+      await vi.waitFor(() => {
+        expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+      });
+      const img = container.querySelector<HTMLImageElement>("figure img");
+      expect(img?.getAttribute("src")).toBe("blob:detail-upload-1");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bags/1/image",
+        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      );
+
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:detail-upload-1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
