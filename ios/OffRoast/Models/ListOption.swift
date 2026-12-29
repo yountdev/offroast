@@ -7,6 +7,16 @@ nonisolated enum OptionList: String, CaseIterable, Identifiable, Sendable {
 
     var id: Self { self }
 
+    var systemImage: String {
+        switch self {
+        case .roasters: "flame"
+        case .origins: "globe"
+        case .processing: "drop"
+        case .varietal: "leaf"
+        case .tastingNotes: "tag"
+        }
+    }
+
     var table: String {
         switch self {
         case .roasters: "roasters"

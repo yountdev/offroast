@@ -11,14 +11,23 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Group {
+                // The website's order: account, preferences, lists.
                 Section {
+                    NavigationLink {
+                        AccountView()
+                    } label: {
+                        SettingsLabel("Account", systemImage: "person.crop.circle")
+                    }
+                }
+
+                Section(titled: "Preferences") {
                     NavigationLink(value: SettingsRoute.appearance) {
                         SettingsLabel("Appearance", systemImage: "paintbrush")
                     }
                     NavigationLink {
-                        CoffeeSettingsView()
+                        GeneralSettingsView()
                     } label: {
-                        SettingsLabel("Coffee", systemImage: "cup.and.saucer")
+                        SettingsLabel("General", systemImage: "slider.horizontal.3")
                     }
                     NavigationLink {
                         RestWindowsView()
@@ -30,11 +39,6 @@ struct SettingsView: View {
                     } label: {
                         SettingsLabel("Prices", systemImage: "dollarsign.circle")
                     }
-                    NavigationLink {
-                        RecentlyDeletedView()
-                    } label: {
-                        SettingsLabel("Recently Deleted", systemImage: "trash")
-                    }
                 }
 
                 Section(titled: "Lists") {
@@ -42,35 +46,22 @@ struct SettingsView: View {
                         NavigationLink {
                             OptionListView(list: list)
                         } label: {
-                            Text(list.title)
+                            SettingsLabel(list.title, systemImage: list.systemImage)
                         }
                     }
                 }
 
-                Section {
-                    NavigationLink {
-                        AccountView()
-                    } label: {
-                        SettingsLabel("Account", systemImage: "person.crop.circle")
-                    }
+                Section(titled: "Data") {
                     NavigationLink {
                         ExportDataView()
                     } label: {
                         SettingsLabel("Export Data", systemImage: "square.and.arrow.up")
                     }
-                }
-
-                Section {
-                    Link(destination: Self.issue("feature")) {
-                        SettingsLabel("Suggest a Feature", systemImage: "lightbulb")
+                    NavigationLink {
+                        RecentlyDeletedView()
+                    } label: {
+                        SettingsLabel("Recently Deleted", systemImage: "trash")
                     }
-                    .tint(.primary)
-                    Link(destination: Self.issue("bug")) {
-                        SettingsLabel("Report an Issue", systemImage: "ladybug")
-                    }
-                    .tint(.primary)
-                } footer: {
-                    SectionNote("Both open GitHub, where you'll need an account. Issues are public.")
                 }
 
                 Section {
@@ -82,6 +73,18 @@ struct SettingsView: View {
                         SettingsLabel("Privacy", systemImage: "hand.raised")
                     }
                     .tint(.primary)
+                    Link(destination: Self.issue("feature")) {
+                        SettingsLabel("Suggest a Feature", systemImage: "lightbulb")
+                    }
+                    .tint(.primary)
+                    Link(destination: Self.issue("bug")) {
+                        SettingsLabel("Report an Issue", systemImage: "ladybug")
+                    }
+                    .tint(.primary)
+                } header: {
+                    SectionTitle(title: "Support")
+                } footer: {
+                    SectionNote("Suggestions and issues open GitHub, where you'll need an account. Issues are public.")
                 }
 
                 Section {
@@ -178,7 +181,7 @@ private struct AppearanceSettingsView: View {
 }
 
 /// Account settings shared with the website.
-private struct CoffeeSettingsView: View {
+private struct GeneralSettingsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -188,19 +191,20 @@ private struct CoffeeSettingsView: View {
 
     var body: some View {
         Form {
-            Group { coffeeSection }
+            Group { sections }
                 .warmRows()
         }
         .warmBackground()
         .inlineTitleSpacing()
-        .navigationTitle("Coffee")
+        .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
-    @ViewBuilder private var coffeeSection: some View {
-        Section {
-            if let settings {
+    /// Grouped under the website's headings.
+    @ViewBuilder private var sections: some View {
+        if let settings {
+            Section(titled: "Brewing") {
                 let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
                 let label = LabeledContent("Grams per Week") {
                     Text("\(settings.weeklyGrams, format: .number) g")
@@ -214,10 +218,11 @@ private struct CoffeeSettingsView: View {
                 } else {
                     Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
                 }
-                let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
-                Stepper(value: cutoff, in: 0...100) {
-                    Text("Roasters Chart Cutoff")
-                    Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
+            }
+            Section(titled: "Display") {
+                Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
+                    Text("Coffee Name")
+                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
                 }
                 Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
                     Text("Up Next")
@@ -231,27 +236,38 @@ private struct CoffeeSettingsView: View {
                     Text("Agtron")
                     Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
                 }
+            }
+            Section(titled: "Charts") {
+                let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
+                Stepper(value: cutoff, in: 0...100) {
+                    Text("Roasters Chart Cutoff")
+                    Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
+                }
+            }
+            Section {
                 Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
                     Text("Yearly Rewind")
                     Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
                 }
-                Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
-                    Text("Coffee Name")
-                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
+            } header: {
+                SectionTitle(title: "Rewind")
+            } footer: {
+                if let saveError {
+                    SectionNote(error: saveError)
+                } else {
+                    SectionNote("Shared with the website.")
                 }
-            } else if let loadError {
-                Label(loadError, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(Color.inkMuted)
-                Button("Try Again") { Task { await load() } }
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
             }
-        } footer: {
-            if let saveError {
-                SectionNote(error: saveError)
-            } else {
-                SectionNote("Shared with the website.")
+        } else {
+            Section {
+                if let loadError {
+                    Label(loadError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.inkMuted)
+                    Button("Try Again") { Task { await load() } }
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -303,12 +319,12 @@ private struct CoffeeSettingsView: View {
 
 /// A Settings row with a plain symbol in the accent color.
 private struct SettingsLabel: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     let systemImage: String
     // Read directly, since a Link's own tint would recolor `.tint`.
     @Environment(\.accent) private var accent
 
-    init(_ title: LocalizedStringKey, systemImage: String) {
+    init(_ title: LocalizedStringResource, systemImage: String) {
         self.title = title
         self.systemImage = systemImage
     }

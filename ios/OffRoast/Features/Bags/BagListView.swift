@@ -318,7 +318,10 @@ struct UpNextRow: View {
     @ScaledMetric(relativeTo: .headline) private var thumbnail = 52.0
 
     private var statusLine: String {
-        let rested = bag.daysRested.map(BagStatus.days)
+        // "Rested longest" already says what the number counts.
+        let rested = bag.daysRested.map { days in
+            reason == nil ? BagStatus.days(days) : String(localized: "\(BagStatus.days(days)) rested")
+        }
         let reasonText = reason?.text ?? (bag.daysRested != nil ? String(localized: "Rested longest") : nil)
         let parts = [reasonText, rested].compactMap(\.self)
         return parts.isEmpty ? String(localized: "From your unopened bags") : parts.joined(separator: ", ")

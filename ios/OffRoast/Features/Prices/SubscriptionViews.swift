@@ -245,7 +245,7 @@ struct SubscriptionEditor: View {
 struct MoneyRow: View {
     let title: LocalizedStringKey
     @Binding var text: String
-    var prompt: LocalizedStringKey = "$0.00"
+    var prompt: LocalizedStringKey = "Required"
 
     var body: some View {
         LabeledContent(title) {

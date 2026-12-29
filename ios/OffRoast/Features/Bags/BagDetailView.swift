@@ -196,7 +196,6 @@ struct BagDetailView: View {
         if bag.state != .sealed || bag.productUrl?.isEmpty == false {
             Section(titled: "This Bag") {
                 // Only what the columns at the top don't already show.
-                if bag.state == .empty { row("Roasted", date(bag.roastDate)) }
                 if bag.state != .sealed { row("Weight", weight) }
                 if let link = bag.productUrl.flatMap(URL.init(string:)), let host = link.host() {
                     Link(destination: link) {
