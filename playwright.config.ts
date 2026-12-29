@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { chromium, defineConfig } from "playwright/test";
+import { HOME_TIME_ZONE } from "./src/shared/dates";
 
 function resolveExecutablePath(): string | undefined {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
@@ -30,6 +31,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
     viewport: { width: 1280, height: 800 },
+    timezoneId: HOME_TIME_ZONE,
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
       args: ["--no-sandbox"],
