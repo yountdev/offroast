@@ -1,5 +1,5 @@
 <aside class="help-notice">
-<span class="help-notice-icon icon-[ph--currency-dollar-bold]" aria-hidden="true"></span>
+<span class="help-notice-icon" data-help-icon="currency-dollar" aria-hidden="true"></span>
 <div>
 
 **Price tracking is optional and off by default.**

@@ -1,7 +1,7 @@
 import { passkeyRenameCodeFromId, passkeyRenameQuery } from "./auth/passkeys";
 import { parseSettings, rewindFirstRoastQuery, settingsQuery, type Settings } from "./db/stats";
 import { serviceModeQuery } from "./limits";
-import { hasRewindHistory, isRewindSeason, rewindYearFor } from "./rewind";
+import { hasRewindHistory, isRewindSeason, rewindYearFor } from "./rewind-dates";
 
 export interface AppLayoutData {
   appSettings: Settings;

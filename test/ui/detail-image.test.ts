@@ -279,7 +279,7 @@ describe("Detail photo lightbox", () => {
     if (!closeButton || !photo) return;
 
     expect(closeButton.contains(photo)).toBe(false);
-    expect(closeButton.querySelector("span")?.className).toContain("icon-[ph--x-bold]");
+    expect(closeButton.querySelector('[data-icon="x"]')).not.toBeNull();
     expect(closeButton.className).toContain("min-h-11");
     expect(closeButton.className).toContain("min-w-11");
     expect(closeButton.className).toContain("rounded-md");

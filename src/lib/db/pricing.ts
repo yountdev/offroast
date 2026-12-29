@@ -400,14 +400,14 @@ export async function listOrders(db: D1Database, userId: number) {
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
-export async function listOrdersPage(
+export function ordersPageStatement(
   db: D1Database,
   userId: number,
   options: { limit?: number; cursor?: OrdersCursor | null } = {},
-) {
+): { statement: D1PreparedStatement; limit: number } {
   const limit = Math.max(1, Math.min(100, options.limit ?? 12));
   const cursor = options.cursor ?? null;
-  const stmt = cursor
+  const statement = cursor
     ? db
         .prepare(
           `${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on, o.id) < (?, ?) ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`,
@@ -416,13 +416,26 @@ export async function listOrdersPage(
     : db
         .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`)
         .bind(userId, limit + 1);
-  const { results } = await stmt.all<OrderSummaryRow>();
+  return { statement, limit };
+}
+
+export function parseOrdersPage(result: D1Result, limit: number) {
+  const results = result.results as unknown as OrderSummaryRow[];
   const hasMore = results.length > limit;
   const pageRows = hasMore ? results.slice(0, limit) : results;
   const orders = pageRows.map(toOrderListItem);
   const last = pageRows.at(-1);
   const nextCursor: OrdersCursor | null = hasMore && last ? { ordered_on: last.ordered_on, id: last.id } : null;
   return { orders, hasMore, nextCursor };
+}
+
+export async function listOrdersPage(
+  db: D1Database,
+  userId: number,
+  options: { limit?: number; cursor?: OrdersCursor | null } = {},
+) {
+  const { statement, limit } = ordersPageStatement(db, userId, options);
+  return parseOrdersPage(await statement.all(), limit);
 }
 
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
@@ -598,29 +611,36 @@ export async function listSubscriptions(
 }
 export type SubscriptionView = Awaited<ReturnType<typeof listSubscriptions>>[number];
 
-export async function listSubscriptionsWithRecentBoxes(db: D1Database, userId: number, maxBoxes = 6) {
-  const [subRes, boxRes] = await db.batch([
+export function subscriptionsWithRecentBoxesStatements(
+  db: D1Database,
+  userId: number,
+  maxBoxes = 6,
+): [D1PreparedStatement, D1PreparedStatement] {
+  return [
     db.prepare(SUBSCRIPTION_LIST_SQL).bind(userId),
     db
       .prepare(
         `WITH ranked AS (
-           SELECT o.id, o.user_id, o.seller_id, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name,
-                  o.ordered_on, o.items_cents, o.shipping_cents, o.tax_cents, o.discount_cents, o.total_cents, o.note,
+           SELECT o.id,
                   ROW_NUMBER() OVER (PARTITION BY o.subscription_id ORDER BY o.ordered_on DESC, o.id DESC) AS rn
-             FROM subscriptions sub
-             CROSS JOIN orders o ON o.subscription_id = sub.id AND o.user_id = sub.user_id
-            WHERE sub.user_id = ?
+             FROM orders o
+            WHERE o.user_id = ? AND o.subscription_id IS NOT NULL
          )
-         SELECT r.id, s.name AS seller, r.subscription_id, r.bags_per_box, r.subscription_name,
-                r.ordered_on, r.items_cents, r.shipping_cents, r.tax_cents, r.discount_cents, r.total_cents, r.note,
-                (SELECT COUNT(*) FROM bags b WHERE b.user_id = r.user_id AND b.order_id = r.id) AS bag_count
+         SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name,
+                o.ordered_on, o.items_cents, o.shipping_cents, o.tax_cents, o.discount_cents, o.total_cents, o.note,
+                (SELECT COUNT(*) FROM bags b WHERE b.user_id = o.user_id AND b.order_id = o.id) AS bag_count
            FROM ranked r
-           LEFT JOIN sellers s ON s.id = r.seller_id
+           JOIN orders o ON o.id = r.id
+           JOIN subscriptions sub ON sub.id = o.subscription_id AND sub.user_id = o.user_id
+           LEFT JOIN sellers s ON s.id = o.seller_id
           WHERE r.rn <= ?
-          ORDER BY r.ordered_on DESC, r.id DESC`,
+          ORDER BY o.ordered_on DESC, o.id DESC`,
       )
       .bind(userId, maxBoxes),
-  ]);
+  ];
+}
+
+export function buildSubscriptionsWithRecentBoxes([subRes, boxRes]: [D1Result, D1Result]) {
   const subs = subRes.results as unknown as SubscriptionRow[];
   const boxes = (boxRes.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
   const boxIdsBySub = new Map<number, number[]>();
@@ -635,6 +655,14 @@ export async function listSubscriptionsWithRecentBoxes(db: D1Database, userId: n
     boxIds: boxIdsBySub.get(sub.id) ?? [],
   }));
   return { subscriptions, boxes };
+}
+
+export async function listSubscriptionsWithRecentBoxes(db: D1Database, userId: number, maxBoxes = 6) {
+  const results = (await db.batch(subscriptionsWithRecentBoxesStatements(db, userId, maxBoxes))) as [
+    D1Result,
+    D1Result,
+  ];
+  return buildSubscriptionsWithRecentBoxes(results);
 }
 export type CompactSubscriptionView = Awaited<
   ReturnType<typeof listSubscriptionsWithRecentBoxes>

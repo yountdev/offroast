@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { pickerLists } from "../src/components/bags/types";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag } from "../src/lib/db/bags";
-import { setRestEnabled } from "../src/lib/db/rest";
+import { listOptions, listPickerOptions } from "../src/lib/db/options";
+import { setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { updateSettings } from "../src/lib/db/stats";
 import { bagCreate, orderChoice } from "../src/shared/schemas";
 import { loadAddBag } from "../src/views/AddBag";
+import { loadEditBag } from "../src/views/Detail";
 import { localD1 } from "./helpers/d1";
 
 let d1: Awaited<ReturnType<typeof localD1>>;
@@ -164,5 +167,177 @@ describe("loadAddBag", () => {
     await addBag({ name: "On boundary", roast_date: "2026-10-21" }); // exactly 60 days before 2026-12-20
     const onBoundary = await loadAddBag(d1.db, OWNER_ID, TODAY, new URLSearchParams());
     expect(onBoundary.lastRoastDate).toBe("2026-10-21");
+  });
+
+  it("loads identical picker lists in loadAddBag and loadEditBag without LEFT JOIN or GROUP BY on option tables", async () => {
+    const bagA = await addBag({
+      name: "Washed Pink Bourbon",
+      roaster: "Sey",
+      origin: "Colombia",
+      region: "Huila",
+      producer: "Elkin Guzman",
+      farm: "El Mirador",
+      processing: ["Washed"],
+      varietals: ["Pink Bourbon"],
+      tasting_notes: ["Bergamot", "White Peach"],
+    });
+    await addBag({
+      name: "Natural Ethiopian",
+      roaster: "hydrangea",
+      origin: "Ethiopia",
+      region: "Yirgacheffe",
+      producer: "elkin guzman",
+      farm: "Worka",
+      processing: ["Natural"],
+      varietals: ["Heirloom"],
+      tasting_notes: ["Blueberry", "Jasmine"],
+    });
+    // Region with no origin_id plus unused lookup rows and another user's isolated data.
+    await addBag({ name: "Mystery lot", region: "Tarrazu" });
+    await setRoasterRest(d1.db, OWNER_ID, bagA.roaster!.id, 21);
+    await d1.db.batch([
+      d1.db
+        .prepare("INSERT INTO roasters (user_id, name, rest_min_days) VALUES (?, 'Unused Roaster', 14)")
+        .bind(OWNER_ID),
+      d1.db.prepare("INSERT INTO origins (user_id, name) VALUES (?, 'Kenya')").bind(OWNER_ID),
+      d1.db
+        .prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (?, 'tasting_note', 'Black tea', 'blue')")
+        .bind(OWNER_ID),
+      d1.db.prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'other@example.com', CAST('other' AS BLOB), 'UTC', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+      ),
+      d1.db.prepare("INSERT INTO roasters (user_id, name, rest_min_days) VALUES (2, 'Other User Roaster', 7)"),
+      d1.db.prepare("INSERT INTO origins (user_id, name) VALUES (2, 'Other Origin')"),
+      d1.db.prepare("INSERT INTO tags (user_id, kind, name, family) VALUES (2, 'tasting_note', 'Other Note', 'red')"),
+    ]);
+
+    const expectedLists = pickerLists(await listOptions(d1.db, OWNER_ID));
+
+    const captureQueries = () => {
+      const queries: string[] = [];
+      const spyDb = new Proxy(d1.db, {
+        get(target, prop, receiver) {
+          if (prop === "prepare") {
+            return (sql: string) => {
+              queries.push(sql);
+              return target.prepare(sql);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      return { queries, spyDb };
+    };
+
+    const assertNoCountJoinsOnOptionTables = (queries: string[]) => {
+      const optionQueries = queries.filter((sql) => /\bFROM\s+(?:roasters|origins|tags)\b/i.test(sql));
+      expect(optionQueries).toHaveLength(3);
+      for (const sql of optionQueries) {
+        expect(sql).not.toMatch(/\bLEFT\s+JOIN\b/i);
+        expect(sql).not.toMatch(/\bGROUP\s+BY\b/i);
+      }
+    };
+
+    const addSpy = captureQueries();
+    const addResult = await loadAddBag(addSpy.spyDb, OWNER_ID, TODAY, new URLSearchParams());
+    expect(addResult.lists).toEqual(expectedLists);
+    assertNoCountJoinsOnOptionTables(addSpy.queries);
+
+    const editSpy = captureQueries();
+    const editResult = await loadEditBag(editSpy.spyDb, OWNER_ID, TODAY, String(bagA.id));
+    expect(editResult.bag?.id).toBe(bagA.id);
+    expect(editResult.lists).toEqual(expectedLists);
+    assertNoCountJoinsOnOptionTables(editSpy.queries);
+
+    // Invalid or unknown bag IDs still return lists: null.
+    const invalidEditSpy = captureQueries();
+    const invalidEdit = await loadEditBag(invalidEditSpy.spyDb, OWNER_ID, TODAY, "not-an-id");
+    expect(invalidEdit.bag).toBeNull();
+    expect(invalidEdit.lists).toBeNull();
+    expect(invalidEditSpy.queries.some((sql) => /\bFROM\s+(?:roasters|origins|tags)\b/i.test(sql))).toBe(false);
+
+    const missingEdit = await loadEditBag(d1.db, OWNER_ID, TODAY, "999999");
+    expect(missingEdit.bag).toBeNull();
+    expect(missingEdit.lists).toBeNull();
+  });
+
+  it("keeps D1 rows_read bounded to lookup rows plus bag text rows on 600 bags", async () => {
+    await d1.db.batch([
+      d1.db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 30)
+           INSERT INTO roasters (id, user_id, name, rest_min_days)
+           SELECT n, ?, printf('Roaster %02d', n), CASE WHEN n % 2 = 0 THEN 14 ELSE NULL END FROM seq`,
+        )
+        .bind(OWNER_ID),
+      d1.db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 20)
+           INSERT INTO origins (id, user_id, name)
+           SELECT n, ?, printf('Origin %02d', n) FROM seq`,
+        )
+        .bind(OWNER_ID),
+      d1.db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 50)
+           INSERT INTO tags (id, user_id, kind, name, family)
+           SELECT n, ?, CASE WHEN n <= 10 THEN 'processing' WHEN n <= 20 THEN 'varietal' ELSE 'tasting_note' END,
+                  printf('Tag %02d', n), CASE WHEN n > 20 THEN 'red' ELSE NULL END
+           FROM seq`,
+        )
+        .bind(OWNER_ID),
+      d1.db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 600)
+           INSERT INTO bags (id, user_id, name, roaster_id, origin_id, region, producer, farm, amount_g, state)
+           SELECT n, ?, printf('Bag %03d', n),
+                  ((n - 1) % 30) + 1,
+                  ((n - 1) % 20) + 1,
+                  printf('Region %02d', (n - 1) % 15 + 1),
+                  printf('Producer %02d', (n - 1) % 25 + 1),
+                  printf('Farm %02d', (n - 1) % 20 + 1),
+                  250, 'sealed'
+           FROM seq`,
+        )
+        .bind(OWNER_ID),
+      d1.db
+        .prepare(
+          `WITH RECURSIVE offs(k) AS (SELECT 0 UNION ALL SELECT k + 1 FROM offs WHERE k < 3)
+           INSERT INTO bag_tags (user_id, bag_id, tag_id, position)
+           SELECT b.user_id, b.id, ((b.id + offs.k) % 50) + 1, offs.k
+           FROM bags b CROSS JOIN offs
+           WHERE b.user_id = ?`,
+        )
+        .bind(OWNER_ID),
+    ]);
+
+    const measureRowsRead = async <T>(run: (db: D1Database) => Promise<T>) => {
+      let rowsRead = 0;
+      const countedDb = new Proxy(d1.db, {
+        get(target, prop, receiver) {
+          if (prop === "batch") {
+            return async (statements: D1PreparedStatement[]) => {
+              const results = await target.batch(statements);
+              for (const res of results) {
+                rowsRead += res.meta?.rows_read ?? 0;
+              }
+              return results;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      const result = await run(countedDb);
+      return { result, rowsRead };
+    };
+
+    const full = await measureRowsRead((db) => listOptions(db, OWNER_ID));
+    const picker = await measureRowsRead((db) => listPickerOptions(db, OWNER_ID));
+
+    expect(pickerLists(picker.result)).toEqual(pickerLists(full.result));
+    expect(picker.rowsRead).toBeGreaterThanOrEqual(600 + 30 + 20 + 50);
+    expect(picker.rowsRead).toBeLessThanOrEqual(750);
+    expect(full.rowsRead).toBeLessThanOrEqual(5000);
+    expect(picker.rowsRead).toBeLessThan(full.rowsRead);
   });
 });

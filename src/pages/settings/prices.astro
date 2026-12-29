@@ -2,13 +2,11 @@
 import { env } from "cloudflare:workers";
 import PricesSettings from "../../components/pricing/PricesSettings.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { emptyPrices, loadPrices } from "../../views/Prices";
-import { getSettings } from "../../lib/db/stats";
+import { loadPricesPage } from "../../views/Prices";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const settings = await getSettings(env.DB, userId);
-const data = settings.price_tracking ? await loadPrices(env.DB, userId) : emptyPrices();
+const { settings, data } = await loadPricesPage(env.DB, userId);
 const initialSeller = Astro.url.searchParams.get("seller")?.trim() ?? "";
 ---
 

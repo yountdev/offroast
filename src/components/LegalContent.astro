@@ -1,6 +1,5 @@
 ---
 import { Marked, type Tokens } from "marked";
-import HelpLayout from "../layouts/HelpLayout.astro";
 import { slugify } from "./help/render";
 
 interface Props {
@@ -27,31 +26,29 @@ const summary = split > 0 ? `<section class="help-callout">${marked.parser(token
 const body = summary + marked.parser(tokens.slice(Math.max(split, 0)));
 ---
 
-<HelpLayout title={title}>
-  <div class="font-ui lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-14">
-    <nav aria-label="On this page" class="hidden lg:sticky lg:top-6 lg:mt-2 lg:block">
-      <p class="m-0 mb-2 text-label text-muted">On this page</p>
-      <ul class="m-0 grid list-none gap-0.5 border-s border-line p-0 text-ui leading-snug">
-        {contents.map((c) => (
-          <li>
-            <a href={`#${c.id}`} class="-ms-px block border-s-2 border-transparent py-1.5 ps-3 text-muted no-underline hover:border-line hover:text-ink">{c.title}</a>
-          </li>
-        ))}
+<div class="font-ui lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-14">
+  <nav aria-label="On this page" class="hidden lg:sticky lg:top-6 lg:mt-2 lg:block">
+    <p class="m-0 mb-2 text-label text-muted">On this page</p>
+    <ul class="m-0 grid list-none gap-0.5 border-s border-line p-0 text-ui leading-snug">
+      {contents.map((c) => (
+        <li>
+          <a href={`#${c.id}`} class="-ms-px block border-s-2 border-transparent py-1.5 ps-3 text-muted no-underline hover:border-line hover:text-ink">{c.title}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+  <article class="min-w-0 max-w-[42rem]">
+    <h1 class="page-title">{title}</h1>
+    <p class="mt-1 mb-6 text-ui text-muted">Last updated {updated}</p>
+    <details class="contents-list mb-6 border-y border-line lg:hidden">
+      <summary class="flex min-h-11 cursor-pointer items-center justify-between font-semibold">On this page</summary>
+      <ul class="m-0 grid list-none p-0 pb-2">
+        {contents.map((c) => <li><a href={`#${c.id}`} class="flex min-h-11 items-center text-muted no-underline hover:text-ink">{c.title}</a></li>)}
       </ul>
-    </nav>
-    <article class="min-w-0 max-w-[42rem]">
-      <h1 class="page-title">{title}</h1>
-      <p class="mt-1 mb-6 text-ui text-muted">Last updated {updated}</p>
-      <details class="contents-list mb-6 border-y border-line lg:hidden">
-        <summary class="flex min-h-11 cursor-pointer items-center justify-between font-semibold">On this page</summary>
-        <ul class="m-0 grid list-none p-0 pb-2">
-          {contents.map((c) => <li><a href={`#${c.id}`} class="flex min-h-11 items-center text-muted no-underline hover:text-ink">{c.title}</a></li>)}
-        </ul>
-      </details>
-      <div class="help-doc" set:html={body} />
-    </article>
-  </div>
-</HelpLayout>
+    </details>
+    <div class="help-doc" set:html={body} />
+  </article>
+</div>
 
 <style>
   .help-doc :global(h2) { scroll-margin-top: 1.5rem; text-wrap: balance; }

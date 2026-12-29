@@ -1,5 +1,5 @@
-import { getRestConfig } from "./rest";
-import { getSettings, type Settings } from "./stats";
+import { parseSettingsAndRest } from "./rest";
+import { settingsQuery, type Settings } from "./stats";
 import type { RestConfig } from "../../shared/rest-window";
 import { isIsoDate, todayIn } from "../../shared/dates";
 import { BAG_STATES } from "../../shared/schemas";
@@ -95,6 +95,7 @@ export async function buildExport(
     ]);
   if (has("bags")) {
     const { where, binds } = bagFilter(userId, opts);
+    const hasBagFilter = opts.states !== undefined || Boolean(opts.roastedFrom) || Boolean(opts.roastedTo);
     const inBags = `WHERE bag_id IN (SELECT id FROM bags ${where})`;
     queries.push([
       "bags",
@@ -111,15 +112,25 @@ export async function buildExport(
     ]);
     queries.push([
       "freezes",
-      db
-        .prepare(
-          `SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`,
-        )
-        .bind(...binds),
+      hasBagFilter
+        ? db
+            .prepare(
+              `SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes ${inBags} ORDER BY bag_id, id`,
+            )
+            .bind(...binds)
+        : db
+            .prepare(
+              "SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes WHERE user_id = ? ORDER BY bag_id, id",
+            )
+            .bind(userId),
     ]);
     queries.push([
       "bag_notes",
-      db.prepare(`SELECT id, bag_id, body, created_at FROM bag_notes ${inBags} ORDER BY bag_id, id`).bind(...binds),
+      hasBagFilter
+        ? db.prepare(`SELECT id, bag_id, body, created_at FROM bag_notes ${inBags} ORDER BY bag_id, id`).bind(...binds)
+        : db
+            .prepare("SELECT id, bag_id, body, created_at FROM bag_notes WHERE user_id = ? ORDER BY bag_id, id")
+            .bind(userId),
     ]);
   }
 
@@ -143,13 +154,16 @@ export async function buildExport(
     ]);
   }
 
-  const [settings, rest, results] = await Promise.all([
-    has("settings") ? getSettings(db, userId) : undefined,
-    has("settings") ? getRestConfig(db, userId) : undefined,
-    queries.length ? db.batch(queries.map(([, q]) => q)) : [],
-  ]);
-  if (settings) file.settings = settings;
-  if (rest) file.rest = rest;
+  const settingsIndex = has("settings") ? queries.length : -1;
+  const statements = queries.map(([, q]) => q);
+  if (has("settings")) statements.push(settingsQuery(db, userId));
+
+  const results = statements.length ? await db.batch(statements) : [];
+  if (settingsIndex >= 0) {
+    const { settings, rest } = parseSettingsAndRest(rows<{ key: string; value: string }>(results[settingsIndex]));
+    file.settings = settings;
+    file.rest = rest;
+  }
   queries.forEach(([key], i) => {
     Object.assign(file, { [key]: rows(results[i]) });
   });

@@ -1,0 +1,9 @@
+---
+import LegalContent from "../../components/LegalContent.astro";
+import text from "../../content/legal/privacy.md?raw";
+import AppHelpLayout from "../../layouts/AppHelpLayout.astro";
+---
+
+<AppHelpLayout title="Privacy">
+  <LegalContent title="Privacy" updated="December 25, 2026" {text} />
+</AppHelpLayout>

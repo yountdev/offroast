@@ -1,5 +1,6 @@
 import { Marked, type Tokens } from "marked";
 import { route } from "../../lib/client";
+import { ICONS, type IconName, renderIconSvg } from "../../shared/icons";
 import { AGTRON_RANGE, DEFAULT_REST_CONFIG, ROAST_LEVELS, ROAST_LEVEL_LABEL } from "../../shared/rest-window";
 import { helpSource, slugify } from "./sections";
 
@@ -41,7 +42,11 @@ export function renderHelp(slug: string): string {
   const html = marked.parse(source, { async: false }) as string;
   return html
     .replace(/<p>\{\{embed:([a-z-]+)\}\}<\/p>/g, "<!--embed:$1-->")
-    .replace(/<p>\{\{rest-defaults\}\}<\/p>/g, restDefaults);
+    .replace(/<p>\{\{rest-defaults\}\}<\/p>/g, restDefaults)
+    .replace(
+      /<span class="help-notice-icon" data-help-icon="([a-z-]+)" aria-hidden="true"><\/span>/g,
+      (match, name: string) => (name in ICONS ? renderIconSvg(name as IconName, "help-notice-icon") : match),
+    );
 }
 
 export type HelpPart = { html: string } | { embed: string };

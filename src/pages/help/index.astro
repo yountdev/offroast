@@ -1,66 +1,14 @@
 ---
-import HelpLayout from "../../layouts/HelpLayout.astro";
-import SearchBox from "../../components/help/SearchBox.astro";
-import { helpQuestions, slugify } from "../../components/help/sections";
-import { HELP_GROUPS, HELP_POPULAR, HELP_TOPICS } from "../../components/help/topics";
-import { feedbackUrl } from "../../lib/feedback";
+import HelpIndexContent from "../../components/help/HelpIndexContent.astro";
+import { HELP_TOPICS } from "../../components/help/topics";
+import PublicHelpLayout from "../../layouts/PublicHelpLayout.astro";
 import { buildHelpIndexStructuredData } from "../../lib/structured-data";
 
 const description =
   "How Off Roast counts rest days, handles frozen coffee, picks the next bag and works out prices and stats.";
-const questions = helpQuestions();
-const popular = HELP_POPULAR.flatMap(([slug, id]) => questions.filter((q) => q.slug === slug && q.id === id));
-const columns = HELP_GROUPS.map((g) => [g]);
 const structuredData = buildHelpIndexStructuredData(Astro.site ?? Astro.url, HELP_TOPICS, description);
 ---
 
-<HelpLayout title="Help" {description} markdown="/llms-full.txt" {structuredData}>
-  <div class="page-head flex-wrap items-center gap-y-3">
-    <h1 class="page-title">Help</h1>
-    <div class="w-full sm:w-80"><SearchBox /></div>
-  </div>
-
-  <section aria-labelledby="help-popular" class="mb-10 font-ui">
-    <h2 id="help-popular" class="mt-0 mb-1 text-label font-normal text-muted">Popular questions</h2>
-    <ul class="m-0 grid list-none gap-x-10 gap-y-0.5 p-0 md:grid-cols-2">
-      {popular.map((q) => (
-        <li><a href={`/help/${q.slug}#${q.id}`} class="inline-flex min-h-9 items-center pointer-coarse:min-h-11">{q.text}</a></li>
-      ))}
-    </ul>
-  </section>
-
-  <div class="grid gap-x-10 gap-y-8 md:grid-cols-2">
-    {columns.map((column) => (
-      <div class="grid content-start gap-8">
-        {column.map((group) => {
-          const groupId = `help-group-${slugify(group.label)}`;
-          return (
-            <section aria-labelledby={groupId}>
-              <h2 id={groupId} class="mt-0 mb-2 font-ui text-label font-normal text-muted">{group.label}</h2>
-              <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0">
-                {group.topics.map((t) => (
-                  <li>
-                    <a href={`/help/${t.slug}`} class="group grid gap-0.5 px-4 py-3 font-ui no-underline hover:bg-sunken sm:px-5">
-                      <span class="font-medium text-ink underline decoration-transparent underline-offset-[0.18em] group-hover:decoration-current">{t.title}</span>
-                      <span class="text-ui text-muted">{t.summary}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-    ))}
-  </div>
-
-  <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-md border border-line bg-surface px-4 py-3 font-ui sm:px-5">
-    <span class="mr-auto font-medium">Something missing or wrong?</span>
-    <a class="btn btn-quiet" href={feedbackUrl("feature")} target="_blank" rel="noopener">Suggest a feature<span class="sr-only"> (opens GitHub in a new tab)</span></a>
-    <a class="btn btn-quiet" href={feedbackUrl("bug")} target="_blank" rel="noopener">Report an issue<span class="sr-only"> (opens GitHub in a new tab)</span></a>
-  </div>
-
-  <p class="mt-8 font-ui text-ui text-muted">
-    We adapted the model from <a href="https://sketchfab.com/3d-models/coffee-bag-coffee-cup-7caa5eebf6fd4bdeaa268c771f43defb" target="_blank" rel="noopener">Coffee Bag + Coffee Cup<span class="sr-only"> (opens in a new tab)</span></a> by nexus (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr-only"> (opens in a new tab)</span></a>) for our sample bags, changing the shape, materials and artwork.
-  </p>
-</HelpLayout>
+<PublicHelpLayout title="Help" {description} markdown="/llms-full.txt" {structuredData}>
+  <HelpIndexContent />
+</PublicHelpLayout>

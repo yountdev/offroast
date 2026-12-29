@@ -694,7 +694,7 @@ it("renders section navigation with jump links, required-field markers, and erro
   await user.type(screen.getByRole("textbox", { name: /Name/ }), "Kamwangi");
   expect(navButton("Bag").textContent).toContain("required fields filled");
   expect(navButton("Bag").textContent).not.toContain("Required");
-  expect(navButton("Bag").querySelector('[class*="icon-[ph--check-bold]"]')).toBeTruthy();
+  expect(navButton("Bag").querySelector('[data-icon="check"]')).toBeTruthy();
 
   // A new order adds required fields to its section
   await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "new");

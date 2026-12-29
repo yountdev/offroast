@@ -1,0 +1,177 @@
+@reference "./global.css";
+/* Declare layer order here too so @layer components stays above @layer base if this sheet links before global.css. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .help-doc {
+    @apply font-body text-base text-pretty text-ink;
+  }
+  .help-doc > :first-child {
+    @apply mt-0;
+  }
+  .help-doc p,
+  .help-doc ul,
+  .help-doc ol,
+  .help-doc dl {
+    @apply my-4 max-w-[65ch];
+  }
+  .help-doc h2 {
+    @apply relative mt-10 mb-2 text-section;
+  }
+  .help-doc :is(h2, h3, h4)[tabindex="-1"] {
+    @apply outline-none focus-visible:rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+  .help-anchor {
+    @apply absolute top-0 right-full pr-2 font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink;
+  }
+  .help-doc h2:hover > .help-anchor,
+  .help-doc h2:focus-within > .help-anchor,
+  .help-anchor:focus,
+  .help-anchor:focus-visible {
+    @apply opacity-100;
+  }
+  .help-doc ul,
+  .help-doc ol {
+    @apply grid gap-1.5 ps-5;
+  }
+  .help-doc ul {
+    @apply list-disc;
+  }
+  .help-doc ol {
+    @apply list-decimal;
+  }
+  .help-doc li::marker {
+    @apply text-muted;
+    font-variant-numeric: normal;
+  }
+  .help-doc dt {
+    @apply font-semibold;
+  }
+  .help-doc dd + dt {
+    @apply mt-3.5;
+  }
+  .help-doc dd {
+    @apply m-0 mt-0.5 text-muted;
+  }
+  .help-doc strong {
+    @apply font-semibold;
+  }
+  .help-embed {
+    @apply my-6 grid max-w-[34rem] gap-2 font-ui;
+  }
+  .help-embed figcaption {
+    @apply text-label text-muted;
+  }
+  .help-notice {
+    @apply my-6 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui sm:px-5;
+  }
+  .help-notice-icon {
+    @apply mt-0.5 shrink-0 text-stat text-accent;
+  }
+  .help-doc .help-notice p {
+    @apply my-0 max-w-[62ch] text-ui;
+  }
+  .help-doc .help-notice p:first-of-type {
+    @apply text-panel font-semibold;
+  }
+  .help-doc .help-notice p + p {
+    @apply mt-1.5;
+  }
+  .help-callout {
+    @apply my-6 rounded-md border border-line bg-sunken/60 px-4 py-3.5 sm:px-5;
+  }
+  .help-callout p {
+    @apply my-0 max-w-none;
+  }
+  .help-callout p + p {
+    @apply mt-1.5 text-muted;
+  }
+  .help-table {
+    @apply my-5 overflow-x-auto rounded-md border border-line bg-surface;
+  }
+  .help-table table {
+    @apply w-full border-collapse font-ui text-ui;
+  }
+  .help-table caption {
+    @apply px-3 pt-3 sm:px-4 pb-1 text-left text-label text-muted;
+  }
+  .help-table th,
+  .help-table td {
+    @apply px-3 py-2 text-left align-top sm:px-4;
+  }
+  .help-table thead th {
+    @apply border-b border-line text-label font-normal whitespace-nowrap text-muted;
+  }
+  .help-table tbody tr + tr {
+    @apply border-t border-line;
+  }
+  .help-table tbody th {
+    @apply font-medium;
+  }
+  .help-table-numbers td {
+    @apply whitespace-nowrap;
+  }
+  .help-table-numbers td {
+    @apply tabular-nums;
+  }
+  .help-step {
+    @apply grid gap-0.5 rounded-md border border-line px-4 py-3 no-underline hover:border-muted;
+  }
+  .help-step > span:last-child {
+    @apply font-medium text-ink;
+  }
+}
+
+@media (min-width: 64rem) {
+  .help-menu {
+    position: static;
+    display: grid;
+    gap: 1.25rem;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+}
+@media (max-width: 63.99rem) {
+  .help-menu {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 85dvh;
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: solid var(--color-line);
+    border-width: 1px 0 0;
+    border-radius: 0.9rem 0.9rem 0 0;
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+  .help-menu:popover-open {
+    display: grid;
+    gap: 0.75rem;
+    animation: help-sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .help-menu > * + * {
+    border-top: 1px solid var(--color-line);
+    padding-top: 0.75rem;
+  }
+  .help-menu::backdrop {
+    background: rgb(20 18 16 / 0.35);
+  }
+}
+@media (max-width: 63.99rem) and (prefers-reduced-motion: reduce) {
+  .help-menu:popover-open {
+    animation: none;
+  }
+}
+@keyframes help-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}

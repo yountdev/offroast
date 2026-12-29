@@ -1,5 +1,5 @@
 <aside class="help-notice">
-<span class="help-notice-icon icon-[ph--hourglass-bold]" aria-hidden="true"></span>
+<span class="help-notice-icon" data-help-icon="hourglass-bold" aria-hidden="true"></span>
 <div>
 
 **Rest windows are rough estimates, not a measure of your coffee.**

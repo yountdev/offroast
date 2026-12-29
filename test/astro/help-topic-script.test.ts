@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const scriptPath = "../../src/pages/help/[topic].astro?astro&type=script&index=0&lang.ts";
+const scriptPath = "../../src/components/help/HelpTopicContent.astro?astro&type=script&index=0&lang.ts";
 
 function buildTopicDom() {
   document.body.innerHTML = `

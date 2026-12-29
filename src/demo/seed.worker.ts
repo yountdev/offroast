@@ -1,9 +1,16 @@
 import init from "sql.js";
 import { populate } from "./seed";
+import { initWithWasmModule } from "./wasm";
 
-self.onmessage = async ({ data }: MessageEvent<{ wasm: string; today: string }>) => {
+type SeedMessage = {
+  today: string;
+  module?: WebAssembly.Module;
+  wasm?: string;
+};
+
+self.onmessage = async ({ data }: MessageEvent<SeedMessage>) => {
   try {
-    const SQL = await init({ locateFile: () => data.wasm });
+    const SQL = data.module ? await initWithWasmModule(data.module) : await init({ locateFile: () => data.wasm ?? "" });
     const sql = new SQL.Database();
     populate(sql, data.today);
     const bytes = sql.export();

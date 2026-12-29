@@ -1,3 +1,4 @@
+import { createIconSvg } from "../shared/icons";
 import { firstFocusable, focusElement } from "./focus-element";
 
 export interface ToastHostAction {
@@ -338,11 +339,7 @@ function applyToastElement(li: HTMLLIElement, id: string, opts: ToastHostOptions
   closeBtn.className = "offroast-toast-close";
   closeBtn.setAttribute("aria-label", "Dismiss notification");
 
-  const closeIcon = document.createElement("span");
-  closeIcon.setAttribute("aria-hidden", "true");
-  closeIcon.className = "icon-[ph--x-bold] shrink-0";
-  closeIcon.style.fontSize = "14px";
-  closeBtn.appendChild(closeIcon);
+  closeBtn.appendChild(createIconSvg("x", 14));
 
   closeBtn.addEventListener("click", () => {
     dismissToast(id);

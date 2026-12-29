@@ -97,9 +97,9 @@ const dont = [
         ))}
       </nav>
 
-      <section id="name" class="settings-section mt-8">
-        <h2>Name</h2>
-        <p class="settings-intro">
+      <section id="name" class="mt-8 mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Name</h2>
+        <p class="mt-0 mb-4 max-w-[62ch] font-ui text-ui text-pretty text-muted">
           Light-roast enthusiasts talk about rest as days off roast, and the name is that number. In running text, UI copy, page titles and metadata it is Off Roast, two words, title case. The domain is <code>offroast.app</code>.
         </p>
         <div class="overflow-x-auto rounded-md border border-line bg-surface">
@@ -122,12 +122,12 @@ const dont = [
         </div>
       </section>
 
-      <section id="voice" class="settings-section">
-        <h2>Voice</h2>
-        <p class="settings-intro">An enthusiast talking to an enthusiast. Exact, unfussy, a little dry.</p>
-        <dl class="settings-panel m-0">
+      <section id="voice" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Voice</h2>
+        <p class="mt-0 mb-4 max-w-[62ch] font-ui text-ui text-pretty text-muted">An enthusiast talking to an enthusiast. Exact, unfussy, a little dry.</p>
+        <dl class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0 font-ui">
           {voice.map(([term, text]) => (
-            <div class="settings-row !items-baseline">
+            <div class="flex items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
               <dt class="w-24 shrink-0 font-semibold">{term}</dt>
               <dd class="m-0 text-muted">{text}</dd>
             </div>
@@ -135,9 +135,9 @@ const dont = [
         </dl>
       </section>
 
-      <section id="logo" class="settings-section">
-        <h2>Logo</h2>
-        <p class="settings-intro">
+      <section id="logo" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Logo</h2>
+        <p class="mt-0 mb-4 max-w-[62ch] font-ui text-ui text-pretty text-muted">
           The wordmark is lowercase off roast in Schibsted Grotesk 900 with -0.06em tracking. A two-tone coffee bean stands in for the o in off: ink on the left half, roast on the right, split by a curved cleft. The two f's are ordinary separate letters. Click a tile to open the SVG.
         </p>
         <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
@@ -177,14 +177,14 @@ const dont = [
         </ul>
       </section>
 
-      <section id="color" class="settings-section">
-        <h2>Color</h2>
-        <p class="settings-intro">
+      <section id="color" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Color</h2>
+        <p class="mt-0 mb-4 max-w-[62ch] font-ui text-ui text-pretty text-muted">
           Warm neutrals and one terracotta accent. Purple marks highlighted words, and green is the ground public pages end on. In the app, other color is only for bag state and tasting notes. Roaster, origin, process and varietal stay neutral. No cool grays and no pure black.
         </p>
-        <ul class="settings-panel">
+        <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0 font-ui">
           {colors.map((c) => (
-            <li class="settings-row !flex-wrap">
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
               <span class="flex shrink-0 overflow-hidden rounded border border-line" aria-hidden="true">
                 <span class="block h-9 w-9" style={`background:${c.light}`}></span>
                 <span class="block h-9 w-9" style={`background:${c.dark}`}></span>
@@ -200,9 +200,9 @@ const dont = [
         <p class="mt-2 mb-0 text-label text-muted">Each swatch pair shows light, then dark.</p>
 
         <h3 class="mt-6 mb-2 text-panel">Bag state</h3>
-        <ul class="settings-panel">
+        <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0 font-ui">
           {states.map((c) => (
-            <li class="settings-row !flex-wrap">
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
               <span class="flex shrink-0 overflow-hidden rounded border border-line" aria-hidden="true">
                 <span class="block h-9 w-9" style={`background:${c.light}`}></span>
                 <span class="block h-9 w-9" style={`background:${c.dark}`}></span>
@@ -214,26 +214,26 @@ const dont = [
         </ul>
       </section>
 
-      <section id="type" class="settings-section">
-        <h2>Type</h2>
-        <p class="settings-intro">One family, Schibsted Grotesk. Weight does the work a second typeface would.</p>
-        <ul class="settings-panel">
-          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-label text-muted">Wordmark</span><span class="text-hero leading-none font-black tracking-[-0.06em] lowercase">off roast</span></li>
-          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-label text-muted">Display, 700</span><span class="text-hero leading-none font-bold tracking-[-0.02em]">21 days</span></li>
-          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-label text-muted">Title, 700</span><span class="text-title leading-tight font-bold">Nyeri, Kenya</span></li>
-          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-label text-muted">Body, 400</span><span>Rested three weeks, opening up.</span></li>
-          <li class="settings-row !flex-wrap !items-baseline"><span class="w-28 shrink-0 text-label text-muted">Label, 400</span><span class="text-label">Roasted Dec 1</span></li>
+      <section id="type" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Type</h2>
+        <p class="mt-0 mb-4 max-w-[62ch] font-ui text-ui text-pretty text-muted">One family, Schibsted Grotesk. Weight does the work a second typeface would.</p>
+        <ul class="m-0 list-none divide-y divide-line rounded-md border border-line bg-surface p-0 font-ui">
+          <li class="flex flex-wrap items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"><span class="w-28 shrink-0 text-label text-muted">Wordmark</span><span class="text-hero leading-none font-black tracking-[-0.06em] lowercase">off roast</span></li>
+          <li class="flex flex-wrap items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"><span class="w-28 shrink-0 text-label text-muted">Display, 700</span><span class="text-hero leading-none font-bold tracking-[-0.02em]">21 days</span></li>
+          <li class="flex flex-wrap items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"><span class="w-28 shrink-0 text-label text-muted">Title, 700</span><span class="text-title leading-tight font-bold">Nyeri, Kenya</span></li>
+          <li class="flex flex-wrap items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"><span class="w-28 shrink-0 text-label text-muted">Body, 400</span><span>Rested three weeks, opening up.</span></li>
+          <li class="flex flex-wrap items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"><span class="w-28 shrink-0 text-label text-muted">Label, 400</span><span class="text-label">Roasted Dec 1</span></li>
         </ul>
         <p class="mt-3 mb-0 max-w-[62ch] text-ui text-muted">
           Numbers compared across rows, like rest days, always use tabular figures. The homepage sets its headlines at weight 600 with -0.04em tracking. The heavy display weight stays for day counts and the wordmark.
         </p>
       </section>
 
-      <section id="terms" class="settings-section">
-        <h2>Terms</h2>
-        <dl class="settings-panel m-0 mt-3">
+      <section id="terms" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Terms</h2>
+        <dl class="m-0 mt-3 list-none divide-y divide-line rounded-md border border-line bg-surface p-0 font-ui">
           {words.map(([term, text]) => (
-            <div class="settings-row !items-baseline">
+            <div class="flex items-baseline gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
               <dt class="w-32 shrink-0 font-semibold">{term}</dt>
               <dd class="m-0 text-muted">{text}</dd>
             </div>
@@ -241,8 +241,8 @@ const dont = [
         </dl>
       </section>
 
-      <section id="don-t" class="settings-section">
-        <h2>Don't</h2>
+      <section id="don-t" class="mb-10 scroll-mt-6">
+        <h2 class="mt-0 mb-1 text-card">Don't</h2>
         <ul class="m-0 mt-3 grid list-disc gap-1 pl-5 text-ui">
           {dont.map((t) => <li>{t}</li>)}
         </ul>

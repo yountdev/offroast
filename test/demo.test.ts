@@ -416,14 +416,15 @@ describe("browser demo", () => {
     }
   });
 
-  it("keeps route loaders and action definitions out of static imports in demo entry modules", async () => {
-    const [loadSource, actionsSource] = await Promise.all([
+  it("keeps route loaders, Rewind report code, and action definitions out of static imports in demo entry modules", async () => {
+    const [loadSource, actionsSource, demoSource] = await Promise.all([
       readFile("src/demo/load.ts", "utf8"),
       readFile("src/demo/actions.ts", "utf8"),
+      readFile("src/demo/Demo.svelte", "utf8"),
     ]);
 
     const staticImports = (source: string) =>
-      [...source.matchAll(/^import\s+(?!type\s).*?from\s+["']([^"']+)["'];?$/gm)].map((m) => m[1]);
+      [...source.matchAll(/^\s*import\s+(?!type\s).*?from\s+["']([^"']+)["'];?$/gm)].map((m) => m[1]);
 
     const loadStatic = staticImports(loadSource);
     for (const forbidden of [
@@ -440,9 +441,13 @@ describe("browser demo", () => {
       "../lib/db/options",
       "../lib/db/rest",
       "../lib/db/pricing",
+      "../lib/rewind",
     ]) {
       expect(loadStatic).not.toContain(forbidden);
     }
+
+    const demoStatic = staticImports(demoSource);
+    expect(demoStatic).not.toContain("../lib/rewind");
 
     const actionsStatic = staticImports(actionsSource);
     expect(actionsStatic).not.toContain("../actions/definitions");
@@ -652,6 +657,133 @@ describe("browser demo", () => {
         expect(pricesScreen.page.initialSeller).toBe("Sey Coffee");
       }
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("compiles sql-wasm.wasm once per page load and shares the compiled module with the seed worker", async () => {
+    const wasmBytes = await readFile("node_modules/sql.js/dist/sql-wasm.wasm");
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array(wasmBytes), {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        }),
+    );
+    const compileStreamingSpy = vi.spyOn(WebAssembly, "compileStreaming");
+    const compileSpy = vi.spyOn(WebAssembly, "compile");
+    const postedModules: WebAssembly.Module[] = [];
+    let workerCount = 0;
+
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("location", new URL("https://example.org/demo"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { initWithWasmModule } = await import("../src/demo/wasm");
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        constructor() {
+          workerCount += 1;
+        }
+        postMessage(data: { today: string; module?: WebAssembly.Module; wasm?: string }) {
+          expect(data.module).toBeInstanceOf(WebAssembly.Module);
+          expect(data.wasm).toBeUndefined();
+          postedModules.push(data.module!);
+          void initWithWasmModule(data.module!).then((SQL) => {
+            const sql = new SQL.Database();
+            populate(sql, data.today);
+            const bytes = sql.export();
+            sql.close();
+            this.onmessage?.({ data: bytes } as MessageEvent);
+          });
+        }
+        terminate() {}
+      },
+    );
+
+    try {
+      const { open: openFresh } = await import("../src/demo/database");
+      const first = await openFresh();
+      expect(first.seededToday).toBeDefined();
+      expect(await listBags(first.db, OWNER_ID, {}, first.seededToday!)).toHaveLength(96);
+
+      // Restarting reuses the same compiled module without recompiling.
+      await first.restart();
+
+      // Reopening with a saved snapshot skips the worker and reuses the compiled module.
+      const second = await openFresh();
+      expect(second.seededToday).toBeUndefined();
+      expect(await listBags(second.db, OWNER_ID, {}, first.seededToday!)).toHaveLength(96);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(compileStreamingSpy.mock.calls.length + compileSpy.mock.calls.length).toBe(1);
+      expect(workerCount).toBe(2);
+      expect(postedModules).toHaveLength(2);
+      expect(postedModules[0]).toBe(postedModules[1]);
+    } finally {
+      compileStreamingSpy.mockRestore();
+      compileSpy.mockRestore();
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("falls back to WebAssembly.compile when compileStreaming is unavailable and to main-thread seeding when worker postMessage fails", async () => {
+    const wasmBytes = await readFile("node_modules/sql.js/dist/sql-wasm.wasm");
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array(wasmBytes), {
+          status: 200,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+    );
+    const origCompileStreaming = WebAssembly.compileStreaming;
+    const compileSpy = vi.spyOn(WebAssembly, "compile");
+    const terminate = vi.fn();
+
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("location", new URL("https://example.org/demo"));
+    vi.stubGlobal("fetch", fetchMock);
+    Object.defineProperty(WebAssembly, "compileStreaming", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        postMessage() {
+          throw new DOMException("Clone failed", "DataCloneError");
+        }
+        terminate = terminate;
+      },
+    );
+
+    try {
+      const { open: openFresh } = await import("../src/demo/database");
+      const store = await openFresh();
+      expect(store.seededToday).toBeDefined();
+      expect(await listBags(store.db, OWNER_ID, {}, store.seededToday!)).toHaveLength(96);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(compileSpy).toHaveBeenCalledTimes(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(WebAssembly, "compileStreaming", {
+        value: origCompileStreaming,
+        configurable: true,
+        writable: true,
+      });
+      compileSpy.mockRestore();
+      vi.resetModules();
       vi.unstubAllGlobals();
     }
   });
