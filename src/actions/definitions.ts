@@ -2,6 +2,7 @@
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
 import {
+  type Bag,
   createBag,
   deleteFreeze,
   editFreeze,
@@ -134,6 +135,34 @@ async function imageRow(db: D1Database, userId: number, bagId: number) {
   return row;
 }
 
+async function scrapeBagImage<T extends Bag>(
+  ctx: DataContext,
+  bag: T,
+  productUrl: string,
+  oldKey: string | null,
+): Promise<T> {
+  const work = ctx.images
+    .scrape(ctx.db, ctx.userId, bag.id, productUrl, oldKey, {
+      productUrl: bag.product_url,
+      imageKey: bag.image_key,
+    })
+    .catch(() => null);
+  if (ctx.defer) {
+    ctx.defer(work);
+    return bag;
+  }
+  const res = await work;
+  return res?.ok ? { ...bag, image_key: res.key } : bag;
+}
+
+function unwrapImageResult(res: ImageResult): { image_key: string } {
+  if (!res.ok) {
+    if (res.kind === "storage_unavailable") throw serviceUnavailable(res.reason);
+    throw badRequest(res.reason);
+  }
+  return { image_key: res.key };
+}
+
 async function requireNameWhenEnabled(db: D1Database, userId: number, name: string) {
   if (name.trim()) return;
   const row = await db
@@ -149,37 +178,13 @@ export const bags = {
   create: action(bagCreate, async ({ today, ...bag }, ctx) => {
     await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
-    if (created.product_url) {
-      const work = ctx.images
-        .scrape(ctx.db, ctx.userId, created.id, created.product_url, null, {
-          productUrl: created.product_url,
-          imageKey: created.image_key,
-        })
-        .catch(() => null);
-      if (ctx.defer) {
-        ctx.defer(work);
-      } else {
-        const res = await work;
-        if (res?.ok) return { ...created, image_key: res.key };
-      }
-    }
+    if (created.product_url) return scrapeBagImage(ctx, created, created.product_url, null);
     return created;
   }),
   update: action(bagUpdate, async ({ today, ...patch }, ctx) => {
     const { bag: updated, before } = await updateBagForAction(ctx.db, ctx.userId, patch, today ?? ctx.today());
     if (patch.product_url !== undefined && patch.product_url && patch.product_url !== before.product_url) {
-      const work = ctx.images
-        .scrape(ctx.db, ctx.userId, updated.id, patch.product_url, before.image_key, {
-          productUrl: updated.product_url,
-          imageKey: updated.image_key,
-        })
-        .catch(() => null);
-      if (ctx.defer) {
-        ctx.defer(work);
-      } else {
-        const res = await work;
-        if (res?.ok) return { ...updated, image_key: res.key };
-      }
+      return scrapeBagImage(ctx, updated, patch.product_url, before.image_key);
     }
     return updated;
   }),
@@ -194,23 +199,13 @@ export const bags = {
     z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }),
     async ({ id, imageUrl }, ctx) => {
       const row = await imageRow(ctx.db, ctx.userId, id);
-      const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
-      if (!res.ok) {
-        if (res.kind === "storage_unavailable") throw serviceUnavailable(res.reason);
-        throw badRequest(res.reason);
-      }
-      return { image_key: res.key };
+      return unwrapImageResult(await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key));
     },
   ),
   refreshImage: action(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
-    const res = await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key);
-    if (!res.ok) {
-      if (res.kind === "storage_unavailable") throw serviceUnavailable(res.reason);
-      throw badRequest(res.reason);
-    }
-    return { image_key: res.key };
+    return unwrapImageResult(await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key));
   }),
   removeImage: action(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
