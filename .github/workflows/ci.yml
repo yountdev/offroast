@@ -54,12 +54,24 @@ jobs:
       - run: node scripts/check-live-build.mjs
 
   test:
+    name: test (${{ matrix.shard && format('{0} {1}/{2}', matrix.project, matrix.shard, matrix.shard_total) || matrix.project }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        project: [server, ui, astro]
+        include:
+          - project: server
+            shard: 1
+            shard_total: 3
+          - project: server
+            shard: 2
+            shard_total: 3
+          - project: server
+            shard: 3
+            shard_total: 3
+          - project: ui
+          - project: astro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.project == 'server'
@@ -78,7 +90,7 @@ jobs:
       - run: npm ci
       - if: matrix.project == 'server'
         run: npm ci --prefix workers/backup
-      - name: Run ${{ matrix.project }} tests with coverage
+      - name: Run ${{ matrix.shard && format('{0} {1}/{2}', matrix.project, matrix.shard, matrix.shard_total) || matrix.project }} tests with coverage
         run: |
           INCLUDE_ARGS=()
           if [ "${{ matrix.project }}" = "server" ]; then
@@ -86,8 +98,13 @@ jobs:
           elif [ "${{ matrix.project }}" = "ui" ]; then
             INCLUDE_ARGS=(--coverage.include="src/**/*.{ts,svelte}" --coverage.include="workers/backup/**/*.ts")
           fi
+          SHARD_ARGS=()
+          if [ -n "${{ matrix.shard }}" ]; then
+            SHARD_ARGS=(--shard="${{ matrix.shard }}/${{ matrix.shard_total }}")
+          fi
           npx vitest run \
             --project "${{ matrix.project }}" \
+            "${SHARD_ARGS[@]}" \
             --coverage \
             "${INCLUDE_ARGS[@]}" \
             --coverage.reporter=json-summary \
@@ -97,11 +114,11 @@ jobs:
             --coverage.thresholds.branches=0 \
             --reporter=default \
             --reporter=blob \
-            --outputFile.blob=".vitest-reports/blob-${{ matrix.project }}.json"
+            --outputFile.blob=".vitest-reports/blob-${{ matrix.shard && format('{0}-{1}', matrix.project, matrix.shard) || matrix.project }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-blob-${{ matrix.project }}
-          path: .vitest-reports/blob-${{ matrix.project }}.json
+          name: coverage-blob-${{ matrix.shard && format('{0}-{1}', matrix.project, matrix.shard) || matrix.project }}
+          path: .vitest-reports/blob-${{ matrix.shard && format('{0}-{1}', matrix.project, matrix.shard) || matrix.project }}.json
           retention-days: 1
 
   coverage:
