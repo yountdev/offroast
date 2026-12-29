@@ -1,4 +1,5 @@
 import type { RestoreMode, ValidatedBackup } from "../../shared/backup";
+import { badRequest } from "./errors";
 import { REST_KEYS } from "./rest";
 
 // Roaster, origin, seller, and tag names are NOCASE in D1, which folds ASCII only.
@@ -110,6 +111,9 @@ export interface RestoreSummary {
   skipped: Omit<RestoreCounts, "settings">;
 }
 
+/** Kept under D1's 2 MB limit on a bound value. */
+const CHUNK_CHARS = 400_000;
+
 /** Tables cleared on a Replace restore (children first; auth/users/sessions/passkeys are never touched). */
 const REPLACE_CLEAR_TABLES = [
   "bag_tags",
@@ -147,21 +151,143 @@ function buildSettingsEntries(backup: ValidatedBackup): { key: string; value: st
   return entries;
 }
 
-/**
- * Restores a validated Off Roast JSON backup into `userId`'s account.
- * Uses single-statement-per-table `json_each` writes inside `db.batch()` to stay within D1 limits,
- * remaps all foreign keys safely, and strips any `image_key` that does not belong to `userId`.
- */
-export async function restoreBackup(
+type Row = Record<string, string | number | null>;
+type Named = { id: number; name: string; kind?: string };
+
+/** One INSERT per chunk of rows, each column read from the row's JSON. */
+function inserts(db: D1Database, userId: number, table: string, rows: Row[], suffix = ""): D1PreparedStatement[] {
+  if (!rows.length) return [];
+  const columns = Object.keys(rows[0]);
+  const sql = `INSERT INTO ${table} (user_id, ${columns.join(", ")})
+    SELECT ?2, ${columns.map((c) => `j.value ->> '$.${c}'`).join(", ")} FROM json_each(?1) j WHERE true ORDER BY j.key ${suffix}`;
+  const chunks: string[][] = [[]];
+  let size = 0;
+  for (const row of rows) {
+    const json = JSON.stringify(row);
+    if (size + json.length > CHUNK_CHARS && size > 0) {
+      chunks.push([]);
+      size = 0;
+    }
+    chunks[chunks.length - 1].push(json);
+    size += json.length;
+  }
+  return chunks.map((chunk) => db.prepare(sql).bind(`[${chunk.join(",")}]`, userId));
+}
+
+/** Ids by key, handing out the next free one for names that aren't there yet. */
+function idsByKey<T>(existing: (T & { id: number })[], keyOf: (row: T) => string, firstFree: number) {
+  const ids = new Map(existing.map((row) => [keyOf(row), row.id]));
+  let next = firstFree;
+  return {
+    claim(row: T): { id: number; isNew: boolean } {
+      const key = keyOf(row);
+      const found = ids.get(key);
+      if (found !== undefined) return { id: found, isNew: false };
+      ids.set(key, next);
+      return { id: next++, isNew: true };
+    },
+  };
+}
+
+/** Rows that match an existing one are paired off, one each. */
+function matcher<T>(existing: (T & { id: number })[], keyOf: (row: T) => string) {
+  const ids = new Map<string, number[]>();
+  for (const row of existing) {
+    const key = keyOf(row);
+    const list = ids.get(key);
+    if (list) list.push(row.id);
+    else ids.set(key, [row.id]);
+  }
+  return (row: T) => ids.get(keyOf(row))?.shift();
+}
+
+type ExistingBag = Omit<BagIdentity, "tags"> & { id: number; image_key: string | null; tags: string };
+type ExistingFreeze = Parameters<typeof freezeKey>[0] & { id: number };
+type ExistingNote = Parameters<typeof noteKey>[0];
+
+async function readAccount(db: D1Database, userId: number) {
+  const own = (sql: string) => db.prepare(sql).bind(userId);
+  // Ids are shared by every account, so the next free one comes from the whole table.
+  const tables = ["roasters", "origins", "tags", "sellers", "subscriptions", "orders", "bags"] as const;
+  const results = await db.batch([
+    own("SELECT id, name FROM roasters WHERE user_id = ?"),
+    own("SELECT id, name FROM origins WHERE user_id = ?"),
+    own("SELECT id, kind, name FROM tags WHERE user_id = ?"),
+    own("SELECT id, name FROM sellers WHERE user_id = ?"),
+    own(
+      "SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions WHERE user_id = ? ORDER BY id",
+    ),
+    own(
+      "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
+    ),
+    own(
+      `SELECT b.id, b.name, b.roast_date, b.region, b.producer, b.farm, b.amount_g, b.image_key,
+              r.name AS roaster, o.name AS origin,
+              (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name))
+                 FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
+                WHERE bt.bag_id = b.id AND bt.user_id = b.user_id) AS tags
+         FROM bags b
+         LEFT JOIN roasters r ON r.id = b.roaster_id
+         LEFT JOIN origins o ON o.id = b.origin_id
+        WHERE b.user_id = ? ORDER BY b.id`,
+    ),
+    own("SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes WHERE user_id = ?"),
+    own("SELECT bag_id, body, created_at FROM bag_notes WHERE user_id = ?"),
+    own("SELECT image_key FROM deleted_bags WHERE user_id = ? AND image_key IS NOT NULL"),
+    ...tables.map((table) => db.prepare(`SELECT COALESCE(max(id), 0) + 1 AS id FROM ${table}`)),
+  ]);
+  const rows = <T>(i: number) => results[i].results as T[];
+  const nextId = Object.fromEntries(tables.map((table, i) => [table, rows<{ id: number }>(10 + i)[0].id])) as Record<
+    (typeof tables)[number],
+    number
+  >;
+  return {
+    roasters: rows<{ id: number; name: string }>(0),
+    origins: rows<{ id: number; name: string }>(1),
+    tags: rows<{ id: number; kind: string; name: string }>(2),
+    sellers: rows<{ id: number; name: string }>(3),
+    subscriptions: rows<Parameters<typeof subscriptionKey>[0] & { id: number }>(4),
+    orders: rows<Parameters<typeof orderKey>[0] & { id: number }>(5),
+    bags: rows<ExistingBag>(6),
+    freezes: rows<ExistingFreeze>(7),
+    notes: rows<ExistingNote>(8),
+    trashedImages: rows<{ image_key: string }>(9).map((r) => r.image_key),
+    nextId,
+  };
+}
+
+/** A Replace clears everything, so the file has to hold everything. */
+function requireWholeBackup(backup: ValidatedBackup) {
+  const needed = [
+    "settings",
+    "rest",
+    "roasters",
+    "origins",
+    "tags",
+    "bags",
+    "bag_tags",
+    "freezes",
+    "bag_notes",
+    "sellers",
+    "subscriptions",
+    "orders",
+  ] as const;
+  if (backup.partial || needed.some((key) => backup[key] === undefined)) {
+    throw badRequest("This backup holds only part of an account, so Replace would delete the rest. Use Merge instead.");
+  }
+}
+
+/** Turns the backup into one transaction's worth of statements, without writing anything. */
+async function planRestore(
   db: D1Database,
   userId: number,
   backup: ValidatedBackup,
   mode: RestoreMode,
-  now = new Date(),
-): Promise<RestoreSummary> {
+  photos: ReadonlyMap<string, number>,
+  now: Date,
+) {
   const nowIso = now.toISOString();
   const nowSql = nowIso.slice(0, 19).replace("T", " ");
-
   const added: RestoreCounts = {
     bags: 0,
     roasters: 0,
@@ -182,612 +308,229 @@ export async function restoreBackup(
     orders: 0,
   };
 
+  const account = await readAccount(db, userId);
+  const replace = mode === "replace";
+  const kept = <T>(rows: T[]): T[] => (replace ? [] : rows);
+  const statements: D1PreparedStatement[] = replace
+    ? REPLACE_CLEAR_TABLES.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId))
+    : [];
+
+  /** Adds the rows whose names are new and returns backup id to database id. */
+  function lookup<T extends Named>(
+    table: "roasters" | "origins" | "tags" | "sellers",
+    rows: T[],
+    existing: Named[],
+    keyOf: (row: Named) => string,
+    columns: (row: T) => Row,
+    count?: "roasters" | "origins" | "tags",
+  ) {
+    const ids = idsByKey(existing, keyOf, account.nextId[table]);
+    const map = new Map<number, number>();
+    const fresh: Row[] = [];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const { id, isNew } = ids.claim(row);
+      map.set(row.id, id);
+      if (isNew) fresh.push({ id, ...columns(row) });
+      const key = keyOf(row);
+      if (count && !seen.has(key)) (isNew ? added : skipped)[count] += 1;
+      seen.add(key);
+    }
+    statements.push(...inserts(db, userId, table, fresh));
+    return map;
+  }
+
+  const named = (row: Named) => foldAscii(row.name);
+  const tagKey = (row: Named) => `${row.kind}\0${foldAscii(row.name)}`;
   const roasters = backup.roasters ?? [];
   const origins = backup.origins ?? [];
   const tags = backup.tags ?? [];
-  const sellers = backup.sellers ?? [];
-  const subscriptions = backup.subscriptions ?? [];
-  const orders = backup.orders ?? [];
-  const bags = backup.bags ?? [];
-  const bagTags = backup.bag_tags ?? [];
-  const freezes = backup.freezes ?? [];
-  const bagNotes = backup.bag_notes ?? [];
-
-  // Phase 1: In replace mode, clear user's structured data; in merge mode, read existing state for idempotency.
-  let existingSubRows: {
-    id: number;
-    seller_id: number;
-    name: string | null;
-    bags_per_box: number;
-    price_cents: number;
-    shipping_cents: number;
-    tax_cents: number;
-    active: number;
-    ended: number;
-  }[] = [];
-  let existingOrderRows: {
-    id: number;
-    seller_id: number | null;
-    subscription_id: number | null;
-    ordered_on: string;
-    items_cents: number | null;
-    shipping_cents: number;
-    tax_cents: number;
-    discount_cents: number;
-    total_cents: number;
-    note: string | null;
-  }[] = [];
-  let existingBagRows: (BagIdentity & { id: number })[] = [];
-  let existingFreezeKeys = new Set<string>();
-  let existingNoteKeys = new Set<string>();
-  let existingRoasterNames = new Set<string>();
-  let existingOriginNames = new Set<string>();
-  let existingTagKeys = new Set<string>();
-
-  if (mode === "replace") {
-    await db.batch(
-      REPLACE_CLEAR_TABLES.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId)),
-    );
-  } else {
-    const [rRes, oRes, tRes, sRes, ordRes, bRes, fRes, nRes] = await db.batch([
-      db.prepare("SELECT name FROM roasters WHERE user_id = ?").bind(userId),
-      db.prepare("SELECT name FROM origins WHERE user_id = ?").bind(userId),
-      db.prepare("SELECT kind, name FROM tags WHERE user_id = ?").bind(userId),
-      db
-        .prepare(
-          "SELECT id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended FROM subscriptions WHERE user_id = ? ORDER BY id",
-        )
-        .bind(userId),
-      db
-        .prepare(
-          "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
-        )
-        .bind(userId),
-      db
-        .prepare(
-          `SELECT b.id, b.name, b.roast_date, b.region, b.producer, b.farm, b.amount_g,
-                  r.name AS roaster, o.name AS origin,
-                  (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name))
-                     FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
-                    WHERE bt.bag_id = b.id AND bt.user_id = b.user_id) AS tags
-             FROM bags b
-             LEFT JOIN roasters r ON r.id = b.roaster_id
-             LEFT JOIN origins o ON o.id = b.origin_id
-            WHERE b.user_id = ? ORDER BY b.id`,
-        )
-        .bind(userId),
-      db.prepare("SELECT bag_id, started_on, ended_on, state_before, mode FROM freezes WHERE user_id = ?").bind(userId),
-      db.prepare("SELECT bag_id, body, created_at FROM bag_notes WHERE user_id = ?").bind(userId),
-    ]);
-
-    existingRoasterNames = new Set((rRes.results as { name: string }[]).map((r) => foldAscii(r.name)));
-    existingOriginNames = new Set((oRes.results as { name: string }[]).map((o) => foldAscii(o.name)));
-    existingTagKeys = new Set(
-      (tRes.results as { kind: string; name: string }[]).map((t) => `${t.kind}\0${foldAscii(t.name)}`),
-    );
-    existingSubRows = sRes.results as typeof existingSubRows;
-    existingOrderRows = ordRes.results as typeof existingOrderRows;
-    existingBagRows = (bRes.results as (Omit<BagIdentity, "tags"> & { id: number; tags: string })[]).map((row) => ({
-      ...row,
-      tags: JSON.parse(row.tags) as { kind: string; name: string }[],
-    }));
-    existingFreezeKeys = new Set(
-      (
-        fRes.results as {
-          bag_id: number;
-          started_on: string;
-          ended_on: string | null;
-          state_before: string;
-          mode: string;
-        }[]
-      ).map(freezeKey),
-    );
-    existingNoteKeys = new Set(
-      (nRes.results as { bag_id: number; body: string; created_at: string | null }[]).map(noteKey),
-    );
-  }
-
-  // Phase 2: Insert lookup tables (roasters, origins, tags, sellers) and fetch resolved IDs in one batch.
-  const lookupStmts: D1PreparedStatement[] = [];
-  if (roasters.length) {
-    const seen = new Set<string>();
-    const uniqueRoasters = roasters.filter((r) => {
-      const k = foldAscii(r.name);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      if (existingRoasterNames.has(k)) skipped.roasters += 1;
-      else added.roasters += 1;
-      return true;
-    });
-    lookupStmts.push(
-      db
-        .prepare(
-          `INSERT INTO roasters (user_id, name, rest_min_days)
-           SELECT ?2, j.value ->> '$.name', j.value ->> '$.rest_min_days'
-             FROM json_each(?1) j
-            WHERE true
-           ON CONFLICT (user_id, name) DO NOTHING`,
-        )
-        .bind(JSON.stringify(uniqueRoasters), userId),
-    );
-  }
-  if (origins.length) {
-    const seen = new Set<string>();
-    const uniqueOrigins = origins.filter((o) => {
-      const k = foldAscii(o.name);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      if (existingOriginNames.has(k)) skipped.origins += 1;
-      else added.origins += 1;
-      return true;
-    });
-    lookupStmts.push(
-      db
-        .prepare(
-          `INSERT INTO origins (user_id, name)
-           SELECT ?2, j.value ->> '$.name'
-             FROM json_each(?1) j
-            WHERE true
-           ON CONFLICT (user_id, name) DO NOTHING`,
-        )
-        .bind(JSON.stringify(uniqueOrigins), userId),
-    );
-  }
-  if (tags.length) {
-    const seen = new Set<string>();
-    const uniqueTags = tags.filter((t) => {
-      const k = `${t.kind}\0${foldAscii(t.name)}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      if (existingTagKeys.has(k)) skipped.tags += 1;
-      else added.tags += 1;
-      return true;
-    });
-    lookupStmts.push(
-      db
-        .prepare(
-          `INSERT INTO tags (user_id, kind, name, family)
-           SELECT ?2, j.value ->> '$.kind', j.value ->> '$.name', j.value ->> '$.family'
-             FROM json_each(?1) j
-            WHERE true
-           ON CONFLICT (user_id, kind, name) DO NOTHING`,
-        )
-        .bind(JSON.stringify(uniqueTags), userId),
-    );
-  }
-  if (sellers.length) {
-    lookupStmts.push(
-      db
-        .prepare(
-          `INSERT INTO sellers (user_id, name)
-           SELECT ?2, j.value ->> '$.name'
-             FROM json_each(?1) j
-            WHERE true
-           ON CONFLICT (user_id, name) DO NOTHING`,
-        )
-        .bind(JSON.stringify(sellers), userId),
-    );
-  }
-
-  const roasterSelectIdx = lookupStmts.length;
-  lookupStmts.push(db.prepare("SELECT id, name FROM roasters WHERE user_id = ?").bind(userId));
-  lookupStmts.push(db.prepare("SELECT id, name FROM origins WHERE user_id = ?").bind(userId));
-  lookupStmts.push(db.prepare("SELECT id, kind, name FROM tags WHERE user_id = ?").bind(userId));
-  lookupStmts.push(db.prepare("SELECT id, name FROM sellers WHERE user_id = ?").bind(userId));
-
-  const lookupResults = await db.batch(lookupStmts);
-  const roasterByName = new Map(
-    (lookupResults[roasterSelectIdx].results as { id: number; name: string }[]).map((r) => [foldAscii(r.name), r.id]),
+  const roasterIds = lookup(
+    "roasters",
+    roasters,
+    kept(account.roasters),
+    named,
+    (r) => ({ name: r.name, rest_min_days: r.rest_min_days }),
+    "roasters",
   );
-  const originByName = new Map(
-    (lookupResults[roasterSelectIdx + 1].results as { id: number; name: string }[]).map((o) => [
-      foldAscii(o.name),
-      o.id,
-    ]),
+  const originIds = lookup("origins", origins, kept(account.origins), named, (o) => ({ name: o.name }), "origins");
+  const tagIds = lookup(
+    "tags",
+    tags,
+    kept(account.tags),
+    tagKey,
+    (t) => ({ kind: t.kind, name: t.name, family: t.family }),
+    "tags",
   );
-  const tagByKey = new Map(
-    (lookupResults[roasterSelectIdx + 2].results as { id: number; kind: string; name: string }[]).map((t) => [
-      `${t.kind}\0${foldAscii(t.name)}`,
-      t.id,
-    ]),
-  );
-  const sellerByName = new Map(
-    (lookupResults[roasterSelectIdx + 3].results as { id: number; name: string }[]).map((s) => [
-      foldAscii(s.name),
-      s.id,
-    ]),
-  );
+  const sellerIds = lookup("sellers", backup.sellers ?? [], kept(account.sellers), named, (s) => ({ name: s.name }));
 
-  // Map backup IDs -> DB IDs for lookup tables.
-  const roasterIdMap = new Map<number, number>();
-  const backupRoasterName = new Map<number, string>();
-  for (const r of roasters) {
-    const dbId = roasterByName.get(foldAscii(r.name));
-    if (dbId !== undefined) roasterIdMap.set(r.id, dbId);
-    backupRoasterName.set(r.id, r.name);
+  const subscriptionIds = new Map<number, number>();
+  const matchSubscription = matcher(kept(account.subscriptions), subscriptionKey);
+  const newSubscriptions: Row[] = [];
+  for (const sub of backup.subscriptions ?? []) {
+    const seller_id = sellerIds.get(sub.seller_id);
+    if (seller_id === undefined) continue;
+    const { id: backupId, ...fields } = sub;
+    const row = { ...fields, seller_id };
+    let id = matchSubscription(row);
+    if (id === undefined) {
+      id = account.nextId.subscriptions + newSubscriptions.length;
+      newSubscriptions.push({ id, ...row });
+    }
+    subscriptionIds.set(backupId, id);
   }
+  statements.push(...inserts(db, userId, "subscriptions", newSubscriptions));
 
-  const originIdMap = new Map<number, number>();
-  const backupOriginName = new Map<number, string>();
-  for (const o of origins) {
-    const dbId = originByName.get(foldAscii(o.name));
-    if (dbId !== undefined) originIdMap.set(o.id, dbId);
-    backupOriginName.set(o.id, o.name);
-  }
-
-  const tagIdMap = new Map<number, number>();
-  const backupTagById = new Map<number, { kind: string; name: string }>();
-  for (const t of tags) {
-    const dbId = tagByKey.get(`${t.kind}\0${foldAscii(t.name)}`);
-    if (dbId !== undefined) tagIdMap.set(t.id, dbId);
-    backupTagById.set(t.id, { kind: t.kind, name: t.name });
-  }
-
-  const sellerIdMap = new Map<number, number>();
-  for (const s of sellers) {
-    const dbId = sellerByName.get(foldAscii(s.name));
-    if (dbId !== undefined) sellerIdMap.set(s.id, dbId);
-  }
-
-  // Phase 3: Subscriptions and Orders (remapping seller_id and subscription_id).
-  const subIdMap = new Map<number, number>();
-  if (subscriptions.length) {
-    const existingSubsByKey = new Map<string, number[]>();
-    for (const s of existingSubRows) {
-      const k = subscriptionKey(s);
-      const list = existingSubsByKey.get(k);
-      if (list) list.push(s.id);
-      else existingSubsByKey.set(k, [s.id]);
-    }
-    const toInsertSubs: {
-      backupId: number;
-      seller_id: number;
-      name: string | null;
-      bags_per_box: number;
-      price_cents: number;
-      shipping_cents: number;
-      tax_cents: number;
-      active: number;
-      ended: number;
-    }[] = [];
-
-    for (const sub of subscriptions) {
-      const sellerDbId = sellerIdMap.get(sub.seller_id);
-      if (sellerDbId === undefined) continue;
-      const mapped = {
-        seller_id: sellerDbId,
-        name: sub.name,
-        bags_per_box: sub.bags_per_box,
-        price_cents: sub.price_cents,
-        shipping_cents: sub.shipping_cents,
-        tax_cents: sub.tax_cents,
-        active: sub.active,
-        ended: sub.ended,
-      };
-      const existingId = existingSubsByKey.get(subscriptionKey(mapped))?.shift();
-      if (existingId !== undefined) {
-        subIdMap.set(sub.id, existingId);
-      } else {
-        toInsertSubs.push({ backupId: sub.id, ...mapped });
-      }
-    }
-
-    if (toInsertSubs.length) {
-      const { results } = await db
-        .prepare(
-          `INSERT INTO subscriptions (user_id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active, ended)
-           SELECT ?2, CAST(j.value ->> '$.seller_id' AS INTEGER), j.value ->> '$.name',
-                  CAST(j.value ->> '$.bags_per_box' AS INTEGER), CAST(j.value ->> '$.price_cents' AS INTEGER),
-                  CAST(j.value ->> '$.shipping_cents' AS INTEGER), CAST(j.value ->> '$.tax_cents' AS INTEGER),
-                  CAST(j.value ->> '$.active' AS INTEGER), CAST(j.value ->> '$.ended' AS INTEGER)
-             FROM json_each(?1) j
-            ORDER BY j.key
-           RETURNING id`,
-        )
-        .bind(JSON.stringify(toInsertSubs), userId)
-        .all<{ id: number }>();
-      for (let i = 0; i < toInsertSubs.length && i < results.length; i++) {
-        subIdMap.set(toInsertSubs[i].backupId, results[i].id);
-      }
-    }
-  }
-
-  const orderIdMap = new Map<number, number>();
-  if (orders.length) {
-    const existingOrdersByKey = new Map<string, number[]>();
-    for (const o of existingOrderRows) {
-      const k = orderKey(o);
-      const list = existingOrdersByKey.get(k);
-      if (list) list.push(o.id);
-      else existingOrdersByKey.set(k, [o.id]);
-    }
-    const toInsertOrders: {
-      backupId: number;
-      seller_id: number | null;
-      subscription_id: number | null;
-      ordered_on: string;
-      items_cents: number | null;
-      shipping_cents: number;
-      tax_cents: number;
-      discount_cents: number;
-      total_cents: number;
-      note: string | null;
-    }[] = [];
-
-    for (const order of orders) {
-      const mapped = {
-        seller_id: order.seller_id !== null ? (sellerIdMap.get(order.seller_id) ?? null) : null,
-        subscription_id: order.subscription_id !== null ? (subIdMap.get(order.subscription_id) ?? null) : null,
-        ordered_on: order.ordered_on,
-        items_cents: order.items_cents,
-        shipping_cents: order.shipping_cents,
-        tax_cents: order.tax_cents,
-        discount_cents: order.discount_cents,
-        total_cents: order.total_cents,
-        note: order.note,
-      };
-      const existingId = existingOrdersByKey.get(orderKey(mapped))?.shift();
-      if (existingId !== undefined) {
-        orderIdMap.set(order.id, existingId);
-        skipped.orders += 1;
-      } else {
-        toInsertOrders.push({ backupId: order.id, ...mapped });
-      }
-    }
-
-    if (toInsertOrders.length) {
-      const { results } = await db
-        .prepare(
-          `INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note)
-           SELECT ?2, j.value ->> '$.seller_id', j.value ->> '$.subscription_id', j.value ->> '$.ordered_on',
-                  j.value ->> '$.items_cents', CAST(j.value ->> '$.shipping_cents' AS INTEGER),
-                  CAST(j.value ->> '$.tax_cents' AS INTEGER), CAST(j.value ->> '$.discount_cents' AS INTEGER),
-                  CAST(j.value ->> '$.total_cents' AS INTEGER), j.value ->> '$.note'
-             FROM json_each(?1) j
-            ORDER BY j.key
-           RETURNING id`,
-        )
-        .bind(JSON.stringify(toInsertOrders), userId)
-        .all<{ id: number }>();
-      for (let i = 0; i < toInsertOrders.length && i < results.length; i++) {
-        orderIdMap.set(toInsertOrders[i].backupId, results[i].id);
-      }
-      added.orders += toInsertOrders.length;
-    }
-  }
-
-  // Phase 4: Bags (idempotent match in merge mode, remapping roaster_id, origin_id, order_id, and sanitizing image_key).
-  const bagIdMap = new Map<number, number>();
-  if (bags.length) {
-    const tagsByBackupBag = new Map<number, { kind: string; name: string }[]>();
-    for (const bt of bagTags) {
-      const tag = backupTagById.get(bt.tag_id);
-      if (!tag) continue;
-      const list = tagsByBackupBag.get(bt.bag_id);
-      if (list) list.push(tag);
-      else tagsByBackupBag.set(bt.bag_id, [tag]);
-    }
-
-    const existingBagsByKey = new Map<string, number[]>();
-    for (const row of existingBagRows) {
-      const k = bagKey(row);
-      const list = existingBagsByKey.get(k);
-      if (list) list.push(row.id);
-      else existingBagsByKey.set(k, [row.id]);
-    }
-
-    const toInsertBags: {
-      backupId: number;
-      name: string;
-      state: string;
-      caffeine: string;
-      decaf_method: string | null;
-      low_caf_reason: string | null;
-      product_url: string | null;
-      image_key: string | null;
-      roaster_id: number | null;
-      origin_id: number | null;
-      region: string | null;
-      producer: string | null;
-      farm: string | null;
-      amount_g: number;
-      roast_date: string | null;
-      roast_level: string | null;
-      agtron: number | null;
-      rest_days: number | null;
-      opened_on: string | null;
-      emptied_on: string | null;
-      order_id: number | null;
-      item_cents: number | null;
-      created_at: string;
-      updated_at: string;
-    }[] = [];
-
-    for (const bag of bags) {
-      const identity: BagIdentity = {
-        name: bag.name,
-        roast_date: bag.roast_date,
-        roaster: bag.roaster_id !== null ? (backupRoasterName.get(bag.roaster_id) ?? null) : null,
-        origin: bag.origin_id !== null ? (backupOriginName.get(bag.origin_id) ?? null) : null,
-        region: bag.region,
-        producer: bag.producer,
-        farm: bag.farm,
-        amount_g: bag.amount_g,
-        tags: tagsByBackupBag.get(bag.id) ?? [],
-      };
-      const existingId = existingBagsByKey.get(bagKey(identity))?.shift();
-      if (existingId !== undefined) {
-        bagIdMap.set(bag.id, existingId);
-        skipped.bags += 1;
-      } else {
-        toInsertBags.push({
-          backupId: bag.id,
-          name: bag.name,
-          state: bag.state,
-          caffeine: bag.caffeine,
-          decaf_method: bag.decaf_method,
-          low_caf_reason: bag.low_caf_reason,
-          product_url: bag.product_url,
-          image_key: sanitizeImageKey(bag.image_key, userId),
-          roaster_id: bag.roaster_id !== null ? (roasterIdMap.get(bag.roaster_id) ?? null) : null,
-          origin_id: bag.origin_id !== null ? (originIdMap.get(bag.origin_id) ?? null) : null,
-          region: bag.region,
-          producer: bag.producer,
-          farm: bag.farm,
-          amount_g: bag.amount_g,
-          roast_date: bag.roast_date,
-          roast_level: bag.roast_level,
-          agtron: bag.agtron,
-          rest_days: bag.rest_days,
-          opened_on: bag.opened_on,
-          emptied_on: bag.emptied_on,
-          order_id: bag.order_id !== null ? (orderIdMap.get(bag.order_id) ?? null) : null,
-          item_cents: bag.item_cents,
-          created_at: bag.created_at ?? nowSql,
-          updated_at: bag.updated_at ?? nowSql,
-        });
-      }
-    }
-
-    if (toInsertBags.length) {
-      const { results } = await db
-        .prepare(
-          `INSERT INTO bags (
-             user_id, name, state, caffeine, decaf_method, low_caf_reason, product_url, image_key,
-             roaster_id, origin_id, region, producer, farm, amount_g, roast_date, roast_level,
-             agtron, rest_days, opened_on, emptied_on, order_id, item_cents, created_at, updated_at
-           )
-           SELECT ?2, j.value ->> '$.name', j.value ->> '$.state', j.value ->> '$.caffeine',
-                  j.value ->> '$.decaf_method', j.value ->> '$.low_caf_reason', j.value ->> '$.product_url',
-                  j.value ->> '$.image_key', j.value ->> '$.roaster_id', j.value ->> '$.origin_id',
-                  j.value ->> '$.region', j.value ->> '$.producer', j.value ->> '$.farm',
-                  CAST(j.value ->> '$.amount_g' AS INTEGER), j.value ->> '$.roast_date', j.value ->> '$.roast_level',
-                  j.value ->> '$.agtron', j.value ->> '$.rest_days', j.value ->> '$.opened_on',
-                  j.value ->> '$.emptied_on', j.value ->> '$.order_id', j.value ->> '$.item_cents',
-                  j.value ->> '$.created_at', j.value ->> '$.updated_at'
-             FROM json_each(?1) j
-            ORDER BY j.key
-           RETURNING id`,
-        )
-        .bind(JSON.stringify(toInsertBags), userId)
-        .all<{ id: number }>();
-      for (let i = 0; i < toInsertBags.length && i < results.length; i++) {
-        bagIdMap.set(toInsertBags[i].backupId, results[i].id);
-      }
-      added.bags += toInsertBags.length;
-    }
-  }
-
-  // Phase 5: Child tables (bag_tags, freezes, bag_notes) and settings in one final batch.
-  const finalStmts: D1PreparedStatement[] = [];
-
-  const mappedBagTags: { bag_id: number; tag_id: number; position: number | null }[] = [];
-  for (const bt of bagTags) {
-    const bagDbId = bagIdMap.get(bt.bag_id);
-    const tagDbId = tagIdMap.get(bt.tag_id);
-    if (bagDbId === undefined || tagDbId === undefined) continue;
-    mappedBagTags.push({ bag_id: bagDbId, tag_id: tagDbId, position: bt.position });
-  }
-  if (mappedBagTags.length) {
-    finalStmts.push(
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO bag_tags (user_id, bag_id, tag_id, position)
-           SELECT ?2, CAST(j.value ->> '$.bag_id' AS INTEGER), CAST(j.value ->> '$.tag_id' AS INTEGER), j.value ->> '$.position'
-             FROM json_each(?1) j`,
-        )
-        .bind(JSON.stringify(mappedBagTags), userId),
-    );
-  }
-
-  const mappedFreezes: {
-    bag_id: number;
-    started_on: string;
-    ended_on: string | null;
-    state_before: string;
-    mode: string;
-  }[] = [];
-  for (const f of freezes) {
-    const bagDbId = bagIdMap.get(f.bag_id);
-    if (bagDbId === undefined) continue;
+  const orderIds = new Map<number, number>();
+  const matchOrder = matcher(kept(account.orders), orderKey);
+  const newOrders: Row[] = [];
+  for (const order of backup.orders ?? []) {
+    const { id: backupId, ...fields } = order;
     const row = {
-      bag_id: bagDbId,
-      started_on: f.started_on,
-      ended_on: f.ended_on,
-      state_before: f.state_before,
-      mode: f.mode,
+      ...fields,
+      seller_id: order.seller_id === null ? null : (sellerIds.get(order.seller_id) ?? null),
+      subscription_id: order.subscription_id === null ? null : (subscriptionIds.get(order.subscription_id) ?? null),
     };
-    const k = freezeKey(row);
-    if (existingFreezeKeys.has(k)) {
+    let id = matchOrder(row);
+    if (id === undefined) {
+      id = account.nextId.orders + newOrders.length;
+      newOrders.push({ id, ...row });
+    } else {
+      skipped.orders += 1;
+    }
+    orderIds.set(backupId, id);
+  }
+  added.orders = newOrders.length;
+  statements.push(...inserts(db, userId, "orders", newOrders));
+
+  const names = <T extends { id: number; name: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r.name]));
+  const roasterNames = names(roasters);
+  const originNames = names(origins);
+  const tagsById = new Map(tags.map((t) => [t.id, t]));
+  const tagsByBag = new Map<number, { kind: string; name: string }[]>();
+  for (const link of backup.bag_tags ?? []) {
+    const tag = tagsById.get(link.tag_id);
+    if (tag) tagsByBag.set(link.bag_id, [...(tagsByBag.get(link.bag_id) ?? []), tag]);
+  }
+
+  const matchBag = matcher(
+    kept(account.bags).map((b) => ({ ...b, tags: JSON.parse(b.tags) as BagIdentity["tags"] })),
+    bagKey,
+  );
+  // A photo belongs to one bag: purging or deleting that bag removes the file.
+  const taken = new Set([...account.trashedImages, ...kept(account.bags).map((b) => b.image_key)]);
+  const bagIds = new Map<number, number>();
+  const newBags: Row[] = [];
+  const newBagIds = new Set<number>();
+  for (const bag of backup.bags ?? []) {
+    const { id: backupId, image_key, ...fields } = bag;
+    const existing = matchBag({
+      ...fields,
+      roaster: bag.roaster_id === null ? null : (roasterNames.get(bag.roaster_id) ?? null),
+      origin: bag.origin_id === null ? null : (originNames.get(bag.origin_id) ?? null),
+      tags: tagsByBag.get(backupId) ?? [],
+    });
+    if (existing !== undefined) {
+      bagIds.set(backupId, existing);
+      skipped.bags += 1;
+      continue;
+    }
+    const id = account.nextId.bags + newBags.length;
+    let photo = sanitizeImageKey(image_key, userId);
+    if (photo !== null && (taken.has(photo) || !photos.has(photo))) photo = null;
+    if (photo !== null) taken.add(photo);
+    newBags.push({
+      id,
+      ...fields,
+      image_key: photo,
+      image_bytes: photo === null ? 0 : photos.get(photo)!,
+      roaster_id: bag.roaster_id === null ? null : (roasterIds.get(bag.roaster_id) ?? null),
+      origin_id: bag.origin_id === null ? null : (originIds.get(bag.origin_id) ?? null),
+      order_id: bag.order_id === null ? null : (orderIds.get(bag.order_id) ?? null),
+      created_at: bag.created_at ?? nowSql,
+      updated_at: bag.updated_at ?? nowSql,
+    });
+    bagIds.set(backupId, id);
+    newBagIds.add(id);
+  }
+  added.bags = newBags.length;
+  statements.push(...inserts(db, userId, "bags", newBags));
+
+  const links: Row[] = [];
+  for (const link of backup.bag_tags ?? []) {
+    const bag_id = bagIds.get(link.bag_id);
+    const tag_id = tagIds.get(link.tag_id);
+    if (bag_id !== undefined && tag_id !== undefined) links.push({ bag_id, tag_id, position: link.position });
+  }
+  statements.push(...inserts(db, userId, "bag_tags", links, "ON CONFLICT DO NOTHING"));
+
+  const freezeKeys = new Set(kept(account.freezes).map(freezeKey));
+  const openFreeze = new Set<number>();
+  const newFreezes: Row[] = [];
+  for (const freeze of backup.freezes ?? []) {
+    const bag_id = bagIds.get(freeze.bag_id);
+    if (bag_id === undefined) continue;
+    const { id: _, ...fields } = freeze;
+    const row = { ...fields, bag_id };
+    // An open freeze would contradict the state of a bag that's already here, and a bag can have only one.
+    const unusable = row.ended_on === null && (!newBagIds.has(bag_id) || openFreeze.has(bag_id));
+    if (unusable || freezeKeys.has(freezeKey(row))) {
       skipped.freezes += 1;
-    } else {
-      existingFreezeKeys.add(k);
-      mappedFreezes.push(row);
+      continue;
     }
+    if (row.ended_on === null) openFreeze.add(bag_id);
+    freezeKeys.add(freezeKey(row));
+    newFreezes.push(row);
   }
-  if (mappedFreezes.length) {
-    finalStmts.push(
-      db
-        .prepare(
-          `INSERT INTO freezes (user_id, bag_id, started_on, ended_on, state_before, mode)
-           SELECT ?2, CAST(j.value ->> '$.bag_id' AS INTEGER), j.value ->> '$.started_on', j.value ->> '$.ended_on',
-                  j.value ->> '$.state_before', j.value ->> '$.mode'
-             FROM json_each(?1) j`,
-        )
-        .bind(JSON.stringify(mappedFreezes), userId),
-    );
-    added.freezes += mappedFreezes.length;
-  }
+  added.freezes = newFreezes.length;
+  statements.push(...inserts(db, userId, "freezes", newFreezes));
 
-  const mappedNotes: { bag_id: number; body: string; created_at: string }[] = [];
-  for (const n of bagNotes) {
-    const bagDbId = bagIdMap.get(n.bag_id);
-    if (bagDbId === undefined) continue;
-    const createdAt = n.created_at ?? nowIso;
-    const k = noteKey({ bag_id: bagDbId, body: n.body, created_at: createdAt });
-    if (existingNoteKeys.has(k)) {
+  const noteKeys = new Set(kept(account.notes).map(noteKey));
+  const newNotes: Row[] = [];
+  for (const note of backup.bag_notes ?? []) {
+    const bag_id = bagIds.get(note.bag_id);
+    if (bag_id === undefined) continue;
+    const row = { bag_id, body: note.body, created_at: note.created_at ?? nowIso };
+    if (noteKeys.has(noteKey(row))) {
       skipped.notes += 1;
-    } else {
-      existingNoteKeys.add(k);
-      mappedNotes.push({ bag_id: bagDbId, body: n.body, created_at: createdAt });
+      continue;
+    }
+    noteKeys.add(noteKey(row));
+    newNotes.push(row);
+  }
+  added.notes = newNotes.length;
+  statements.push(...inserts(db, userId, "bag_notes", newNotes));
+
+  const settings = buildSettingsEntries(backup);
+  added.settings = settings.length;
+  statements.push(...inserts(db, userId, "settings", settings, "ON CONFLICT (user_id, key) DO NOTHING"));
+
+  return { statements, summary: { mode, added, skipped } satisfies RestoreSummary };
+}
+
+/**
+ * Restores a validated Off Roast JSON backup into `userId`'s account, all of it or none of it: every write,
+ * including the deletes of a Replace, goes in one transaction. `photos` maps the account's stored photo keys
+ * to their sizes; a bag keeps its photo only if the file is still there.
+ */
+export async function restoreBackup(
+  db: D1Database,
+  userId: number,
+  backup: ValidatedBackup,
+  mode: RestoreMode,
+  now = new Date(),
+  photos: ReadonlyMap<string, number> = new Map(),
+): Promise<RestoreSummary> {
+  if (mode === "replace") requireWholeBackup(backup);
+  for (let attempt = 1; ; attempt++) {
+    const { statements, summary } = await planRestore(db, userId, backup, mode, photos, now);
+    try {
+      if (statements.length) await db.batch(statements);
+      return summary;
+    } catch (err) {
+      // Another write took one of the planned ids. Nothing was saved, so plan again.
+      const taken = err instanceof Error && /UNIQUE constraint failed: \w+\.id\b/.test(err.message);
+      if (!taken || attempt === 3) throw err;
     }
   }
-  if (mappedNotes.length) {
-    finalStmts.push(
-      db
-        .prepare(
-          `INSERT INTO bag_notes (user_id, bag_id, body, created_at)
-           SELECT ?2, CAST(j.value ->> '$.bag_id' AS INTEGER), j.value ->> '$.body', j.value ->> '$.created_at'
-             FROM json_each(?1) j`,
-        )
-        .bind(JSON.stringify(mappedNotes), userId),
-    );
-    added.notes += mappedNotes.length;
-  }
-
-  const settingEntries = buildSettingsEntries(backup);
-  if (settingEntries.length) {
-    const onConflict =
-      mode === "replace"
-        ? "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
-        : "ON CONFLICT (user_id, key) DO NOTHING";
-    finalStmts.push(
-      db
-        .prepare(
-          `INSERT INTO settings (user_id, key, value)
-           SELECT ?2, j.value ->> '$.key', j.value ->> '$.value'
-             FROM json_each(?1) j
-            WHERE true
-           ${onConflict}`,
-        )
-        .bind(JSON.stringify(settingEntries), userId),
-    );
-    added.settings = settingEntries.length;
-  }
-
-  if (finalStmts.length) {
-    await db.batch(finalStmts);
-  }
-
-  return { mode, added, skipped };
 }

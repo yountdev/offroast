@@ -21,6 +21,18 @@ function jsonError(status: number, error: string, code?: string) {
   return Response.json(code ? { code, error } : { error }, { status });
 }
 
+/** The account's stored photos and their sizes. */
+async function photoSizes(bucket: R2Bucket, userId: number) {
+  const sizes = new Map<string, number>();
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix: `users/${userId}/`, cursor });
+    for (const object of page.objects) sizes.set(object.key, object.size);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return sizes;
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
   const session = locals.session!;
   const contentLength = Number(request.headers.get("content-length"));
@@ -66,7 +78,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   try {
     await beforeWrite(env.DB, session.userId);
-    const summary = await restoreBackup(env.DB, session.userId, parsed.data, mode as RestoreMode);
+    const photos = await photoSizes(env.BACKUPS, session.userId);
+    const summary = await restoreBackup(env.DB, session.userId, parsed.data, mode as RestoreMode, new Date(), photos);
     return Response.json({ ok: true, summary });
   } catch (thrown) {
     const err = asDbError(thrown);

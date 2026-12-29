@@ -321,7 +321,8 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     );
     await updateSettings(d1.db, OWNER_ID, { weekly_grams: 100 });
 
-    const summary = await restoreBackup(d1.db, OWNER_ID, parsed.data, "replace");
+    const photos = new Map(exported.bags.map((b) => [String(b.image_key), 1234]));
+    const summary = await restoreBackup(d1.db, OWNER_ID, parsed.data, "replace", new Date(), photos);
     expect(summary.mode).toBe("replace");
     expect(summary.added.bags).toBe(1);
 
@@ -358,5 +359,64 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     expect(result.bags[0].roaster_id).toBeNull();
     expect(result.bags[0].origin_id).toBeNull();
     expect(result.bags[0].order_id).toBeNull();
+  });
+
+  async function exportOfRichAccount() {
+    await seedRichAccount(d1.db, OWNER_ID);
+    const parsed = parseBackupData(await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z")));
+    if (!parsed.ok) throw new Error(parsed.error);
+    return parsed.data;
+  }
+
+  it("keeps the account untouched when a Replace fails partway", async () => {
+    const data = await exportOfRichAccount();
+    const before = await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"));
+    const broken = { ...data, bags: data.bags!.map((bag) => ({ ...bag, amount_g: -1 })) };
+
+    await expect(restoreBackup(d1.db, OWNER_ID, broken, "replace")).rejects.toThrow();
+
+    expect(await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"))).toEqual(before);
+  });
+
+  it("refuses to Replace from a partial backup", async () => {
+    await seedRichAccount(d1.db, OWNER_ID);
+    const parsed = parseBackupData(await buildExport(d1.db, OWNER_ID, new Date(), { sections: ["bags"] }));
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    await expect(restoreBackup(d1.db, OWNER_ID, parsed.data, "replace")).rejects.toThrow("Use Merge");
+
+    expect((await buildExport(d1.db, OWNER_ID)).orders).toHaveLength(1);
+  });
+
+  it("leaves a bag that's already here without a second open freeze", async () => {
+    const data = await exportOfRichAccount();
+    const open = data.freezes!.map((f) => ({ ...f, started_on: "2026-12-25", ended_on: null }));
+
+    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, freezes: open }, "merge");
+
+    expect(summary.added.freezes).toBe(0);
+    expect((await buildExport(d1.db, OWNER_ID)).freezes.filter((f) => f.ended_on === null)).toHaveLength(0);
+  });
+
+  it("drops a photo whose file is gone, and counts the size of one that's kept", async () => {
+    const data = await exportOfRichAccount();
+    const key = `users/${OWNER_ID}/images/bags/kept.jpg`;
+    const bags = data.bags!.map((bag) => ({ ...bag, image_key: key }));
+    const stored = () => d1.db.prepare("SELECT image_key, image_bytes FROM bags").first();
+
+    await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace");
+    expect(await stored()).toEqual({ image_key: null, image_bytes: 0 });
+
+    await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace", new Date(), new Map([[key, 2048]]));
+    expect(await stored()).toEqual({ image_key: key, image_bytes: 2048 });
+  });
+
+  it("splits a large restore into several statements", async () => {
+    const data = await exportOfRichAccount();
+    const bags = Array.from({ length: 1500 }, (_, i) => ({ ...data.bags![0], id: i + 1, name: `Bag ${i}` }));
+
+    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace");
+
+    expect(summary.added.bags).toBe(1500);
   });
 });

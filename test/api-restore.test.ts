@@ -7,7 +7,7 @@ import { bagCreate } from "../src/shared/schemas";
 import { makeApiContext, makeSession, makeStaleSession } from "./helpers/action-context";
 import { localD1 } from "./helpers/d1";
 
-const env = vi.hoisted(() => ({}) as { DB: D1Database });
+const env = vi.hoisted(() => ({}) as { DB: D1Database; BACKUPS: R2Bucket });
 vi.mock("cloudflare:workers", () => ({ env }));
 
 import { POST } from "../src/pages/api/restore";
@@ -17,6 +17,7 @@ let d1: Awaited<ReturnType<typeof localD1>>;
 beforeAll(async () => {
   d1 = await localD1();
   env.DB = d1.db;
+  env.BACKUPS = { list: async () => ({ objects: [], truncated: false }) } as unknown as R2Bucket;
 }, 60_000);
 
 afterAll(() => d1?.dispose());
@@ -83,7 +84,21 @@ describe("POST /api/restore", () => {
       url: "https://coffee.example.com/api/restore",
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode: "replace", backup: SAMPLE_BACKUP }),
+      body: JSON.stringify({
+        mode: "replace",
+        backup: {
+          ...SAMPLE_BACKUP,
+          settings: {},
+          rest: {},
+          tags: [],
+          bag_tags: [],
+          freezes: [],
+          bag_notes: [],
+          sellers: [],
+          subscriptions: [],
+          orders: [],
+        },
+      }),
       session: makeSession(),
     });
     const res = await POST(ctx);
