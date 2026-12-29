@@ -92,6 +92,7 @@ jobs:
         run: |
           npx cf d1 get "$D1_DATABASE_ID" > database.json
           node -e '
+            const crypto = require("node:crypto");
             const fs = require("node:fs");
             const path = require("node:path");
             const id = process.env.D1_DATABASE_ID;
@@ -100,6 +101,7 @@ jobs:
               { expectedName: "offroast", dir: ".cloudflare/output/v1" },
               { expectedName: "offroast-backup", dir: "workers/backup/.cloudflare/output/v1" },
             ];
+            const checksums = [];
             for (const { expectedName, dir } of workers) {
               const worker = JSON.parse(fs.readFileSync(path.join(dir, "workers/default/worker.config.json"), "utf8"));
               if (worker.name !== expectedName) throw new Error(`Expected worker ${expectedName}, got ${worker.name}`);
@@ -117,10 +119,23 @@ jobs:
               if (!bundlePath || !fs.existsSync(bundlePath) || fs.statSync(bundlePath).size === 0) {
                 throw new Error(`${worker.name} missing prebuilt bundle at ${bundlePath || "(none)"}`);
               }
-              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified prebuilt Worker: ${worker.name} -> D1 ${db.name} (\`${id}\`)\n`);
+              const sha256 = crypto.createHash("sha256").update(fs.readFileSync(bundlePath)).digest("hex");
+              checksums.push(`${sha256}  ${bundlePath}`);
+              fs.appendFileSync(
+                process.env.GITHUB_STEP_SUMMARY,
+                `Verified prebuilt Worker: ${worker.name} -> D1 ${db.name} (\`${id}\`) — \`${bundlePath}\` SHA-256 \`${sha256}\`\n`,
+              );
             }
+            fs.writeFileSync("deploy-checksums.txt", `${checksums.join("\n")}\n`);
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Verified D1 database: ${db.name} (\`${id}\`)\n`);
           '
+      - name: Upload bundle checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-checksums
+          path: deploy-checksums.txt
+          if-no-files-found: error
+          retention-days: 90
       # `cf deploy` refuses to replace a gradual rollout, and the upload below doesn't check for one.
       - name: Check that one version of each Worker is live
         if: ${{ !inputs.force }}

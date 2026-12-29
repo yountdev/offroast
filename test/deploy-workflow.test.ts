@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,6 +89,8 @@ describe("deploy workflow", () => {
       "node scripts/check-live-build.mjs",
       "run: npm run build --prefix workers/backup",
       "name: Check the D1 database",
+      "name: Upload bundle checksums",
+      "path: deploy-checksums.txt",
       "name: Check that one version of each Worker is live",
       "name: Upload both Workers",
       "npx cf workers versions create --prebuilt",
@@ -113,6 +116,10 @@ describe("deploy workflow", () => {
     expect(prebuiltDeploys).toHaveLength(2);
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).not.toContain("continue-on-error: true");
+    expect(workflow).toContain("permissions:\n  contents: read\n");
+    expect(workflow).toMatch(
+      /- name: Upload bundle checksums\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n[\s\S]*? {10}path: deploy-checksums\.txt\n[\s\S]*? {10}retention-days: [1-9]\d*\n/,
+    );
   });
 
   it("stops on conflicts before migrations unless forced", () => {
@@ -204,10 +211,28 @@ describe("deploy workflow", () => {
         env: { ...process.env, D1_DATABASE_ID: DATABASE_ID, GITHUB_STEP_SUMMARY: summaryPath },
       });
 
+      const mainBundlePath = ".cloudflare/output/v1/workers/default/bundle/entry.mjs";
+      const backupBundlePath = "workers/backup/.cloudflare/output/v1/workers/default/bundle/index.js";
+      const mainSha256 = createHash("sha256")
+        .update(await readFile(join(dir, mainBundlePath)))
+        .digest("hex");
+      const backupSha256 = createHash("sha256")
+        .update(await readFile(join(dir, backupBundlePath)))
+        .digest("hex");
+      expect(mainSha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(backupSha256).toMatch(/^[0-9a-f]{64}$/);
+
       const summary = await readFile(summaryPath, "utf8");
-      expect(summary).toContain(`Verified prebuilt Worker: offroast -> D1 offroast (\`${DATABASE_ID}\`)`);
-      expect(summary).toContain(`Verified prebuilt Worker: offroast-backup -> D1 offroast (\`${DATABASE_ID}\`)`);
+      expect(summary).toContain(
+        `Verified prebuilt Worker: offroast -> D1 offroast (\`${DATABASE_ID}\`) — \`${mainBundlePath}\` SHA-256 \`${mainSha256}\``,
+      );
+      expect(summary).toContain(
+        `Verified prebuilt Worker: offroast-backup -> D1 offroast (\`${DATABASE_ID}\`) — \`${backupBundlePath}\` SHA-256 \`${backupSha256}\``,
+      );
       expect(summary).toContain(`Verified D1 database: offroast (\`${DATABASE_ID}\`)`);
+
+      const checksums = await readFile(join(dir, "deploy-checksums.txt"), "utf8");
+      expect(checksums).toBe(`${mainSha256}  ${mainBundlePath}\n${backupSha256}  ${backupBundlePath}\n`);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
