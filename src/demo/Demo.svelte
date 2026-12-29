@@ -35,7 +35,7 @@
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
-  import { hidesTabBar, mainClass } from "../components/nav/links";
+  import { hidesTabBar, mainClass, normalizePath } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
@@ -192,6 +192,9 @@
       if (request !== version) return;
       await syncBanner();
       if (request !== version) return;
+      const previousPath = screenData ? normalizePath(screenData.path) : undefined;
+      const nextPath = normalizePath(next.path);
+      const routeChanged = previousPath !== undefined && previousPath !== nextPath;
       const typingInHistory =
         screenData?.page.view === "History" &&
         next.page.view === "History" &&
@@ -201,6 +204,7 @@
         previewing = false;
         error = "";
         if (screenData) revokeScreenImage(screenData.page);
+        if (routeChanged) dismissToasts();
         screenData = next;
         updateTitle(next.page.view);
         await tick();

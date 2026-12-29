@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LATEST_CHANGELOG_ENTRY } from "../../src/data/changelog";
 import { localizeBuildTimes } from "../../src/lib/build-time";
 import { dismissToasts, initToastHost, notifyIfUpdated, showToast } from "../../src/lib/toast";
+import { guardUnsavedChanges } from "../../src/lib/unsaved";
+import { actions } from "../helpers/astro-actions";
 
 const KEY = "offroast-build";
 
@@ -191,7 +193,7 @@ describe("notifyIfUpdated", () => {
 });
 
 describe("showToast", () => {
-  it("persists undo toasts without a countdown bar style", () => {
+  it("bounds undo toasts to 8000ms with a countdown bar style and auto-dismisses", () => {
     vi.useFakeTimers();
     showToast("El Paraiso opened.", {
       undo: { type: "state", id: 7, state: "sealed", opened_on: null, emptied_on: null },
@@ -205,16 +207,94 @@ describe("showToast", () => {
     expect(parts.title).toBe("Opened");
     expect(parts.description).toBe("El Paraiso");
     expect(parts.action?.textContent).toBe("Undo");
-    expect(parts.duration).toBe("");
+    expect(parts.duration).toBe("8000ms");
     expect(toastEl.classList.contains("offroast-toast-open")).toBe(true);
-    expect(toastEl.classList.contains("offroast-toast-persistent")).toBe(true);
+    expect(toastEl.classList.contains("offroast-toast-persistent")).toBe(false);
     expect(toastEl.getAttribute("role")).toBeNull();
     expect(toastEl.getAttribute("aria-live")).toBeNull();
     expect(toastEl.getAttribute("aria-atomic")).toBeNull();
     expect(document.querySelector('[data-toast-live="polite"]')?.textContent).toBe("Opened: El Paraiso");
 
-    vi.advanceTimersByTime(60000);
+    vi.advanceTimersByTime(7999);
     expect(getToasts()).toHaveLength(1);
+
+    vi.advanceTimersByTime(1);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("pauses the 8000ms undo toast timer on hover and focus and resumes afterward", () => {
+    vi.useFakeTimers();
+    const dispose = initToastHost();
+    try {
+      showToast("El Paraiso thawed.", {
+        undo: { type: "freeze", id: 8 },
+      });
+      const list = document.querySelector<HTMLOListElement>("[data-toast-list]")!;
+      const undoBtn = list.querySelector<HTMLButtonElement>("[data-toast-action]")!;
+      const outside = document.createElement("button");
+      document.body.appendChild(outside);
+
+      vi.advanceTimersByTime(3000);
+      list.dispatchEvent(new MouseEvent("mouseenter"));
+      vi.advanceTimersByTime(10000);
+      expect(getToasts()).toHaveLength(1);
+
+      list.dispatchEvent(new MouseEvent("mouseleave"));
+      vi.advanceTimersByTime(2000);
+      undoBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: outside }));
+      vi.advanceTimersByTime(10000);
+      expect(getToasts()).toHaveLength(1);
+
+      undoBtn.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
+      vi.advanceTimersByTime(2999);
+      expect(getToasts()).toHaveLength(1);
+
+      vi.advanceTimersByTime(1);
+      expect(getToasts()).toHaveLength(0);
+      outside.remove();
+    } finally {
+      dispose();
+    }
+  });
+
+  it("never reloads an unrelated route or dirty form when clicking Undo outside Board", async () => {
+    actions.bags.freeze = vi.fn().mockResolvedValue({ data: { ok: true } });
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+    const originalPath = location.pathname + location.search + location.hash;
+
+    try {
+      history.replaceState(null, "", "/");
+      showToast("Las Flores thawed.", {
+        undo: { type: "freeze", id: 21 },
+      });
+
+      // Navigate to an unrelated form route before clicking Undo.
+      history.replaceState(null, "", "/add");
+      const undoBtn = getToastParts(getToasts()[0]).action!;
+      undoBtn.click();
+
+      await vi.waitFor(() => expect(actions.bags.freeze).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(getToastParts(getToasts()[0]).title).toBe("Undone."));
+      expect(reload).not.toHaveBeenCalled();
+
+      // Even on the originating route, a dirty form with unsaved changes must not reload.
+      dismissToasts();
+      const unguard = guardUnsavedChanges(() => true);
+      try {
+        showToast("Las Flores thawed.", {
+          undo: { type: "freeze", id: 22 },
+        });
+        getToastParts(getToasts()[0]).action!.click();
+
+        await vi.waitFor(() => expect(actions.bags.freeze).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(getToastParts(getToasts()[0]).title).toBe("Undone."));
+        expect(reload).not.toHaveBeenCalled();
+      } finally {
+        unguard();
+      }
+    } finally {
+      history.replaceState(null, "", originalPath);
+    }
   });
 
   it("keeps standard, link, and error toast durations, live announcements, and timer styles", () => {

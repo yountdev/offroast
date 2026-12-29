@@ -88,6 +88,46 @@ test("the layout passes each page's sign-in time and account code to the passkey
   expect(renameSavedPasskeys).toHaveBeenCalledTimes(2);
 });
 
+test("astro:after-swap dismisses active toasts on pathname change, keeps them on query-only updates, and flushes queued toasts", async () => {
+  const { dismissToasts, queueToast, showToast } = await import("../../src/lib/toast");
+  const script = "../../src/layouts/App.astro?astro&type=script&index=0&lang.ts";
+  await import(/* @vite-ignore */ script);
+
+  const original = location.pathname + location.search + location.hash;
+  try {
+    document.body.innerHTML = `<main id="main-content" tabindex="-1"></main><section aria-label="Notifications" data-toast-host><ol data-toast-list></ol></section>`;
+    history.replaceState(null, "", "/");
+    document.dispatchEvent(new Event("astro:after-swap"));
+
+    showToast("El Paraiso thawed.", { undo: { type: "freeze", id: 5 } });
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(1);
+
+    // Query-only filter update on Queue keeps the active toast intact.
+    history.replaceState(null, "", "/?view=frozen");
+    document.dispatchEvent(new Event("astro:after-swap"));
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(1);
+
+    // Navigating to a different route clears the prior undo toast.
+    history.replaceState(null, "", "/add");
+    document.dispatchEvent(new Event("astro:after-swap"));
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(0);
+
+    // Queued post-navigation toasts still display after clearing prior-route toasts.
+    showToast("Stale toast");
+    queueToast({ message: "Deleted El Paraiso.", undo: { type: "restore", id: 9 } });
+    history.replaceState(null, "", "/all");
+    document.dispatchEvent(new Event("astro:after-swap"));
+
+    const toasts = document.querySelectorAll("[data-toast]");
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].querySelector("[data-toast-title]")?.textContent).toBe("Deleted");
+  } finally {
+    dismissToasts();
+    sessionStorage.clear();
+    history.replaceState(null, "", original);
+  }
+});
+
 test("App.astro client script and app-nav static import graph do not pull in Svelte", () => {
   const appLayoutPath = path.join(REPO_ROOT, "src/layouts/App.astro");
   const appNavPath = path.join(REPO_ROOT, "src/scripts/app-nav.ts");
