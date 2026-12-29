@@ -10,6 +10,7 @@
   import type { OrdersCursor } from "../../shared/schemas";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
+  import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
   import RowActionButton from "../RowActionButton.svelte";
@@ -671,7 +672,14 @@
           </label>
           {#if orderError}<FormError id={orderErrorId} message={orderError} />{/if}
           {#if pending?.at === "order"}
-            {@render discardPrompt()}
+            <DiscardConfirm
+              labelId="prices-discard-label"
+              message={pending.message}
+              disabled={busy || orderBusy}
+              onDiscard={confirmDiscard}
+              onKeepEditing={dismissDiscard}
+              bind:keepEditingBtn
+            />
           {:else}
             <div class="flex gap-2">
               <button type="submit" class="btn" disabled={orderBusy}>{orderBusy ? "Saving…" : "Save order"}</button>
@@ -791,7 +799,14 @@
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}
     {#if pending?.at === "sub"}
-      {@render discardPrompt()}
+      <DiscardConfirm
+        labelId="prices-discard-label"
+        message={pending.message}
+        disabled={busy || orderBusy}
+        onDiscard={confirmDiscard}
+        onKeepEditing={dismissDiscard}
+        bind:keepEditingBtn
+      />
     {:else}
       <div class="flex gap-2">
         <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add subscription" : "Save"}</button>
@@ -799,23 +814,4 @@
       </div>
     {/if}
   </form>
-{/snippet}
-
-{#snippet discardPrompt()}
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div
-    class="flex flex-wrap items-center gap-2 font-ui text-ui"
-    role="group"
-    aria-labelledby="prices-discard-label"
-    onkeydown={(e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        dismissDiscard();
-      }
-    }}
-  >
-    <span id="prices-discard-label" class="text-muted">{pending?.message}</span>
-    <button type="button" class="btn btn-small btn-danger" disabled={busy || orderBusy} onclick={confirmDiscard}>Discard</button>
-    <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy || orderBusy} onclick={dismissDiscard}>Keep editing</button>
-  </div>
 {/snippet}
