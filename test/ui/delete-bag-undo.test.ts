@@ -33,7 +33,7 @@ describe("DeleteBag restore undo toast", () => {
     ).toBeTruthy();
   });
 
-  it("queues a persistent restore undo toast on delete, navigates to /all, and restores on Undo", async () => {
+  it("queues a bounded restore undo toast on delete, navigates to /all, and restores on Undo", async () => {
     actions.bags.delete = vi.fn().mockResolvedValue({ data: { ok: true, deletedId: 77 } });
     actions.bags.restore = vi.fn().mockResolvedValue({ data: { ok: true } });
     const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
@@ -49,10 +49,11 @@ describe("DeleteBag restore undo toast", () => {
     // Simulate landing on /all and flushing the queued toast.
     flushQueuedToast();
 
-    const toastEl = document.querySelector("[data-toast]");
+    const toastEl = document.querySelector<HTMLLIElement>("[data-toast]");
     expect(toastEl).not.toBeNull();
     expect(toastEl?.classList.contains("offroast-toast-muted")).toBe(true);
-    expect(toastEl?.classList.contains("offroast-toast-persistent")).toBe(true);
+    expect(toastEl?.classList.contains("offroast-toast-persistent")).toBe(false);
+    expect(toastEl?.style.getPropertyValue("--toast-duration")).toBe("8000ms");
     expect(toastEl?.querySelector("[data-toast-title]")?.textContent).toBe("Deleted");
     expect(toastEl?.querySelector("[data-toast-description]")?.textContent).toBe("Colombia Pink Bourbon");
 

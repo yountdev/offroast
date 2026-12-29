@@ -558,6 +558,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   pointer-events: none;
   font-family: var(--font-ui);
 }
+html:has([data-form-actions]) [data-toast-host] {
+  bottom: 5.5rem;
+}
 [data-toast-list] {
   display: flex;
   flex-direction: column;
@@ -572,6 +575,12 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     right: 1rem;
     left: 1rem;
     bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-form-actions]) [data-toast-host] {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-tabbar]):has([data-form-actions]) [data-toast-host] {
+    bottom: calc(9.25rem + env(safe-area-inset-bottom));
   }
   [data-toast-list] {
     align-items: stretch;
