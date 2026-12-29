@@ -22,6 +22,21 @@ struct BagTests {
         #expect(BagEdit.usualWeight(in: [try bag(1, 200), try bag(2, 200), try bag(3, 250), try bag(4, 250)]) == 250)
     }
 
+    @Test func historyGapsCountRestThenTimeOpen() throws {
+        let url = try #require(Bundle(for: BundleToken.self).url(forResource: "bag", withExtension: "json"))
+        var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["roast_date"] = "2026-09-01"
+        object["opened_on"] = "2026-09-11"
+        object["emptied_on"] = "2026-09-20"
+        object["freezes"] = [["id": 1, "started_on": "2026-09-13", "ended_on": "2026-09-16"]]
+        let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+        let freeze = try #require(bag.freezes?.first)
+        let gaps = HistoryEntry.gaps([.roasted, .opened, .freeze(freeze), .finished], in: bag)
+        #expect(gaps["opened"] == HistoryEntry.Gap(days: 10, isOpen: false))
+        #expect(gaps["freeze-1"] == HistoryEntry.Gap(days: 2, isOpen: true))
+        #expect(gaps["finished"] == HistoryEntry.Gap(days: 4, isOpen: true))
+    }
+
     @Test func decodesAServerBag() throws {
         let bag = try fixture()
         #expect(bag.id == 1)

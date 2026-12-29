@@ -20,14 +20,22 @@ struct BagHistorySection: View {
     var body: some View {
         if !entries.isEmpty {
             Section {
+                let gaps = HistoryEntry.gaps(entries, in: bag)
                 ForEach(entries) { entry in
                     Button {
                         editing = entry
                     } label: {
-                        row(entry)
+                        VStack(alignment: .leading, spacing: 8) {
+                            // The website writes the days between two events on the line that divides them.
+                            if let gap = gaps[entry.id] { detail(gap.text) }
+                            row(entry)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Edit")
+                }
+                if bag.state != .empty, let open = bag.daysOpen, open > 0 {
+                    detail(String(localized: "\(BagStatus.days(open)) open"))
                 }
             } header: {
                 SectionTitle(title: "History")
@@ -51,14 +59,12 @@ struct BagHistorySection: View {
                     Text(day(bag.roastDate) ?? "")
                 case .opened:
                     Text(day(bag.openedOn) ?? String(localized: "Add Date"))
-                    if let rest = bag.restAtOpen { detail(String(localized: "\(BagStatus.days(rest)) rested")) }
                 case .freeze(let freeze):
                     let end = day(freeze.endedOn) ?? String(localized: "now")
                     Text("\(day(freeze.startedOn) ?? freeze.startedOn) to \(end)")
                     if let count = length(freeze) { detail(BagStatus.days(count)) }
                 case .finished:
                     Text(day(bag.emptiedOn) ?? String(localized: "Add Date"))
-                    if let open = bag.daysOpen { detail(String(localized: "Open \(BagStatus.days(open))")) }
                 }
             }
         } label: {
@@ -110,6 +116,42 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         case .opened: "opened"
         case .freeze(let freeze): "freeze-\(freeze.id)"
         case .finished: "finished"
+        }
+    }
+
+    /// Days from the end of one event to the start of the next, keyed by the later one. Before the bag is
+    /// opened they count as rest, after it as time open. Time frozen is the freeze's own.
+    static func gaps(_ entries: [HistoryEntry], in bag: Bag) -> [String: Gap] {
+        var found: [String: Gap] = [:]
+        var since: Date?
+        var isOpen = false
+        for entry in entries {
+            let (start, end) = entry.span(in: bag)
+            let startDate = start.flatMap(LocalDate.parse)
+            if let since, let startDate, let days = Calendar.current.dateComponents([.day], from: since, to: startDate).day, days > 0 {
+                found[entry.id] = Gap(days: days, isOpen: isOpen)
+            }
+            if entry == .opened, start != nil { isOpen = true }
+            since = end.flatMap(LocalDate.parse)
+        }
+        return found
+    }
+
+    private func span(in bag: Bag) -> (String?, String?) {
+        switch self {
+        case .roasted: (bag.roastDate, bag.roastDate)
+        case .opened: (bag.openedOn, bag.openedOn)
+        case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
+        case .finished: (bag.emptiedOn, bag.emptiedOn)
+        }
+    }
+
+    struct Gap: Equatable {
+        let days: Int
+        let isOpen: Bool
+
+        var text: String {
+            isOpen ? String(localized: "\(BagStatus.days(days)) open") : String(localized: "\(BagStatus.days(days)) rested")
         }
     }
 
