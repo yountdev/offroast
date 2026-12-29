@@ -35,9 +35,6 @@ struct BagHistorySection: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("history-\(entry.id)")
                     }
-                    if bag.state == .open, let open = bag.daysOpen, open > 0 {
-                        divider(String(localized: "\(BagStatus.days(open)) open"))
-                    }
                 }
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
             } header: {
@@ -74,7 +71,11 @@ struct BagHistorySection: View {
                 } else {
                     Text("Not recorded").brandFont(.subheadline).foregroundStyle(Color.inkMuted)
                 }
-                if case .freeze(let freeze) = entry, let count = length(freeze) { detail(BagStatus.days(count)) }
+                if case .freeze(let freeze) = entry, let count = length(freeze), count > 0 { detail(BagStatus.days(count)) }
+                // Under Opened, not on a trailing line with nothing below it.
+                if entry == .opened, bag.state == .open, let open = bag.daysOpen, open > 0 {
+                    detail(String(localized: "\(BagStatus.days(open)) open"))
+                }
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Text(date(entry) == nil ? "Add Date" : "Edit")

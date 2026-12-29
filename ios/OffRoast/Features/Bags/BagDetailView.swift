@@ -29,24 +29,7 @@ struct BagDetailView: View {
                         Divider()
                         facts
                         RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
-                        if let since = bag.dosesSince {
-                            dosesBand(since: since)
-                        }
-                        if let primary {
-                            Button {
-                                bagAction(primary, bag)
-                            } label: {
-                                Label(primary.title, systemImage: primary.systemImage)
-                                    .brandFont(.body, weight: .semibold)
-                                    .frame(maxWidth: .infinity)
-                                    .foregroundStyle(primary.onFill)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .controlSize(.large)
-                            .tint(primary.fill)
-                            .accessibilityIdentifier("primary-action")
-                        }
+                        nextSteps
                     }
                     .padding(.vertical, 4)
                 } footer: {
@@ -99,36 +82,42 @@ struct BagDetailView: View {
         .onChange(of: notes) { _, notes in store.cacheNotes(notes, for: initial.id) }
     }
 
-    /// The website's band for doses in the freezer. The bag itself stays open, so Finish stays the main button.
-    private func dosesBand(since: String) -> some View {
+    /// The bag's next step, with thawing its frozen doses beside it. The bag stays open, so Finish leads.
+    @ViewBuilder private var nextSteps: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-        let tone = BagState.frozen.tone
-        return layout {
-            Image(systemName: "testtube.2")
-                .foregroundStyle(tone.foreground)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Doses in the Freezer")
-                    .brandFont(.subheadline, weight: .semibold)
-                Text(Self.parseDate(since).map(Calendar.current.isDateInToday) == true
-                     ? "Since today" : "Since \(shortDate(since) ?? since)")
-                    .brandFont(.footnote)
-                    .foregroundStyle(Color.inkMuted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button("Thaw") { bagAction(.thawDoses, bag) }
-                .brandFont(.subheadline, weight: .semibold)
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        if let primary {
+            layout {
+                Button {
+                    bagAction(primary, bag)
+                } label: {
+                    Label(primary.title, systemImage: primary.systemImage)
+                        .brandFont(.body, weight: .semibold)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(primary.onFill)
+                }
                 .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(.purple)
-                .accessibilityLabel("Thaw Doses")
-                .accessibilityIdentifier("thaw-doses")
+                .tint(primary.fill)
+                .accessibilityIdentifier("primary-action")
+                if bag.dosesSince != nil {
+                    Button {
+                        bagAction(.thawDoses, bag)
+                    } label: {
+                        // No icon: with one, the words don't fit beside Finish.
+                        Text("Thaw Doses")
+                            .brandFont(.body, weight: .semibold)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.purple)
+                    .accessibilityIdentifier("thaw-doses")
+                }
+            }
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
         }
-        .padding(12)
-        .background(tone.background, in: .rect(cornerRadius: 14))
     }
 
     private var header: some View {
@@ -168,6 +157,7 @@ struct BagDetailView: View {
             case .open:
                 fact("Opened", shortDate(bag.openedOn))
                 fact("Roasted", shortDate(bag.roastDate))
+                fact("Doses Frozen", shortDate(bag.dosesSince))
             case .frozen:
                 // All its time frozen, not only the current freeze.
                 fact("In Freezer", bag.daysFrozen.map(BagStatus.days))
@@ -185,6 +175,8 @@ struct BagDetailView: View {
                 Text(title)
                     .brandFont(.footnote)
                     .foregroundStyle(Color.inkMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(value)
                     .brandFont(.body, weight: .semibold, monospacedDigits: true)
             }
