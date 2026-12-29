@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { parseSync } from "vite";
 import { expect, test, vi } from "vitest";
 
 const renameSavedPasskeys = vi.hoisted(() => vi.fn());
@@ -15,34 +15,22 @@ vi.mock("../../src/scripts/mobile-sheet", () => ({ initMobileSheets: vi.fn() }))
 const REPO_ROOT = process.cwd();
 
 function runtimeImportSpecifiers(filePath: string, source: string): string[] {
-  const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, false);
+  const { program } = parseSync(filePath, source, { lang: "ts" });
   const specifiers: string[] = [];
-  for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
-      const clause = stmt.importClause;
-      if (clause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-      if (
-        clause &&
-        !clause.name &&
-        clause.namedBindings &&
-        ts.isNamedImports(clause.namedBindings) &&
-        clause.namedBindings.elements.length > 0 &&
-        clause.namedBindings.elements.every((el) => el.isTypeOnly)
-      ) {
-        continue;
-      }
-      specifiers.push(stmt.moduleSpecifier.text);
-    } else if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
-      if (stmt.isTypeOnly) continue;
-      if (
-        stmt.exportClause &&
-        ts.isNamedExports(stmt.exportClause) &&
-        stmt.exportClause.elements.length > 0 &&
-        stmt.exportClause.elements.every((el) => el.isTypeOnly)
-      ) {
-        continue;
-      }
-      specifiers.push(stmt.moduleSpecifier.text);
+  for (const stmt of program.body) {
+    if (stmt.type === "ImportDeclaration") {
+      if (stmt.importKind === "type") continue;
+      const named =
+        stmt.specifiers.length > 0 &&
+        stmt.specifiers.every((s) => s.type === "ImportSpecifier" && s.importKind === "type");
+      if (!named) specifiers.push(stmt.source.value);
+    } else if ((stmt.type === "ExportNamedDeclaration" || stmt.type === "ExportAllDeclaration") && stmt.source) {
+      if (stmt.exportKind === "type") continue;
+      const named =
+        stmt.type === "ExportNamedDeclaration" &&
+        stmt.specifiers.length > 0 &&
+        stmt.specifiers.every((s) => s.exportKind === "type");
+      if (!named) specifiers.push(stmt.source.value);
     }
   }
   return specifiers;

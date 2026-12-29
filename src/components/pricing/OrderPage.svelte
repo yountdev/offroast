@@ -63,6 +63,8 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
+  // The Workers types merge into Element, so a select no longer counts as an HTMLElement.
+  const attachTarget = () => attachSelect as HTMLElement | undefined;
   let addBagLink = $state<HTMLAnchorElement>();
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   const sortedAvailableBags = $derived.by(() => {
@@ -176,7 +178,7 @@
     if (bad >= 0) return fail(fields[bad], `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
     const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
     if (parts) return fail("shipping", parts);
-    const selectHadFocus = document.activeElement === attachSelect;
+    const selectHadFocus = document.activeElement === attachTarget();
     busy = true;
     error = "";
     invalid = null;
@@ -194,7 +196,7 @@
     busy = false;
     if (res.error) {
       error = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     confirmDiscard = false;
@@ -204,13 +206,13 @@
 
   async function remove() {
     if (!currentOrder || busy) return;
-    const selectHadFocus = document.activeElement === attachSelect;
+    const selectHadFocus = document.activeElement === attachTarget();
     busy = true;
     const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
     busy = false;
     if (res.error) {
       error = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     confirmDiscard = false;
@@ -222,14 +224,14 @@
   async function unlinkBag(bag: OrderView["bags"][number]) {
     if (!currentOrder || bagBusy || busy) return;
     const index = currentOrder.bags.findIndex((b) => b.id === bag.id);
-    const selectHadFocus = document.activeElement === attachSelect;
+    const selectHadFocus = document.activeElement === attachTarget();
     bagBusy = true;
     bagError = "";
     const res = await actions.bags.update({ id: bag.id, order: { kind: "none" }, item_cents: null });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -257,14 +259,14 @@
     const bagId = Number(selectedBagId);
     if (!currentOrder || !Number.isInteger(bagId) || bagId <= 0 || bagBusy || busy) return;
     const picked = availableBags.find((b) => b.id === bagId);
-    const selectHadFocus = document.activeElement === attachSelect;
+    const selectHadFocus = document.activeElement === attachTarget();
     bagBusy = true;
     bagError = "";
     const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: null });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -274,7 +276,7 @@
       availableBags = availableBags.filter((b) => b.id !== bagId);
       selectedBagId = "";
       showToast(picked ? `Added ${picked.name} to this order.` : "Added bag to this order.");
-      void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     reloadWithToast({ message: picked ? `Added ${picked.name} to this order.` : "Added bag to this order." });

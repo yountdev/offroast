@@ -3,6 +3,9 @@
   import { readAccountDeleted } from "../../lib/account-deleted";
   import LiveStatus from "../LiveStatus.svelte";
 
+  // Without this the component accepts no attributes at all, not even client:idle or client:load.
+  let {}: Record<string, unknown> = $props();
+
   let heading = $state<HTMLHeadingElement>();
   let formattedDate = $state<string | null>(null);
 

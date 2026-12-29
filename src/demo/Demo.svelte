@@ -1,6 +1,6 @@
 <script module lang="ts">
-  export function revokeScreenImage({ view, data }: { view: string; data: object }) {
-    if ((view === "Bag" || view === "Edit bag") && "imgSrc" in data && typeof data.imgSrc === "string" && data.imgSrc.startsWith("blob:"))
+  export function revokeScreenImage({ view, data }: { view: string; data?: object }) {
+    if ((view === "Bag" || view === "Edit bag") && data && "imgSrc" in data && typeof data.imgSrc === "string" && data.imgSrc.startsWith("blob:"))
       URL.revokeObjectURL(data.imgSrc);
   }
 </script>
@@ -52,7 +52,7 @@
       link.href = href;
       link.onload = () => resolve();
       link.onerror = () => resolve();
-      document.head.append(link);
+      document.head.appendChild(link);
     });
   }
   // Only the Queue ships with the first load; other screens load when opened.
@@ -112,6 +112,8 @@
     preview = null,
   }: { preview?: { pr: string; sha: string } | null } = $props();
   type Screen = Exclude<Awaited<ReturnType<typeof load>>, { page: { view: "Redirect" } }>;
+  // Checking page.view inline doesn't narrow the whole screen.
+  const isScreen = (next: Awaited<ReturnType<typeof load>>): next is Screen => next.page.view !== "Redirect";
   let screenData = $state.raw<Screen>();
   // True while the first-visit Queue snapshot is on screen and SQLite is still loading.
   let previewing = $state(false);
@@ -185,7 +187,7 @@
     const request = ++version;
     try {
       const next = await load(store);
-      if (next.page.view === "Redirect") return;
+      if (!isScreen(next)) return;
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();

@@ -883,8 +883,8 @@
         product_url: trimmedUrl || null,
         amount_g: grams,
         roast_date: values.roast_date || null,
-        agtron: agtronValue,
-        rest_days: restValue,
+        agtron: agtronValue ?? null,
+        rest_days: restValue ?? null,
       };
       const message = await (addAnother && submitAndAddAnother ? submitAndAddAnother(payload) : submit(payload));
       if (message) {
