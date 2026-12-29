@@ -109,7 +109,7 @@ export const bagFields = z.object({
 });
 
 export const bagCreate = bagFields
-  .extend({ frozen: z.boolean().optional(), today: isoDate.optional() })
+  .extend({ frozen: z.boolean().optional(), today: isoDate.optional(), skip_image_scrape: z.boolean().optional() })
   .refine(hasBagIdentity, {
     message: "Add a name, origin, process, variety, or roaster to identify this bag.",
     path: ["name"],

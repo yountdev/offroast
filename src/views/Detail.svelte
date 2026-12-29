@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { photoEdge } from "../lib/photo-edge";
-  import { route } from "../lib/client";
+  import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
+  import { shrinkPhoto } from "../lib/shrink-photo";
+  import { showToast } from "../lib/toast";
+  import { PHOTO_ACCEPT, uploadBagPhoto } from "../lib/upload-photo";
   import Icon from "../components/Icon.svelte";
   import { daysBetween } from "../shared/dates";
   import { bagTitle, usesExplicitName } from "../shared/bag-title";
@@ -13,7 +17,7 @@
   import TagChips from "../components/bags/TagChips.svelte";
   import RestTimeline from "../components/bags/RestTimeline.svelte";
   import { type Bag } from "../lib/db/bags";
-  import { caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
+  import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
   import type { Attachment } from "svelte/attachments";
@@ -61,6 +65,57 @@
   let edge = $state<string | null>(null);
   const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
+  let localImgSrc = $state<string | null | undefined>(undefined);
+  let recoveryAction = $state<"retry" | "upload" | "dismiss" | null>(null);
+  let recoveryError = $state("");
+  let recoveryDismissed = $state(false);
+  let retryFailed = $state(false);
+  let ownedObjectUrl: string | null = null;
+  const recoveryBusy = $derived(recoveryAction !== null);
+  const activeImgSrc = $derived(localImgSrc !== undefined ? localImgSrc : imgSrc);
+  const showPhoto = $derived(Boolean(activeImgSrc && imgStatus !== "failed"));
+  const showRecovery = $derived(
+    Boolean(!recoveryDismissed && bag?.product_url && !showPhoto && (bag.image_scrape_error || imgStatus === "failed")),
+  );
+  const productHost = $derived.by(() => {
+    if (!bag?.product_url) return null;
+    try {
+      return new URL(bag.product_url).hostname.replace(/^www\./, "");
+    } catch {
+      return null;
+    }
+  });
+
+  function revokeOwnedUrl() {
+    if (ownedObjectUrl) {
+      URL.revokeObjectURL(ownedObjectUrl);
+      ownedObjectUrl = null;
+    }
+  }
+
+  onDestroy(revokeOwnedUrl);
+
+  let lastBagId = untrack(() => bag?.id ?? null);
+  let lastPropImgSrc = untrack(() => imgSrc);
+  let lastScrapeError = untrack(() => bag?.image_scrape_error ?? null);
+  $effect(() => {
+    const nextBagId = bag?.id ?? null;
+    const nextPropImgSrc = imgSrc;
+    const nextScrapeError = bag?.image_scrape_error ?? null;
+    if (nextBagId !== lastBagId || nextPropImgSrc !== lastPropImgSrc || nextScrapeError !== lastScrapeError) {
+      lastBagId = nextBagId;
+      lastPropImgSrc = nextPropImgSrc;
+      lastScrapeError = nextScrapeError;
+      revokeOwnedUrl();
+      localImgSrc = undefined;
+      imgStatus = "loading";
+      edge = null;
+      recoveryError = "";
+      recoveryDismissed = false;
+      retryFailed = false;
+    }
+  });
+
   const watchImage: Attachment<HTMLImageElement> = (img) => {
     const sync = () => {
       if (!img.complete) return;
@@ -75,6 +130,81 @@
       img.removeEventListener("error", sync);
     };
   };
+
+  async function retryFetch() {
+    if (!bag) return;
+    recoveryAction = "retry";
+    recoveryError = "";
+    try {
+      const res = await actions.bags.refreshImage({ id: bag.id });
+      if (res.error) {
+        retryFailed = true;
+        recoveryError = res.error.message;
+        return;
+      }
+      revokeOwnedUrl();
+      localImgSrc = bagImageSrc({ id: bag.id, image_key: res.data.image_key });
+      imgStatus = "loading";
+      edge = null;
+      retryFailed = false;
+      showToast("Photo fetched.", { tone: "open" });
+    } catch {
+      recoveryError = NETWORK_ERROR;
+    } finally {
+      recoveryAction = null;
+    }
+  }
+
+  async function dismissRecovery() {
+    if (!bag) return;
+    if (!bag.image_scrape_error && !retryFailed) {
+      recoveryDismissed = true;
+      recoveryError = "";
+      return;
+    }
+    recoveryAction = "dismiss";
+    recoveryError = "";
+    try {
+      const res = await actions.bags.dismissImageError({ id: bag.id });
+      if (res.error) {
+        recoveryError = res.error.message;
+        return;
+      }
+      recoveryDismissed = true;
+      retryFailed = false;
+    } catch {
+      recoveryError = NETWORK_ERROR;
+    } finally {
+      recoveryAction = null;
+    }
+  }
+
+  async function uploadPhotoInline(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const picked = input.files?.[0];
+    if (!picked || !bag) return;
+    recoveryAction = "upload";
+    recoveryError = "";
+    try {
+      const file = await shrinkPhoto(picked);
+      const res = await uploadBagPhoto(bag.id, file);
+      if (!res.ok) {
+        recoveryError = res.error;
+        return;
+      }
+      revokeOwnedUrl();
+      ownedObjectUrl = URL.createObjectURL(file);
+      localImgSrc = ownedObjectUrl;
+      imgStatus = "loading";
+      edge = null;
+      showToast("Photo uploaded.", { tone: "open" });
+    } catch {
+      recoveryError = NETWORK_ERROR;
+    } finally {
+      recoveryAction = null;
+      input.value = "";
+    }
+  }
 </script>
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
@@ -119,10 +249,12 @@
             </dl>
           </div>
 
-          {#if imgSrc && imgStatus !== "failed"}
+          {#if showPhoto && activeImgSrc}
             <figure class={["m-0 overflow-hidden", imgStatus === "loaded" && "bag-photo-frame border-line bg-sunken", matchedEdge !== null && "matched"]} style:background-color={matchedEdge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
-                <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
+                {#key activeImgSrc}
+                  <img src={activeImgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
+                {/key}
               </button>
             </figure>
             <dialog
@@ -142,13 +274,64 @@
                 <Icon name="x" size={18} />
               </button>
               <img
-                src={imgSrc}
+                src={activeImgSrc}
                 alt={title}
                 loading="lazy"
                 decoding="async"
                 class="h-auto max-h-[calc(94dvh-3.5rem)] w-auto max-w-[94vw] rounded-md"
               />
             </dialog>
+          {:else if showRecovery}
+            <div
+              data-photo-recovery
+              class="photo-recovery flex flex-wrap items-center justify-between gap-3 border-t border-line bg-sunken/50 px-4 py-3 font-ui lg:px-5 lg:py-3.5"
+            >
+              <div class="min-w-0 flex-1">
+                <p class="m-0 text-label font-medium text-ink">
+                  {productHost ? `Couldn’t fetch a photo from ${productHost}.` : "Couldn’t fetch a photo from the product page."}
+                </p>
+                {#if recoveryError}
+                  <p class="note note-error m-0 mt-0.5 text-label" role="alert">{recoveryError}</p>
+                {:else}
+                  <p class="m-0 mt-0.5 text-label text-muted">
+                    {bag.image_scrape_error ||
+                      (demo ? "Upload your own photo of the bag." : "Retry fetching from the product page or upload your own.")}
+                  </p>
+                {/if}
+              </div>
+              <div class="flex shrink-0 flex-wrap items-center gap-2 text-label">
+                {#if !demo}
+                  <button
+                    type="button"
+                    class="btn btn-small btn-quiet"
+                    disabled={recoveryBusy}
+                    onclick={retryFetch}
+                  >
+                    {recoveryAction === "retry" ? "Fetching…" : "Retry fetch"}
+                  </button>
+                {/if}
+                <label
+                  class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${recoveryBusy ? "opacity-60" : ""}`}
+                >
+                  {recoveryAction === "upload" ? "Uploading…" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept={PHOTO_ACCEPT}
+                    class="sr-only"
+                    disabled={recoveryBusy}
+                    onchange={uploadPhotoInline}
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="row-action"
+                  disabled={recoveryBusy}
+                  onclick={dismissRecovery}
+                >
+                  {recoveryAction === "dismiss" ? "Dismissing…" : "Dismiss"}
+                </button>
+              </div>
+            </div>
           {/if}
           <RestTimeline {bag} showLevel={roastLevel} />
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-label">

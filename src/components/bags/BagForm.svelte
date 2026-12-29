@@ -1178,7 +1178,7 @@
       {#if fieldErrors.product_url}
         <p id={`${formId}-url-error`} class="note note-error" role="alert">{fieldErrors.product_url}</p>
       {:else}
-        <small id={`${formId}-url-hint`} class="muted">Off Roast fetches and caches the product photo from this page.</small>
+        <small id={`${formId}-url-hint`} class="muted">Off Roast fetches the product photo from this page unless you upload one below.</small>
       {/if}
     </div>
     {/snippet}

@@ -25,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-29",
     date: "2026-12-29",
-    title: "A tidier Settings and automatic time zones",
+    title: "A tidier Settings, automatic time zones and bag photos",
     highlights: [
       {
         lead: "Find settings faster",
@@ -36,6 +36,12 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         lead: "No time zone to set",
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
+      },
+      {
+        lead: "Upload a photo when adding a bag",
+        body: "Attach a photo right in the Add a bag form. If a photo fails to load from a product link, retry or upload one on the bag's page.",
+        href: "/add",
+        linkLabel: "Add a bag",
       },
     ],
   },

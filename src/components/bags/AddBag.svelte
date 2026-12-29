@@ -1,13 +1,15 @@
 <script lang="ts">
   import { actions, demo, navigate } from "../../lib/client";
   import { queueToast, showToast } from "../../lib/toast";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { bagFullTitle } from "../../shared/bag-title";
   import { formatMoney } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import { deviceToday } from "../../lib/device-today.svelte";
+  import { uploadBagPhoto } from "../../lib/upload-photo";
   import type { OrderChoices } from "../../lib/db/pricing";
   import BagForm from "./BagForm.svelte";
+  import StagedBagPhoto from "./StagedBagPhoto.svelte";
   import { NEW_BAG, pickerLists, type BagSubmit, type PickerLists } from "./types";
 
   let {
@@ -43,6 +45,24 @@
   let currentPricing = $state<OrderChoices | null>(untrack(() => (pricing ? $state.snapshot(pricing) : null)));
   let currentWeightPresets = $state(untrack(() => weightPresets));
   let containerEl = $state<HTMLDivElement>();
+  let stagedFile = $state<File | null>(null);
+  let stagedPreviewUrl = $state<string | null>(null);
+
+  function clearStagedPhoto() {
+    if (stagedPreviewUrl) {
+      URL.revokeObjectURL(stagedPreviewUrl);
+      stagedPreviewUrl = null;
+    }
+    stagedFile = null;
+  }
+
+  function selectStagedPhoto(file: File) {
+    if (stagedPreviewUrl) URL.revokeObjectURL(stagedPreviewUrl);
+    stagedFile = file;
+    stagedPreviewUrl = URL.createObjectURL(file);
+  }
+
+  onDestroy(clearStagedPhoto);
 
   const draftKey = $derived(
     currentOrder
@@ -51,26 +71,52 @@
   );
 
   async function submit(values: BagSubmit) {
-    const { data, error } = await actions.bags.create({ ...values, today: localToday() });
+    const fileToUpload = stagedFile;
+    const { data, error } = await actions.bags.create({
+      ...values,
+      today: localToday(),
+      ...(fileToUpload ? { skip_image_scrape: true } : {}),
+    });
     if (error) return error.message;
+    let uploadError: string | null = null;
+    if (fileToUpload) {
+      const uploaded = await uploadBagPhoto(data.id, fileToUpload);
+      if (!uploaded.ok) uploadError = uploaded.error;
+      clearStagedPhoto();
+    }
     const again = new URLSearchParams();
     if (data.order_id) again.set("order", String(data.order_id));
     if (data.order_id && data.roaster) again.set("roaster", data.roaster.name);
-    queueToast({
-      message: `Added ${bagFullTitle(data, coffeeName)}.`,
-      link: data.order_id
-        ? { label: "Add another from this order", href: `/add?${again}` }
-        : { label: "Add another", href: "/add" },
-    });
+    const title = bagFullTitle(data, coffeeName);
+    if (uploadError) {
+      queueToast({
+        message: `Added ${title}, but the photo couldn’t be uploaded.`,
+        description: `${uploadError} You can upload it from this page.`,
+        error: true,
+      });
+    } else {
+      queueToast({
+        message: `Added ${title}.`,
+        link: data.order_id
+          ? { label: "Add another from this order", href: `/add?${again}` }
+          : { label: "Add another", href: "/add" },
+      });
+    }
     navigate(`/bags/${data.id}`);
     return null;
   }
 
   async function submitAndAddAnother(values: BagSubmit) {
     const today = localToday();
-    const { data, error } = await actions.bags.create({ ...values, today });
+    const fileToUpload = stagedFile;
+    const { data, error } = await actions.bags.create({
+      ...values,
+      today,
+      ...(fileToUpload ? { skip_image_scrape: true } : {}),
+    });
     if (error) return error.message;
-    const [optionsResult, pricingResult] = await Promise.all([
+    let uploadError: string | null = null;
+    const [optionsResult, pricingResult, uploadResult] = await Promise.all([
       Promise.resolve()
         .then(() => actions.options.list())
         .catch(() => null),
@@ -79,7 +125,10 @@
             .then(() => actions.pricing.orderChoices({ today, current: data.order_id }))
             .catch(() => null)
         : Promise.resolve(null),
+      fileToUpload ? uploadBagPhoto(data.id, fileToUpload) : Promise.resolve(null),
     ]);
+    if (uploadResult && !uploadResult.ok) uploadError = uploadResult.error;
+    clearStagedPhoto();
     // Clear the saved draft here: changing currentOrder below switches draftKey and remounts
     // BagForm, so BagForm's own clear after success would miss this key.
     try {
@@ -115,7 +164,15 @@
             : currentPricing.subscriptions,
       };
     }
-    showToast(`Added ${bagFullTitle(data, coffeeName)}. Ready for the next one.`);
+    const title = bagFullTitle(data, coffeeName);
+    if (uploadError) {
+      showToast(`Added ${title}, but the photo couldn’t be uploaded.`, {
+        description: uploadError,
+        error: true,
+      });
+    } else {
+      showToast(`Added ${title}. Ready for the next one.`);
+    }
     formVersion += 1;
     await tick();
     window.scrollTo?.({ top: 0 });
@@ -123,6 +180,10 @@
     return null;
   }
 </script>
+
+{#snippet photo()}
+  <StagedBagPhoto previewUrl={stagedPreviewUrl} onSelect={selectStagedPhoto} onRemove={clearStagedPhoto} />
+{/snippet}
 
 <div bind:this={containerEl}>
   {#key formVersion}
@@ -139,6 +200,7 @@
       lastRoastDate={currentLastRoastDate}
       {draftKey}
       dockBottom
+      extraSections={[{ key: "photo", label: "Photo", body: photo }]}
       submitLabel="Add bag"
       adding
       cancelHref="/"

@@ -128,11 +128,32 @@ const optionName = z.string().trim().min(1).max(120);
 
 async function imageRow(db: D1Database, userId: number, bagId: number) {
   const row = await db
-    .prepare("SELECT product_url, image_key FROM bags WHERE user_id = ? AND id = ?")
+    .prepare("SELECT product_url, image_key, image_scrape_error FROM bags WHERE user_id = ? AND id = ?")
     .bind(userId, bagId)
-    .first<{ product_url: string | null; image_key: string | null }>();
+    .first<{ product_url: string | null; image_key: string | null; image_scrape_error: string | null }>();
   if (!row) throw notFound("Bag");
   return row;
+}
+
+const SCRAPE_CHANGED_REASON = "Bag changed while fetching photo.";
+const SCRAPE_FALLBACK_ERROR = "Couldn't fetch a photo from the product page.";
+
+async function setImageScrapeError(db: D1Database, userId: number, bagId: number, productUrl: string, reason: string) {
+  await db
+    .prepare(
+      "UPDATE bags SET image_scrape_error = ? WHERE user_id = ? AND id = ? AND product_url IS ? AND image_key IS NULL",
+    )
+    .bind(reason, userId, bagId, productUrl)
+    .run()
+    .catch(() => {});
+}
+
+async function clearImageScrapeError(db: D1Database, userId: number, bagId: number) {
+  await db
+    .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
+    .bind(userId, bagId)
+    .run()
+    .catch(() => {});
 }
 
 async function scrapeBagImage<T extends Bag>(
@@ -146,13 +167,32 @@ async function scrapeBagImage<T extends Bag>(
       productUrl: bag.product_url,
       imageKey: bag.image_key,
     })
-    .catch(() => null);
+    .then(async (res) => {
+      if (res.ok) {
+        if (bag.image_scrape_error) {
+          await clearImageScrapeError(ctx.db, ctx.userId, bag.id);
+        }
+      } else if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
+        await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
+      }
+      return res;
+    })
+    .catch(async () => {
+      if (!bag.image_key) {
+        await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, SCRAPE_FALLBACK_ERROR);
+      }
+      return null;
+    });
   if (ctx.defer) {
     ctx.defer(work);
     return bag;
   }
   const res = await work;
-  return res?.ok ? { ...bag, image_key: res.key } : bag;
+  if (res?.ok) return { ...bag, image_key: res.key, image_scrape_error: null };
+  if (res && !res.ok && !bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
+    return { ...bag, image_scrape_error: res.reason };
+  }
+  return res === null && !bag.image_key ? { ...bag, image_scrape_error: SCRAPE_FALLBACK_ERROR } : bag;
 }
 
 function unwrapImageResult(res: ImageResult): { image_key: string } {
@@ -175,10 +215,10 @@ async function requireNameWhenEnabled(db: D1Database, userId: number, name: stri
 export const bags = {
   list: read(bagFilters, ({ today, ...filters }, ctx) => listBags(ctx.db, ctx.userId, filters, today ?? ctx.today())),
   get: read(byIdOnDay, ({ id, today }, ctx) => getBag(ctx.db, ctx.userId, id, today ?? ctx.today())),
-  create: action(bagCreate, async ({ today, ...bag }, ctx) => {
+  create: action(bagCreate, async ({ today, skip_image_scrape, ...bag }, ctx) => {
     await requireNameWhenEnabled(ctx.db, ctx.userId, bag.name);
     const created = await createBag(ctx.db, ctx.userId, bag, today ?? ctx.today());
-    if (created.product_url) return scrapeBagImage(ctx, created, created.product_url, null);
+    if (created.product_url && !skip_image_scrape) return scrapeBagImage(ctx, created, created.product_url, null);
     return created;
   }),
   update: action(bagUpdate, async ({ today, ...patch }, ctx) => {
@@ -199,17 +239,36 @@ export const bags = {
     z.object({ id, imageUrl: z.string().trim().min(1).max(1000) }),
     async ({ id, imageUrl }, ctx) => {
       const row = await imageRow(ctx.db, ctx.userId, id);
-      return unwrapImageResult(await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key));
+      const res = await ctx.images.storeFromUrl(ctx.db, ctx.userId, id, imageUrl, row.image_key);
+      if (res.ok && row.image_scrape_error) await clearImageScrapeError(ctx.db, ctx.userId, id);
+      return unwrapImageResult(res);
     },
   ),
   refreshImage: action(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
     if (!row.product_url) throw badRequest("Add a product URL first.");
-    return unwrapImageResult(await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key));
+    const res = await ctx.images.scrape(ctx.db, ctx.userId, id, row.product_url, row.image_key);
+    if (res.ok) {
+      if (row.image_scrape_error) await clearImageScrapeError(ctx.db, ctx.userId, id);
+    } else {
+      await setImageScrapeError(ctx.db, ctx.userId, id, row.product_url, res.reason);
+    }
+    return unwrapImageResult(res);
   }),
   removeImage: action(byId, async ({ id }, ctx) => {
     const row = await imageRow(ctx.db, ctx.userId, id);
     await ctx.images.remove(ctx.db, ctx.userId, id, row.image_key);
+    if (row.image_scrape_error) await clearImageScrapeError(ctx.db, ctx.userId, id);
+    return { ok: true };
+  }),
+  dismissImageError: action(byId, async ({ id }, ctx) => {
+    const row = await imageRow(ctx.db, ctx.userId, id);
+    if (row.image_scrape_error) {
+      await ctx.db
+        .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
+        .bind(ctx.userId, id)
+        .run();
+    }
     return { ok: true };
   }),
   delete: action(byId, async ({ id }, ctx) => {
