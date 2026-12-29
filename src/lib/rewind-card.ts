@@ -1,5 +1,6 @@
 import { WORDMARK } from "../shared/brand";
 import type { Family } from "../shared/schemas";
+import { DEFAULT_CURRENCY } from "../shared/cost";
 import { buildRewindReceipt, type RewindReceipt, type RewindReport } from "./rewind";
 import { FAMILY_TONE, type FamilyTone } from "./ui";
 
@@ -348,7 +349,11 @@ function paintReceipt(
   return { bottom: y + 16, paperH: height };
 }
 
-async function renderRewindCardBlob(report: RewindReport, spendCents: number | null): Promise<Blob> {
+async function renderRewindCardBlob(
+  report: RewindReport,
+  spendCents: number | null,
+  currency: string = DEFAULT_CURRENCY,
+): Promise<Blob> {
   if (typeof document === "undefined") throw new Error("PNG export is only available in the browser.");
   if ("fonts" in document) {
     try {
@@ -358,7 +363,7 @@ async function renderRewindCardBlob(report: RewindReport, spendCents: number | n
     }
   }
 
-  const receipt = buildRewindReceipt(report, spendCents);
+  const receipt = buildRewindReceipt(report, spendCents, currency);
   const measure = document.createElement("canvas").getContext("2d");
   if (!measure) throw new Error("Could not initialize canvas for PNG export.");
   const layout = paintReceipt(measure, report, receipt, null, 0, null);
@@ -396,8 +401,12 @@ export function canShareRewindCard(): boolean {
   }
 }
 
-export async function downloadRewindCardPng(report: RewindReport, spendCents: number | null = null): Promise<void> {
-  const blob = await renderRewindCardBlob(report, spendCents);
+export async function downloadRewindCardPng(
+  report: RewindReport,
+  spendCents: number | null = null,
+  currency: string = DEFAULT_CURRENCY,
+): Promise<void> {
+  const blob = await renderRewindCardBlob(report, spendCents, currency);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -406,8 +415,12 @@ export async function downloadRewindCardPng(report: RewindReport, spendCents: nu
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function shareRewindCardPng(report: RewindReport, spendCents: number | null = null): Promise<boolean> {
-  const blob = await renderRewindCardBlob(report, spendCents);
+export async function shareRewindCardPng(
+  report: RewindReport,
+  spendCents: number | null = null,
+  currency: string = DEFAULT_CURRENCY,
+): Promise<boolean> {
+  const blob = await renderRewindCardBlob(report, spendCents, currency);
   const file = new File([blob], `off-roast-rewind-${report.year}.png`, { type: "image/png" });
   if (typeof navigator === "undefined" || !navigator.canShare?.({ files: [file] })) {
     throw new Error("Native sharing is not supported in this browser.");

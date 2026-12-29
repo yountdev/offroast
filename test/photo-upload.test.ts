@@ -519,9 +519,9 @@ test("dataContext forwards defer to images.storeFromUrl and images.scrape withou
 test.each(["live", "trash", "unreadable"])("keeps a photo after a lost D1 acknowledgement (%s)", async (state) => {
   const sql = new DatabaseSync(":memory:");
   try {
-    sql.exec(`CREATE TABLE bags (id INTEGER, user_id INTEGER, image_key TEXT, image_bytes INTEGER, updated_at TEXT);
+    sql.exec(`CREATE TABLE bags (id INTEGER, user_id INTEGER, image_key TEXT, image_bytes INTEGER, image_scrape_error TEXT, updated_at TEXT);
       CREATE TABLE deleted_bags (user_id INTEGER, image_key TEXT, image_bytes INTEGER);
-      INSERT INTO bags VALUES (1, 7, NULL, 0, NULL);`);
+      INSERT INTO bags VALUES (1, 7, NULL, 0, NULL, NULL);`);
     const lost = new Error("lost acknowledgement");
     let checked = false;
     const db = {

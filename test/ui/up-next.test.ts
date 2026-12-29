@@ -66,6 +66,7 @@ const settings: Settings = {
   up_next_enabled: true,
   coffee_name_enabled: true,
   price_tracking: false,
+  currency: "USD",
   agtron_enabled: false,
   keyboard_shortcuts_enabled: true,
 };

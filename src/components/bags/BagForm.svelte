@@ -14,7 +14,15 @@
   import { DEFAULT_WEIGHT_PRESETS } from "../../shared/weights";
   import Picker from "./Picker.svelte";
   import Icon from "../Icon.svelte";
-  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
+  import {
+    currencyDecimals,
+    currencySymbol,
+    DEFAULT_CURRENCY,
+    formatMoney,
+    moneyInput,
+    orderPartsError,
+    parseMoney,
+  } from "../../shared/cost";
   import type { OrderChoices } from "../../lib/db/pricing";
   import type { OrderChoice } from "../../shared/schemas";
   import { newNoteTone, type BagSubmit, type BagValues, type InitialOrder, type PickerLists } from "./types";
@@ -40,6 +48,7 @@
     submitAndAddAnother?: (values: BagSubmit) => Promise<string | null>;
     /** The Order field's choices; null hides it (price tracking off). */
     pricing?: OrderChoices | null;
+    currency?: string;
     initialOrder?: InitialOrder;
     /** Shows the Agtron field; the stored value is kept either way. */
     agtron?: boolean;
@@ -77,6 +86,7 @@
     extraSections = [],
     footerRight,
     pricing = null,
+    currency = DEFAULT_CURRENCY,
     initialOrder = { order_id: null, item_cents: null },
     agtron: showAgtron = false,
     coffeeName = true,
@@ -156,7 +166,11 @@
   let orderShipping = $state("");
   let orderTax = $state("");
   let orderDiscount = $state("");
-  const initialItemPrice = untrack(() => moneyInput(initialOrder.item_cents));
+  const sym = $derived(currencySymbol(currency));
+  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
+  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
+  const moneyPlaceholder = $derived(zeroDecimal ? "0" : "0.00");
+  const initialItemPrice = untrack(() => moneyInput(initialOrder.item_cents, currency));
   let itemPrice = $state(initialItemPrice);
   const sellerOptions = $derived((pricing?.sellers ?? []).map((name) => ({ name })));
   const pickedSubscription = $derived(
@@ -169,9 +183,9 @@
     clearFieldError("order_seller", "order_date", "order_total", "order_extra", "item_price");
     const sub = pricing?.subscriptions.find((s) => `sub:${s.id}` === key);
     if (sub) {
-      orderTotal = moneyInput(sub.box_cents);
-      orderShipping = moneyInput(sub.shipping_cents || null);
-      orderTax = moneyInput(sub.tax_cents || null);
+      orderTotal = moneyInput(sub.box_cents, currency);
+      orderShipping = moneyInput(sub.shipping_cents || null, currency);
+      orderTax = moneyInput(sub.tax_cents || null, currency);
       orderDiscount = "";
       orderDate = today;
     } else if (key === "new") {
@@ -536,7 +550,7 @@
     orderShipping = "";
     orderTax = "";
     orderDiscount = "";
-    itemPrice = moneyInput(initialOrder.item_cents);
+    itemPrice = moneyInput(initialOrder.item_cents, currency);
     lastRoaster = values.roaster;
     lastOrigin = values.origin;
     confirmDiscard = false;
@@ -769,22 +783,29 @@
           nextErrors.order_date = "Order date can’t be in the future.";
         }
 
-        const total = parseMoney(orderTotal);
+        const maxAmountLabel = formatMoney(10_000_000, { currency, whole: true });
+        const total = parseMoney(orderTotal, currency);
         if (total == null) {
           nextErrors.order_total =
-            total === null ? "Enter what the order cost in total." : "Total needs to be an amount like 64 or 64.50, with no minus sign.";
+            total === null
+              ? "Enter what the order cost in total."
+              : zeroDecimal
+                ? "Total needs to be a whole amount like 2800, with no minus sign."
+                : "Total needs to be an amount like 64 or 64.50, with no minus sign.";
         } else if (total > 10_000_000) {
-          nextErrors.order_total = "Total can be at most $100,000.";
+          nextErrors.order_total = `Total can be at most ${maxAmountLabel}.`;
         }
 
-        const extras = [orderShipping, orderTax, orderDiscount].map(parseMoney);
+        const extras = [orderShipping, orderTax, orderDiscount].map((v) => parseMoney(v, currency));
         const bad = extras.findIndex((v) => v === undefined);
         const tooBig = extras.findIndex((v) => typeof v === "number" && v > 10_000_000);
         if (bad >= 0) {
-          nextErrors.order_extra = `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`;
+          nextErrors.order_extra = zeroDecimal
+            ? `${["Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
+            : `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`;
           nextBadExtras = [["shipping", "tax", "discount"][bad]];
         } else if (tooBig >= 0) {
-          nextErrors.order_extra = `${["Shipping", "Tax", "Discount"][tooBig]} can be at most $100,000.`;
+          nextErrors.order_extra = `${["Shipping", "Tax", "Discount"][tooBig]} can be at most ${maxAmountLabel}.`;
           nextBadExtras = [["shipping", "tax", "discount"][tooBig]];
         } else if (total != null && total <= 10_000_000) {
           const [shipping, tax, discount] = (extras as (number | null)[]).map((v) => v ?? 0);
@@ -806,11 +827,13 @@
           }
         }
       }
-      itemCents = orderKey === "none" ? null : parseMoney(itemPrice);
+      itemCents = orderKey === "none" ? null : parseMoney(itemPrice, currency);
       if (itemCents === undefined) {
-        nextErrors.item_price = "Item price needs to be an amount like 22 or 22.50.";
+        nextErrors.item_price = zeroDecimal
+          ? "Item price needs to be a whole amount like 2200."
+          : "Item price needs to be an amount like 22 or 22.50.";
       } else if (itemCents != null && itemCents > 10_000_000) {
-        nextErrors.item_price = "Item price can be at most $100,000.";
+        nextErrors.item_price = `Item price can be at most ${formatMoney(10_000_000, { currency, whole: true })}.`;
       }
     }
 
@@ -1178,7 +1201,7 @@
       {#if fieldErrors.product_url}
         <p id={`${formId}-url-error`} class="note note-error" role="alert">{fieldErrors.product_url}</p>
       {:else}
-        <small id={`${formId}-url-hint`} class="muted">Off Roast fetches and caches the product photo from this page.</small>
+        <small id={`${formId}-url-hint`} class="muted">Off Roast fetches the product photo from this page unless you upload one below.</small>
       {/if}
     </div>
     {/snippet}
@@ -1509,7 +1532,7 @@
           {#if pricing.subscriptions.length > 0}
             <optgroup label="New box from a subscription">
               {#each pricing.subscriptions as s (s.id)}<option value={`sub:${s.id}`}>
-                  {boxName(s.name ? `${s.seller} ${s.name}` : s.seller)} ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true })})
+                  {boxName(s.name ? `${s.seller} ${s.name}` : s.seller)} ({s.bags_per_box} bags, {formatMoney(s.box_cents, { whole: true, currency })})
                 </option>{/each}
             </optgroup>
           {/if}
@@ -1562,17 +1585,17 @@
           </div>
           <div class="stack content-start">
             <div class="flex items-baseline justify-between gap-2">
-              <label for={`${formId}-order-total`}>Total charged ($)</label>
+              <label for={`${formId}-order-total`}>Total charged ({sym})</label>
               <span id={`${formId}-order-total-req`} class="text-label text-muted">Required</span>
             </div>
             <input
               id={`${formId}-order-total`}
               bind:this={totalInput}
               class="field tabular-nums placeholder:normal-nums"
-              inputmode="decimal"
+              inputmode={moneyInputMode}
               required
               aria-required="true"
-              placeholder="0.00"
+              placeholder={moneyPlaceholder}
               bind:value={orderTotal}
               aria-invalid={fieldErrors.order_total ? "true" : undefined}
               aria-describedby={describe(
@@ -1588,12 +1611,12 @@
             {/if}
           </div>
           <div class="col-span-full grid grid-cols-1 gap-2 sm:grid-cols-3" bind:this={extrasBox}>
-            {#each [["Shipping ($)", "shipping"], ["Tax ($)", "tax"], ["Discount ($)", "discount"]] as const as [label, key] (key)}
+            {#each [[`Shipping (${sym})`, "shipping"], [`Tax (${sym})`, "tax"], [`Discount (${sym})`, "discount"]] as const as [label, key] (key)}
               <label class="stack content-end">
                 {label}
-                {#if key === "shipping"}<input class="field tabular-nums placeholder:normal-nums" inputmode="decimal" bind:value={orderShipping} placeholder="0.00" aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
-                {:else if key === "tax"}<input class="field tabular-nums placeholder:normal-nums" inputmode="decimal" bind:value={orderTax} placeholder="0.00" aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
-                {:else}<input class="field tabular-nums placeholder:normal-nums" inputmode="decimal" bind:value={orderDiscount} placeholder="0.00" aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />{/if}
+                {#if key === "shipping"}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderShipping} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else if key === "tax"}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderTax} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderDiscount} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />{/if}
               </label>
             {/each}
             {#if fieldErrors.order_extra}
@@ -1605,14 +1628,14 @@
 
       {#if orderKey !== "none"}
         <div class="stack max-w-[16rem]">
-          <label for={`${formId}-item-price`}>Item price ($)</label>
+          <label for={`${formId}-item-price`}>Item price ({sym})</label>
           <input
             id={`${formId}-item-price`}
             bind:this={itemInput}
             class="field tabular-nums placeholder:normal-nums"
-            inputmode="decimal"
+            inputmode={moneyInputMode}
             bind:value={itemPrice}
-            placeholder="0.00"
+            placeholder={moneyPlaceholder}
             aria-invalid={fieldErrors.item_price ? "true" : undefined}
             aria-describedby={describe(fieldErrors.item_price ? `${formId}-item-price-error` : `${formId}-item-price-hint`)}
             oninput={() => clearFieldError("item_price")}

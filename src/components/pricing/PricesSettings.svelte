@@ -4,13 +4,27 @@
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
-  import { formatMoney, moneyInput, orderPartsError, parseMoney } from "../../shared/cost";
+  import {
+    CURRENCIES,
+    currencyDecimals,
+    currencyOptionLabel,
+    currencySymbol,
+    DEFAULT_CURRENCY,
+    formatMoney,
+    formatOrderSummary,
+    isCurrencyCode,
+    moneyInput,
+    orderPartsError,
+    parseMoney,
+    type CurrencyCode,
+  } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
   import type { CompactSubscriptionView, OrderListItem, SubscriptionView } from "../../lib/db/pricing";
   import type { OrdersCursor } from "../../shared/schemas";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
   import DiscardConfirm from "../DiscardConfirm.svelte";
+  import FieldStatus from "../FieldStatus.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
   import LiveStatus from "../LiveStatus.svelte";
@@ -32,6 +46,7 @@
     nextOrdersCursor = null,
     sellers,
     tracking: trackingInitial,
+    currency: currencyInitial = DEFAULT_CURRENCY,
     today = localToday(),
     initialSeller = "",
   }: {
@@ -42,11 +57,19 @@
     nextOrdersCursor?: OrdersCursor | null;
     sellers: string[];
     tracking: boolean;
+    currency?: CurrencyCode;
     today?: string;
     initialSeller?: string;
   } = $props();
   const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
+  let currency = $state<CurrencyCode>(untrack(() => currencyInitial));
+  let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
+  let currencyError = $state("");
+  let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  const sym = $derived(currencySymbol(currency));
+  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
+  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
   type Form = "sub" | "order";
@@ -112,12 +135,14 @@
     ].sort((a, b) => a.localeCompare(b)),
   );
   const orderFilterActive = $derived(Boolean(orderQuery.trim() || orderSeller));
+  const orderSummaryText = (o: OrderListItem) =>
+    formatOrderSummary(o.bags, o.expected, o.total_cents, o.shipping_cents, currency);
   const filteredOrders = $derived.by(() => {
     const q = orderQuery.trim().toLowerCase();
     return loadedOrders.filter((o) => {
       if (orderSeller && o.seller !== orderSeller) return false;
       if (!q) return true;
-      const haystack = `${o.label} ${o.summary} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
+      const haystack = `${o.label} ${orderSummaryText(o)} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
       return haystack.includes(q);
     });
   });
@@ -138,9 +163,31 @@
     tracking = on;
   }
 
+  async function handleCurrencyChange(value: string) {
+    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") return;
+    const prev = currency;
+    clearTimeout(currencyTimer);
+    currency = value;
+    currencyStatus = "saving";
+    currencyError = "";
+    try {
+      const { error: err } = await actions.settings.update({ currency: value });
+      if (err) throw new Error(err.message);
+      currencyStatus = "saved";
+      currencyTimer = setTimeout(() => {
+        if (currencyStatus === "saved") currencyStatus = "idle";
+      }, 2000);
+    } catch (err) {
+      currency = prev;
+      currencyStatus = "error";
+      currencyError = err instanceof Error ? err.message : "Couldn’t save.";
+    }
+  }
+
   let destroyed = false;
   $effect(() => () => {
     destroyed = true;
+    clearTimeout(currencyTimer);
   });
 
   async function fetchOrdersPage(limit: number) {
@@ -254,13 +301,25 @@
   async function submitOrder(confirmed: boolean) {
     if (orderBusy) return;
     if (!orderDraft.date) return failOrder("date", "Pick the order date.");
-    const total = parseMoney(orderDraft.total);
+    const total = parseMoney(orderDraft.total, currency);
     if (total === null) return failOrder("total", "Enter what the order cost in total.");
-    if (total === undefined) return failOrder("total", "Total needs to be an amount like 48 or 48.50, with no minus sign.");
+    if (total === undefined)
+      return failOrder(
+        "total",
+        zeroDecimal
+          ? "Total needs to be a whole amount like 2800, with no minus sign."
+          : "Total needs to be an amount like 48 or 48.50, with no minus sign.",
+      );
     const fields = ["shipping", "tax", "discount"] as const;
-    const [shipping, tax, discount] = fields.map((f) => parseMoney(orderDraft[f]));
+    const [shipping, tax, discount] = fields.map((f) => parseMoney(orderDraft[f], currency));
     const bad = [shipping, tax, discount].findIndex((v) => v === undefined);
-    if (bad >= 0) return failOrder(fields[bad], `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
+    if (bad >= 0)
+      return failOrder(
+        fields[bad],
+        zeroDecimal
+          ? `${["Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
+          : `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`,
+      );
     const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
     if (parts) return failOrder("shipping", parts);
     if (!confirmed && subDirty) {
@@ -334,10 +393,10 @@
 
   function billing(sub: PricesSubscription) {
     const extras = [
-      sub.shipping_cents && `${formatMoney(sub.shipping_cents, { whole: true })} shipping`,
-      sub.tax_cents && `${formatMoney(sub.tax_cents, { whole: true })} tax`,
+      sub.shipping_cents && `${formatMoney(sub.shipping_cents, { whole: true, currency })} shipping`,
+      sub.tax_cents && `${formatMoney(sub.tax_cents, { whole: true, currency })} tax`,
     ].filter(Boolean);
-    return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
+    return `${sub.bags_per_box} ${sub.bags_per_box === 1 ? "bag" : "bags"} per box, ${formatMoney(sub.price_cents, { whole: true, currency })}${extras.length ? " plus " + extras.join(" and ") : " all-in"}`;
   }
 
   function openEdit(sub: PricesSubscription | null) {
@@ -352,9 +411,9 @@
           seller: sub.seller,
           name: sub.name ?? "",
           bags: String(sub.bags_per_box),
-          price: moneyInput(sub.price_cents),
-          shipping: moneyInput(sub.shipping_cents || null),
-          tax: moneyInput(sub.tax_cents || null),
+          price: moneyInput(sub.price_cents, currency),
+          shipping: moneyInput(sub.shipping_cents || null, currency),
+          tax: moneyInput(sub.tax_cents || null, currency),
         }
       : { ...blank };
     draft = { ...next };
@@ -460,13 +519,27 @@
     if (busy) return;
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
-    const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map(parseMoney);
+    const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map((v) => parseMoney(v, currency));
     if (!seller) return fail("seller", "Name the seller you subscribe to.");
     if (!Number.isInteger(bags) || bags < 1 || bags > 50) return fail("bags", "Bags per box needs to be a whole number from 1 to 50.");
     if (price === null) return fail("price", "Enter the price of one box.");
-    if (price === undefined) return fail("price", "Box price needs to be an amount like 32 or 32.50, with no minus sign.");
-    if (shipping === undefined) return fail("shipping", "Shipping needs to be an amount like 6 or 6.50.");
-    if (tax === undefined) return fail("tax", "Tax needs to be an amount like 2 or 2.40.");
+    if (price === undefined)
+      return fail(
+        "price",
+        zeroDecimal
+          ? "Box price needs to be a whole amount like 3200, with no minus sign."
+          : "Box price needs to be an amount like 32 or 32.50, with no minus sign.",
+      );
+    if (shipping === undefined)
+      return fail(
+        "shipping",
+        zeroDecimal ? "Shipping needs to be a whole amount like 600." : "Shipping needs to be an amount like 6 or 6.50.",
+      );
+    if (tax === undefined)
+      return fail(
+        "tax",
+        zeroDecimal ? "Tax needs to be a whole amount like 200." : "Tax needs to be an amount like 2 or 2.40.",
+      );
     invalid = null;
     if (!confirmed && orderDirty) {
       return ask("sub", () => submitSub(true), () => formEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved order?");
@@ -484,7 +557,7 @@
   <h2>Price tracking</h2>
   {#if !tracking}
     <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
-      <span class="mt-0.5 text-accent"><Icon name="currency-dollar" size={22} /></span>
+      <span class="mt-0.5 text-accent"><Icon name="money" size={22} /></span>
       <div>
         <p class="m-0 text-panel font-semibold">Price tracking is optional and off by default.</p>
         <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">
@@ -503,7 +576,40 @@
       },
     ]}
     onchange={handleTrackingChange}
-  />
+  >
+    {#if tracking}
+      <div class="settings-row settings-row-wrap">
+        <div class="settings-row-text">
+          <label for="currency-select" class="settings-row-title">Currency</label>
+          <span id="currency-hint" class="settings-row-hint">
+            Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts.
+          </span>
+        </div>
+        <div class="settings-row-control max-sm:w-full">
+          <FieldStatus status={currencyStatus} inline />
+          <select
+            id="currency-select"
+            class="field w-full sm:w-52"
+            value={currency}
+            disabled={currencyStatus === "saving"}
+            aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
+            onchange={(e) => void handleCurrencyChange(e.currentTarget.value)}
+          >
+            {#each CURRENCIES as item (item.code)}
+              <option value={item.code}>{currencyOptionLabel(item.code)}</option>
+            {/each}
+          </select>
+        </div>
+        <LiveStatus
+          id="currency-error"
+          message={currencyError}
+          politeness="alert"
+          visibility="visible"
+          class="note note-error block w-full empty:hidden"
+        />
+      </div>
+    {/if}
+  </SettingToggles>
 </section>
 
 {#if tracking}<section class="settings-section">
@@ -520,7 +626,7 @@
             {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
                 {#each boxes as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
-                    title={box.summary}
+                    title={orderSummaryText(box)}
                     class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
                   >
                     {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
@@ -662,43 +768,43 @@
           </div>
           <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-4">
             <label class="stack">
-              Total ($)
+              Total ({sym})
               <input
                 id="new-order-total"
                 class="field"
-                inputmode="decimal"
+                inputmode={moneyInputMode}
                 bind:value={orderDraft.total}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "total", orderErrorId)}
               />
             </label>
             <label class="stack">
-              Shipping ($)
+              Shipping ({sym})
               <input
                 id="new-order-shipping"
                 class="field"
-                inputmode="decimal"
+                inputmode={moneyInputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.shipping}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "shipping", orderErrorId)}
               />
             </label>
             <label class="stack">
-              Tax ($)
+              Tax ({sym})
               <input
                 id="new-order-tax"
                 class="field"
-                inputmode="decimal"
+                inputmode={moneyInputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.tax}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "tax", orderErrorId)}
               />
             </label>
             <label class="stack">
-              Discount ($)
+              Discount ({sym})
               <input
                 id="new-order-discount"
                 class="field"
-                inputmode="decimal"
+                inputmode={moneyInputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.discount}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "discount", orderErrorId)}
@@ -732,7 +838,7 @@
         <a href={route(`/orders/${o.id}`)} class="settings-row group no-underline hover:bg-sunken">
           <span class="settings-row-text">
             <span class="settings-row-title underline decoration-[1px] underline-offset-[0.18em] group-hover:decoration-2">{o.label}</span>
-            <span class="settings-row-hint">{o.summary}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
+            <span class="settings-row-hint">{orderSummaryText(o)}{o.open && o.bags > 0 ? ", open" : ""}{o.bags === 0 ? ", still counts as spending" : ""}</span>
           </span>
           <span class="settings-row-control text-muted" aria-hidden="true"><Icon name="caret-right" size={16} /></span>
         </a>
@@ -827,16 +933,16 @@
     </div>
     <div class="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3">
       <label class="stack col-span-full min-[420px]:col-span-1">
-        Box price ($)
-        <input id="sub-price" class="field" inputmode="decimal" bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
+        Box price ({sym})
+        <input id="sub-price" class="field" inputmode={moneyInputMode} bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
       </label>
       <label class="stack">
-        Shipping ($)
-        <input id="sub-shipping" class="field" inputmode="decimal" bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
+        Shipping ({sym})
+        <input id="sub-shipping" class="field" inputmode={moneyInputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
       </label>
       <label class="stack">
-        Tax ($)
-        <input id="sub-tax" class="field" inputmode="decimal" bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
+        Tax ({sym})
+        <input id="sub-tax" class="field" inputmode={moneyInputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
       </label>
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}

@@ -1,6 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
 import RewindDeck from "../components/RewindDeck.svelte";
+import RewindUnavailable from "../components/RewindUnavailable.svelte";
 import App from "../layouts/App.astro";
 import { loadRewindPage } from "../views/Rewind";
 import { todayIn } from "../shared/dates";
@@ -8,10 +9,21 @@ import { todayIn } from "../shared/dates";
 const { userId, timeZone } = Astro.locals.session!;
 const today = todayIn(timeZone);
 const data = await loadRewindPage(env.DB, userId, today, Astro.url.searchParams.get("year"));
-if (!data) return Astro.redirect("/stats");
-const { settings, rewindInNav, report, spend } = data;
 ---
 
-<App settings={settings} rewindInNav={rewindInNav} title={`Rewind ${report.year}`}>
-  <RewindDeck client:load {report} {spend} />
+<App
+  settings={data.settings}
+  rewindInNav={data.rewindInNav}
+  title={data.status === "ready" ? `Rewind ${data.report.year}` : "Rewind"}
+>
+  {
+    data.status === "ready" ? (
+      <RewindDeck client:load report={data.report} spend={data.spend} currency={data.settings.currency} />
+    ) : (
+      <RewindUnavailable
+        reason={data.status}
+        daysRemaining={data.status === "insufficient_history" ? data.daysRemaining : null}
+      />
+    )
+  }
 </App>

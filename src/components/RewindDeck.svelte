@@ -12,7 +12,7 @@
   import type { BagState } from "../shared/rest";
   import type { Family } from "../shared/schemas";
   import type { SpendView } from "../lib/db/pricing";
-  import { formatMoney } from "../shared/cost";
+  import { DEFAULT_CURRENCY, formatMoney, formatWholeMoney } from "../shared/cost";
 
   type SlideId = "cover" | "rhythm" | "roasters" | "passport" | "flavors" | "vault" | "spend" | "superlatives" | "keepsake";
 
@@ -21,7 +21,7 @@
     label: string;
   }
 
-  let { report, spend = null }: { report: RewindReport; spend?: SpendView | null } = $props();
+  let { report, spend = null, currency = DEFAULT_CURRENCY }: { report: RewindReport; spend?: SpendView | null; currency?: string } = $props();
   const avgRoasterSpend = $derived(
     spend && spend.roasterSpend.length > 1 ? spend.roasterSpend.reduce((n, r) => n + r.cents, 0) / spend.roasterSpend.length : 0,
   );
@@ -213,7 +213,7 @@
     hoveredFamily = null;
   };
   const activeSeasonsCount = $derived(report.seasons.filter((s) => s.bags > 0).length);
-  const receipt = $derived(buildRewindReceipt(report, spend?.total ?? null));
+  const receipt = $derived(buildRewindReceipt(report, spend?.total ?? null, currency));
   const pace = $derived.by(() => {
     const first = report.highlights.firstBag?.date;
     const last = report.highlights.latestBag?.date;
@@ -230,7 +230,7 @@
     if (spend && spend.per100 > 0) {
       stats.push({
         label: "Cost per cup",
-        value: formatMoney(Math.round((spend.per100 * GRAMS_PER_CUP) / 100)),
+        value: formatMoney(Math.round((spend.per100 * GRAMS_PER_CUP) / 100), { currency }),
         note: spend.pricedBags < report.totalBags ? `From ${plural(spend.pricedBags, "priced bag")}` : "From the prices you logged",
       });
     }
@@ -373,7 +373,7 @@
   async function copySummary() {
     actionError = "";
     showCopyFallback = false;
-    const text = formatRewindText(report, spend?.total ?? null);
+    const text = formatRewindText(report, spend?.total ?? null, currency);
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(text);
@@ -389,7 +389,7 @@
     downloading = true;
     actionError = "";
     try {
-      await downloadRewindCardPng(report, spend?.total ?? null);
+      await downloadRewindCardPng(report, spend?.total ?? null, currency);
       flashStatus(`Saved off-roast-rewind-${report.year}.png.`);
     } catch {
       actionError = "Could not make the receipt image in this browser. Try Copy summary instead.";
@@ -403,7 +403,7 @@
     sharing = true;
     actionError = "";
     try {
-      const shared = await shareRewindCardPng(report, spend?.total ?? null);
+      const shared = await shareRewindCardPng(report, spend?.total ?? null, currency);
       if (shared) flashStatus("Receipt shared.");
     } catch {
       actionError = "Could not open the share sheet. Try Save receipt instead.";
@@ -1083,12 +1083,12 @@
           {:else if slide.id === "spend" && spend}
             <div>
               <h2 tabindex="-1" class="m-0 rewind-heading outline-none">
-                {formatMoney(Math.round(spend.total / 100) * 100, { whole: true })}{spend.pricedBags < report.totalBags
+                {formatWholeMoney(spend.total, currency)}{spend.pricedBags < report.totalBags
                   ? ` across ${plural(spend.pricedBags, "priced bag")}`
                   : ` on coffee in ${report.year}`}
               </h2>
               <p class="mt-2 mb-6 font-ui text-base text-muted">
-                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100)} per 100g on average.
+                Across {plural(spend.orders, "order")}, at {formatMoney(spend.per100, { currency })} per 100g on average.
               </p>
               <dl class="rewind-ledger">
                 {#each [["Best value", spend.best], ["Priciest per 100g", spend.priciest?.id === spend.best?.id ? null : spend.priciest]] as const as [label, bag] (label)}
@@ -1098,8 +1098,8 @@
                       name: bag.name,
                       href: route(`/bags/${bag.id}`),
                       roaster: bag.roaster,
-                      metric: `${formatMoney(bag.cost_per_100g_cents ?? 0)} / 100g`,
-                      detail: bag.amount_g === 100 ? "" : `${formatMoney(bag.cost_cents, { whole: true })} for ${formatGrams(bag.amount_g)}`,
+                      metric: `${formatMoney(bag.cost_per_100g_cents ?? 0, { currency })} / 100g`,
+                      detail: bag.amount_g === 100 ? "" : `${formatMoney(bag.cost_cents, { whole: true, currency })} for ${formatGrams(bag.amount_g)}`,
                     })}
                   {/if}
                 {/each}
@@ -1107,8 +1107,8 @@
                   {@render ledgerRow({
                     label: "Most spent with",
                     name: topSpend.name,
-                    metric: formatMoney(topSpend.cents, { whole: true }),
-                    detail: avgRoasterSpend > 0 ? `${formatMoney(Math.round((topSpend.cents - avgRoasterSpend) / 100) * 100, { whole: true })} above average` : "",
+                    metric: formatMoney(topSpend.cents, { whole: true, currency }),
+                    detail: avgRoasterSpend > 0 ? `${formatWholeMoney(topSpend.cents - avgRoasterSpend, currency)} above average` : "",
                   })}
                 {/if}
               </dl>
@@ -1353,7 +1353,7 @@
                             rows="5"
                             aria-label="Rewind summary text"
                             class="field h-auto py-2 text-label"
-                            value={formatRewindText(report, spend?.total ?? null)}
+                            value={formatRewindText(report, spend?.total ?? null, currency)}
                             onclick={(e) => e.currentTarget.select()}
                           ></textarea>
                           <button type="button" class="btn btn-quiet btn-small justify-self-start" onclick={dismissCopyFallback}>

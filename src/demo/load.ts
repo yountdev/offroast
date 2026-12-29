@@ -1,6 +1,6 @@
 import { hasRewindHistory, isRewindSeason } from "../lib/rewind-dates";
 import { LIST_PAGES, type ListKey } from "../components/settings/pages";
-import { getSettings, rewindAvailable, rewindReady } from "../lib/db/stats";
+import { getSettings, rewindAvailable, rewindEligibility } from "../lib/db/stats";
 import { OWNER_ID } from "../lib/auth/users";
 import { safeOrderReturnPath } from "../shared/cost";
 import { localToday } from "../shared/dates";
@@ -61,8 +61,8 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const season = isRewindSeason(today);
   let savedSettings: ReturnType<typeof getSettings> | undefined;
   const readSettings = () => (savedSettings ??= getSettings(db, OWNER_ID));
-  let eligibility: ReturnType<typeof rewindReady> | undefined;
-  const ready = () => (eligibility ??= rewindReady(db, OWNER_ID, today));
+  let eligibility: ReturnType<typeof rewindEligibility> | undefined;
+  const getEligibility = () => (eligibility ??= rewindEligibility(db, OWNER_ID, today));
   async function page() {
     if (path === "/all") {
       const { loadHistory } = await import("../views/History");
@@ -115,7 +115,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         import("../lib/db/options"),
         path === "/settings/prices"
           ? import("../views/Prices").then(({ emptyPrices, loadPrices }) =>
-              settings.price_tracking ? loadPrices(db, OWNER_ID) : emptyPrices(),
+              settings.price_tracking ? loadPrices(db, OWNER_ID, settings.currency) : emptyPrices(),
             )
           : null,
       ]);
@@ -128,7 +128,19 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         options: await listOptions(db, OWNER_ID),
       } as const;
     }
-    if (path === "/rewind" && settings.rewind_enabled && (await ready())) {
+    if (path === "/rewind") {
+      if (!settings.rewind_enabled) {
+        return { view: "Rewind", status: "disabled" } as const;
+      }
+      const state = await getEligibility();
+      if (!state.ready) {
+        return {
+          view: "Rewind",
+          status: "insufficient_history",
+          firstRoast: state.firstRoast,
+          daysRemaining: state.daysRemaining,
+        } as const;
+      }
       const { loadRewind } = await import("../views/Rewind");
       const { report, spend } = await loadRewind(
         db,
@@ -139,7 +151,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         settings.price_tracking,
         settings.coffee_name_enabled,
       );
-      return { view: "Rewind", report, spend } as const;
+      return { view: "Rewind", status: "ready", report, spend } as const;
     }
     path = "/";
     search = "";
@@ -150,10 +162,10 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
   const screen = await page();
   const settings =
     ("data" in screen && screen.view !== "Order" ? screen.data?.settings : null) ?? (await readSettings());
-  let rewindOn = screen.view === "Rewind";
-  if (screen.view === "Settings") rewindOn = await ready();
+  let rewindOn = screen.view === "Rewind" && screen.status === "ready";
+  if (screen.view === "Settings") rewindOn = (await getEligibility()).ready;
   else if (screen.view === "Stats") rewindOn = screen.data.showRewind;
-  else if (season && !rewindOn) {
+  else if (season && screen.view !== "Rewind") {
     if (screen.view === "History") {
       rewindOn = settings.rewind_enabled && hasRewindHistory(screen.data.firstRoast, today);
     } else {

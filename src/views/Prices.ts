@@ -12,6 +12,7 @@ import {
 } from "../lib/db/pricing";
 import { parseSettingsAndRest } from "../lib/db/rest";
 import { parseSettings, settingsQuery, type Settings } from "../lib/db/stats";
+import { DEFAULT_CURRENCY } from "../shared/cost";
 import type { RestConfig } from "../shared/rest-window";
 import type { OrdersCursor } from "../shared/schemas";
 
@@ -50,9 +51,10 @@ async function sellerNames(db: D1Database, userId: number) {
 function buildPricesData(
   [ordersRes, subRes, boxRes, sellersRes]: [D1Result, D1Result, D1Result, D1Result],
   orderLimit: number,
+  currency: string = DEFAULT_CURRENCY,
 ): PricesData {
-  const ordersPage = parseOrdersPage(ordersRes, orderLimit);
-  const subsData = buildSubscriptionsWithRecentBoxes([subRes, boxRes]);
+  const ordersPage = parseOrdersPage(ordersRes, orderLimit, currency);
+  const subsData = buildSubscriptionsWithRecentBoxes([subRes, boxRes], currency);
   const sellers = parseSellerNames(sellersRes);
   const orderIds = new Set(ordersPage.orders.map((o) => o.id));
   const subscriptionBoxes = subsData.boxes.filter((b) => !orderIds.has(b.id));
@@ -66,7 +68,11 @@ function buildPricesData(
   };
 }
 
-export async function loadPrices(db: D1Database, userId: number): Promise<PricesData> {
+export async function loadPrices(
+  db: D1Database,
+  userId: number,
+  currency: string = DEFAULT_CURRENCY,
+): Promise<PricesData> {
   const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
   const [ordersRes, subRes, boxRes, sellersRes] = await db.batch([
@@ -75,7 +81,7 @@ export async function loadPrices(db: D1Database, userId: number): Promise<Prices
     boxStmt,
     sellerNamesStatement(db, userId),
   ]);
-  return buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit);
+  return buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit, currency);
 }
 
 export async function loadPricesPage(
@@ -93,7 +99,7 @@ export async function loadPricesPage(
   ]);
   const { settings, rest } = parseSettingsAndRest(settingsRes.results as unknown as { key: string; value: string }[]);
   const data = settings.price_tracking
-    ? buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit)
+    ? buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit, settings.currency)
     : emptyPrices();
   return { settings, rest, data };
 }

@@ -105,7 +105,10 @@ export function connect(
           .prepare("INSERT OR REPLACE INTO photos VALUES(?,?,?)")
           .bind(key, new Uint8Array(await file.arrayBuffer()), file.type)
           .run();
-        await db.prepare("UPDATE bags SET image_key=? WHERE user_id=? AND id=?").bind(key, OWNER_ID, id).run();
+        await db
+          .prepare("UPDATE bags SET image_key=?, image_scrape_error=NULL WHERE user_id=? AND id=?")
+          .bind(key, OWNER_ID, id)
+          .run();
       });
       return Response.json({ image_key: key });
     } catch (error) {

@@ -357,4 +357,69 @@ describe("BagList table header scopes", () => {
       }
     },
   );
+
+  it("pins the Actions header on the right edge and balances desktop column widths with rest rulers", () => {
+    const bagWithRuler = sampleBag({
+      rest: {
+        window: { ready: 14, peak_start: 21, peak_end: 42, source: "level" },
+        stage: "ready",
+        alert: null,
+        agtronAdjustment: 0,
+        decafAdjustment: false,
+        days_to_next: 1,
+      },
+    });
+    const { container } = render(BagList, {
+      props: {
+        bags: [bagWithRuler],
+        coffeeName: true,
+        menu: true,
+      },
+    });
+
+    const wrap = container.querySelector("[data-bag-table-wrap]");
+    expect(wrap).not.toBeNull();
+    expect(wrap?.querySelector("table[data-bag-table]")).not.toBeNull();
+
+    const actionsHeader = container.querySelector('table[data-bag-table] thead th[data-bag-cell="actions"]');
+    expect(actionsHeader).not.toBeNull();
+    expect(actionsHeader?.classList.contains("sticky")).toBe(true);
+    expect(actionsHeader?.classList.contains("top-0")).toBe(true);
+    expect(actionsHeader?.classList.contains("right-0")).toBe(true);
+    expect(actionsHeader?.classList.contains("z-20")).toBe(true);
+    expect(actionsHeader?.classList.contains("pl-1.5")).toBe(true);
+    expect(actionsHeader?.classList.contains("pr-2")).toBe(true);
+
+    const actionsCell = container.querySelector('table[data-bag-table] td[data-bag-cell="actions"]');
+    expect(actionsCell?.classList.contains("sticky")).toBe(true);
+    expect(actionsCell?.classList.contains("right-0")).toBe(true);
+    expect(actionsCell?.classList.contains("pl-1.5")).toBe(true);
+    expect(actionsCell?.classList.contains("pr-2")).toBe(true);
+
+    const nameCell = container.querySelector("table[data-bag-table] td[data-name-cell]");
+    expect(nameCell?.className).toContain("px-2");
+    expect(nameCell?.className).not.toContain("px-2.5");
+    expect(nameCell?.className).toContain("min-w-[8.5rem]");
+    expect(nameCell?.className).toContain("xl:min-w-36");
+
+    const restedInner = container.querySelector('table[data-bag-table] td[data-bag-cell="rested"] > div');
+    expect(restedInner?.className).toContain("min-w-[7.25rem]");
+    expect(restedInner?.className).toContain("xl:min-w-32");
+
+    const varietyHeader = [...container.querySelectorAll("table[data-bag-table] thead th")].find(
+      (th) => th.textContent?.trim() === "Variety",
+    );
+    expect(varietyHeader?.className).toContain("w-[7.75rem]");
+    const varietyClamp = container.querySelector('table[data-bag-table] td[data-bag-cell="variety"] [data-tag-clamp]');
+    expect(varietyClamp?.className).toContain("w-[6.75rem]");
+
+    const notesHeader = [...container.querySelectorAll("table[data-bag-table] thead th")].find(
+      (th) => th.textContent?.trim() === "Tasting notes",
+    );
+    expect(notesHeader?.className).toContain("w-[10.5rem]");
+    expect(notesHeader?.className).toContain("xl:w-[12.5rem]");
+    const notesClamp = container.querySelector('table[data-bag-table] td[data-bag-cell="notes"] [data-tag-clamp]');
+    expect(notesClamp?.className).toContain("w-[9.5rem]");
+    expect(notesClamp?.className).toContain("xl:w-[11.5rem]");
+  });
 });

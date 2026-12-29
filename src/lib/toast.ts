@@ -1,5 +1,6 @@
 import { NETWORK_ERROR, actions, demo, navigate, refresh, route } from "./client";
 import { dismissToasts, hasVisibleToasts, mountToastHost, pushToast } from "./toast-host";
+import { hasUnsavedChanges } from "./unsaved";
 import { LATEST_CHANGELOG_ENTRY } from "../data/changelog";
 import { localToday } from "../shared/dates";
 
@@ -158,6 +159,19 @@ export function reloadWithToast(spec?: ToastSpec) {
   refresh();
 }
 
+function currentRoutePath(): string {
+  if (typeof location === "undefined") return "/";
+  let pathname = location.pathname;
+  if (demo) {
+    try {
+      pathname = new URL(location.hash.slice(1) || "/", location.origin).pathname;
+    } catch {
+      pathname = "/";
+    }
+  }
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 export function showToast(
   message: string,
   opts: {
@@ -175,8 +189,7 @@ export function showToast(
   const parsed = opts.error || opts.description !== undefined ? { title: message } : parseToastMessage(message);
   const title = parsed.title;
   const description = opts.description ?? parsed.description;
-  const duration =
-    opts.duration ?? (opts.error ? 6500 : opts.undo ? Number.POSITIVE_INFINITY : opts.link ? 6000 : 4500);
+  const duration = opts.duration ?? (opts.error ? 6500 : opts.undo ? 8000 : opts.link ? 6000 : 4500);
   const persistent = duration === Number.POSITIVE_INFINITY;
 
   const id =
@@ -203,6 +216,7 @@ export function showToast(
   let action: ToastAction | undefined;
   if (opts.undo) {
     const undoSpec = opts.undo;
+    const originRoute = currentRoutePath();
     action = {
       label: "Undo",
       onClick: () => {
@@ -215,6 +229,8 @@ export function showToast(
             }
             if (document.querySelector("[data-board]")) {
               window.dispatchEvent(new CustomEvent("offroast:sync-board"));
+              showToast("Undone.");
+            } else if (currentRoutePath() !== originRoute || hasUnsavedChanges()) {
               showToast("Undone.");
             } else {
               reloadWithToast({ message: "Undone." });

@@ -112,7 +112,7 @@
   <span class="muted tabular-nums" data-history-count>{countText}</span>
 </div>
 
-<form class="mb-4 grid gap-2.5" method="get" data-autosubmit aria-label="Filter bags">
+<form class="mb-4 grid gap-2.5" method="get" data-autosubmit data-shortcut-safe aria-label="Filter bags">
   <div class="flex items-center gap-2 sm:flex-wrap">
     <SearchField class="max-sm:min-w-0 max-sm:flex-1 max-sm:max-w-none" name="q" value={q} aria-label="Search bags" placeholder="Search bags, roasters, notes…" />
     <button

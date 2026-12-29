@@ -283,6 +283,7 @@ const attempts: Record<string, () => unknown[] | { ok: unknown }> = {
   "bags.setImageFromUrl": () => [{ id: a.bag, imageUrl: "https://example.com/x.jpg" }],
   "bags.refreshImage": () => [{ id: a.bag }],
   "bags.removeImage": () => [{ id: a.bag }],
+  "bags.dismissImageError": () => [{ id: a.bag }],
   "bags.delete": () => [{ id: a.bag }],
   "bags.deleted": () => ({ ok: undefined }),
   "bags.restore": () => [{ id: a.trashed }],

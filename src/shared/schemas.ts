@@ -1,6 +1,6 @@
 import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
-import { orderPartsError } from "./cost";
+import { CURRENCY_CODES, orderPartsError } from "./cost";
 import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_KINDS } from "./enums";
 import { MAX_NOTE } from "./note";
@@ -109,7 +109,7 @@ export const bagFields = z.object({
 });
 
 export const bagCreate = bagFields
-  .extend({ frozen: z.boolean().optional(), today: isoDate.optional() })
+  .extend({ frozen: z.boolean().optional(), today: isoDate.optional(), skip_image_scrape: z.boolean().optional() })
   .refine(hasBagIdentity, {
     message: "Add a name, origin, process, variety, or roaster to identify this bag.",
     path: ["name"],
@@ -181,6 +181,7 @@ export const settingsUpdate = z.object({
   up_next_enabled: z.boolean().optional(),
   coffee_name_enabled: z.boolean().optional(),
   price_tracking: z.boolean().optional(),
+  currency: z.enum(CURRENCY_CODES).optional(),
   agtron_enabled: z.boolean().optional(),
   keyboard_shortcuts_enabled: z.boolean().optional(),
 });

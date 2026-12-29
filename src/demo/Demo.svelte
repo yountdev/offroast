@@ -7,11 +7,13 @@
 
 <script lang="ts">
   import { showToast } from "../lib/toast";
+  import { route } from "../lib/client";
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
   import { pageMotion } from "../lib/motion";
   import { initBagRowTags } from "../scripts/bag-row-tags";
+  import { initBagTableScroll } from "../scripts/bag-table-scroll";
   import { onMount, tick } from "svelte";
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
@@ -35,7 +37,7 @@
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
-  import { hidesTabBar, mainClass } from "../components/nav/links";
+  import { hidesTabBar, mainClass, normalizePath } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
@@ -69,6 +71,7 @@
       const [mod] = await Promise.all([import("../components/RewindDeck.svelte"), loadStylesheet("demo-rewind-css")]);
       return mod;
     },
+    RewindUnavailable: () => import("../components/RewindUnavailable.svelte"),
     BagSettings: () => import("../components/settings/BagSettings.svelte"),
     AppSettings: () => import("../components/settings/AppSettings.svelte"),
     ListTabs: () => import("../components/settings/ListTabs.svelte"),
@@ -97,7 +100,7 @@
       case "Order": return ["OrderPage"];
       case "Add a bag": return ["AddBag"];
       case "Edit bag": return ["EditBag"];
-      case "Rewind": return ["RewindDeck"];
+      case "Rewind": return page.status === "ready" ? ["RewindDeck"] : ["RewindUnavailable"];
       case "Settings":
         if (page.list) return ["TagManager", "ListTabs"];
         if (page.prices) return ["PricesSettings"];
@@ -138,11 +141,14 @@
   function startPreload() {
     if (disposed || preloadStarted) return;
     preloadStarted = true;
-    const views = Object.values(lazy).filter((loader) => loader !== lazy.RewindDeck);
+    const views = Object.values(lazy).filter(
+      (loader) => loader !== lazy.RewindDeck && loader !== lazy.RewindUnavailable,
+    );
     cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
   }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
+    const tableScroll = view === "History" || view === "Queue" ? initBagTableScroll() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
     const donuts = view === "Stats" ? mods.chartView!.initDonuts() : undefined;
     const chart = view === "Stats" ? mods.chart!.initChart() : undefined;
@@ -153,6 +159,7 @@
     }
     return () => {
       cleanup?.();
+      tableScroll?.();
       history?.();
       donuts?.();
       chart?.();
@@ -192,6 +199,9 @@
       if (request !== version) return;
       await syncBanner();
       if (request !== version) return;
+      const previousPath = screenData ? normalizePath(screenData.path) : undefined;
+      const nextPath = normalizePath(next.path);
+      const routeChanged = previousPath !== undefined && previousPath !== nextPath;
       const typingInHistory =
         screenData?.page.view === "History" &&
         next.page.view === "History" &&
@@ -201,6 +211,7 @@
         previewing = false;
         error = "";
         if (screenData) revokeScreenImage(screenData.page);
+        if (routeChanged) dismissToasts();
         screenData = next;
         updateTitle(next.page.view);
         await tick();
@@ -351,8 +362,13 @@
     const refresh = () => {
       if (canLeaveDemo()) void render();
     };
+    const wide = window.matchMedia?.("(min-width: 48rem)");
+    const widen = (event: MediaQueryListEvent) => {
+      if (event.matches && store && screenData?.path === "/settings") void render();
+    };
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
+    wide?.addEventListener?.("change", widen);
     return () => {
       disposed = true;
       version++;
@@ -364,6 +380,7 @@
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
+      wide?.removeEventListener?.("change", widen);
     };
   });
   async function restart() {
@@ -412,11 +429,17 @@
       {:else if page.view === "Bag"}{const Detail = $derived(mods.Detail!.default)}<Detail data={page.data} />
       {:else if page.view === "Edit bag"}{const EditBag = $derived(mods.EditBag!.default)}{const { bag, lists, settings: _, ...rest } = $derived(page.data)}
         {#if bag && lists}<EditBag {bag} {lists} {...rest} />{:else}<div class="page-head"><h1 class="page-title">Bag not found</h1></div>{/if}
-      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} today={screenData.today} />
+      {:else if page.view === "Order"}{const OrderPage = $derived(mods.OrderPage!.default)}<OrderPage {...page.data} currency={screenData.settings.currency} today={screenData.today} />
       {:else if page.view === "Add a bag"}{const AddBag = $derived(mods.AddBag!.default)}{const { settings: _, ...rest } = $derived(page.data)}<div class="page-head"><h1 class="page-title">Add a bag</h1></div>
         <AddBag {...rest} />
-      {:else if page.view === "Rewind"}{const RewindDeck = $derived(mods.RewindDeck!.default)}
-        <RewindDeck report={page.report} spend={page.spend} />
+      {:else if page.view === "Rewind"}
+        {#if page.status === "ready"}
+          {const RewindDeck = $derived(mods.RewindDeck!.default)}
+          <RewindDeck report={page.report} spend={page.spend} currency={screenData.settings.currency} />
+        {:else}
+          {const RewindUnavailable = $derived(mods.RewindUnavailable!.default)}
+          <RewindUnavailable reason={page.status} daysRemaining={page.status === "insufficient_history" ? page.daysRemaining : null} />
+        {/if}
       {:else if page.view === "Settings"}
         {const current = $derived(settingsPage(screenData.path))}
         <div class={`page-head ${current ? "max-md:sr-only" : ""}`}><h1 class="page-title">Settings</h1></div>
@@ -430,10 +453,15 @@
               <ListTabs list={page.list} />
               <section class="settings-section">
                 <h2>{meta.label}</h2>
-                <p class="settings-intro">{meta.intro}</p>
+                <p class="settings-intro">
+                  {meta.intro}
+                  {#if page.list === "roasters" && !page.rest.enabled}
+                    Turn on rest windows in <a href={route("/settings/rest")}>Rest windows</a> to set minimums.
+                  {/if}
+                </p>
                 <TagManager options={page.options} list={page.list} restEnabled={page.rest.enabled} />
               </section>
-            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} today={screenData.today} initialSeller={page.initialSeller} />
+            {:else if page.prices}{const PricesSettings = $derived(mods.PricesSettings!.default)}<PricesSettings {...page.prices} tracking={screenData.settings.price_tracking} currency={screenData.settings.currency} today={screenData.today} initialSeller={page.initialSeller} />
             {:else if screenData.path === "/settings/rest"}{const RestWindowSettings = $derived(mods.RestWindowSettings!.default)}<RestWindowSettings initial={page.rest} defaults={DEFAULT_REST_CONFIG} />
             {:else if screenData.path === "/settings/app"}{const AppSettings = $derived(mods.AppSettings!.default)}<AppSettings settings={screenData.settings} rewindOn={screenData.rewindOn} />
             {:else if screenData.path === "/settings/bags"}{const BagSettings = $derived(mods.BagSettings!.default)}<BagSettings settings={screenData.settings} />{/if}

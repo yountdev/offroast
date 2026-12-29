@@ -1,6 +1,6 @@
 import { bagTitle } from "../../shared/bag-title";
 import { addDays } from "../../shared/dates";
-import { formatMoney, splitOrder, type BagCost } from "../../shared/cost";
+import { DEFAULT_CURRENCY, formatOrderSummary, splitOrder, type BagCost } from "../../shared/cost";
 import type {
   OrderChoice,
   OrderCreate,
@@ -63,16 +63,8 @@ function orderLabel(o: OrderRow, long = false) {
   return long ? `${o.seller} order` : `${o.seller} order, ${dayMonthYear.format(utc(o.ordered_on))}`;
 }
 
-function orderSummary(o: OrderRow, added: number) {
-  const expected = expectedBags(o, added);
-  const count =
-    added === 0
-      ? "No bags"
-      : expected > added
-        ? `${added} of ${expected} bags added`
-        : `${added} ${added === 1 ? "bag" : "bags"}`;
-  const extra = o.shipping_cents > 0 ? ` incl. ${formatMoney(o.shipping_cents, { whole: true })} shipping` : "";
-  return `${count}, ${formatMoney(o.total_cents, { whole: true })}${extra}`;
+function orderSummary(o: OrderRow, added: number, currency: string = DEFAULT_CURRENCY) {
+  return formatOrderSummary(added, expectedBags(o, added), o.total_cents, o.shipping_cents, currency);
 }
 
 const ORDER_SELECT = `SELECT o.id, s.name AS seller, o.subscription_id, sub.bags_per_box, sub.name AS subscription_name, o.ordered_on, o.items_cents, o.shipping_cents,
@@ -146,18 +138,22 @@ function prepareSellerUpsert(
   };
 }
 
-function toOrderListItem(o: OrderSummaryRow) {
+function toOrderListItem(o: OrderSummaryRow, currency: string = DEFAULT_CURRENCY) {
   const added = Number(o.bag_count);
+  const expected = expectedBags(o, added);
   return {
     id: o.id,
     seller: o.seller,
     label: orderLabel(o),
-    summary: orderSummary(o, added),
+    summary: orderSummary(o, added, currency),
     box: isBox(o),
     subscription_id: o.subscription_id,
     ordered_on: o.ordered_on,
     bags: added,
-    open: added < expectedBags(o, added),
+    expected,
+    total_cents: o.total_cents,
+    shipping_cents: o.shipping_cents,
+    open: added < expected,
   };
 }
 
@@ -259,7 +255,13 @@ export async function prepareOrder(
   return buildOrderStatements(db, userId, choice);
 }
 
-export async function bagPrice(db: D1Database, userId: number, bagId: number, knownOrderId?: number | null) {
+export async function bagPrice(
+  db: D1Database,
+  userId: number,
+  bagId: number,
+  knownOrderId?: number | null,
+  currency: string = DEFAULT_CURRENCY,
+) {
   if (knownOrderId === null) return null;
   const [orders, siblings] = await db.batch(
     knownOrderId !== undefined
@@ -304,7 +306,7 @@ export async function bagPrice(db: D1Database, userId: number, bagId: number, kn
     cost_cents: cost.cost_cents,
     per100_cents: cost.cost_per_100g_cents,
     item_cents: bag.item_cents,
-    order: { id: order.id, label: orderLabel(order), summary: orderSummary(order, bags.length) },
+    order: { id: order.id, label: orderLabel(order), summary: orderSummary(order, bags.length, currency) },
   };
 }
 
@@ -391,12 +393,12 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
 }
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
-export async function listOrders(db: D1Database, userId: number) {
+export async function listOrders(db: D1Database, userId: number, currency: string = DEFAULT_CURRENCY) {
   const { results } = await db
     .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC`)
     .bind(userId)
     .all<OrderSummaryRow>();
-  return results.map(toOrderListItem);
+  return results.map((o) => toOrderListItem(o, currency));
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
@@ -419,11 +421,11 @@ export function ordersPageStatement(
   return { statement, limit };
 }
 
-export function parseOrdersPage(result: D1Result, limit: number) {
+export function parseOrdersPage(result: D1Result, limit: number, currency: string = DEFAULT_CURRENCY) {
   const results = result.results as unknown as OrderSummaryRow[];
   const hasMore = results.length > limit;
   const pageRows = hasMore ? results.slice(0, limit) : results;
-  const orders = pageRows.map(toOrderListItem);
+  const orders = pageRows.map((o) => toOrderListItem(o, currency));
   const last = pageRows.at(-1);
   const nextCursor: OrdersCursor | null = hasMore && last ? { ordered_on: last.ordered_on, id: last.id } : null;
   return { orders, hasMore, nextCursor };
@@ -433,9 +435,10 @@ export async function listOrdersPage(
   db: D1Database,
   userId: number,
   options: { limit?: number; cursor?: OrdersCursor | null } = {},
+  currency: string = DEFAULT_CURRENCY,
 ) {
   const { statement, limit } = ordersPageStatement(db, userId, options);
-  return parseOrdersPage(await statement.all(), limit);
+  return parseOrdersPage(await statement.all(), limit, currency);
 }
 
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
@@ -640,9 +643,12 @@ export function subscriptionsWithRecentBoxesStatements(
   ];
 }
 
-export function buildSubscriptionsWithRecentBoxes([subRes, boxRes]: [D1Result, D1Result]) {
+export function buildSubscriptionsWithRecentBoxes(
+  [subRes, boxRes]: [D1Result, D1Result],
+  currency: string = DEFAULT_CURRENCY,
+) {
   const subs = subRes.results as unknown as SubscriptionRow[];
-  const boxes = (boxRes.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
+  const boxes = (boxRes.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, currency));
   const boxIdsBySub = new Map<number, number[]>();
   for (const box of boxes) {
     if (box.subscription_id === null) continue;
@@ -739,7 +745,13 @@ export async function deleteSubscription(db: D1Database, userId: number, id: num
 }
 
 /** What the bag form's Order field offers. */
-export async function orderChoices(db: D1Database, userId: number, today: string, current: number | null = null) {
+export async function orderChoices(
+  db: D1Database,
+  userId: number,
+  today: string,
+  current: number | null = null,
+  currency: string = DEFAULT_CURRENCY,
+) {
   const since = addDays(today, -60);
   const ordersStatement =
     current === null
@@ -769,7 +781,7 @@ export async function orderChoices(db: D1Database, userId: number, today: string
       .bind(userId),
     db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
   ]);
-  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map(toOrderListItem);
+  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, currency));
   const recent = orders
     .filter((o) => o.id === current || (o.ordered_on >= since && (o.open || !o.box)))
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));

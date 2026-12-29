@@ -5,6 +5,7 @@ import { listNotes } from "../lib/db/notes";
 import { listPickerOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { bagImageSrc } from "../lib/ui";
+import { DEFAULT_CURRENCY } from "../shared/cost";
 
 function parseBagId(idParam: string): number | null {
   const id = Number(idParam);
@@ -39,8 +40,11 @@ export async function loadDetail(
         })
       : Promise.resolve([]),
   ]);
+  const currency = settings?.currency ?? DEFAULT_CURRENCY;
   const price =
-    bag && settings?.price_tracking && bag.order_id !== null ? await bagPrice(db, userId, bag.id, bag.order_id) : null;
+    bag && settings?.price_tracking && bag.order_id !== null
+      ? await bagPrice(db, userId, bag.id, bag.order_id, currency)
+      : null;
   const imgSrc = bag ? image(bag) : null;
   return {
     bag,
@@ -50,6 +54,7 @@ export async function loadDetail(
     timeZone,
     imgSrc,
     price,
+    currency,
     notes: bag ? notes : [],
     agtron: Boolean(settings?.agtron_enabled),
     roastLevel: Boolean(settings?.show_roast_level),
@@ -72,12 +77,15 @@ export async function loadEditBag(
     id !== null ? listPickerOptions(db, userId).then(pickerLists) : Promise.resolve(null),
     weightPresets(db, userId),
   ]);
-  const pricing = bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id) : null;
+  const currency = settings?.currency ?? DEFAULT_CURRENCY;
+  const pricing =
+    bag && settings?.price_tracking ? await orderChoices(db, userId, today, bag.order_id, currency) : null;
   const imgSrc = bag ? image(bag) : null;
   return {
     bag,
     lists: bag ? lists : null,
     pricing,
+    currency,
     weightPresets: presets,
     settings,
     today,

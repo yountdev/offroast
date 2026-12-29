@@ -72,6 +72,7 @@ const settings = (coffee_name_enabled: boolean): Settings => ({
   up_next_enabled: true,
   coffee_name_enabled,
   price_tracking: false,
+  currency: "USD",
   agtron_enabled: false,
   keyboard_shortcuts_enabled: true,
 });
@@ -212,6 +213,7 @@ describe("coffee_name_enabled UI", () => {
           today: "2026-12-10",
           imgSrc: null,
           price: null,
+          currency: "USD",
           agtron: false,
           roastLevel: true,
           coffeeName: false,

@@ -6,7 +6,7 @@ import { compareBaseText } from "../shared/text-values";
 import type { Bag } from "./db/bags";
 import { summarizeOpening, type DaySpread } from "./opening";
 import { FAMILY_LABEL, formatDate, formatGrams, formatWeight, plural } from "./ui";
-import { formatMoney } from "../shared/cost";
+import { DEFAULT_CURRENCY, formatWholeMoney } from "../shared/cost";
 
 export interface RankedEntity {
   id: number;
@@ -759,7 +759,11 @@ function pickReceiptNotes(notes: RankedNote[], limit: number): RankedNote[] {
   return picked;
 }
 
-export function buildRewindReceipt(report: RewindReport, spendCents: number | null = null): RewindReceipt {
+export function buildRewindReceipt(
+  report: RewindReport,
+  spendCents: number | null = null,
+  currency: string = DEFAULT_CURRENCY,
+): RewindReceipt {
   const first = report.highlights.firstBag?.date;
   const last = report.highlights.latestBag?.date;
   const count = (n: number, one: string, many: string) =>
@@ -783,20 +787,24 @@ export function buildRewindReceipt(report: RewindReport, spendCents: number | nu
     ],
     totals: present([
       { label: "Total coffee", value: formatWeight(report.totalGrams) },
-      { label: "Spent", value: spendCents ? formatMoney(Math.round(spendCents / 100) * 100, { whole: true }) : null },
+      { label: "Spent", value: spendCents ? formatWholeMoney(spendCents, currency) : null },
     ]),
     cups: `~${report.estimatedCups.toLocaleString("en-US")}`,
     barcode: buildBarcode(report),
   };
 }
 
-export function formatRewindText(report: RewindReport, spendCents: number | null = null): string {
+export function formatRewindText(
+  report: RewindReport,
+  spendCents: number | null = null,
+  currency: string = DEFAULT_CURRENCY,
+): string {
   const lines = [
     `Off Roast Rewind ${report.year}: ${report.persona.title}`,
     `${plural(report.totalBags, "bag")} / ${formatWeight(report.totalGrams)} / ~${report.estimatedCups.toLocaleString("en-US")} cups`,
   ];
   if (spendCents && spendCents > 0) {
-    lines.push(`Spent: ${formatMoney(Math.round(spendCents / 100) * 100, { whole: true })}`);
+    lines.push(`Spent: ${formatWholeMoney(spendCents, currency)}`);
   }
   if (report.topRoasters[0]) {
     lines.push(`Top roaster: ${report.topRoasters[0].name} (${plural(report.topRoasters[0].bags, "bag")})`);

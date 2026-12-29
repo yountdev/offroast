@@ -4,13 +4,13 @@
   import { actions } from "../lib/client";
   import { showSettingsValue } from "../lib/settings-value";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
 
   type Key = "show_roast_level" | "rewind_enabled" | "price_tracking" | "agtron_enabled" | "up_next_enabled" | "coffee_name_enabled" | "keyboard_shortcuts_enabled";
   type Item = { key: Key; title: string; hint: string; on: boolean };
   type Status = "idle" | "saving" | "saved" | "error";
 
-  let { items, onchange }: { items: Item[]; onchange?: (key: Key, on: boolean) => void } = $props();
+  let { items, onchange, children }: { items: Item[]; onchange?: (key: Key, on: boolean) => void; children?: Snippet } = $props();
 
   let values = $state(untrack(() => Object.fromEntries(items.map((i) => [i.key, i.on])) as Partial<Record<Key, boolean>>));
   let status = $state<Partial<Record<Key, Status>>>({});
@@ -87,4 +87,5 @@
       />
     </div>
   {/each}
+  {@render children?.()}
 </div>

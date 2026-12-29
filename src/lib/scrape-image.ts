@@ -301,7 +301,7 @@ export async function storeBagImageBytes(
   try {
     updated = await db
       .prepare(
-        `UPDATE bags SET image_key = ?3, image_bytes = ?4, updated_at = datetime('now')
+        `UPDATE bags SET image_key = ?3, image_bytes = ?4, image_scrape_error = NULL, updated_at = datetime('now')
           WHERE user_id = ?1 AND id = ?2 AND image_key IS ?5
             AND ${imageBytesUsedSql} + ?4 <= ?6${guard ? " AND product_url IS ?7" : ""}`,
       )

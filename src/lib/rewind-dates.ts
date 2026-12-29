@@ -1,14 +1,19 @@
 const ISO_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/;
 
 /** Rewind stays hidden until the earliest roast date is more than this many days ago. */
-const REWIND_MIN_DAYS = 30;
+export const REWIND_MIN_DAYS = 30;
 
-export function hasRewindHistory(firstRoast: string | null, today: string): boolean {
+export function rewindDaysRemaining(firstRoast: string | null, today: string): number | null {
   const first = firstRoast ? ISO_PREFIX.exec(firstRoast) : null;
   const now = ISO_PREFIX.exec(today);
-  if (!first || !now) return false;
+  if (!first || !now) return null;
   const days = (Date.UTC(+now[1], +now[2] - 1, +now[3]) - Date.UTC(+first[1], +first[2] - 1, +first[3])) / 86_400_000;
-  return days > REWIND_MIN_DAYS;
+  if (days > REWIND_MIN_DAYS) return 0;
+  return REWIND_MIN_DAYS + 1 - Math.max(0, Math.floor(days));
+}
+
+export function hasRewindHistory(firstRoast: string | null, today: string): boolean {
+  return rewindDaysRemaining(firstRoast, today) === 0;
 }
 
 export function isRewindSeason(today: string): boolean {

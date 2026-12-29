@@ -264,6 +264,22 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  [data-bag-table-wrap] {
+    --bag-scroll-shadow: rgb(20 18 16 / 0.14);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-bag-table-wrap] {
+      --bag-scroll-shadow: rgb(0 0 0 / 0.45);
+    }
+  }
+
+  [data-bag-table-wrap][data-scroll-right] [data-bag-table] :is(th, td)[data-bag-cell="actions"] {
+    box-shadow:
+      inset 1px 0 0 var(--color-line),
+      -10px 0 12px -8px var(--bag-scroll-shadow);
+  }
 }
 
 /* Unlayered so board drag/drop state styles beat Tailwind v4 @layer utilities */
@@ -542,6 +558,9 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
   pointer-events: none;
   font-family: var(--font-ui);
 }
+html:has([data-form-actions]) [data-toast-host] {
+  bottom: 5.5rem;
+}
 [data-toast-list] {
   display: flex;
   flex-direction: column;
@@ -556,6 +575,12 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     right: 1rem;
     left: 1rem;
     bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-form-actions]) [data-toast-host] {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-tabbar]):has([data-form-actions]) [data-toast-host] {
+    bottom: calc(9.25rem + env(safe-area-inset-bottom));
   }
   [data-toast-list] {
     align-items: stretch;
