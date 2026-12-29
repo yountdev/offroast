@@ -41,23 +41,9 @@ import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
-import {
-  beforeBagWriteStatements,
-  beforeWrite,
-  checkBeforeWrite,
-  openSignupPause,
-  whenEmailWorks,
-  type WritePreflightResult,
-} from "../limits";
+import { beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
 import { notifyNewMember, notifyOperator } from "../notify";
-import {
-  HEIF_REASON,
-  imageBytesUsedQuery,
-  isHeif,
-  MAX_IMAGE_BYTES,
-  readBagImage,
-  storeBagImageBytes,
-} from "../scrape-image";
+import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
 export const API_PREFIX = "/api/v1";
@@ -527,40 +513,21 @@ const TOO_BIG = "Image must be under 5 MB.";
 
 /** Raw image bytes, with the image's own Content-Type. Not multipart: form posts without an Origin are refused upstream. */
 on("PUT", "bags/:id/image", async (call) => {
-  const id = idParam(call);
-  const userId = call.session!.userId;
-  const [bagResult, modeResult, usesResult, usedResult] = await call.env.DB.batch([
-    call.env.DB.prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?").bind(userId, id),
-    ...beforeBagWriteStatements(call.env.DB, userId, id),
-    imageBytesUsedQuery(call.env.DB, userId, id),
-  ]);
-  const row = bagResult.results[0] as { image_key: string | null } | undefined;
-  if (!row) throw new ApiError("NOT_FOUND", "Bag not found.");
-  checkBeforeWrite(modeResult as WritePreflightResult, usesResult as WritePreflightResult);
-  const type = call.request.headers.get("content-type") ?? "";
-  const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
-  if (!bytes) throw new ApiError("PAYLOAD_TOO_LARGE", TOO_BIG);
-  if (isHeif(bytes, type)) throw new ApiError("UNSUPPORTED_MEDIA_TYPE", HEIF_REASON);
-  const usedBytes = Number((usedResult.results[0] as { n: number } | undefined)?.n ?? 0);
-  const res = await storeBagImageBytes(
+  const res = await uploadBagImage(
     call.env.BACKUPS,
     call.env.DB,
-    userId,
-    id,
-    bytes,
-    type,
-    row.image_key,
-    undefined,
-    { usedBytes, defer: call.defer },
+    call.session!.userId,
+    idParam(call),
+    async () => {
+      const bytes = await readCapped(call.request, MAX_IMAGE_BYTES);
+      if (!bytes) return { ok: false, kind: "payload_too_large", reason: TOO_BIG };
+      return { ok: true, bytes, contentType: call.request.headers.get("content-type") ?? "" };
+    },
+    call.defer,
   );
   if (!res.ok) {
-    const code =
-      res.kind === "storage_unavailable"
-        ? "SERVICE_UNAVAILABLE"
-        : res.kind === "unsupported_media_type"
-          ? "UNSUPPORTED_MEDIA_TYPE"
-          : "BAD_REQUEST";
-    throw new ApiError(code, res.reason);
+    if (res.kind === "not_found") throw new ApiError("NOT_FOUND", "Bag not found.");
+    throw new ApiError(res.code, res.reason);
   }
   return { image_key: res.key };
 });

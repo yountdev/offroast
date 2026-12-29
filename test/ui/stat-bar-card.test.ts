@@ -36,7 +36,13 @@ describe("StatBarCard.svelte", () => {
   it("renders linked and unlinked bar rows, note, and collapsible overflow beyond limit", () => {
     const items = [
       { id: 1, name: "Ethiopia", bags: 10, href: "/all?origin=1" },
-      { name: "Kenya", bags: 6 },
+      { name: "Kenya", bags: 9 },
+      { name: "Guatemala", bags: 8 },
+      { name: "Costa Rica", bags: 7 },
+      { name: "Burundi", bags: 6 },
+      { name: "Rwanda", bags: 5 },
+      { name: "Peru", bags: 5 },
+      { name: "Brazil", bags: 4 },
       { name: "Colombia", bags: 4 },
       { name: "Panama", bags: 2 },
     ];
@@ -46,12 +52,11 @@ describe("StatBarCard.svelte", () => {
         title: "Origins",
         unit: ["origin", "origins"],
         items,
-        limit: 2,
         note: "Top countries this year.",
       },
     });
 
-    expect(screen.getByText("4 origins")).toBeTruthy();
+    expect(screen.getByText("10 origins")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Ethiopia/ }).getAttribute("href")).toBe("/all?origin=1");
     expect(screen.getByText("Kenya")).toBeTruthy();
     expect(screen.getByText("Top countries this year.")).toBeTruthy();

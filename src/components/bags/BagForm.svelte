@@ -49,14 +49,10 @@
     weightPresets?: number[];
     /** Rest windows are on in Settings. */
     rest?: boolean;
-    onCancel?: () => void;
     cancelHref?: string;
     suppressUnload?: boolean;
-    onDirtyChange?: (dirty: boolean) => void;
     /** When set, persists unsaved form state in sessionStorage under this key. */
     draftKey?: string | null;
-    /** Renders section cards with a sticky section navigation rail. */
-    sectionNav?: boolean;
     /** Docks the mobile sticky action bar flush to the viewport bottom when TabBar is hidden. */
     dockBottom?: boolean;
     /** More section cards after the form's own, listed in the section navigation. */
@@ -74,12 +70,9 @@
     submitLabel,
     submit,
     submitAndAddAnother,
-    onCancel,
     cancelHref,
     suppressUnload = false,
-    onDirtyChange,
     draftKey = null,
-    sectionNav = false,
     dockBottom = false,
     extraSections = [],
     footerRight,
@@ -319,7 +312,7 @@
   }
 
   $effect(() => {
-    if (!sectionNav || !formEl || typeof IntersectionObserver === "undefined") return;
+    if (!formEl || typeof IntersectionObserver === "undefined") return;
     void sectionKeys;
     const nodes = [...formEl.querySelectorAll<HTMLElement>("[data-form-section]")];
     if (!nodes.length) return;
@@ -363,11 +356,8 @@
     };
   });
 
-  const sectionClass = $derived(
-    sectionNav
-      ? "grid gap-4 scroll-mt-2 rounded-md border border-line bg-surface p-5 outline-none sm:p-6 lg:scroll-mt-6"
-      : "grid gap-4 border-t border-line pt-6 first:border-t-0 first:pt-0 outline-none",
-  );
+  const sectionClass =
+    "grid gap-4 scroll-mt-2 rounded-md border border-line bg-surface p-5 outline-none sm:p-6 lg:scroll-mt-6";
 
   const knownRoaster = $derived(lists.roasters.find((r) => r.name.toLowerCase() === values.roaster?.toLowerCase()));
   const roasterRest = $derived(knownRoaster ? (knownRoaster.rest_days ?? null) : (findRoaster(values.roaster)?.rest_days ?? null));
@@ -677,7 +667,6 @@
   });
 
   $effect(() => {
-    onDirtyChange?.(dirty);
     if (!dirty) {
       confirmDiscard = false;
       confirmClearDraft = false;
@@ -696,9 +685,7 @@
       return;
     }
     clearStoredDraft();
-    if (onCancel) {
-      onCancel();
-    } else if (cancelHref) {
+    if (cancelHref) {
       allowUnload = true;
       if (!demo && route(cancelHref) !== location.pathname && history.state?.index > 0) history.back();
       else navigate(cancelHref);
@@ -940,43 +927,41 @@
 
 <form
   bind:this={formEl}
-  class={sectionNav ? "lg:grid lg:grid-cols-[11rem_minmax(0,46rem)] lg:items-start lg:gap-12" : "grid gap-6"}
+  class="lg:grid lg:grid-cols-[11rem_minmax(0,46rem)] lg:items-start lg:gap-12"
   {onsubmit}
   novalidate
   aria-busy={busy ? "true" : undefined}
 >
-  {#if sectionNav}
-    <nav
-      aria-label="Form sections"
-      data-form-section-nav
-      class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
-    >
-      <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible">
-        {#each sections as s (s.key)}
-          <button
-            type="button"
-            aria-current={activeSection === s.key ? "location" : undefined}
-            class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
-            onclick={() => jumpToSection(s.key)}
-          >
-            <span>{s.label}</span>
-            {#if s.hasError}
-              <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
-              <span class="sr-only">has an error</span>
-            {:else if s.missing}
-              <span class="text-label font-normal text-muted" aria-hidden="true">Required</span>
-              <span class="sr-only">needs a required field</span>
-            {:else if s.required}
-              <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
-              <span class="sr-only">required fields filled</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    </nav>
-  {/if}
+  <nav
+    aria-label="Form sections"
+    data-form-section-nav
+    class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
+  >
+    <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible">
+      {#each sections as s (s.key)}
+        <button
+          type="button"
+          aria-current={activeSection === s.key ? "location" : undefined}
+          class={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-ui whitespace-nowrap transition-colors motion-reduce:transition-none pointer-coarse:min-h-11 lg:min-h-9 lg:w-full lg:border-transparent lg:px-3 lg:text-base ${activeSection === s.key ? "border-ink bg-sunken font-semibold text-ink lg:border-transparent" : "border-line bg-surface text-muted hover:border-muted hover:text-ink lg:bg-transparent lg:hover:bg-sunken"}`}
+          onclick={() => jumpToSection(s.key)}
+        >
+          <span>{s.label}</span>
+          {#if s.hasError}
+            <span class="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true"></span>
+            <span class="sr-only">has an error</span>
+          {:else if s.missing}
+            <span class="text-label font-normal text-muted" aria-hidden="true">Required</span>
+            <span class="sr-only">needs a required field</span>
+          {:else if s.required}
+            <span class="inline-flex text-muted"><Icon name="check" size={12} /></span>
+            <span class="sr-only">required fields filled</span>
+          {/if}
+        </button>
+      {/each}
+    </div>
+  </nav>
 
-  <div class={sectionNav ? "grid min-w-0 gap-5" : "contents"}>
+  <div class="grid min-w-0 gap-5">
   <LiveStatus message={draftRestored ? "Unfinished bag restored." : draftCleared ? "Draft cleared." : ""} />
   {#if draftRestored}
     <div
@@ -1013,7 +998,7 @@
     </div>
   {/if}
 
-  <fieldset class={`m-0 grid border-0 p-0 ${sectionNav ? "gap-5" : "gap-6"}`} disabled={busy}>
+  <fieldset class="m-0 grid gap-5 border-0 p-0" disabled={busy}>
     {#snippet roastDateAndWeight()}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
       <div class="grid min-w-0 content-start gap-1.5">
@@ -1653,9 +1638,7 @@
 
   <div
     data-form-actions
-    class={sectionNav
-      ? `sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`
-      : `grid min-w-0 gap-[0.6rem] pt-2 max-md:sticky max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
+    class={`sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
     {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1666,7 +1649,7 @@
           if (e.key === "Escape" && confirmDiscard) dismissCancelConfirm();
         }}
       >
-        {#if confirmDiscard && (onCancel || cancelHref)}
+        {#if confirmDiscard && cancelHref}
           <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
           <button class="btn btn-danger" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
           <button bind:this={keepEditingBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
@@ -1679,7 +1662,7 @@
               {#if busyMode === "another"}Saving…{:else}<span class="max-sm:hidden">Save & add another</span><span class="sm:hidden">Add another</span>{/if}
             </button>
           {/if}
-          {#if onCancel || cancelHref}
+          {#if cancelHref}
             <button bind:this={cancelBtn} class={`btn btn-quiet max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
           {/if}
         {/if}

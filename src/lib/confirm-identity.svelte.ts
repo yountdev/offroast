@@ -1,4 +1,3 @@
-import { writable } from "svelte/store";
 import { NETWORK_ERROR } from "./client";
 import { type FocusTarget, restoreFocus } from "./focus";
 
@@ -7,10 +6,14 @@ type Result<T> = { data?: T; error?: { code: string; message: string } };
 let ask: (() => Promise<boolean>) | null = null;
 
 /** Reactive passkey availability shared between Passkeys.svelte and ConfirmIdentity.svelte on the account page. */
-export const hasPasskeyStore = writable(false);
+let passkeyAvailable = $state(false);
+
+export function getHasPasskey(): boolean {
+  return passkeyAvailable;
+}
 
 export function setHasPasskey(value: boolean) {
-  hasPasskeyStore.set(value);
+  passkeyAvailable = value;
 }
 
 function activeOpener(): HTMLElement | null {

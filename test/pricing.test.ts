@@ -12,6 +12,7 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  listSubscriptionsWithRecentBoxes,
   listUnlinkedBags,
   loadSpend,
   orderChoices,
@@ -1228,5 +1229,70 @@ describe("price tracking", () => {
     const parsed = definitions.pricing.orderChoices.input.parse({ today: TODAY, current: bag.order_id });
     const result = await definitions.pricing.orderChoices.handler(parsed, ctx);
     expect(result).toEqual(await orderChoices(db(), OWNER_ID, TODAY, bag.order_id));
+  });
+
+  it("upserts and clears sellers in createOrder, updateOrder, and updateSubscription", async () => {
+    const { id: orderId } = await createOrder(
+      db(),
+      OWNER_ID,
+      orderCreate.parse({
+        seller: null,
+        ordered_on: TODAY,
+        total_cents: 2400,
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+      }),
+    );
+    expect((await getOrder(db(), OWNER_ID, orderId))?.seller).toBeNull();
+
+    await updateOrder(db(), OWNER_ID, { id: orderId, seller: "Tim Wendelboe", note: undefined });
+    expect((await getOrder(db(), OWNER_ID, orderId))?.seller).toBe("Tim Wendelboe");
+
+    await updateOrder(db(), OWNER_ID, { id: orderId, seller: null, note: undefined });
+    expect((await getOrder(db(), OWNER_ID, orderId))?.seller).toBeNull();
+
+    const { id: subId } = await createSubscription(db(), OWNER_ID, {
+      seller: "Airworks",
+      bags_per_box: 2,
+      price_cents: 3000,
+      shipping_cents: 400,
+      tax_cents: 150,
+      active: true,
+    });
+    await updateSubscription(db(), OWNER_ID, { id: subId, seller: "Dayglow", ended: true });
+
+    const { subscriptions } = await listSubscriptionsWithRecentBoxes(db(), OWNER_ID);
+    expect(subscriptions).toEqual([
+      expect.objectContaining({
+        id: subId,
+        seller: "Dayglow",
+        active: false,
+        ended: true,
+        box_cents: 3550,
+        boxIds: [],
+      }),
+    ]);
+  });
+
+  it("composes unlinked bag titles from origin and processing/varietal tags", async () => {
+    const unlinked = await add({
+      name: "",
+      roaster: "Sey",
+      origin: "Colombia",
+      processing: ["Washed"],
+      varietals: ["Pink Bourbon"],
+      tasting_notes: ["Peach"],
+      amount_g: 250,
+    });
+    const list = await listUnlinkedBags(db(), OWNER_ID);
+    expect(list).toEqual([
+      expect.objectContaining({
+        id: unlinked.id,
+        name: "Washed Colombia Pink Bourbon",
+        roaster: "Sey",
+        amount_g: 250,
+      }),
+    ]);
   });
 });

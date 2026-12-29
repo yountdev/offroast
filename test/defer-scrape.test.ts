@@ -243,4 +243,58 @@ describe("deferred bag image scraping", () => {
     expect(refreshed.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
     expect(deferred).toHaveLength(0);
   });
+
+  it("awaits scraping and returns image_key on bags.create and bags.update when defer is omitted", async () => {
+    const urlA = "https://roaster.example/products/sync-a";
+    const urlB = "https://roaster.example/products/sync-b";
+    stubProductFetch({
+      [urlA]: { html: `<meta property="og:image" content="${urlA}/photo.jpg">`, image: JPEG },
+      [urlB]: { html: `<meta property="og:image" content="${urlB}/photo.jpg">`, image: JPEG_2 },
+    });
+
+    const ctx = makeCtx();
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Sync Lot A", product_url: urlA }),
+      ctx,
+    );
+    expect(created.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+    expect(await d1.bucket.get(created.image_key!)).not.toBeNull();
+
+    const updated = await definitions.bags.update.handler(
+      definitions.bags.update.input.parse({ id: created.id, product_url: urlB }),
+      ctx,
+    );
+    expect(updated.image_key).toMatch(new RegExp(`^users/${OWNER_ID}/images/bags/${created.id}-`));
+    expect(updated.image_key).not.toBe(created.image_key);
+    expect(await d1.bucket.get(updated.image_key!)).not.toBeNull();
+    expect(await d1.bucket.get(created.image_key!)).toBeNull();
+  });
+
+  it("returns the bag unchanged when non-deferred scraping fails or throws", async () => {
+    const ctx: DataContext = {
+      ...makeCtx(),
+      images: {
+        ...makeCtx().images,
+        scrape: vi.fn(async () => {
+          throw new Error("boom");
+        }),
+      },
+    };
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Sync Error", product_url: "https://roaster.example/products/err" }),
+      ctx,
+    );
+    expect(created.image_key).toBeNull();
+
+    const updated = await definitions.bags.update.handler(
+      definitions.bags.update.input.parse({
+        id: created.id,
+        product_url: "https://roaster.example/products/err-2",
+      }),
+      ctx,
+    );
+    expect(updated.image_key).toBeNull();
+  });
 });

@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { rememberAccountDeleted } from "../../lib/account-deleted";
   import { actions } from "../../lib/client";
-  import { withRecentSignIn } from "../../lib/confirm-identity";
+  import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { clearNoteDrafts } from "../../lib/note-drafts";
   import { forgetPasskeyRenames } from "../../lib/passkey-names";
   import LiveStatus from "../LiveStatus.svelte";

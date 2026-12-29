@@ -1,8 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { AddedBags } from "../../demo/added";
-  import { importAddedBags } from "../../lib/demo-import-client";
+  import {
+    DEMO_IMPORT_EXCLUDED_NOTE,
+    importAddedBags,
+    loadAddedBags,
+    missedPhotosMessage,
+  } from "../../lib/demo-import-client";
   import { plural } from "../../lib/ui";
+  import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
   let found = $state.raw<AddedBags | null>(null);
   let progress = $state("");
@@ -11,13 +17,8 @@
   let done = $state(false);
 
   onMount(async () => {
-    const read = import("../../demo/added")
-      .then((demo) => demo.readAddedBags())
-      .then((bags) => {
-        if (bags) found = bags;
-      });
-    const limit = new Promise((resolve) => setTimeout(resolve, 10_000));
-    await Promise.race([read, limit]).catch(() => {});
+    const bags = await loadAddedBags();
+    if (bags) found = bags;
   });
 
   const count = $derived(found?.bags.length ?? 0);
@@ -35,7 +36,7 @@
     copied = outcome.count;
     done = true;
     if (outcome.missed) {
-      error = `Your bags are here, but ${outcome.missed === 1 ? "a photo" : `${outcome.missed} photos`} didn’t copy. You can add ${outcome.missed === 1 ? "it" : "them"} from each bag’s page.`;
+      error = missedPhotosMessage(outcome.missed);
     }
   }
 </script>
@@ -48,11 +49,8 @@
         {#if done}
           <span class="settings-row-hint" role="status">{plural(copied, "demo bag")} from this browser {copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.</span>
         {:else}
-          <span class="settings-row-hint">Found {plural(count, "bag")} you added in the demo in this browser. Orders, prices and demo settings stay behind.</span>
-          <ul class="muted m-0 mt-1.5 grid list-none gap-0.5 p-0 text-label">
-            {#each found.bags.slice(0, 5) as bag (bag.key)}<li class="truncate">{bag.title}</li>{/each}
-            {#if count > 5}<li>and {count - 5} more</li>{/if}
-          </ul>
+          <span class="settings-row-hint">Found {plural(count, "bag")} you added in the demo in this browser. {DEMO_IMPORT_EXCLUDED_NOTE}</span>
+          <DemoBagPreviewList bags={found.bags} class="mt-1.5 text-label" />
         {/if}
       </div>
       <div class="settings-row-control">

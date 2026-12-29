@@ -191,7 +191,7 @@
 
 {#snippet row(bag: Bag)}<tr data-bag-row class="group">
     <td data-bag-cell="state" class={td}>{@render stateBadges(bag)}</td>
-    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 break-words`}>{@render bagName(bag)}</td>
+    <td data-name-cell class={`${td} max-w-[14rem] min-w-40 wrap-break-word`}>{@render bagName(bag)}</td>
     <td data-bag-cell="rested" class={td}>
       <div class={`grid gap-1${hasRulers ? " min-w-32 xl:min-w-36" : ""}`}>
         <div data-bag-rest-days><RestDays {bag} /></div>
