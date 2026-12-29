@@ -123,13 +123,13 @@ describe("roast level setting", () => {
 
   it("hides the History roast level filter and ignores a stale level param when off", () => {
     renderHistory(false, "?level=light");
-    expect(screen.queryByRole("combobox", { name: "Roast level" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Roast level", hidden: true })).toBeNull();
     expect(screen.getByText("2 bags")).toBeTruthy();
   });
 
   it("keeps the History roast level filter when on", () => {
     renderHistory(true, "?level=light");
-    expect(screen.getByRole("combobox", { name: "Roast level" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Roast level", hidden: true })).toBeTruthy();
     expect(screen.getByText("1 of 2 bags")).toBeTruthy();
   });
 });

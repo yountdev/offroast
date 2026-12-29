@@ -31,6 +31,8 @@ vi.mock("../../src/lib/toast", () => ({
 import { hasUnsavedChanges } from "../../src/lib/unsaved";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 
+const activeAlerts = () => screen.queryAllByRole("alert").filter((el) => el.textContent?.trim());
+
 const makeSub = (overrides: Partial<SubscriptionView> & { id: number; seller: string }): SubscriptionView => ({
   name: null,
   bags_per_box: 2,
@@ -156,7 +158,11 @@ describe("PricesSettings opt-in callout", () => {
     await user.click(toggle);
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Couldn’t save.");
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Couldn’t save.");
     });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByText(calloutCopy)).toBeNull();
@@ -336,7 +342,11 @@ describe("PricesSettings orders toolbar and inline creation", () => {
     await user.type(screen.getByLabelText("Total ($)"), "10");
     await user.type(screen.getByLabelText("Shipping ($)"), "12");
     await user.click(screen.getByRole("button", { name: "Save order" }));
-    expect(screen.getByRole("alert").textContent).toContain("more than the total charged");
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("more than the total charged");
     expect(pricing.createOrder).not.toHaveBeenCalled();
 
     // Valid values submit createOrder and open the new order page.
@@ -610,7 +620,11 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
 
     const expandBtn = screen.getByRole("button", { name: "Show more orders" });
     await user.click(expandBtn);
-    expect(screen.getByRole("alert").textContent).toContain("Temporary failure");
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("Temporary failure");
 
     // Retry and click twice rapidly while in-flight -> only one extra request is issued.
     await user.click(expandBtn);
@@ -656,7 +670,13 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
 
     const searchBox = screen.getByRole("searchbox", { name: "Search orders" });
     await user.type(searchBox, "W");
-    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Temporary failure"));
+    await vi.waitFor(() =>
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Temporary failure"),
+    );
     expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
 
     await user.type(searchBox, "endelboe");
@@ -669,7 +689,7 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       });
       expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
     });
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(activeAlerts()).toHaveLength(0);
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 
@@ -696,7 +716,11 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     await user.type(searchBox, "Wendelboe");
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Temporary failure");
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Temporary failure");
     });
     expect(screen.queryByText("No orders match.")).toBeNull();
     expect(screen.getByRole("button", { name: "Retry search" })).toBeTruthy();
@@ -715,7 +739,7 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       cursor: { ordered_on: "2026-12-09", id: 9 },
     });
     expect((searchBox as unknown as HTMLInputElement).value).toBe("Wendelboe");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(activeAlerts()).toHaveLength(0);
   });
 
   it("handles rejected ordersPage promises by setting NETWORK_ERROR and resetting loading state", async () => {
@@ -741,12 +765,17 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     await user.selectOptions(sellerSelect, "Tim Wendelboe");
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Couldn't reach Off Roast");
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Couldn't reach Off Roast");
     });
     expect(screen.queryByText("Searching older orders…")).toBeNull();
     expect(screen.queryByText("No orders match.")).toBeNull();
     const retryBtn = screen.getByRole("button", { name: "Retry search" });
     expect((retryBtn as unknown as HTMLButtonElement).disabled).toBe(false);
+    expect(retryBtn.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("keeps partial filtered matches visible and offers inline Retry search when older pages fail", async () => {
@@ -773,17 +802,25 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     await user.selectOptions(sellerSelect, "La Cabra");
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Upstream timeout");
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Upstream timeout");
     });
     expect(screen.getByRole("link", { name: /La Cabra order, 2026-12-20/ })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("older orders");
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("older orders");
 
     await user.click(screen.getByRole("button", { name: "Retry search" }));
 
     await vi.waitFor(() => {
       expect(screen.getByRole("link", { name: /La Cabra order, 2025-10-01/ })).toBeTruthy();
     });
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(activeAlerts()).toHaveLength(0);
   });
   it("initializes orderSeller from initialSeller and loads remaining pages for matching orders", async () => {
     const firstPage = Array.from({ length: 12 }, (_, idx) =>

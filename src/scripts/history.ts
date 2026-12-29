@@ -1,4 +1,5 @@
 import { demo, route } from "../lib/client";
+import { announceInRegion } from "../lib/live-region";
 import { safeGetJson, safeRemoveItem, safeSetItem } from "../lib/storage";
 import { initBagRowTags } from "./bag-row-tags";
 
@@ -33,7 +34,7 @@ export function initHistory(go: Go = reload) {
     let applying = false;
 
     const closeSheet = () => {
-      if (sheet?.matches(":popover-open")) sheet.hidePopover();
+      if (sheet instanceof HTMLDialogElement && sheet.open) sheet.close("navigate");
     };
     const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
     const isDesktop = () => desktop === null || desktop.matches;
@@ -83,9 +84,9 @@ export function initHistory(go: Go = reload) {
       );
     }
     sheet?.addEventListener(
-      "toggle",
-      (event) => {
-        if ((event as ToggleEvent).newState === "closed" && !applying) {
+      "close",
+      () => {
+        if (!applying) {
           restoreStagedSelects();
         }
         applying = false;
@@ -190,6 +191,9 @@ export function initHistory(go: Go = reload) {
         stopRowTags = document.querySelector("[data-bag-table]") ? initBagRowTags() : undefined;
         currentSearch = next;
         history.replaceState(history.state, "", target);
+        const message =
+          nextResults.getAttribute("data-history-summary")?.trim() || nextCount?.textContent?.trim() || "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
         remember(new URLSearchParams(next).get("q") ?? "");
@@ -217,7 +221,7 @@ export function initHistory(go: Go = reload) {
       }
       if (typed) remember(params.get("q") ?? "");
       else {
-        applying = Boolean(sheet?.matches(":popover-open"));
+        applying = sheet instanceof HTMLDialogElement && sheet.open;
         safeRemoveItem(FOCUS_KEY);
         closeSheet();
       }

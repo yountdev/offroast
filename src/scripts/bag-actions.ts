@@ -106,6 +106,7 @@ function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
   const titleEl = document.createElement("p");
   titleEl.className = "bag-menu-title";
   titleEl.id = "bag-menu-title";
+  titleEl.setAttribute("role", "presentation");
   popover.setAttribute("aria-labelledby", titleEl.id);
   titleEl.textContent = name;
 

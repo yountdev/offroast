@@ -10,6 +10,7 @@ vi.mock("../../src/lib/passkey-names", () => ({ renameSavedPasskeys }));
 vi.mock("../../src/lib/shortcuts", () => ({ setKeyboardShortcutsEnabled }));
 vi.mock("astro:transitions/client", () => ({ navigate: vi.fn() }));
 vi.mock("../../src/scripts/app-nav", () => ({ initAppNav: vi.fn() }));
+vi.mock("../../src/scripts/mobile-sheet", () => ({ initMobileSheets: vi.fn() }));
 
 const REPO_ROOT = process.cwd();
 
@@ -112,6 +113,7 @@ test("App.astro client script and app-nav static import graph do not pull in Sve
   ]);
 
   expect(visited.has(path.resolve(appNavPath))).toBe(true);
+  expect(visited.has(path.resolve(REPO_ROOT, "src/scripts/mobile-sheet.ts"))).toBe(true);
   expect(visited.has(path.resolve(REPO_ROOT, "src/lib/focus-element.ts"))).toBe(true);
   expect(svelteImports).toEqual([]);
 });

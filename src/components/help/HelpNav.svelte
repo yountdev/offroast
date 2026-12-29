@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import MobileSheet from "../MobileSheet.svelte";
   import { route } from "../../lib/client";
   import { HELP_GROUPS } from "./topics";
 
@@ -12,9 +13,12 @@
 <nav aria-label="Help topics" class="mt-2 mb-2.5 font-ui lg:sticky lg:top-6 lg:mt-8 lg:mb-0">
   <button
     type="button"
-    popovertarget="help-menu"
+    data-sheet-trigger="help-menu"
     data-side-toggle
-    class="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md border border-field bg-surface px-3.5 py-2 text-left text-base text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
+    aria-haspopup="dialog"
+    aria-controls="help-menu"
+    aria-expanded="false"
+    class="flex min-h-11 min-w-11 w-full cursor-pointer items-center gap-3 rounded-md border border-field bg-surface px-3.5 py-2 text-left text-base text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
   >
     <span class="min-w-0 flex-1 truncate">
       <span class="sr-only">Help topic:</span>
@@ -23,7 +27,7 @@
     </span>
     <Icon name="caret-down" size={16} />
   </button>
-  <div id="help-menu" popover class="help-menu" data-side-nav>
+  <MobileSheet id="help-menu" title="Help topics" closeLabel="Close help topics" breakpoint="64rem" class="help-menu" data-side-nav>
     <div class="lg:hidden">
       <a
         href={route("/help")}
@@ -49,5 +53,5 @@
         {/each}
       </div>
     {/each}
-  </div>
+  </MobileSheet>
 </nav>

@@ -75,16 +75,62 @@ describe("Picker, many values", () => {
   it("hides chosen values from the list and notes duplicates or truncation", async () => {
     const { user, input } = setup({ multiple: true, value: ["Plum"] });
     await user.click(input);
+    const initialListbox = screen.getByRole("listbox");
+    expect(Array.from(initialListbox.children).every((child) => child.getAttribute("role") === "option")).toBe(true);
+    expect(initialListbox.querySelectorAll('[role="presentation"]')).toHaveLength(0);
     expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).not.toContain("Plum");
+
     await user.type(input, "plum");
-    expect(screen.getByText("Already added")).toBeTruthy();
+    const duplicateNotice = screen.getByText("Already added").closest('[role="status"]')!;
+    expect(duplicateNotice).not.toBeNull();
+    expect(duplicateNotice.getAttribute("aria-live")).toBe("polite");
+    expect(duplicateNotice.closest('[role="listbox"]')).toBeNull();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(input.getAttribute("aria-controls")).toBeNull();
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    expect(input.getAttribute("aria-describedby")?.split(/\s+/)).toContain(duplicateNotice.id);
 
     cleanup();
     const many = Array.from({ length: 45 }, (_, i) => ({ name: `Note ${i + 1}`, tone: null }));
     const big = setup({ multiple: true, value: [], options: many });
     await big.user.click(big.input);
-    expect(screen.getAllByRole("option")).toHaveLength(40);
-    expect(screen.getByText("Showing 40 of 45 — type to filter")).toBeTruthy();
+    const truncatedListbox = screen.getByRole("listbox");
+    expect(Array.from(truncatedListbox.children)).toHaveLength(40);
+    expect(Array.from(truncatedListbox.children).every((child) => child.getAttribute("role") === "option")).toBe(true);
+    expect(truncatedListbox.querySelectorAll('[role="presentation"]')).toHaveLength(0);
+    expect(big.input.getAttribute("aria-expanded")).toBe("true");
+    expect(big.input.getAttribute("aria-controls")).toBe(truncatedListbox.id);
+    const truncatedNotice = screen.getByText("Showing 40 of 45 — type to filter").closest('[role="status"]')!;
+    expect(truncatedNotice).not.toBeNull();
+    expect(truncatedNotice.closest('[role="listbox"]')).toBeNull();
+    expect(truncatedListbox.parentElement).toBe(truncatedNotice.parentElement);
+    expect(big.input.getAttribute("aria-describedby")?.split(/\s+/)).toContain(truncatedNotice.id);
+  });
+
+  it("renders Already added as a sibling status notice when other matching options exist", async () => {
+    const { user, input } = setup({
+      multiple: true,
+      value: ["Plum"],
+      options: [
+        { name: "Plum", tone: "purple" },
+        { name: "Plumage", tone: null },
+        { name: "Sugar plum", tone: null },
+      ],
+    });
+    await user.type(input, "plum");
+    const listbox = screen.getByRole("listbox");
+    expect(Array.from(listbox.children).every((child) => child.getAttribute("role") === "option")).toBe(true);
+    expect(listbox.querySelectorAll('[role="presentation"]')).toHaveLength(0);
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["Plumage", "Sugar plum"]);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.getAttribute("aria-controls")).toBe(listbox.id);
+
+    const notice = screen.getByText("Already added").closest('[role="status"]')!;
+    expect(notice).not.toBeNull();
+    expect(notice.closest('[role="listbox"]')).toBeNull();
+    expect(notice.parentElement).toBe(listbox.parentElement);
+    expect(input.getAttribute("aria-describedby")?.split(/\s+/)).toContain(notice.id);
   });
 
   it("cancels typed text on Escape without inserting items on closed Enter or blur", async () => {

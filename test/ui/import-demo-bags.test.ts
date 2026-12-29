@@ -73,8 +73,8 @@ it("lists found demo bags and imports them into the account", async () => {
 
   await user.click(screen.getByRole("button", { name: "Import 2 bags" }));
 
-  const status = await screen.findByRole("status");
-  expect(status.textContent).toContain("2 demo bags from this browser are now in your account");
+  const status = screen.getByRole("status");
+  await waitFor(() => expect(status.textContent).toContain("2 demo bags from this browser are now in your account"));
   expect(screen.getByRole("link", { name: "See your bags" }).getAttribute("href")).toBe("/");
 });
 
@@ -86,8 +86,8 @@ it("surfaces an alert when importing fails", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Import 1 bag" }));
 
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("Storage busy.");
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert.textContent).toContain("Storage busy."));
 });
 
 it("hydrates on Settings even though it renders nothing on the server", () => {
@@ -112,8 +112,138 @@ it("uploads photos only where the server allows, and retries only failed bags", 
 
   render(ImportDemoBags);
   await userEvent.setup().click(await screen.findByRole("button", { name: "Import 3 bags" }));
-  await screen.findByRole("alert");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("a photo didn’t copy"));
 
   expect(upload.mock.calls.map(([url]) => url).sort()).toEqual(["/api/bags/11/image", "/api/bags/12/image"]);
   expect(found.markImported).toHaveBeenCalledWith(["1", "2"]);
+});
+
+it("keeps focus on the aria-disabled button while copying, uses persistent live regions, and moves focus on completion", async () => {
+  readAddedBags.mockResolvedValue(makeBags(2, true));
+  let resolveImport!: (value: unknown) => void;
+  importDemoBags.mockImplementation(() => new Promise((resolve) => (resolveImport = resolve)));
+
+  const photoGates: (() => void)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          photoGates.push(() => resolve(new Response(JSON.stringify({ image_key: "ok" }), { status: 200 })));
+        }),
+    ),
+  );
+
+  render(ImportDemoBags);
+  const user = userEvent.setup();
+  const button = await screen.findByRole("button", { name: "Import 2 bags" });
+
+  // Persistent live regions are mounted before the user activates import.
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  const status = screen.getByRole("status");
+  const alert = screen.getByRole("alert");
+  expect(status.getAttribute("aria-live")).toBe("polite");
+  expect(status.getAttribute("aria-atomic")).toBe("true");
+  expect(status.textContent).toBe("");
+  expect(alert.getAttribute("aria-live")).toBe("assertive");
+  expect(alert.getAttribute("aria-atomic")).toBe("true");
+  expect(alert.classList.contains("sr-only")).toBe(true);
+  expect(alert.textContent).toBe("");
+
+  button.focus();
+  await user.keyboard("{Enter}");
+
+  // Trigger stays focusable with aria-disabled and ignores repeat activations.
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(button);
+  await user.click(button);
+  await user.keyboard("{Enter}");
+  await user.keyboard(" ");
+  expect(importDemoBags).toHaveBeenCalledTimes(1);
+
+  await waitFor(() => expect(status.textContent).toBe("Copying…"));
+  expect(screen.getAllByRole("status")).toEqual([status]);
+
+  resolveImport({
+    data: {
+      bags: [
+        { id: 10, key: "1", photo: true },
+        { id: 11, key: "2", photo: true },
+      ],
+    },
+  });
+
+  await waitFor(() => expect(photoGates).toHaveLength(2));
+  await waitFor(() => expect(status.textContent).toBe("Copying photos (0/2)…"));
+  expect(screen.getAllByRole("status")).toEqual([status]);
+
+  for (const release of photoGates) release();
+
+  const link = await screen.findByRole("link", { name: "See your bags" });
+  expect(status.textContent).toBe(
+    "2 demo bags from this browser are now in your account. Any that were already there were left as is.",
+  );
+  expect(screen.getAllByRole("status")).toEqual([status]);
+  expect(screen.getAllByRole("alert")).toEqual([alert]);
+  expect(alert.textContent).toBe("");
+  await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+it("does not steal focus if the user moved focus elsewhere while copying", async () => {
+  readAddedBags.mockResolvedValue(makeBags(1, false));
+  let resolveImport!: (value: unknown) => void;
+  importDemoBags.mockImplementation(() => new Promise((resolve) => (resolveImport = resolve)));
+
+  const outside = document.createElement("button");
+  outside.textContent = "Outside control";
+  document.body.appendChild(outside);
+
+  try {
+    render(ImportDemoBags);
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import 1 bag" });
+    button.focus();
+    await user.keyboard("{Enter}");
+
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    resolveImport({ data: { bags: [{ id: 10, key: "1", photo: false }] } });
+    await screen.findByRole("link", { name: "See your bag" });
+    expect(document.activeElement).toBe(outside);
+  } finally {
+    outside.remove();
+  }
+});
+
+it("announces failures on the persistent alert without duplicating text and keeps focus on the button for retry", async () => {
+  readAddedBags.mockResolvedValue(makeBags(1, false));
+  importDemoBags
+    .mockResolvedValueOnce({ error: { message: "The connection dropped. Try again." } })
+    .mockResolvedValueOnce({ data: { bags: [{ id: 10, key: "1", photo: false }] } });
+
+  render(ImportDemoBags);
+  const user = userEvent.setup();
+  const button = await screen.findByRole("button", { name: "Import 1 bag" });
+  const alert = screen.getByRole("alert");
+
+  button.focus();
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(alert.textContent).toBe("The connection dropped. Try again."));
+  expect(screen.getAllByRole("alert")).toEqual([alert]);
+  expect(alert.classList.contains("sr-only")).toBe(false);
+  expect(screen.getAllByText("The connection dropped. Try again.")).toHaveLength(1);
+  expect(button.getAttribute("aria-disabled")).toBeNull();
+  expect(document.activeElement).toBe(button);
+
+  // Immediate keyboard retry succeeds and transfers focus to the replacement link.
+  await user.keyboard("{Enter}");
+  const link = await screen.findByRole("link", { name: "See your bag" });
+  expect(importDemoBags).toHaveBeenCalledTimes(2);
+  expect(alert.textContent).toBe("");
+  expect(alert.classList.contains("sr-only")).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(link));
 });

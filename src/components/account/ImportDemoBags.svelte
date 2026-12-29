@@ -7,7 +7,9 @@
     loadAddedBags,
     missedPhotosMessage,
   } from "../../lib/demo-import-client";
+  import { focusAfterTick } from "../../lib/focus";
   import { plural } from "../../lib/ui";
+  import LiveStatus from "../LiveStatus.svelte";
   import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
   let found = $state.raw<AddedBags | null>(null);
@@ -15,6 +17,8 @@
   let error = $state("");
   let copied = $state(0);
   let done = $state(false);
+  let controls = $state<HTMLDivElement>();
+  let doneLink = $state<HTMLAnchorElement>();
 
   onMount(async () => {
     const bags = await loadAddedBags();
@@ -22,6 +26,12 @@
   });
 
   const count = $derived(found?.bags.length ?? 0);
+  const doneMessage = $derived(
+    done
+      ? `${plural(copied, "demo bag")} from this browser ${copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.`
+      : "",
+  );
+  const statusMessage = $derived(done ? doneMessage : progress);
 
   async function importBags() {
     if (!found || progress) return;
@@ -33,10 +43,14 @@
       error = outcome.error;
       return;
     }
+    const shouldFocusDone = !!controls?.contains(document.activeElement);
     copied = outcome.count;
     done = true;
     if (outcome.missed) {
       error = missedPhotosMessage(outcome.missed);
+    }
+    if (shouldFocusDone) {
+      await focusAfterTick(() => doneLink);
     }
   }
 </script>
@@ -47,22 +61,28 @@
       <div class="settings-row-text">
         <span class="settings-row-title">Import demo bags</span>
         {#if done}
-          <span class="settings-row-hint" role="status">{plural(copied, "demo bag")} from this browser {copied === 1 ? "is" : "are"} now in your account. Any that were already there were left as is.</span>
+          <span class="settings-row-hint">{doneMessage}</span>
         {:else}
           <span class="settings-row-hint">Found {plural(count, "bag")} you added in the demo in this browser. {DEMO_IMPORT_EXCLUDED_NOTE}</span>
           <DemoBagPreviewList bags={found.bags} class="mt-1.5 text-label" />
         {/if}
       </div>
-      <div class="settings-row-control">
+      <div bind:this={controls} class="settings-row-control">
         {#if done}
-          <a class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
+          <a bind:this={doneLink} class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
         {:else}
-          <button type="button" class="btn btn-quiet" onclick={importBags} disabled={!!progress}>
+          <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
             {progress || `Import ${plural(count, "bag")}`}
           </button>
         {/if}
       </div>
     </div>
   </div>
-  {#if error}<p class="note note-error mt-3" role="alert">{error}</p>{/if}
+  <LiveStatus message={statusMessage} politeness="status" debounce={done ? 0 : 250} />
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility={error ? "visible" : "sr-only"}
+    class={error ? "block note note-error mt-3" : ""}
+  />
 {/if}

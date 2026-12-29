@@ -27,14 +27,17 @@
   } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
+  import { announceInRegion } from "../lib/live-region";
   import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import Queue from "../views/Queue.svelte";
+  import LiveStatus from "../components/LiveStatus.svelte";
   import AppHeader from "../components/nav/AppHeader.svelte";
   import TabBar from "../components/nav/TabBar.svelte";
   import VersionFooter from "../components/nav/VersionFooter.svelte";
   import SettingsNav from "../components/nav/SettingsNav.svelte";
   import { hidesTabBar, mainClass } from "../components/nav/links";
   import { currentPath, initAppNav } from "../scripts/app-nav";
+  import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
@@ -218,6 +221,12 @@
               : null;
           focusElement(spendControl ?? hashTarget ?? mainEl);
         }
+      } else {
+        const message =
+          document.querySelector("[data-history-results]")?.getAttribute("data-history-summary")?.trim() ||
+          document.querySelector("[data-history-count]")?.textContent?.trim() ||
+          "";
+        announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       }
       flushQueuedToast();
     } catch (e) {
@@ -255,7 +264,10 @@
       console.error(e);
       dispose();
       dispose = () => {};
-      previewing = false;
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t open the demo. Try refreshing the page. If it keeps happening, check that browser storage is enabled.";
     }
   }
@@ -293,6 +305,7 @@
   }
   onMount(() => {
     const disposeNav = initAppNav();
+    const disposeSheets = initMobileSheets();
     const disposeToasts = initToastHost();
     const resetButton = document.querySelector<HTMLButtonElement>("[data-demo-reset]")!;
     resetButton.addEventListener("click", restart);
@@ -316,12 +329,15 @@
         await render();
         if (screenData && !error) startPreload();
       })
-      .catch((e) => {
+      .catch(async (e) => {
         console.error(e);
         if (disposed) return;
         dispose();
         dispose = () => {};
-        previewing = false;
+        if (previewing) {
+          previewing = false;
+          await tick();
+        }
         error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
@@ -341,6 +357,7 @@
       cancelPreload();
       dispose();
       disposeNav();
+      disposeSheets();
       disposeToasts();
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
@@ -349,6 +366,7 @@
   });
   async function restart() {
     if (!confirm("Reset the demo? This clears your changes and photos in this browser.")) return;
+    error = "";
     try {
       if (store) await store.restart();
       else await reset();
@@ -357,11 +375,12 @@
       for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
       history.replaceState(null, "", "/demo");
       if (!store) location.reload();
-      else {
-        error = "";
-        await render(true);
-      }
+      else await render(true);
     } catch {
+      if (previewing) {
+        previewing = false;
+        await tick();
+      }
       error = "Couldn’t reset the demo. Try refreshing the page, or check your browser’s storage settings.";
     }
   }
@@ -369,12 +388,19 @@
 
 <AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
-  {#if error}
-    <div role="alert" class="my-6 max-w-md space-y-3">
-      <p class="m-0 text-body text-ink">{error}</p>
+  <div class={error ? "my-6 max-w-md space-y-3" : undefined}>
+    <LiveStatus
+      message={error}
+      politeness="alert"
+      visibility={error ? "visible" : "sr-only"}
+      class={error ? "block m-0 text-body text-ink" : ""}
+    />
+    {#if error}
       <button type="button" class="btn btn-small btn-quiet" onclick={() => location.reload()}>Refresh page</button>
-    </div>
-  {:else if screenData}
+    {/if}
+  </div>
+  {#if !error}
+    {#if screenData}
     {#key screenData.page.view === "History" ? "History" : screenData.page}
       {const page = $derived(screenData.page)}
       {#if page.view === "Queue"}<Queue data={page.data} search={screenData.search} />
@@ -414,6 +440,7 @@
       {/if}
     {/key}
   {:else}<p role="status">Opening the demo…</p>{/if}
+  {/if}
 </main>
 {#if screenData || error}<VersionFooter path={navPath} />{/if}
 {#if !hideTabBar}<TabBar path={navPath} />{/if}

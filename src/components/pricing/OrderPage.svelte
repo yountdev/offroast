@@ -12,6 +12,7 @@
   import DateInput from "../DateInput.svelte";
   import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
   const errorId = "order-error";
@@ -122,12 +123,14 @@
   }
 
   function closeEdit() {
+    if (busy) return;
     confirmDiscard = false;
     editing = false;
     void restoreFocus(() => editOrderBtn);
   }
 
   function cancelEdit() {
+    if (busy) return;
     if (dirty && !confirmDiscard) {
       confirmDiscard = true;
       confirmDelete = false;
@@ -138,24 +141,27 @@
   }
 
   function dismissDiscard() {
+    if (busy) return;
     confirmDiscard = false;
     void restoreFocus(() => cancelBtn);
   }
 
   function startDelete() {
+    if (busy) return;
     confirmDiscard = false;
     confirmDelete = true;
     void focusAfterTick(() => keepDeleteBtn);
   }
 
   function cancelDelete() {
+    if (busy) return;
     confirmDelete = false;
     void restoreFocus(() => deleteOrderBtn);
   }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (!currentOrder) return;
+    if (!currentOrder || busy) return;
     const fail = (field: string, message: string) => {
       invalid = field;
       error = message;
@@ -170,6 +176,7 @@
     if (bad >= 0) return fail(fields[bad], `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`);
     const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
     if (parts) return fail("shipping", parts);
+    const selectHadFocus = document.activeElement === attachSelect;
     busy = true;
     error = "";
     invalid = null;
@@ -185,18 +192,27 @@
       note: draft.note,
     });
     busy = false;
-    if (res.error) return void (error = res.error.message);
+    if (res.error) {
+      error = res.error.message;
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      return;
+    }
     confirmDiscard = false;
     allowUnload = true;
     reloadWithToast({ message: "Order saved." });
   }
 
   async function remove() {
-    if (!currentOrder) return;
+    if (!currentOrder || busy) return;
+    const selectHadFocus = document.activeElement === attachSelect;
     busy = true;
     const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
     busy = false;
-    if (res.error) return void (error = res.error.message);
+    if (res.error) {
+      error = res.error.message;
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
+      return;
+    }
     confirmDiscard = false;
     allowUnload = true;
     queueToast({ message: "Order deleted. Its bags no longer have a price." });
@@ -206,12 +222,14 @@
   async function unlinkBag(bag: OrderView["bags"][number]) {
     if (!currentOrder || bagBusy || busy) return;
     const index = currentOrder.bags.findIndex((b) => b.id === bag.id);
+    const selectHadFocus = document.activeElement === attachSelect;
     bagBusy = true;
     bagError = "";
     const res = await actions.bags.update({ id: bag.id, order: { kind: "none" }, item_cents: null });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -239,12 +257,14 @@
     const bagId = Number(selectedBagId);
     if (!currentOrder || !Number.isInteger(bagId) || bagId <= 0 || bagBusy || busy) return;
     const picked = availableBags.find((b) => b.id === bagId);
+    const selectHadFocus = document.activeElement === attachSelect;
     bagBusy = true;
     bagError = "";
     const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: null });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
+      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(() => attachSelect, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -285,7 +305,7 @@
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
       {:else}
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="w-full border-collapse text-ui">
             <thead>
               <tr class="text-left text-label text-muted">
@@ -312,7 +332,7 @@
                     {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents)}
                   </td>
                   <td class="px-5 py-2.5 text-right">
-                    <RowActionButton label="Unlink" context={bag.name} data-unlink={bag.id} disabled={busy || bagBusy} onclick={() => unlinkBag(bag)} />
+                    <RowActionButton label="Unlink" context={bag.name} data-unlink={bag.id} aria-disabled={busy || bagBusy || undefined} onclick={() => unlinkBag(bag)} />
                   </td>
                 </tr>{/each}
               {#if currentOrder.missing > 0}<tr class="border-t border-dashed border-line text-muted">
@@ -330,7 +350,12 @@
           </table>
         </div>
       {/if}
-      {#if bagError}<p class="note note-error mx-5 mb-3" role="alert">{bagError}</p>{/if}
+      <LiveStatus
+        message={bagError}
+        politeness="alert"
+        visibility="visible"
+        class="note note-error mx-5 mb-3 block empty:hidden"
+      />
       {#if currentOrder.missing > 0 || !currentOrder.box}<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <a bind:this={addBagLink} href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
           {#if availableBags.length > 0}
@@ -349,7 +374,7 @@
                   </option>
                 {/each}
               </select>
-              <button type="button" class="btn btn-small btn-quiet" disabled={busy || bagBusy || !selectedBagId} onclick={attachBag}>Attach</button>
+              <button type="button" class="btn btn-small btn-quiet" aria-disabled={busy || bagBusy || !selectedBagId || undefined} onclick={attachBag}>Attach</button>
             </div>
           {/if}
         </div>{/if}
@@ -404,18 +429,18 @@
             />
           {:else}
             <div class="flex gap-2">
-              <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
-              <button bind:this={cancelBtn} type="button" class="btn btn-quiet" disabled={busy} onclick={cancelEdit}>Cancel</button>
+              <button type="submit" class="btn" aria-disabled={busy || undefined}>{busy ? "Saving…" : "Save order"}</button>
+              <button bind:this={cancelBtn} type="button" class="btn btn-quiet" aria-disabled={busy || undefined} onclick={cancelEdit}>Cancel</button>
             </div>
           {/if}
           {#if confirmDelete}
             <span class="flex items-center gap-2 font-ui text-ui">
               Delete this order?
-              <button type="button" class="btn btn-danger" disabled={busy} onclick={remove}>Delete</button>
-              <button bind:this={keepDeleteBtn} type="button" class="btn btn-quiet" onclick={cancelDelete}>Keep</button>
+              <button type="button" class="btn btn-danger" aria-disabled={busy || undefined} onclick={remove}>Delete</button>
+              <button bind:this={keepDeleteBtn} type="button" class="btn btn-quiet" aria-disabled={busy || undefined} onclick={cancelDelete}>Keep</button>
             </span>
           {:else}
-            <button bind:this={deleteOrderBtn} type="button" class="btn btn-danger" disabled={busy} onclick={startDelete}>Delete order</button>
+            <button bind:this={deleteOrderBtn} type="button" class="btn btn-danger" aria-disabled={busy || undefined} onclick={startDelete}>Delete order</button>
           {/if}
         </div>
       </form>

@@ -2,7 +2,7 @@
   import { actions, demo, route } from "../lib/client";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import { guardUnsavedChanges } from "../lib/unsaved";
@@ -144,8 +144,26 @@
   }
 
   function perform(action: PendingDiscard) {
-    if (action.kind === "toggle") applyToggle(action.row);
-    else applyToggleGroup(action.family);
+    if (action.kind === "toggle") {
+      applyToggle(action.row);
+      if (expanded === action.row.id) {
+        void focusFirstAfterTick(() => panelEl?.querySelector<HTMLElement>(`#edit-${action.row.id}`));
+      } else {
+        void restoreFocus(
+          () => panelEl?.querySelector<HTMLElement>(`[data-row-toggle="${action.row.id}"]`),
+          () =>
+            panelEl?.querySelector<HTMLElement>(`#family-${groupKey(action.row.family)} button`) ??
+            firstFocusable(toolbarEl) ??
+            emptyEl,
+        );
+      }
+    } else {
+      applyToggleGroup(action.family);
+      void restoreFocus(
+        () => panelEl?.querySelector<HTMLElement>(`#family-${groupKey(action.family)} button`),
+        () => firstFocusable(toolbarEl) ?? emptyEl,
+      );
+    }
   }
 
   $effect(() => guardUnsavedChanges(() => renameDirty));
