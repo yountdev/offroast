@@ -351,8 +351,13 @@
     const refresh = () => {
       if (canLeaveDemo()) void render();
     };
+    const wide = window.matchMedia?.("(min-width: 48rem)");
+    const widen = (event: MediaQueryListEvent) => {
+      if (event.matches && store && screenData?.path === "/settings") void render();
+    };
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
+    wide?.addEventListener?.("change", widen);
     return () => {
       disposed = true;
       version++;
@@ -364,6 +369,7 @@
       resetButton.removeEventListener("click", restart);
       window.removeEventListener("hashchange", change);
       window.removeEventListener("demo-refresh", refresh);
+      wide?.removeEventListener?.("change", widen);
     };
   });
   async function restart() {
