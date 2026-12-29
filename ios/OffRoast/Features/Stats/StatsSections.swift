@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The website's Stats page, section by section. Spending is left to price tracking.
 struct StatsSections: View {
-    nonisolated enum Anchor: Hashable { case roasters, coffees, flavors }
+    enum Part { case overview, coffee, flavors }
 
     @Environment(BagStore.self) private var store
     @Environment(\.accent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
     let stats: BagStats
+    let part: Part
     @Binding var route: StatsRoute?
 
     @AppStorage("statsBars.state") private var stateBars = false
@@ -22,12 +23,21 @@ struct StatsSections: View {
 
     var body: some View {
         Group {
-            opening
-            bagsOnHand
-            if store.stats?.settings.showRoastLevel ?? true { roastLevel }
-            roasters
-            coffees
-            flavors
+            switch part {
+            case .overview:
+                opening
+                bagsOnHand
+                if store.stats?.settings.showRoastLevel ?? true { roastLevel }
+            case .coffee:
+                roasters
+                coffees
+            case .flavors:
+                flavors
+                if stats.noteCount == 0 {
+                    Text("Add tasting notes to your bags to see their flavors here.")
+                        .foregroundStyle(Color.inkMuted)
+                }
+            }
         }
         .warmRows()
     }
@@ -128,15 +138,13 @@ struct StatsSections: View {
         let isExpanded = expanded.contains("roasters")
         Section(titled: "Roasters", count: stats.roasters.count { $0.roasterID != nil }) {
             legend
-                .id(Anchor.roasters)
-            ForEach(isExpanded ? shown + hidden : shown) { roaster in
+            // The first few, as in the lists below, so Origins isn't a long scroll away.
+            ForEach(isExpanded ? shown + hidden : Array(shown.prefix(Self.limit))) { roaster in
                 link(roaster.roasterID.map { .roaster($0) }, title: roaster.name) { roasterRow(roaster, max: max) }
             }
-            if !hidden.isEmpty {
-                let bags = hidden.reduce(0) { $0 + $1.total }
-                let what = hidden.count == 1 ? String(localized: "1 More Roaster") : String(localized: "\(hidden.count) More Roasters")
-                let size = Self.bagCount(bags)
-                disclosure("roasters", show: "Show \(what) (\(size))", hide: "Hide \(what) (\(size))")
+            let more = stats.roasters.count - min(shown.count, Self.limit)
+            if more > 0 {
+                disclosure("roasters", show: "Show \(more) More", hide: "Hide \(more) More")
             }
         }
     }
@@ -166,8 +174,7 @@ struct StatsSections: View {
 
     @ViewBuilder private var coffees: some View {
         rankedSection(
-            "Origins", items: stats.origins, one: "origin", many: "origins", showsBars: $originBars,
-            anchor: .coffees)
+            "Origins", items: stats.origins, one: "origin", many: "origins", showsBars: $originBars)
         rankedSection(
             "Processes", items: stats.processes, one: "process", many: "processes", showsBars: $processBars,
             bagTotal: stats.processingBagCount, note: "A bag with two processes counts in both.")
@@ -177,24 +184,20 @@ struct StatsSections: View {
     /// A list of names with their bags, the top ones first. With `showsBars` it can also be a donut of the top five.
     private func rankedSection(
         _ title: LocalizedStringResource, items: [BagStats.Item], one: String, many: String,
-        showsBars: Binding<Bool>? = nil, bagTotal: Int? = nil, note: LocalizedStringResource? = nil, anchor: Anchor? = nil
+        showsBars: Binding<Bool>? = nil, bagTotal: Int? = nil, note: LocalizedStringResource? = nil
     ) -> some View {
         let key = String(localized: title)
         let max = items.first?.bags ?? 1
         let isDonut = showsBars?.wrappedValue == false && !items.isEmpty
-        // Jumps scroll to the section's first row.
-        let first = anchor.map(AnyHashable.init) ?? AnyHashable(key)
         return Section {
             if items.isEmpty {
                 Text("No data yet.")
                     .brandFont(.body)
                     .foregroundStyle(Color.inkMuted)
-                    .id(first)
             } else if isDonut {
                 let slices = rankSlices(items, one: one, many: many)
                 let total = bagTotal ?? slices.reduce(0) { $0 + $1.count }
                 StatsDonut(slices: slices, center: total, unit: total == 1 ? "bag" : "bags")
-                    .id(first)
                 ForEach(slices) { slice in
                     if let filter = slice.filter {
                         link(filter, title: slice.label) { legendRow(slice, of: total) }
@@ -209,7 +212,6 @@ struct StatsSections: View {
                     link(item.filter, title: item.label) {
                         barRow(item.label, count: item.bags, max: max, color: Color(uiColor: .systemGray2))
                     }
-                    .id(item.id == items.first?.id ? first : AnyHashable(item.id))
                 }
                 if items.count > Self.limit {
                     let more = items.count - Self.limit
@@ -253,7 +255,6 @@ struct StatsSections: View {
                     familyRow(name, key: key) {
                         barLine(name, count: family.bags, parts: [(family.bags, family.family.barColor)], max: max)
                     }
-                    .id(family.id == stats.families.first?.id ? AnyHashable(Anchor.flavors) : AnyHashable(family.id))
                     if expanded.contains(key) {
                         noteCloud(family.notes, family: family.family) {
                             Button("Show Bags") { route = .bags(.family(family.family), title: name) }
@@ -266,7 +267,6 @@ struct StatsSections: View {
                             .brandFont(.subheadline)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .id(stats.families.isEmpty ? AnyHashable(Anchor.flavors) : AnyHashable("unassigned"))
                     if expanded.contains("unassigned") {
                         noteCloud(stats.unassignedNotes, family: nil) {
                             Button("Assign in Settings") { route = .noteSettings }

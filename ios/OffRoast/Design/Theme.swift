@@ -86,15 +86,16 @@ struct StateChip: View {
     }
 }
 
+/// Marks a list row whose bag has doses in the freezer.
 struct DosesChip: View {
     var body: some View {
-        Label("Doses", systemImage: "testtube.2")
-            .brandFont(.subheadline, weight: .semibold)
+        Text("Doses frozen")
+            .brandFont(.caption2, weight: .semibold)
             .foregroundStyle(BagState.frozen.tone.foreground)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
             .background(BagState.frozen.tone.background, in: .rect(cornerRadius: 4))
-            .accessibilityLabel("Frozen as doses")
+            .lineLimit(1)
     }
 }
 

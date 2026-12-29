@@ -483,10 +483,7 @@ private struct BagHeadline: View {
                         .foregroundStyle(Color.inkMuted)
                 }
                 if bag.dosesFrozen {
-                    Image(systemName: "testtube.2")
-                        .font(.caption)
-                        .foregroundStyle(BagState.frozen.tone.foreground)
-                        .accessibilityLabel("Frozen as doses")
+                    DosesChip()
                 }
                 if bag.caffeine != .regular {
                     Text(bag.caffeine.title)

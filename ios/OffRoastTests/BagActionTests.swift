@@ -15,7 +15,7 @@ struct BagActionTests {
     }
 
     @Test func frozenDosesOfferThawingThem() {
-        #expect(BagAction.available(for: .open, dosesFrozen: true) == [.thawDoses, .finish, .delete])
+        #expect(BagAction.available(for: .open, dosesFrozen: true) == [.finish, .thawDoses, .delete])
     }
 
     @Test func deleteIsLastAndDestructive() {

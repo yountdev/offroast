@@ -29,6 +29,9 @@ struct BagDetailView: View {
                         Divider()
                         facts
                         RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
+                        if let since = bag.dosesSince {
+                            dosesBand(since: since)
+                        }
                         if let primary {
                             Button {
                                 bagAction(primary, bag)
@@ -96,6 +99,38 @@ struct BagDetailView: View {
         .onChange(of: notes) { _, notes in store.cacheNotes(notes, for: initial.id) }
     }
 
+    /// The website's band for doses in the freezer. The bag itself stays open, so Finish stays the main button.
+    private func dosesBand(since: String) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        let tone = BagState.frozen.tone
+        return layout {
+            Image(systemName: "testtube.2")
+                .foregroundStyle(tone.foreground)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Doses in the Freezer")
+                    .brandFont(.subheadline, weight: .semibold)
+                Text(Self.parseDate(since).map(Calendar.current.isDateInToday) == true
+                     ? "Since today" : "Since \(shortDate(since) ?? since)")
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button("Thaw") { bagAction(.thawDoses, bag) }
+                .brandFont(.subheadline, weight: .semibold)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(.purple)
+                .accessibilityLabel("Thaw Doses")
+                .accessibilityIdentifier("thaw-doses")
+        }
+        .padding(12)
+        .background(tone.background, in: .rect(cornerRadius: 14))
+    }
+
     private var header: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -112,13 +147,8 @@ struct BagDetailView: View {
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)
                 }
-                HStack(spacing: 6) {
-                    StateChip(state: bag.state)
-                    if bag.dosesFrozen {
-                        DosesChip()
-                    }
-                }
-                .padding(.top, 2)
+                StateChip(state: bag.state)
+                    .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

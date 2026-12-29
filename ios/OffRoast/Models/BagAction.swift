@@ -10,7 +10,7 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
     static func available(for state: BagState, dosesFrozen: Bool = false) -> [BagAction] {
         switch state {
         case .sealed: [.open, .freeze, .finish, .delete]
-        case .open where dosesFrozen: [.thawDoses, .finish, .delete]
+        case .open where dosesFrozen: [.finish, .thawDoses, .delete]
         case .open: [.finish, .freeze, .freezeDoses, .seal, .delete]
         case .frozen: [.thaw, .delete]
         case .empty: [.putBack, .seal, .delete]

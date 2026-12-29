@@ -1,30 +1,36 @@
 import SwiftUI
 
-/// The Stats tab: what's on hand and how long it lasts, the last 30 days, and the website's Stats page:
+/// The Stats tab, split into parts: what's on hand and how long it lasts, the last 30 days, and the website's Stats page:
 /// opening and finishing, bags on hand, roast level, roasters, coffees and flavors.
 struct StatsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
-    @State private var jump: StatsSections.Anchor?
+    @State private var part = Part.overview
+
+    private enum Part: Hashable { case overview, coffee, flavors, spending }
 
     private var onHand: [Bag] { store.bags.filter(\.isOnHand) }
 
     var body: some View {
         let stats = BagStats(bags: store.bags)
-        ScrollViewReader { proxy in
-            List {
-                // Zeros before the first load would read as an empty pantry.
-                if store.hasLoaded, !store.bags.isEmpty {
+        List {
+            // Zeros before the first load would read as an empty pantry.
+            if store.hasLoaded, !store.bags.isEmpty {
+                parts
+                switch shownPart {
+                case .overview:
+                    RewindPrompt().warmRows()
                     summary
-                    StatsSections(stats: stats, route: $route)
+                    StatsSections(stats: stats, part: .overview, route: $route)
+                case .coffee:
+                    StatsSections(stats: stats, part: .coffee, route: $route)
+                case .flavors:
+                    StatsSections(stats: stats, part: .flavors, route: $route)
+                case .spending:
+                    SpendSections().warmRows()
                 }
-            }
-            .onChange(of: jump) { _, anchor in
-                guard let anchor else { return }
-                withAnimation { proxy.scrollTo(anchor, anchor: .top) }
-                jump = nil
             }
         }
         .listSectionSpacing(.compact)
@@ -52,29 +58,34 @@ struct StatsView: View {
         }
         .navigationTitle("Stats")
         .toolbarTitleDisplayMode(.large)
-        .toolbar {
-            if store.hasLoaded, !store.bags.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu("Sections", systemImage: "list.bullet") {
-                        Button("Roasters") { jump = .roasters }
-                        Button("Coffees") { jump = .coffees }
-                        if !stats.families.isEmpty || !stats.unassignedNotes.isEmpty {
-                            Button("Flavors") { jump = .flavors }
-                        }
-                    }
-                }
-            }
-        }
         .navigationDestination(for: StatsRoute.self) { destination($0) }
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .offersRewind()
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client)
             } catch {
                 session.handle(error)
             }
+        }
+    }
+
+    /// Turning price tracking off takes the Spending part with it.
+    private var shownPart: Part { part == .spending && !store.tracksPrices ? .overview : part }
+
+    private var parts: some View {
+        Section {
+            Picker("Show", selection: $part) {
+                Text("Overview").tag(Part.overview)
+                Text("Coffee").tag(Part.coffee)
+                Text("Flavors").tag(Part.flavors)
+                if store.tracksPrices {
+                    Text("Spending").tag(Part.spending)
+                }
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -121,10 +132,8 @@ struct StatsView: View {
             } header: {
                 SectionTitle(title: "Last 30 Days")
             } footer: {
-                SectionNote(store.bags.count == 1 ? "Everything below covers your 1 bag, all time." : "Everything below covers all \(store.bags.count) bags, all time.")
+                SectionNote(store.bags.count == 1 ? "Everything else covers your 1 bag, all time." : "Everything else covers all \(store.bags.count) bags, all time.")
             }
-
-            SpendSections()
         }
         .warmRows()
     }

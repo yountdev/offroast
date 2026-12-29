@@ -258,6 +258,8 @@ private struct GeneralSettingsView: View {
                     SectionNote("Shared with the website.")
                 }
             }
+
+            RewindPrompt(isDismissable: false)
         } else {
             Section {
                 if let loadError {

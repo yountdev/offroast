@@ -3,7 +3,6 @@ import SwiftUI
 /// When a bag was roasted, opened, frozen, thawed and finished, like the website's History. Tap an entry to correct it.
 struct BagHistorySection: View {
     let bag: Bag
-    @ScaledMetric(relativeTo: .subheadline) private var chipColumn = 80
     @State private var editing: HistoryEntry?
 
     private var entries: [HistoryEntry] {
@@ -78,9 +77,6 @@ struct BagHistorySection: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(entry.tone.background, in: .rect(cornerRadius: 4))
-                // One column for the chips, centered in it as on the website. At large text the rows
-                // stack, so the chip lines up with the dates instead.
-                .frame(minWidth: typeSize.isAccessibilitySize ? nil : chipColumn)
         }
         .contentShape(.rect)
     }
