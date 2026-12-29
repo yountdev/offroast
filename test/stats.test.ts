@@ -223,13 +223,17 @@ describe("loadStats SQL aggregates", () => {
     expect(queries.some((sql) => /\bSELECT\s+bt\.bag_id\b/i.test(sql))).toBe(false);
     expect(queries.some((sql) => /\bstate_before\b/.test(sql))).toBe(false);
     expect(queries.some((sql) => /sum\(amount_g\)/i.test(sql))).toBe(false);
-    // Varietal and tasting_note queries must only be aggregate GROUP BY queries, never raw per-bag rows.
-    for (const sql of queries.filter((q) => /varietal|tasting_note/.test(q))) {
-      expect(sql).toMatch(/\bGROUP BY\b/i);
+    // Varietal and tasting_note queries must only aggregate bag_tags via scalar subqueries, never raw per-bag rows.
+    const tagQueries = queries.filter((q) => /varietal|tasting_note/.test(q));
+    expect(tagQueries).toHaveLength(1);
+    for (const sql of tagQueries) {
+      expect(sql).toMatch(/\bcount\(\*\)/i);
+      expect(sql).toMatch(/\bgroup_concat\(bt\.bag_id\)/i);
+      expect(sql).not.toMatch(/\bGROUP BY\b/i);
     }
-    // Consolidated batch: one bags scan and one tags JOIN bag_tags scan.
+    // Consolidated batch: one bags scan and one tags query aggregating bag_tags.
     expect(queries.filter((sql) => /\bFROM bags\b/i.test(sql))).toHaveLength(1);
-    expect(queries.filter((sql) => /\bJOIN bag_tags\b/i.test(sql))).toHaveLength(1);
+    expect(queries.filter((sql) => /\bFROM bag_tags\b[\s\S]*\bFROM tags\b/i.test(sql))).toHaveLength(1);
   });
 
   it("counts distinct bags per flavor family, merges spellings, and isolates stats across users", async () => {
