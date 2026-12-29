@@ -6,6 +6,7 @@
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
+  import DiscardConfirm from "../DiscardConfirm.svelte";
   import LiveStatus from "../LiveStatus.svelte";
 
   let { email, timeZone }: { email: string; timeZone: string } = $props();
@@ -234,24 +235,14 @@
         {/if}
         {#if status}<p class="note text-ui text-muted" role="status">{status}</p>{/if}
         {#if pendingStep}
-          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <div
-            class="flex flex-wrap items-center gap-2 font-ui text-ui"
-            role="group"
-            aria-labelledby="profile-discard-label"
-            onkeydown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                dismissDiscard();
-              }
-            }}
-          >
-            <span id="profile-discard-label" class="text-muted">
-              {step === "code" ? "Discard this verification code?" : "Discard unsaved changes?"}
-            </span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busy !== null} onclick={confirmDiscard}>Discard</button>
-            <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy !== null} onclick={dismissDiscard}>Keep editing</button>
-          </div>
+          <DiscardConfirm
+            labelId="profile-discard-label"
+            message={step === "code" ? "Discard this verification code?" : "Discard unsaved changes?"}
+            disabled={busy !== null}
+            onDiscard={confirmDiscard}
+            onKeepEditing={dismissDiscard}
+            bind:keepEditingBtn
+          />
         {:else}
           <div class="flex flex-wrap gap-2">
             <button class="btn" type="submit" disabled={busy !== null}>

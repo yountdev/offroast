@@ -10,6 +10,7 @@
   import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
   import DateInput from "../DateInput.svelte";
+  import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
@@ -394,22 +395,13 @@
         <FormError id={errorId} message={error} />
         <div class="flex flex-wrap items-center justify-between gap-3">
           {#if confirmDiscard}
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-            <div
-              class="flex flex-wrap items-center gap-2 font-ui text-ui"
-              role="group"
-              aria-labelledby="order-discard-label"
-              onkeydown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  dismissDiscard();
-                }
-              }}
-            >
-              <span id="order-discard-label" class="text-muted">Discard unsaved changes?</span>
-              <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={closeEdit}>Discard</button>
-              <button bind:this={keepEditingBtn} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={dismissDiscard}>Keep editing</button>
-            </div>
+            <DiscardConfirm
+              labelId="order-discard-label"
+              disabled={busy}
+              onDiscard={closeEdit}
+              onKeepEditing={dismissDiscard}
+              bind:keepEditingBtn
+            />
           {:else}
             <div class="flex gap-2">
               <button type="submit" class="btn" disabled={busy}>{busy ? "Saving…" : "Save order"}</button>
