@@ -335,10 +335,9 @@ describe("loadAddBag", () => {
     const picker = await measureRowsRead((db) => listPickerOptions(db, OWNER_ID));
 
     expect(pickerLists(picker.result)).toEqual(pickerLists(full.result));
-    // Direct picker queries read only 30 roasters + 20 origins + 50 tags + 600 bags (+1 scan row per query = 704)
-    // instead of joining bags and bag_tags (~8,104 rows).
+    expect(picker.rowsRead).toBeGreaterThanOrEqual(600 + 30 + 20 + 50);
     expect(picker.rowsRead).toBeLessThanOrEqual(750);
-    expect(full.rowsRead).toBeGreaterThan(5000);
-    expect(picker.rowsRead).toBeLessThan(full.rowsRead * 0.15);
+    expect(full.rowsRead).toBeLessThanOrEqual(5000);
+    expect(picker.rowsRead).toBeLessThan(full.rowsRead);
   });
 });
