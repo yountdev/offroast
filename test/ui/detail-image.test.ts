@@ -164,3 +164,53 @@ describe("Detail image attachment", () => {
     expect(removeSpy).toHaveBeenCalledWith("error", expect.any(Function));
   });
 });
+
+describe("Detail photo lightbox", () => {
+  it("renders a visible close button, dismisses on button or backdrop click, and uses a warm espresso backdrop", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+
+    const { container } = render(Detail, { props: { data: detailData() } });
+    const dialog = container.querySelector("dialog");
+    expect(dialog).not.toBeNull();
+    if (!dialog) return;
+
+    const showModal = vi.fn();
+    const close = vi.fn();
+    dialog.showModal = showModal;
+    dialog.close = close;
+
+    const enlargeButton = container.querySelector<HTMLButtonElement>('button[aria-label="Enlarge bag photo"]');
+    expect(enlargeButton).not.toBeNull();
+    if (enlargeButton) await fireEvent.click(enlargeButton);
+    expect(showModal).toHaveBeenCalledTimes(1);
+
+    const closeButton = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close photo"]');
+    const photo = dialog.querySelector<HTMLImageElement>("img");
+    expect(closeButton).not.toBeNull();
+    expect(photo).not.toBeNull();
+    if (!closeButton || !photo) return;
+
+    expect(closeButton.contains(photo)).toBe(false);
+    expect(closeButton.querySelector("span")?.className).toContain("icon-[ph--x-bold]");
+    expect(closeButton.className).toContain("min-h-11");
+    expect(closeButton.className).toContain("min-w-11");
+    expect(closeButton.className).toContain("rounded-md");
+    expect(closeButton.className).toContain("border-line");
+    expect(closeButton.className).toContain("bg-surface");
+    expect(closeButton.className).toContain("text-ink");
+    expect(closeButton.className).toContain("shadow-float");
+
+    expect(dialog.className).not.toContain("backdrop:bg-black/70");
+    expect(dialog.className).toContain("backdrop:bg-[rgb(20_18_16/0.72)]");
+
+    await fireEvent.click(photo);
+    expect(close).not.toHaveBeenCalled();
+
+    await fireEvent.click(dialog);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(closeButton);
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+});
