@@ -112,6 +112,7 @@
   let confirmDiscard = $state(false);
   let confirmClearDraft = $state(false);
   let freezeOnArrival = $state(false);
+  const ROAST_DATE_WARNING = "Without a roast date, Off Roast can’t count how long this bag has rested.";
   let askRoastDate = $state(false);
   let skipRoastDate = false;
   let pendingAddAnother = false;
@@ -1067,6 +1068,7 @@
                   values.roast_date = "";
                   askRoastDate = false;
                   clearFieldError("roast_date");
+                  void focusAfterTick(() => roastDateInput);
                 }}
               >
                 Clear
@@ -1074,9 +1076,13 @@
             {/if}
           </div>
         {/if}
+        <LiveStatus
+          message={askRoastDate && !values.roast_date ? ROAST_DATE_WARNING : ""}
+          politeness="status"
+        />
         {#if askRoastDate && !values.roast_date}
-          <div id={`${formId}-roast-date-ask`} class="grid gap-2 rounded-md border border-line bg-sunken p-3 font-ui" role="alert">
-            <p class="m-0 text-ui text-ink">Without a roast date, Off Roast can’t count how long this bag has rested.</p>
+          <div class="grid gap-2 rounded-md border border-line bg-sunken p-3 font-ui">
+            <p id={`${formId}-roast-date-ask`} class="m-0 text-ui text-ink">{ROAST_DATE_WARNING}</p>
             <div class="flex flex-wrap gap-2">
               <button type="button" class="btn btn-small" onclick={addRoastDate}>Add date</button>
               <button type="button" class="btn btn-small btn-quiet" onclick={saveWithoutDate}>Save anyway</button>
