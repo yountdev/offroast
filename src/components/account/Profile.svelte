@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import FieldStatus from "../FieldStatus.svelte";
   import { actions, refresh } from "../../lib/client";
-  import { withRecentSignIn } from "../../lib/confirm-identity";
+  import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";

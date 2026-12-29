@@ -14,7 +14,7 @@ vi.mock("../../src/lib/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/lib/client")>();
   return { ...actual, ...client };
 });
-vi.mock("../../src/lib/confirm-identity", () => ({
+vi.mock("../../src/lib/confirm-identity.svelte", () => ({
   withRecentSignIn: (work: () => unknown) => work(),
 }));
 

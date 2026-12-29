@@ -6,7 +6,7 @@ import Passkeys from "../../src/components/Passkeys.svelte";
 import ConfirmIdentity from "../../src/components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 import Profile from "../../src/components/account/Profile.svelte";
-import * as confirmIdentity from "../../src/lib/confirm-identity";
+import * as confirmIdentity from "../../src/lib/confirm-identity.svelte";
 import { actions } from "../helpers/astro-actions";
 
 vi.mock("@simplewebauthn/browser", () => ({

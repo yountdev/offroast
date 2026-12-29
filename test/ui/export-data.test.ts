@@ -16,7 +16,7 @@ vi.mock("astro:actions", () => ({
   },
 }));
 
-vi.mock("../../src/lib/confirm-identity", () => ({
+vi.mock("../../src/lib/confirm-identity.svelte", () => ({
   withRecentSignIn: (work: () => unknown) => work(),
 }));
 

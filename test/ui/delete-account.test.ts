@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const remove = vi.hoisted(() => vi.fn());
 vi.mock("astro:actions", () => ({ actions: { account: { delete: remove } } }));
-vi.mock("../../src/lib/confirm-identity", () => ({ withRecentSignIn: (work: () => unknown) => work() }));
+vi.mock("../../src/lib/confirm-identity.svelte", () => ({ withRecentSignIn: (work: () => unknown) => work() }));
 
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 

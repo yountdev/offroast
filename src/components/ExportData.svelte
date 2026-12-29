@@ -1,6 +1,6 @@
 <script lang="ts">
   import { actions } from "../lib/client";
-  import { withRecentSignIn } from "../lib/confirm-identity";
+  import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { ExportSummary } from "../lib/db/export";
   import Icon from "./Icon.svelte";
   import DateInput from "./DateInput.svelte";
