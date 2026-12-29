@@ -39,6 +39,7 @@ export const bags = {
   setImageFromUrl: defineAction(action(definitions.bags.setImageFromUrl)),
   refreshImage: defineAction(action(definitions.bags.refreshImage)),
   removeImage: defineAction(action(definitions.bags.removeImage)),
+  dismissImageError: defineAction(action(definitions.bags.dismissImageError)),
   delete: defineAction(action(definitions.bags.delete)),
   deleted: query(definitions.bags.deleted),
   restore: defineAction(action(definitions.bags.restore)),

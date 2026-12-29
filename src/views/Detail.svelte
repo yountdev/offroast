@@ -66,14 +66,16 @@
   const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
   let localImgSrc = $state<string | null | undefined>(undefined);
-  let recoveryAction = $state<"retry" | "upload" | null>(null);
+  let recoveryAction = $state<"retry" | "upload" | "dismiss" | null>(null);
   let recoveryError = $state("");
+  let recoveryDismissed = $state(false);
+  let retryFailed = $state(false);
   let ownedObjectUrl: string | null = null;
   const recoveryBusy = $derived(recoveryAction !== null);
   const activeImgSrc = $derived(localImgSrc !== undefined ? localImgSrc : imgSrc);
   const showPhoto = $derived(Boolean(activeImgSrc && imgStatus !== "failed"));
   const showRecovery = $derived(
-    Boolean(bag?.product_url && !showPhoto && (bag.image_scrape_error || imgStatus === "failed")),
+    Boolean(!recoveryDismissed && bag?.product_url && !showPhoto && (bag.image_scrape_error || imgStatus === "failed")),
   );
   const productHost = $derived.by(() => {
     if (!bag?.product_url) return null;
@@ -95,17 +97,22 @@
 
   let lastBagId = untrack(() => bag?.id ?? null);
   let lastPropImgSrc = untrack(() => imgSrc);
+  let lastScrapeError = untrack(() => bag?.image_scrape_error ?? null);
   $effect(() => {
     const nextBagId = bag?.id ?? null;
     const nextPropImgSrc = imgSrc;
-    if (nextBagId !== lastBagId || nextPropImgSrc !== lastPropImgSrc) {
+    const nextScrapeError = bag?.image_scrape_error ?? null;
+    if (nextBagId !== lastBagId || nextPropImgSrc !== lastPropImgSrc || nextScrapeError !== lastScrapeError) {
       lastBagId = nextBagId;
       lastPropImgSrc = nextPropImgSrc;
+      lastScrapeError = nextScrapeError;
       revokeOwnedUrl();
       localImgSrc = undefined;
       imgStatus = "loading";
       edge = null;
       recoveryError = "";
+      recoveryDismissed = false;
+      retryFailed = false;
     }
   });
 
@@ -131,6 +138,7 @@
     try {
       const res = await actions.bags.refreshImage({ id: bag.id });
       if (res.error) {
+        retryFailed = true;
         recoveryError = res.error.message;
         return;
       }
@@ -138,7 +146,32 @@
       localImgSrc = bagImageSrc({ id: bag.id, image_key: res.data.image_key });
       imgStatus = "loading";
       edge = null;
+      retryFailed = false;
       showToast("Photo fetched.", { tone: "open" });
+    } catch {
+      recoveryError = NETWORK_ERROR;
+    } finally {
+      recoveryAction = null;
+    }
+  }
+
+  async function dismissRecovery() {
+    if (!bag) return;
+    if (!bag.image_scrape_error && !retryFailed) {
+      recoveryDismissed = true;
+      recoveryError = "";
+      return;
+    }
+    recoveryAction = "dismiss";
+    recoveryError = "";
+    try {
+      const res = await actions.bags.dismissImageError({ id: bag.id });
+      if (res.error) {
+        recoveryError = res.error.message;
+        return;
+      }
+      recoveryDismissed = true;
+      retryFailed = false;
     } catch {
       recoveryError = NETWORK_ERROR;
     } finally {
@@ -289,6 +322,14 @@
                     onchange={uploadPhotoInline}
                   />
                 </label>
+                <button
+                  type="button"
+                  class="row-action"
+                  disabled={recoveryBusy}
+                  onclick={dismissRecovery}
+                >
+                  {recoveryAction === "dismiss" ? "Dismissing…" : "Dismiss"}
+                </button>
               </div>
             </div>
           {/if}

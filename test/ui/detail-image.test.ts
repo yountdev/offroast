@@ -445,4 +445,73 @@ describe("Detail inline photo recovery bar", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("dismisses the recovery bar via actions.bags.dismissImageError and shows an inline error on failure", async () => {
+    const dismissMock = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Could not save changes." } })
+      .mockResolvedValueOnce({ data: { ok: true } });
+    rawActions.bags.dismissImageError = dismissMock;
+
+    const { container } = render(Detail, { props: { data: recoveryData() } });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Could not save changes.");
+    });
+    expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await vi.waitFor(() => {
+      expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+    });
+    expect(dismissMock).toHaveBeenCalledTimes(2);
+    expect(dismissMock).toHaveBeenCalledWith({ id: 1 });
+  });
+
+  it("hides the recovery bar locally on Dismiss when image_scrape_error is null and only img load failed", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    const dismissMock = vi.fn().mockResolvedValue({ data: { ok: true } });
+    rawActions.bags.dismissImageError = dismissMock;
+
+    const { container } = render(Detail, {
+      props: { data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null }, "/images/bag.jpg") },
+    });
+    const user = userEvent.setup();
+
+    expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await vi.waitFor(() => {
+      expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+    });
+    expect(dismissMock).not.toHaveBeenCalled();
+  });
+
+  it("calls dismissImageError after a failed Retry fetch even when initial image_scrape_error was null", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    const refreshMock = vi.fn().mockResolvedValue({ error: { message: "Product page returned HTTP 403." } });
+    const dismissMock = vi.fn().mockResolvedValue({ data: { ok: true } });
+    rawActions.bags.refreshImage = refreshMock;
+    rawActions.bags.dismissImageError = dismissMock;
+
+    const { container } = render(Detail, {
+      props: { data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null }, "/images/bag.jpg") },
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Retry fetch" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await vi.waitFor(() => {
+      expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+    });
+    expect(dismissMock).toHaveBeenCalledTimes(1);
+    expect(dismissMock).toHaveBeenCalledWith({ id: 1 });
+  });
 });

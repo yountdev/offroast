@@ -261,6 +261,16 @@ export const bags = {
     if (row.image_scrape_error) await clearImageScrapeError(ctx.db, ctx.userId, id);
     return { ok: true };
   }),
+  dismissImageError: action(byId, async ({ id }, ctx) => {
+    const row = await imageRow(ctx.db, ctx.userId, id);
+    if (row.image_scrape_error) {
+      await ctx.db
+        .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
+        .bind(ctx.userId, id)
+        .run();
+    }
+    return { ok: true };
+  }),
   delete: action(byId, async ({ id }, ctx) => {
     const deletedId = await deleteBag(ctx.db, ctx.userId, id);
     return { ok: true, deletedId };

@@ -389,4 +389,34 @@ describe("deferred bag image scraping", () => {
     expect(afterUpload.image_key).toBe(uploaded.ok ? uploaded.key : null);
     expect(afterUpload.image_scrape_error).toBeUndefined();
   });
+
+  it("clears image_scrape_error via bags.dismissImageError and is idempotent when already null", async () => {
+    const url = "https://roaster.example/products/blocked-site";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Forbidden", { status: 403 })),
+    );
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+
+    const deferred: Promise<unknown>[] = [];
+    const ctx = makeCtx(deferred);
+
+    const created = await definitions.bags.create.handler(
+      definitions.bags.create.input.parse({ name: "Blocked roaster", product_url: url }),
+      ctx,
+    );
+    await Promise.all(deferred.splice(0));
+
+    const failed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(failed.image_scrape_error).toBeTruthy();
+
+    expect(await definitions.bags.dismissImageError.handler({ id: created.id }, ctx)).toEqual({ ok: true });
+
+    const dismissed = await definitions.bags.get.handler({ id: created.id }, ctx);
+    expect(dismissed.image_key).toBeNull();
+    expect(dismissed.image_scrape_error).toBeUndefined();
+
+    // Idempotent when already NULL.
+    expect(await definitions.bags.dismissImageError.handler({ id: created.id }, ctx)).toEqual({ ok: true });
+  });
 });
