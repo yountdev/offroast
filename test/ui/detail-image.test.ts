@@ -163,4 +163,39 @@ describe("Detail image attachment", () => {
     expect(removeSpy).toHaveBeenCalledWith("load", expect.any(Function));
     expect(removeSpy).toHaveBeenCalledWith("error", expect.any(Function));
   });
+
+  it("applies columns when hasDetails is truthy and solo when falsy", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
+
+    const withDetails = render(Detail, { props: { data: detailData() } });
+    const columnsGrid = withDetails.container.querySelector(".columns");
+    expect(columnsGrid).not.toBeNull();
+    expect(columnsGrid?.classList.contains("solo")).toBe(false);
+    expect(columnsGrid?.classList.contains("grid")).toBe(true);
+    expect(withDetails.container.querySelector(".solo")).toBeNull();
+    withDetails.unmount();
+
+    const minimalBag: Bag = {
+      ...sampleBag,
+      origin: null,
+      region: null,
+      producer: null,
+      farm: null,
+      processing: [],
+      varietals: [],
+      tasting_notes: [],
+      roast_level: null,
+      agtron: null,
+      rest_days: null,
+      product_url: null,
+    };
+    const withoutDetails = render(Detail, {
+      props: { data: { ...detailData(null), bag: minimalBag } },
+    });
+    const soloGrid = withoutDetails.container.querySelector(".solo");
+    expect(soloGrid).not.toBeNull();
+    expect(soloGrid?.classList.contains("columns")).toBe(false);
+    expect(soloGrid?.classList.contains("grid")).toBe(true);
+    expect(withoutDetails.container.querySelector(".columns")).toBeNull();
+  });
 });

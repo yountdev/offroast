@@ -77,7 +77,7 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class="grid grid-cols-1 items-start gap-4 lg:gap-5" class:columns={hasDetails} class:solo={!hasDetails}>
+      {#snippet children(history)}<div class={["grid grid-cols-1 items-start gap-4 lg:gap-5", hasDetails ? "columns" : "solo"]}>
         <section class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
@@ -118,7 +118,7 @@
           </div>
 
           {#if imgSrc && imgStatus !== "failed"}
-            <figure class={`m-0 overflow-hidden ${imgStatus === "loaded" ? "bag-photo-frame border-line bg-sunken" : ""}`} class:matched={edge !== null} style:background-color={edge}>
+            <figure class={["m-0 overflow-hidden", imgStatus === "loaded" && "bag-photo-frame border-line bg-sunken", edge !== null && "matched"]} style:background-color={edge}>
               <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
                 <img src={imgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
               </button>
