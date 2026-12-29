@@ -49,7 +49,7 @@ This builds Release, which uses the production server. With a free Apple team th
 
 ## Open work
 
-Parity with the website comes first. The screens have been reviewed on the simulator; changes that write to an account (orders, email, devices, deletion) are still untried by hand.
+Parity with the website comes first. The screens have been reviewed on the simulator, and orders, email change, device sign-out, deletion and keeping an account have been driven there against a local server.
 
 - Creating an account: the app only signs in to existing accounts, so new members have to sign up on the website. Adding it needs a server change that settles terms, invites and abuse protection.
 - Account: a second review before it ships. Sign Out Everywhere revokes devices one at a time.

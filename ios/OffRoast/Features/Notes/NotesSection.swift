@@ -26,8 +26,12 @@ struct NotesSection: View {
                 SectionTitle(title: "Notes")
                 Spacer()
                 if !notes.isEmpty, canAdd {
-                    Button("Add Note") { editing = .new }
-                        .brandFont(.subheadline)
+                    Button { editing = .new } label: {
+                        // A 44 point target without making the heading taller.
+                        Text("Add Note").padding(.vertical, 12).contentShape(.rect)
+                    }
+                    .padding(.vertical, -12)
+                    .brandFont(.subheadline)
                         .textCase(nil)
                         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                         .contentShape(.rect)

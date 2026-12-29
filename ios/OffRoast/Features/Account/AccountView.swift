@@ -110,6 +110,8 @@ struct AccountView: View {
                         Button("Sign Out") { end(device) }
                             .buttonStyle(.borderless)
                             .brandFont(.subheadline)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
                             .disabled(isBusy)
                             .accessibilityLabel("Sign out \(device.label ?? String(localized: "unknown device"))")
                     }
