@@ -1,33 +1,15 @@
 ---
-import { env } from "cloudflare:workers";
-import HelpLayout from "../../layouts/HelpLayout.astro";
-import HelpEmbed from "../../components/help/HelpEmbed.svelte";
-import HelpNav from "../../components/help/HelpNav.svelte";
-import SearchBox from "../../components/help/SearchBox.astro";
-import { helpSample, NO_SAMPLE } from "../../components/help/example";
-import { helpParts, renderHelp } from "../../components/help/render";
+import { NO_SAMPLE } from "../../components/help/example";
+import HelpTopicContent from "../../components/help/HelpTopicContent.astro";
 import { helpSections } from "../../components/help/sections";
-import { HELP_TOPICS, helpTopic } from "../../components/help/topics";
-import { loadCollection } from "../../lib/db/bags";
-import { helpFeedbackUrl } from "../../lib/feedback";
-import { buildHelpTopicStructuredData } from "../../lib/structured-data";
+import { helpTopic } from "../../components/help/topics";
 import NotFoundPage from "../../components/NotFoundPage.astro";
-import { todayIn } from "../../shared/dates";
+import PublicHelpLayout from "../../layouts/PublicHelpLayout.astro";
+import { buildHelpTopicStructuredData } from "../../lib/structured-data";
 
 const topic = helpTopic(Astro.params.topic);
 if (!topic) Astro.response.status = 404;
 
-// Public readers see the rules only; signed-in readers also see one of their own bags.
-let sample = NO_SAMPLE;
-if (topic?.slug === "rest-windows" && Astro.locals.session) {
-  const { bags, restConfig, settings } = await loadCollection(env.DB, Astro.locals.session.userId, todayIn(Astro.locals.session.timeZone), "onHand");
-  sample = helpSample(bags, restConfig, settings.coffee_name_enabled);
-}
-
-const index = topic ? HELP_TOPICS.indexOf(topic) : -1;
-const prev = index > 0 ? HELP_TOPICS[index - 1] : null;
-const next = index >= 0 && index < HELP_TOPICS.length - 1 ? HELP_TOPICS[index + 1] : null;
-const parts = topic ? helpParts(renderHelp(topic.slug)) : [];
 const contents = topic ? helpSections().filter((s) => s.slug === topic.slug && s.id) : [];
 const structuredData = topic
   ? buildHelpTopicStructuredData(
@@ -41,147 +23,7 @@ const structuredData = topic
 {!topic ? (
   <NotFoundPage />
 ) : (
-<HelpLayout title={`${topic.title} help`} description={topic.summary} markdown={`/help/${topic.slug}.md`} {structuredData}>
-  <div class="lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-14 xl:grid-cols-[12rem_minmax(0,42rem)_12rem]">
-    <HelpNav current={topic.slug} />
-    <article class="min-w-0">
-      <div class="mb-4 lg:mt-2 lg:max-w-sm">
-        <SearchBox align="left" />
-      </div>
-      <div class="page-head"><h1 class="page-title">{topic.title}</h1></div>
-      {contents.length > 1 && (
-        <nav aria-label="On this page" data-help-toc class="mt-1 mb-8 font-ui xl:hidden">
-          <p class="m-0 mb-1.5 text-label text-muted">On this page</p>
-          <ul class="m-0 grid list-none gap-1 p-0 text-ui">
-            {contents.map((c) => (
-              <li><a class="inline-flex items-center pointer-coarse:min-h-11" href={`#${c.id}`}><span>{c.title}</span></a></li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      <div class="help-doc" data-help-doc>
-        {parts.map((part) => ("embed" in part ? <HelpEmbed name={part.embed} {sample} /> : <Fragment set:html={part.html} />))}
-      </div>
-      <p class="mt-10 mb-0 font-ui text-ui text-muted">
-        Wrong or unclear?{" "}
-        <a href={helpFeedbackUrl(topic.title)} target="_blank" rel="noopener">Tell us on GitHub<span class="sr-only"> (opens in a new tab)</span></a>.
-      </p>
-      <nav aria-label="More help" class="mt-6 grid gap-3 border-t border-line pt-5 font-ui sm:grid-cols-2">
-        {prev ? (
-          <a href={`/help/${prev.slug}`} class="help-step">
-            <span class="text-label text-muted">Previous</span>
-            <span>{prev.title}</span>
-          </a>
-        ) : (
-          <span class="max-sm:hidden"></span>
-        )}
-        {next && (
-          <a href={`/help/${next.slug}`} class="help-step sm:text-right">
-            <span class="text-label text-muted">Next</span>
-            <span>{next.title}</span>
-          </a>
-        )}
-      </nav>
-    </article>
-    {contents.length > 1 && (
-      <nav aria-label="On this page" data-help-toc data-help-toc-desktop class="sticky top-6 mt-8 hidden font-ui xl:block">
-        <p class="m-0 mb-2 text-label text-muted">On this page</p>
-        <ul class="m-0 grid list-none gap-0.5 border-s border-line p-0 text-ui leading-snug">
-          {contents.map((c, i) => (
-            <li>
-              <a
-                href={`#${c.id}`}
-                aria-current={i === 0 ? "location" : undefined}
-                class="-ms-px block border-s-2 border-transparent py-1.5 ps-3 text-muted no-underline hover:text-ink aria-[current=location]:border-ink aria-[current=location]:font-medium aria-[current=location]:text-ink"
-              >{c.title}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    )}
-  </div>
-
-  <script>
-    let cleanup: (() => void) | null = null;
-    const init = () => {
-      cleanup?.();
-      cleanup = null;
-      const doc = document.querySelector<HTMLElement>("[data-help-doc]");
-      if (!doc) return;
-
-      const tocNavs = [...document.querySelectorAll<HTMLElement>("[data-help-toc]")];
-      const desktopLinks = [...document.querySelectorAll<HTMLAnchorElement>('[data-help-toc-desktop] a[href^="#"]')];
-      const ids = desktopLinks.map((link) => link.getAttribute("href")!.slice(1));
-
-      // A section chosen by clicking stays highlighted until the reader scrolls on their own. Short pages can't scroll far enough to reach their last headings.
-      let pinned: string | null = null;
-      const setActive = (id: string) => {
-        for (const link of desktopLinks) {
-          if (link.getAttribute("href") === `#${id}`) link.setAttribute("aria-current", "location");
-          else link.removeAttribute("aria-current");
-        }
-      };
-
-      const jump = (event: MouseEvent) => {
-        const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
-        const id = link?.getAttribute("href")?.slice(1);
-        if (!id) return;
-        const target = document.getElementById(id);
-        if (!target) return;
-        event.preventDefault();
-        target.scrollIntoView({ block: "start" });
-        if (target.isConnected) target.focus({ preventScroll: true });
-        pinned = id;
-        setActive(id);
-        history.replaceState(history.state, "", `#${id}`);
-      };
-
-      const clickTargets: HTMLElement[] = [doc, ...tocNavs];
-      for (const el of clickTargets) el.addEventListener("click", jump);
-
-      let frame = 0;
-      let onScroll: (() => void) | null = null;
-      let release: ((event: Event) => void) | null = null;
-
-      if (ids.length > 1) {
-        const update = () => {
-          frame = 0;
-          let current = ids[0];
-          for (const id of ids) {
-            const el = document.getElementById(id);
-            if (el && el.getBoundingClientRect().top <= 120) current = id;
-          }
-          setActive(pinned ?? current);
-        };
-        onScroll = () => {
-          frame ||= requestAnimationFrame(update);
-        };
-        release = (event: Event) => {
-          if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
-          pinned = null;
-        };
-        const initial = location.hash.slice(1);
-        pinned = initial && ids.includes(initial) ? initial : null;
-        update();
-        window.addEventListener("scroll", onScroll, { passive: true });
-        window.addEventListener("wheel", release, { passive: true });
-        window.addEventListener("touchmove", release, { passive: true });
-        window.addEventListener("keydown", release);
-      }
-
-      cleanup = () => {
-        for (const el of clickTargets) el.removeEventListener("click", jump);
-        if (onScroll) window.removeEventListener("scroll", onScroll);
-        if (release) {
-          window.removeEventListener("wheel", release);
-          window.removeEventListener("touchmove", release);
-          window.removeEventListener("keydown", release);
-        }
-        cancelAnimationFrame(frame);
-      };
-    };
-    init();
-    document.addEventListener("astro:page-load", init);
-  </script>
-</HelpLayout>
+  <PublicHelpLayout title={`${topic.title} help`} description={topic.summary} markdown={`/help/${topic.slug}.md`} {structuredData}>
+    <HelpTopicContent {topic} {contents} sample={NO_SAMPLE} />
+  </PublicHelpLayout>
 )}

@@ -2,7 +2,8 @@ import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitio
 import { NETWORK_ERROR } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
-import { BAG_MENU_ICON_CLASS, bagMenuItems } from "../shared/bag-menu";
+import { bagMenuItems } from "../shared/bag-menu";
+import { createIconSvg } from "../shared/icons";
 import { localToday } from "../shared/dates";
 import type { BagState } from "../shared/rest";
 
@@ -117,12 +118,7 @@ function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
     button.dataset.prevState = state;
     button.dataset.bagName = name;
 
-    const icon = document.createElement("span");
-    icon.setAttribute("aria-hidden", "true");
-    icon.className = `${BAG_MENU_ICON_CLASS[item.icon]} shrink-0`;
-    icon.style.fontSize = "17px";
-
-    button.appendChild(icon);
+    button.appendChild(createIconSvg(item.icon, 17));
     button.appendChild(document.createTextNode(item.label));
     return button;
   });

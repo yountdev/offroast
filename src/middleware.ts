@@ -17,7 +17,7 @@ import {
 import { referralCode } from "./lib/referral";
 import { hashUserId, serverErrorResponse } from "./lib/server-error";
 import { HOME_TIME_ZONE } from "./shared/dates";
-import { isHelpPath as isHelpRoute, OPEN_PAGES } from "./shared/public-routes";
+import { isHelpPath as isHelpRoute, isInternalRoute, OPEN_PAGES, signedInRewritePath } from "./shared/public-routes";
 
 const PUBLIC_PAGES = new Set(["/login", "/login/email", "/signup", "/signup/email", "/account-deleted"]);
 const PUBLIC_ACTIONS = new Set([
@@ -80,8 +80,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const path = context.url.pathname.replace(/\/+$/, "") || "/";
 
     try {
-      // Mostly scanners looking for other software, plus the internal /queue route. Answering here saves a session lookup and a trip to /login.
-      if (context.routePattern === "/404" || path === "/queue") {
+      // Mostly scanners looking for other software, plus internal signed-in routes (/queue, /in/*). Answering here saves a session lookup and a trip to /login.
+      if (context.routePattern === "/404" || isInternalRoute(path)) {
         const method = context.request.method;
         if (method !== "GET" && method !== "HEAD") return finish(new Response(null, { status: 404 }));
         return finish(context.routePattern === "/404" ? await next() : await next(new URL("/404", context.url)));
@@ -187,8 +187,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       if (session && (path === "/login" || path === "/signup")) return finish(context.redirect("/", 303));
 
-      const response =
-        session && path === "/" ? await next(new URL("/queue" + context.url.search, context.url)) : await next();
+      const rewrite = session ? signedInRewritePath(path) : null;
+      const response = rewrite ? await next(new URL(rewrite + context.url.search, context.url)) : await next();
       return finish(response, !!session);
     } catch (error) {
       const userHash = await hashUserId(context.locals.session?.userId);

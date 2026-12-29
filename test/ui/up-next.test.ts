@@ -87,7 +87,7 @@ describe("UpNext", () => {
     expect(btn.dataset.bagAction).toBe("open");
     expect(btn.classList.contains("btn-quiet")).toBe(false);
     expect(btn.querySelector("[data-action-label]")?.textContent).toContain("Open bag");
-    expect(btn.querySelector(".icon-\\[ph--scissors-bold\\]")).not.toBeNull();
+    expect(btn.querySelector('[data-icon="scissors"]')).not.toBeNull();
     expect(btn.querySelector("[data-action-busy]")?.textContent).toBe("Saving…");
     expect(container.querySelectorAll("[data-up-next-action]")).toHaveLength(1);
   });
@@ -140,7 +140,7 @@ describe("UpNext", () => {
     expect(screen.getByText("In peak")).toBeTruthy();
     const btn = screen.getByRole("button", { name: "Thaw (Sey Las Flores Sidra)" });
     expect(btn.dataset.bagAction).toBe("thaw");
-    expect(btn.querySelector(".icon-\\[ph--box-arrow-up-bold\\]")).not.toBeNull();
+    expect(btn.querySelector('[data-icon="box-arrow-up"]')).not.toBeNull();
   });
 
   it("shows a quiet Open bag anyway action when still resting", () => {
