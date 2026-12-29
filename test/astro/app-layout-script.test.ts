@@ -6,8 +6,10 @@ import { expect, test, vi } from "vitest";
 
 const renameSavedPasskeys = vi.hoisted(() => vi.fn());
 const setKeyboardShortcutsEnabled = vi.hoisted(() => vi.fn());
+const followDeviceTimeZone = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/passkey-names", () => ({ renameSavedPasskeys }));
 vi.mock("../../src/lib/shortcuts", () => ({ setKeyboardShortcutsEnabled }));
+vi.mock("../../src/lib/time-zone", () => ({ followDeviceTimeZone }));
 vi.mock("astro:transitions/client", () => ({ navigate: vi.fn() }));
 vi.mock("../../src/scripts/app-nav", () => ({ initAppNav: vi.fn() }));
 vi.mock("../../src/scripts/mobile-sheet", () => ({ initMobileSheets: vi.fn() }));
@@ -76,16 +78,18 @@ test("the layout passes each page's sign-in time and account code to the passkey
   await import(/* @vite-ignore */ script);
 
   // Moving between pages swaps the document without running the script again.
-  for (const [signedInAt, code, shortcuts] of [
-    ["2026-12-23T10:00:00.000Z", "abc", "0"],
-    ["2026-12-23T11:00:00.000Z", undefined, "1"],
+  for (const [signedInAt, code, shortcuts, timeZone] of [
+    ["2026-12-23T10:00:00.000Z", "abc", "0", "America/New_York"],
+    ["2026-12-23T11:00:00.000Z", undefined, "1", "Asia/Tokyo"],
   ] as const) {
-    document.body.innerHTML = `<main id="main-content" data-signed-in="${signedInAt}"${code ? ` data-passkey-rename="${code}"` : ""} data-keyboard-shortcuts="${shortcuts}"></main>`;
+    document.body.innerHTML = `<main id="main-content" data-signed-in="${signedInAt}"${code ? ` data-passkey-rename="${code}"` : ""} data-keyboard-shortcuts="${shortcuts}" data-time-zone="${timeZone}"></main>`;
     document.dispatchEvent(new Event("astro:page-load"));
     expect(renameSavedPasskeys).toHaveBeenLastCalledWith(signedInAt, code);
     expect(setKeyboardShortcutsEnabled).toHaveBeenLastCalledWith(shortcuts === "1");
+    expect(followDeviceTimeZone).toHaveBeenLastCalledWith(timeZone);
   }
   expect(renameSavedPasskeys).toHaveBeenCalledTimes(2);
+  expect(followDeviceTimeZone).toHaveBeenCalledTimes(2);
 });
 
 test("App.astro client script and app-nav static import graph do not pull in Svelte", () => {
@@ -103,5 +107,7 @@ test("App.astro client script and app-nav static import graph do not pull in Sve
   expect(visited.has(path.resolve(appNavPath))).toBe(true);
   expect(visited.has(path.resolve(REPO_ROOT, "src/scripts/mobile-sheet.ts"))).toBe(true);
   expect(visited.has(path.resolve(REPO_ROOT, "src/lib/focus-element.ts"))).toBe(true);
+  expect(visited.has(path.resolve(REPO_ROOT, "src/lib/time-zone.ts"))).toBe(true);
+  expect(visited.has(path.resolve(REPO_ROOT, "src/lib/unsaved.ts"))).toBe(true);
   expect(svelteImports).toEqual([]);
 });
