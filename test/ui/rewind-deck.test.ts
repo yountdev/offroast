@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import RewindDeck from "../../src/components/RewindDeck.svelte";
+import RewindUnavailable from "../../src/components/RewindUnavailable.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import type { SpendView } from "../../src/lib/db/pricing";
 import { buildRewind } from "../../src/lib/rewind";
@@ -670,5 +671,47 @@ describe("RewindDeck receipt spend and signoff", () => {
     render(RewindDeck, { props: { report: currentReport } });
     expect(screen.getByText("See you in 2027")).toBeTruthy();
     expect(screen.getByText(/first bag you log in January/)).toBeTruthy();
+  });
+});
+
+describe("RewindUnavailable", () => {
+  it("renders the disabled state with links to Settings, Stats, and Help", () => {
+    render(RewindUnavailable, { props: { reason: "disabled" } });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Off Roast Rewind" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Yearly Rewind is turned off" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Settings" }).getAttribute("href")).toBe("/settings/app#rewind");
+    expect(screen.getByRole("link", { name: "Back to Stats" }).getAttribute("href")).toBe("/stats");
+    expect(screen.getByRole("link", { name: "How Rewind works" }).getAttribute("href")).toBe("/help/rewind");
+  });
+
+  it("renders the insufficient history state with remaining days and progress bar", () => {
+    const { container } = render(RewindUnavailable, { props: { reason: "insufficient_history", daysRemaining: 12 } });
+
+    expect(screen.getByRole("heading", { level: 2, name: "Rewind unlocks after 30 days of roasts" })).toBeTruthy();
+    expect(screen.getByText(/12 days to go based on your oldest logged roast/)).toBeTruthy();
+    const progress = screen.getByRole("progressbar", { name: "19 of 31 days" });
+    expect(progress.getAttribute("aria-valuenow")).toBe("19");
+    expect(progress.getAttribute("aria-valuemax")).toBe("31");
+    expect(container.textContent).toContain("19 of 31 days, 12 days to go");
+    expect(screen.getByRole("link", { name: "Add a bag" }).getAttribute("href")).toBe("/add");
+    expect(screen.getByRole("link", { name: "Back to Stats" }).getAttribute("href")).toBe("/stats");
+    expect(screen.getByRole("link", { name: "How Rewind works" }).getAttribute("href")).toBe("/help/rewind");
+  });
+
+  it("uses singular day wording when 1 day remains", () => {
+    const { container } = render(RewindUnavailable, { props: { reason: "insufficient_history", daysRemaining: 1 } });
+
+    expect(screen.getByText(/1 day to go based on your oldest logged roast/)).toBeTruthy();
+    expect(container.textContent).toContain("30 of 31 days, 1 day to go");
+  });
+
+  it("explains missing roast dates without a progress bar when daysRemaining is null", () => {
+    render(RewindUnavailable, { props: { reason: "insufficient_history", daysRemaining: null } });
+
+    expect(screen.getByText(/Add a bag with a roast date to start the clock/)).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("link", { name: "Add a bag" }).getAttribute("href")).toBe("/add");
   });
 });

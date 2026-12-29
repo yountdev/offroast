@@ -150,12 +150,27 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
   });
 
-  test("/rewind checks readiness before loading, redirects when unavailable, and omits settingsQuery from layout when rendered", async () => {
-    // No bags -> redirects to /stats in 1 stage (layout never runs)
-    const redirectRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
-    expect(redirectRes.status).toBe(302);
-    expect(redirectRes.headers.get("location")).toBe("/stats");
-    expect(log.stages).toHaveLength(1);
+  test("/rewind renders in-route eligibility states when unavailable and omits settingsQuery from layout", async () => {
+    // No bags -> renders insufficient_history in-route without loading bags or re-reading settings in layout
+    const lockedRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
+    expect(lockedRes.status).toBe(200);
+    const lockedHtml = await lockedRes.text();
+    expect(lockedHtml).toContain("Rewind unlocks after 30 days of roasts");
+    expect(lockedHtml).toContain("Add a bag with a roast date to start the clock");
+    expect(log.stages).toHaveLength(2);
+    expect(log.stages[1].some((s) => s.includes("service_mode"))).toBe(true);
+    expect(log.stages[1].some((s) => s.includes("FROM settings") && !s.includes("service_mode"))).toBe(false);
+    expect(settingsQueries()).toHaveLength(1);
+
+    // Disabled in Settings -> renders disabled state in-route with link to /settings/app#rewind
+    log = { stages: [] };
+    state.settings = [{ key: "rewind_enabled", value: "0" }];
+    const disabledRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
+    expect(disabledRes.status).toBe(200);
+    const disabledHtml = await disabledRes.text();
+    expect(disabledHtml).toContain("Yearly Rewind is turned off");
+    expect(disabledHtml).toContain("/settings/app#rewind");
+    expect(log.stages).toHaveLength(2);
     expect(settingsQueries()).toHaveLength(1);
 
     // With roast history > 1 month old -> loads the report before rendering the layout

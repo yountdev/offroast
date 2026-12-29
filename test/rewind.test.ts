@@ -2,8 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, listBagAnchorYears, listBags, listBagsByAnchorYear, type Bag } from "../src/lib/db/bags";
 import { availableRewindYears, buildRewind, buildRewindReceipt, formatRewindText } from "../src/lib/rewind";
-import { hasRewindHistory, isRewindSeason, rewindYearFor } from "../src/lib/rewind-dates";
-import { loadRewind } from "../src/views/Rewind";
+import { hasRewindHistory, isRewindSeason, rewindDaysRemaining, rewindYearFor } from "../src/lib/rewind-dates";
+import { updateSettings } from "../src/lib/db/stats";
+import { bagCreate } from "../src/shared/schemas";
+import { loadRewind, loadRewindPage } from "../src/views/Rewind";
 import { localD1 } from "./helpers/d1";
 
 let nextId = 1;
@@ -311,13 +313,24 @@ describe("Off Roast Rewind", () => {
   });
 });
 
-describe("hasRewindHistory", () => {
+describe("hasRewindHistory and rewindDaysRemaining", () => {
   it("waits until the earliest roast date is more than 30 days ago", () => {
     expect(hasRewindHistory(null, "2026-12-19")).toBe(false);
     expect(hasRewindHistory("2026-11-19", "2026-12-19")).toBe(false);
     expect(hasRewindHistory("2026-11-18", "2026-12-19")).toBe(true);
     expect(hasRewindHistory("2026-12-25", "2026-12-19")).toBe(false);
     expect(hasRewindHistory("2025-06-01", "2026-01-05")).toBe(true);
+  });
+
+  it("computes remaining days until unlock across boundary dates", () => {
+    expect(rewindDaysRemaining(null, "2026-12-19")).toBeNull();
+    expect(rewindDaysRemaining("not-a-date", "2026-12-19")).toBeNull();
+    expect(rewindDaysRemaining("2026-12-25", "2026-12-19")).toBe(31);
+    expect(rewindDaysRemaining("2026-12-19", "2026-12-19")).toBe(31);
+    expect(rewindDaysRemaining("2026-11-30", "2026-12-19")).toBe(12);
+    expect(rewindDaysRemaining("2026-11-19", "2026-12-19")).toBe(1);
+    expect(rewindDaysRemaining("2026-11-18", "2026-12-19")).toBe(0);
+    expect(rewindDaysRemaining("2025-06-01", "2026-01-05")).toBe(0);
   });
 });
 
@@ -562,6 +575,62 @@ describe("loadRewind (D1)", () => {
     const expected = buildRewind([], 2026, 200, 2026, true);
     expect(actual).toEqual(expected);
     expect(actual.availableYears).toEqual([2026]);
+  });
+
+  it("returns structured eligibility statuses from loadRewindPage", async () => {
+    // No bags -> insufficient_history with null roast date
+    const empty = await loadRewindPage(d1.db, OWNER_ID, TODAY, null);
+    expect(empty.status).toBe("insufficient_history");
+    if (empty.status === "insufficient_history") {
+      expect(empty.firstRoast).toBeNull();
+      expect(empty.daysRemaining).toBeNull();
+      expect(empty.rewindInNav).toBe(false);
+    }
+
+    // Disabled takes priority even when roast history is missing
+    await updateSettings(d1.db, OWNER_ID, { rewind_enabled: false });
+    const disabledWithoutHistory = await loadRewindPage(d1.db, OWNER_ID, TODAY, null);
+    expect(disabledWithoutHistory.status).toBe("disabled");
+    expect(disabledWithoutHistory.rewindInNav).toBe(false);
+
+    // Recent roast date (19 days elapsed vs 2026-12-15) -> insufficient_history with 12 days remaining
+    await updateSettings(d1.db, OWNER_ID, { rewind_enabled: true });
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({
+        name: "Recent Lot",
+        roast_date: "2026-11-26",
+        amount_g: 250,
+        state: "sealed",
+      }),
+      TODAY,
+    );
+    const recent = await loadRewindPage(d1.db, OWNER_ID, TODAY, null);
+    expect(recent.status).toBe("insufficient_history");
+    if (recent.status === "insufficient_history") {
+      expect(recent.firstRoast).toBe("2026-11-26");
+      expect(recent.daysRemaining).toBe(12);
+    }
+
+    // Older roast date (31 days elapsed vs 2026-12-15) -> ready
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({
+        name: "Older Lot",
+        roast_date: "2026-11-14",
+        amount_g: 250,
+        state: "empty",
+      }),
+      TODAY,
+    );
+    const ready = await loadRewindPage(d1.db, OWNER_ID, TODAY, null);
+    expect(ready.status).toBe("ready");
+    if (ready.status === "ready") {
+      expect(ready.report.year).toBe(2026);
+      expect(ready.rewindInNav).toBe(true);
+    }
   });
 
   it("reads far fewer D1 rows than full-history listBags across multi-year fixtures with tags and freezes and uses bags_user_anchor_year index", async () => {

@@ -570,6 +570,48 @@ describe("browser demo", () => {
     }
   });
 
+  it("keeps /demo#/rewind in-route with structured eligibility states when disabled or insufficient history", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const replaceState = vi.fn();
+    vi.stubGlobal("history", { state: null, replaceState });
+    vi.stubGlobal("location", {
+      origin: "https://example.org",
+      pathname: "/demo",
+      hash: "#/rewind",
+      replace: vi.fn(),
+    });
+    try {
+      const store = await open();
+      const { updateSettings } = await import("../src/lib/db/stats");
+
+      // Disabled -> stays on /rewind with disabled status and rewindOn: false
+      await store.write((db) => updateSettings(db, OWNER_ID, { rewind_enabled: false }));
+      const disabled = await load(store);
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(disabled.path).toBe("/rewind");
+      expect(disabled.rewindOn).toBe(false);
+      expect(disabled.page).toEqual({ view: "Rewind", status: "disabled" });
+
+      // Enabled, but roast dates cleared -> insufficient_history with null daysRemaining
+      await store.write(async (db) => {
+        await updateSettings(db, OWNER_ID, { rewind_enabled: true });
+        await db.prepare("UPDATE bags SET roast_date = NULL WHERE user_id = ?").bind(OWNER_ID).run();
+      });
+      const noDates = await load(store);
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(noDates.path).toBe("/rewind");
+      expect(noDates.rewindOn).toBe(false);
+      expect(noDates.page).toEqual({
+        view: "Rewind",
+        status: "insufficient_history",
+        firstRoast: null,
+        daysRemaining: null,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("returns deletedId from demo bags.delete and restores the bag, tags, freezes, and notes", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     try {
