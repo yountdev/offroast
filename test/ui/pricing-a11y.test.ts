@@ -134,6 +134,37 @@ describe("OrderPage form error linking", () => {
     expect(mutedRow.classList.contains("flex")).toBe(true);
     expect(mutedRow.classList.contains("text-muted")).toBe(true);
   });
+
+  it("positions the bags table scroll wrapper relatively so sr-only headers stay clipped", () => {
+    render(OrderPage, {
+      props: {
+        order: makeOrder({
+          bags: [
+            {
+              id: 77,
+              name: "Finca El Paraíso",
+              amount_g: 250,
+              roast_date: "2026-11-05",
+              item_cents: null,
+              order_id: 10,
+              roaster_id: 1,
+              roaster: "Sey",
+              cost_cents: 3200,
+              cost_per_100g_cents: 1280,
+            },
+          ],
+        }),
+        sellers: ["Sey"],
+        today: "2026-12-10",
+      },
+    });
+
+    const actionsHeader = screen.getByRole("columnheader", { name: "Actions" });
+    const scrollWrapper = actionsHeader.closest("table")?.parentElement;
+    expect(scrollWrapper).not.toBeNull();
+    expect(scrollWrapper?.classList.contains("overflow-x-auto")).toBe(true);
+    expect(scrollWrapper?.classList.contains("relative")).toBe(true);
+  });
 });
 
 describe("PricesSettings accessibility", () => {

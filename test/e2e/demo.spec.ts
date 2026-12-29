@@ -86,4 +86,32 @@ test.describe("public /demo hydration", () => {
     expect(requests.some((p) => /RewindDeck.*\.css$/.test(p))).toBe(true);
     expect(requests.some((p) => /\/rewind\.[^/]+\.js$/.test(p))).toBe(true);
   });
+
+  test("keeps /demo#/orders/77 free of horizontal page overflow at 320x640", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const response = await page.goto("/demo#/orders/77");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const table = page.locator("table");
+    await expect(table).toBeVisible();
+
+    const actionsHeader = page.getByRole("columnheader", { name: "Actions" });
+    await expect(actionsHeader).toBeAttached();
+
+    const metrics = await page.evaluate(() => {
+      const tableEl = document.querySelector("table");
+      const wrapper = tableEl?.parentElement;
+      return {
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        wrapperScrollWidth: wrapper?.scrollWidth ?? 0,
+        wrapperClientWidth: wrapper?.clientWidth ?? 0,
+      };
+    });
+
+    expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+    expect(metrics.wrapperScrollWidth).toBeGreaterThan(metrics.wrapperClientWidth);
+  });
 });

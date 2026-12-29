@@ -285,7 +285,7 @@
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
       {:else}
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="w-full border-collapse text-ui">
             <thead>
               <tr class="text-left text-label text-muted">
