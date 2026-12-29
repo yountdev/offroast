@@ -51,7 +51,7 @@ This builds Release, which uses the production server. With a free Apple team th
 
 Parity with the website comes first. The screens have been reviewed on the simulator, and orders, email change, device sign-out, deletion and keeping an account have been driven there against a local server.
 
-- Creating an account: the app only signs in to existing accounts, so new members have to sign up on the website. Adding it needs a server change that settles terms, invites and abuse protection.
+- Creating an account: built in the app, with the website's terms, spam check and pauses. It needs the `GET /auth/signup` server change deployed, and hasn't been tried against the production spam check.
 - Account: a second review before it ships. Sign Out Everywhere revokes devices one at a time.
 - Needs the paid Apple Developer Program: passkeys, push notifications and TestFlight.
 - Why a bag is Up Next is not shown, matching the website.

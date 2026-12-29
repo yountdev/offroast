@@ -8,7 +8,7 @@ struct SignInView: View {
         case code(request: String)
     }
 
-    private enum Field { case email, code }
+    private enum Field { case email, invite, code }
 
     /// Sign-in codes are 8 characters from the server's alphabet.
     private static let codeLength = 8
@@ -19,6 +19,14 @@ struct SignInView: View {
     @State private var code = ""
     @State private var isWorking = false
     @State private var error: String?
+    /// Nil until the server says how sign-up works. It stays nil when that fails, which hides sign-up.
+    @State private var options: SignUpOptions?
+    @State private var isCreating = false
+    @State private var invite = ""
+    @State private var spamToken: String?
+    @State private var spamCheckFailed = false
+    /// Each token works once, so a new check replaces the used one.
+    @State private var spamCheckID = 0
     @FocusState private var focus: Field?
     #if DEBUG
     @State private var devToken = ""
@@ -33,7 +41,9 @@ struct SignInView: View {
                     case .email: emailStep
                     case .code(let request): codeStep(request)
                     }
+                    if isCreating { spamCheck }
                 }
+                if step == .email { modeSwitch }
                 #if DEBUG
                 development
                 #endif
@@ -48,6 +58,7 @@ struct SignInView: View {
         .canvasBackground()
         .animation(.snappy, value: step)
         .onAppear { focus = .email }
+        .task { options = try? await session.signUpOptions() }
     }
 
     private var header: some View {
@@ -62,8 +73,16 @@ struct SignInView: View {
                     .accessibilityAddTraits(.isHeader)
                 Group {
                     switch step {
+                    case .email where isCreating:
+                        Text("Create an account. We’ll email you a code to finish, no password needed.")
                     case .email:
                         Text("Track every bag and how long it has rested. We’ll email you a code to sign in.")
+                    case .code where isCreating && options?.mode == .invite:
+                        Text("If your invite code is valid, a code is on its way to")
+                        Text(verbatim: email)
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     case .code:
                         Text("Enter the code we sent to")
                         // On its own line, so a long address shrinks instead of breaking in the middle.
@@ -93,7 +112,29 @@ struct SignInView: View {
         }
     }
 
+    private var isPaused: Bool { isCreating && options?.paused == true }
+
     @ViewBuilder private var emailStep: some View {
+        if isPaused {
+            pausedMessage
+        } else {
+            emailFields
+        }
+    }
+
+    private var pausedMessage: some View {
+        Group {
+            if let date = options?.pausedUntil.flatMap({ try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }) {
+                Text("Sign-ups are paused. Try again after \(date, format: .dateTime.month().day().hour().minute()).")
+            } else {
+                Text("Sign-ups are paused for now. Try again later.")
+            }
+        }
+        .brandFont(.body)
+        .multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder private var emailFields: some View {
         TextField("Email", text: $email)
             .textContentType(.emailAddress)
             .keyboardType(.emailAddress)
@@ -103,9 +144,77 @@ struct SignInView: View {
             .focused($focus, equals: .email)
             .onSubmit(sendCode)
             .modifier(FieldStyle())
+        if isCreating, options?.mode == .invite {
+            TextField("Invite Code", text: $invite)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.continue)
+                .focused($focus, equals: .invite)
+                .onSubmit(sendCode)
+                .modifier(FieldStyle())
+        }
         errorMessage
-        PrimaryButton(title: "Email Me a Code", isWorking: isWorking, action: sendCode)
-            .disabled(!email.contains("@") || isWorking)
+        if isCreating { terms }
+        PrimaryButton(title: isCreating ? "Continue with Email" : "Email Me a Code", isWorking: isWorking, action: sendCode)
+            .disabled(!canSend)
+    }
+
+    private var terms: some View {
+        let site = APIClient.configuredBaseURL
+        return Text("By continuing, you agree to the [terms](\(site.appending(path: "terms").absoluteString)). Here’s how your [data is handled](\(site.appending(path: "privacy").absoluteString)).")
+            .brandFont(.footnote)
+            .foregroundStyle(Color.inkMuted)
+            .multilineTextAlignment(.center)
+    }
+
+    private var waitingForSpamCheck: Bool {
+        isCreating && options?.siteKey != nil && spamToken == nil
+    }
+
+    private var canSend: Bool {
+        guard email.contains("@"), !isWorking, !waitingForSpamCheck else { return false }
+        return !(isCreating && options?.mode == .invite && invite.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    /// Stays up while the code is entered, so Resend has a token too.
+    @ViewBuilder private var spamCheck: some View {
+        if let siteKey = options?.siteKey, !isPaused {
+            SpamCheck(siteKey: siteKey, baseURL: APIClient.configuredBaseURL) { token in
+                spamToken = token
+                spamCheckFailed = false
+            } onFailure: {
+                spamCheckFailed = true
+            }
+            .id(spamCheckID)
+            if spamCheckFailed {
+                Button("The spam check didn’t load. Try Again", action: restartSpamCheck)
+                    .brandFont(.footnote)
+                    .frame(minHeight: 44)
+            }
+        }
+    }
+
+    private func restartSpamCheck() {
+        spamToken = nil
+        spamCheckFailed = false
+        spamCheckID += 1
+    }
+
+    @ViewBuilder private var modeSwitch: some View {
+        if let options, options.mode != .closed {
+            Button {
+                isCreating.toggle()
+                error = nil
+                restartSpamCheck()
+                focus = .email
+            } label: {
+                Text(isCreating ? "Already have an account? Sign In" : "New here? Create an Account")
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .brandFont(.subheadline)
+            .disabled(isWorking)
+        }
     }
 
     @ViewBuilder private func codeStep(_ request: String) -> some View {
@@ -127,13 +236,14 @@ struct SignInView: View {
             .modifier(FieldStyle())
             .accessibilityHint("8 characters")
         errorMessage
-        PrimaryButton(title: "Sign In", isWorking: isWorking) { verify(request) }
+        PrimaryButton(title: isCreating ? "Create Account" : "Sign In", isWorking: isWorking) { verify(request) }
             .disabled(code.count < Self.codeLength || isWorking)
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 20))
         layout {
             Button(action: sendCode) {
                 Text("Resend Code").frame(minHeight: 44).contentShape(.rect)
             }
+            .disabled(waitingForSpamCheck)
             Button {
                 step = .email
                 code = ""
@@ -170,10 +280,13 @@ struct SignInView: View {
 
     private func sendCode() {
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard address.contains("@") else { return }
+        guard address.contains("@"), canSend else { return }
         email = address
+        let inviteCode = invite.trimmingCharacters(in: .whitespaces)
+        let signUp = isCreating ? SignUp(invite: inviteCode.isEmpty ? nil : inviteCode, spamToken: spamToken) : nil
         run { () async throws(APIError) in
-            step = .code(request: try await session.requestCode(for: address))
+            defer { if signUp != nil { restartSpamCheck() } }
+            step = .code(request: try await session.requestCode(for: address, signUp: signUp))
             code = ""
             focus = .code
         }

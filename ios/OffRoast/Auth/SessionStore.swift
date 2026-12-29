@@ -10,6 +10,38 @@ nonisolated struct TokenStorage: Sendable {
     static let keychain = TokenStorage(read: { Keychain.read("token") }, write: { Keychain.write($0, for: "token") })
 }
 
+/// How to show sign-up, from `GET auth/signup`.
+nonisolated struct SignUpOptions: Decodable, Sendable, Equatable {
+    enum Mode: String, Decodable, Sendable { case open, invite, closed }
+
+    let mode: Mode
+    let paused: Bool
+    /// When sign-ups should work again, or nil if that isn't known.
+    let pausedUntil: String?
+    /// The spam check's site key, or nil when the server has no check.
+    let siteKey: String?
+}
+
+/// What a sign-up adds to a request for a code. Sending it says the screen showed the terms.
+nonisolated struct SignUp: Sendable, Equatable {
+    var invite: String?
+    var spamToken: String?
+}
+
+nonisolated struct CodeRequest: Encodable, Sendable {
+    let email: String
+    let signup: Bool?
+    let invite: String?
+    let turnstileToken: String?
+
+    init(email: String, signUp: SignUp?) {
+        self.email = email
+        signup = signUp.map { _ in true }
+        invite = signUp?.invite
+        turnstileToken = signUp?.spamToken
+    }
+}
+
 @Observable
 final class SessionStore {
     private let storage: TokenStorage
@@ -32,10 +64,14 @@ final class SessionStore {
     var isSignedIn: Bool { token != nil }
     var client: APIClient { APIClient(baseURL: APIClient.configuredBaseURL, token: token) }
 
-    func requestCode(for email: String) async throws(APIError) -> String {
-        nonisolated struct Body: Encodable { let email: String }
+    func signUpOptions() async throws(APIError) -> SignUpOptions {
+        try await client.send(.get, "auth/signup")
+    }
+
+    func requestCode(for email: String, signUp: SignUp? = nil) async throws(APIError) -> String {
         nonisolated struct Response: Decodable { let request: String }
-        let response = try await client.send(.post, "auth/email", body: Body(email: email), as: Response.self)
+        let body = CodeRequest(email: email, signUp: signUp)
+        let response = try await client.send(.post, "auth/email", body: body, as: Response.self)
         return response.request
     }
 
