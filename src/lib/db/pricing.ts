@@ -103,6 +103,49 @@ interface BagTagRow {
   name: string;
 }
 
+interface BagTitleRow {
+  id: number;
+  name: string;
+  roaster: string | null;
+  origin: string | null;
+  region: string | null;
+  producer: string | null;
+  farm: string | null;
+}
+
+function resolveBagTitle(bag: BagTitleRow, tagsByBag: Map<number, BagTagRow[]>, coffeeNameEnabled: boolean): string {
+  const bagTags = tagsByBag.get(bag.id) ?? [];
+  return bagTitle(
+    {
+      name: bag.name,
+      roaster: bag.roaster,
+      origin: bag.origin,
+      region: bag.region,
+      producer: bag.producer,
+      farm: bag.farm,
+      processing: bagTags.filter((t) => t.kind === "processing").map((t) => t.name),
+      varietals: bagTags.filter((t) => t.kind === "varietal").map((t) => t.name),
+    },
+    coffeeNameEnabled,
+  );
+}
+
+const SELLER_ID_SUBQUERY = "(SELECT id FROM sellers WHERE user_id = ? AND name = ?)";
+
+function prepareSellerUpsert(
+  db: D1Database,
+  userId: number,
+  seller: string,
+): { statement: D1PreparedStatement; idSql: string; params: [number, string] } {
+  return {
+    statement: db
+      .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
+      .bind(userId, seller),
+    idSql: SELLER_ID_SUBQUERY,
+    params: [userId, seller],
+  };
+}
+
 function toOrderListItem(o: OrderSummaryRow) {
   const added = Number(o.bag_count);
   return {
@@ -120,31 +163,16 @@ function toOrderListItem(o: OrderSummaryRow) {
 
 function resolveOrderBags(rawBags: RawOrderBag[], tagRows: BagTagRow[], coffeeNameEnabled: boolean): OrderBag[] {
   const tagsByBag = Map.groupBy(tagRows, (t) => t.bag_id);
-  return rawBags.map((b) => {
-    const bagTags = tagsByBag.get(b.id) ?? [];
-    return {
-      id: b.id,
-      name: bagTitle(
-        {
-          name: b.name,
-          roaster: b.roaster,
-          origin: b.origin,
-          region: b.region,
-          producer: b.producer,
-          farm: b.farm,
-          processing: bagTags.filter((t) => t.kind === "processing").map((t) => t.name),
-          varietals: bagTags.filter((t) => t.kind === "varietal").map((t) => t.name),
-        },
-        coffeeNameEnabled,
-      ),
-      amount_g: b.amount_g,
-      roast_date: b.roast_date ?? null,
-      item_cents: b.item_cents,
-      order_id: b.order_id,
-      roaster_id: b.roaster_id ?? null,
-      roaster: b.roaster,
-    };
-  });
+  return rawBags.map((b) => ({
+    id: b.id,
+    name: resolveBagTitle(b, tagsByBag, coffeeNameEnabled),
+    amount_g: b.amount_g,
+    roast_date: b.roast_date ?? null,
+    item_cents: b.item_cents,
+    order_id: b.order_id,
+    roaster_id: b.roaster_id ?? null,
+    roaster: b.roaster,
+  }));
 }
 
 function priceOrderBags(order: OrderRow, bags: OrderBag[]): PricedBag[] {
@@ -192,13 +220,10 @@ export function buildOrderStatements(
     sellerSql = "(SELECT seller_id FROM subscriptions WHERE user_id = ? AND id = ?)";
     sellerParams.push(userId, choice.subscription_id);
   } else if (choice.seller) {
-    statements.push(
-      db
-        .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
-        .bind(userId, choice.seller),
-    );
-    sellerSql = "(SELECT id FROM sellers WHERE user_id = ? AND name = ?)";
-    sellerParams.push(userId, choice.seller);
+    const seller = prepareSellerUpsert(db, userId, choice.seller);
+    statements.push(seller.statement);
+    sellerSql = seller.idSql;
+    sellerParams.push(...seller.params);
   }
   statements.push(
     db
@@ -405,13 +430,10 @@ export async function createOrder(db: D1Database, userId: number, input: OrderCr
   let sellerSql = "NULL";
   const sellerParams: unknown[] = [];
   if (input.seller) {
-    statements.push(
-      db
-        .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
-        .bind(userId, input.seller),
-    );
-    sellerSql = "(SELECT id FROM sellers WHERE user_id = ? AND name = ?)";
-    sellerParams.push(userId, input.seller);
+    const seller = prepareSellerUpsert(db, userId, input.seller);
+    statements.push(seller.statement);
+    sellerSql = seller.idSql;
+    sellerParams.push(...seller.params);
   }
   statements.push(
     db
@@ -433,18 +455,6 @@ export async function createOrder(db: D1Database, userId: number, input: OrderCr
   );
   const results = await db.batch(statements);
   return { id: results.at(-1)!.meta.last_row_id };
-}
-
-interface RawUnlinkedBag {
-  id: number;
-  name: string;
-  amount_g: number;
-  roast_date: string | null;
-  region: string | null;
-  producer: string | null;
-  farm: string | null;
-  roaster: string | null;
-  origin: string | null;
 }
 
 export function unlinkedBagsStatements(db: D1Database, userId: number): [D1PreparedStatement, D1PreparedStatement] {
@@ -475,28 +485,15 @@ export function unlinkedBagsStatements(db: D1Database, userId: number): [D1Prepa
 
 export function buildUnlinkedBags(bagRows: D1Result, tagRows: D1Result, coffeeNameEnabled: boolean) {
   const tagsByBag = Map.groupBy(tagRows.results as unknown as BagTagRow[], (t) => t.bag_id);
-  return (bagRows.results as unknown as RawUnlinkedBag[]).map((b) => {
-    const bagTags = tagsByBag.get(b.id) ?? [];
-    return {
+  return (bagRows.results as unknown as Array<BagTitleRow & { amount_g: number; roast_date: string | null }>).map(
+    (b) => ({
       id: b.id,
-      name: bagTitle(
-        {
-          name: b.name,
-          roaster: b.roaster,
-          origin: b.origin,
-          region: b.region,
-          producer: b.producer,
-          farm: b.farm,
-          processing: bagTags.filter((t) => t.kind === "processing").map((t) => t.name),
-          varietals: bagTags.filter((t) => t.kind === "varietal").map((t) => t.name),
-        },
-        coffeeNameEnabled,
-      ),
+      name: resolveBagTitle(b, tagsByBag, coffeeNameEnabled),
       roaster: b.roaster,
       amount_g: b.amount_g,
       roast_date: b.roast_date,
-    };
-  });
+    }),
+  );
 }
 
 export async function listUnlinkedBags(db: D1Database, userId: number) {
@@ -517,13 +514,10 @@ export async function updateOrder(db: D1Database, userId: number, patch: OrderUp
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
     if (patch.seller) {
-      statements.push(
-        db
-          .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
-          .bind(userId, patch.seller),
-      );
-      sets.push("seller_id = (SELECT id FROM sellers WHERE user_id = ? AND name = ?)");
-      params.push(userId, patch.seller);
+      const seller = prepareSellerUpsert(db, userId, patch.seller);
+      statements.push(seller.statement);
+      sets.push(`seller_id = ${seller.idSql}`);
+      params.push(...seller.params);
     } else sets.push("seller_id = NULL");
   }
   for (const key of [
@@ -578,6 +572,15 @@ interface SubscriptionRow {
   ended: number;
 }
 
+function hydrateSubscriptionRow(sub: SubscriptionRow) {
+  return {
+    ...sub,
+    active: sub.active === 1,
+    ended: sub.ended === 1,
+    box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
+  };
+}
+
 export async function listSubscriptions(
   db: D1Database,
   userId: number,
@@ -589,10 +592,7 @@ export async function listSubscriptions(
   ]);
   const boxesBySubscription = Map.groupBy(orders, (o) => o.subscription_id);
   return results.map((sub) => ({
-    ...sub,
-    active: sub.active === 1,
-    ended: sub.ended === 1,
-    box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
+    ...hydrateSubscriptionRow(sub),
     boxes: boxesBySubscription.get(sub.id) ?? [],
   }));
 }
@@ -631,10 +631,7 @@ export async function listSubscriptionsWithRecentBoxes(db: D1Database, userId: n
     boxIdsBySub.set(box.subscription_id, list);
   }
   const subscriptions = subs.map((sub) => ({
-    ...sub,
-    active: sub.active === 1,
-    ended: sub.ended === 1,
-    box_cents: sub.price_cents + sub.shipping_cents + sub.tax_cents,
+    ...hydrateSubscriptionRow(sub),
     boxIds: boxIdsBySub.get(sub.id) ?? [],
   }));
   return { subscriptions, boxes };
@@ -644,19 +641,17 @@ export type CompactSubscriptionView = Awaited<
 >["subscriptions"][number];
 
 export async function createSubscription(db: D1Database, userId: number, input: SubscriptionFields) {
+  const seller = prepareSellerUpsert(db, userId, input.seller);
   const [, inserted] = await db.batch([
-    db
-      .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
-      .bind(userId, input.seller),
+    seller.statement,
     db
       .prepare(
         `INSERT INTO subscriptions (user_id, seller_id, name, bags_per_box, price_cents, shipping_cents, tax_cents, active)
-         VALUES (?, (SELECT id FROM sellers WHERE user_id = ? AND name = ?), ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ${seller.idSql}, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         userId,
-        userId,
-        input.seller,
+        ...seller.params,
         input.name ?? null,
         input.bags_per_box,
         input.price_cents,
@@ -673,13 +668,10 @@ export async function updateSubscription(db: D1Database, userId: number, patch: 
   const params: unknown[] = [];
   const statements: D1PreparedStatement[] = [];
   if (patch.seller !== undefined) {
-    statements.push(
-      db
-        .prepare("INSERT INTO sellers (user_id, name) VALUES (?, ?) ON CONFLICT (user_id, name) DO NOTHING")
-        .bind(userId, patch.seller),
-    );
-    sets.push("seller_id = (SELECT id FROM sellers WHERE user_id = ? AND name = ?)");
-    params.push(userId, patch.seller);
+    const seller = prepareSellerUpsert(db, userId, patch.seller);
+    statements.push(seller.statement);
+    sets.push(`seller_id = ${seller.idSql}`);
+    params.push(...seller.params);
   }
   for (const key of ["name", "bags_per_box", "price_cents", "shipping_cents", "tax_cents"] as const) {
     if (patch[key] !== undefined) {
