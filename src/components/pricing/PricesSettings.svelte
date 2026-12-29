@@ -566,7 +566,7 @@
   <h2>Price tracking</h2>
   {#if !tracking}
     <div class="mb-4 flex gap-3 rounded-md border-2 border-accent/60 bg-accent/8 px-4 py-4 font-ui text-ink sm:px-5">
-      <span class="mt-0.5 text-accent"><Icon name="coins" size={22} /></span>
+      <span class="mt-0.5 text-accent"><Icon name="money" size={22} /></span>
       <div>
         <p class="m-0 text-panel font-semibold">Price tracking is optional and off by default.</p>
         <p class="mt-1.5 mb-0 max-w-[62ch] text-ui text-pretty">

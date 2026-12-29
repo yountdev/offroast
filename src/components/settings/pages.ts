@@ -42,7 +42,7 @@ export const SETTINGS_GROUPS: { label: string; pages: MenuPage[] }[] = [
     pages: [
       { key: "bags", href: "/settings/bags", label: "Bags", icon: "coffee-bean" },
       { key: "rest", href: "/settings/rest", label: "Rest windows", icon: "hourglass" },
-      { key: "prices", href: "/settings/prices", label: "Prices", icon: "coins" },
+      { key: "prices", href: "/settings/prices", label: "Prices", icon: "money" },
       { key: "lists", href: LIST_PAGES.roasters.href, label: "Coffee lists", icon: "list-bullets" },
     ],
   },
