@@ -376,6 +376,28 @@ function hydrateBags(
   });
 }
 
+function bagRowsStatement(db: D1Database, where: Where, orderAndLimit: string, params: unknown[]) {
+  return db
+    .prepare(
+      `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
+              b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
+         FROM bags b
+         ${BAG_JOINS}
+         ${where.sql}${orderAndLimit}`,
+    )
+    .bind(...params);
+}
+
+function settingsStatement(db: D1Database, userId: number, bagsOnly: boolean) {
+  return db
+    .prepare(
+      bagsOnly
+        ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
+        : "SELECT key, value FROM settings WHERE user_id = ?",
+    )
+    .bind(userId);
+}
+
 function bagSelectStatements(
   db: D1Database,
   userId: number,
@@ -391,15 +413,7 @@ function bagSelectStatements(
   const ids = `SELECT b.id FROM bags b ${where.needsJoins ? BAG_JOINS : ""} ${where.sql}${orderAndLimit}`;
 
   const statements = [
-    db
-      .prepare(
-        `SELECT b.id, b.name, b.state, b.caffeine, b.decaf_method, b.low_caf_reason, b.product_url, b.image_key, b.region, b.producer, b.farm, b.amount_g, b.roast_date, b.roast_level, b.agtron, b.rest_days, b.opened_on, b.emptied_on, b.order_id, b.item_cents, b.created_at, b.updated_at,
-                b.roaster_id, r.name AS roaster_name, r.rest_min_days AS roaster_rest_days, b.origin_id, o.name AS origin_name
-           FROM bags b
-           ${BAG_JOINS}
-           ${where.sql}${orderAndLimit}`,
-      )
-      .bind(...idParams),
+    bagRowsStatement(db, where, orderAndLimit, idParams),
     db
       .prepare(
         `SELECT bt.bag_id, t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family
@@ -414,20 +428,67 @@ function bagSelectStatements(
           WHERE bag_id IN (${ids}) ORDER BY started_on, id`,
       )
       .bind(...idParams),
-    ...(config
-      ? []
-      : [
-          db
-            .prepare(
-              bagsOnly
-                ? `SELECT key, value FROM settings WHERE user_id = ? AND key IN ('${REST_KEYS.windows}', '${REST_KEYS.decaf}', '${REST_KEYS.enabled}', 'agtron_enabled', 'coffee_name_enabled')`
-                : "SELECT key, value FROM settings WHERE user_id = ?",
-            )
-            .bind(userId),
-        ]),
+    ...(config ? [] : [settingsStatement(db, userId, bagsOnly)]),
   ];
 
   return { statements, ids, idParams, paginated };
+}
+
+async function hydrateHistoryPageByIds(
+  db: D1Database,
+  userId: number,
+  bagRows: BagRow[],
+  today: string,
+  parsed: BagConfig,
+  q: string | null | undefined,
+): Promise<{ bags: Bag[]; inNotes: Set<number> }> {
+  if (bagRows.length === 0) {
+    return { bags: [], inNotes: new Set<number>() };
+  }
+
+  const bagIds = bagRows.map((row) => row.id);
+  const placeholders = bagIds.map(() => "?").join(", ");
+  const hydrateStmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `SELECT bt.bag_id, t.id, t.kind, t.name, ${familySql("t.family", "t.name")} AS family
+           FROM bag_tags bt JOIN tags t ON t.id = bt.tag_id
+          WHERE bt.user_id = ? AND bt.bag_id IN (${placeholders})
+          ORDER BY bt.position IS NULL, bt.position, t.name COLLATE NOCASE`,
+      )
+      .bind(userId, ...bagIds),
+    db
+      .prepare(
+        `SELECT id, bag_id, started_on, ended_on, state_before, mode FROM freezes
+          WHERE user_id = ? AND bag_id IN (${placeholders}) ORDER BY started_on, id`,
+      )
+      .bind(userId, ...bagIds),
+  ];
+
+  if (q) {
+    const noteMatch = textContainsSql("bn.body", q);
+    hydrateStmts.push(
+      db
+        .prepare(
+          `SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${placeholders}) AND ${noteMatch.sql}`,
+        )
+        .bind(userId, ...bagIds, ...noteMatch.params),
+    );
+  }
+
+  const [tagRes, freezeRes, notesRes] = await db.batch(hydrateStmts);
+  const bags = hydrateBags(
+    bagRows,
+    tagRes.results as unknown as TagRow[],
+    freezeRes.results as unknown as FreezeRow[],
+    today,
+    parsed,
+  );
+  const inNotes = notesRes
+    ? new Set((notesRes.results as unknown as { bag_id: number }[]).map((r) => r.bag_id))
+    : new Set<number>();
+
+  return { bags, inNotes };
 }
 
 async function queryBags(
@@ -538,11 +599,6 @@ export async function queryHistoryPage(
 
   const requestedPage = Math.min(Math.max(1, page), Math.floor(Number.MAX_SAFE_INTEGER / pageSize));
   const offset = (requestedPage - 1) * pageSize;
-  const {
-    statements: bagStmts,
-    ids,
-    idParams,
-  } = bagSelectStatements(db, userId, where, false, undefined, { limit: pageSize, offset });
 
   const aggStmt = db
     .prepare(
@@ -581,20 +637,29 @@ export async function queryHistoryPage(
       db.prepare("SELECT COUNT(*) AS count, MIN(roast_date) AS first_roast FROM bags WHERE user_id = ?").bind(userId),
     );
   }
-  const notesIdx = filters.q ? extraStmts.length : -1;
-  if (filters.q) {
-    const noteMatch = textContainsSql("bn.body", filters.q);
-    extraStmts.push(
-      db
-        .prepare(
-          `SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${ids}) AND ${noteMatch.sql}`,
-        )
-        .bind(userId, ...idParams, ...noteMatch.params),
-    );
+
+  let bagRes: D1Result;
+  let tagRes: D1Result | undefined;
+  let freezeRes: D1Result | undefined;
+  let settingRes: D1Result;
+  let restRes: D1Result[];
+
+  if (hasFilters) {
+    const orderAndLimit = ` ${ROAST_DATE_ORDER} LIMIT ? OFFSET ?`;
+    const firstBatch = [
+      bagRowsStatement(db, where, orderAndLimit, [...where.params, pageSize, offset]),
+      settingsStatement(db, userId, false),
+      ...extraStmts,
+    ];
+    [bagRes, settingRes, ...restRes] = await db.batch(firstBatch);
+  } else {
+    const { statements: bagStmts } = bagSelectStatements(db, userId, where, false, undefined, {
+      limit: pageSize,
+      offset,
+    });
+    [bagRes, tagRes, freezeRes, settingRes, ...restRes] = await db.batch([...bagStmts, ...extraStmts]);
   }
 
-  const results = await db.batch([...bagStmts, ...extraStmts]);
-  const [bagRes, tagRes, freezeRes, settingRes, ...restRes] = results;
   const parsed = parseSettingsAndRest(settingRes.results as unknown as { key: string; value: string }[]);
   const agg = (restRes[0].results[0] as unknown as AggregateRow | undefined) ?? {
     count: 0,
@@ -617,22 +682,26 @@ export async function queryHistoryPage(
   let bags: Bag[];
   let inNotes: Set<number>;
 
-  if (requestedPage > totalPages && filteredCount > 0) {
+  if (hasFilters) {
+    let bagRows = bagRes.results as unknown as BagRow[];
+    if (requestedPage > totalPages && filteredCount > 0) {
+      currentPage = totalPages;
+      const clampedOffset = (currentPage - 1) * pageSize;
+      const [clampedBagRes] = await db.batch([
+        bagRowsStatement(db, where, ` ${ROAST_DATE_ORDER} LIMIT ? OFFSET ?`, [
+          ...where.params,
+          pageSize,
+          clampedOffset,
+        ]),
+      ]);
+      bagRows = clampedBagRes.results as unknown as BagRow[];
+    }
+    ({ bags, inNotes } = await hydrateHistoryPageByIds(db, userId, bagRows, today, parsed, filters.q));
+  } else if (requestedPage > totalPages && filteredCount > 0) {
     currentPage = totalPages;
     const clampedOffset = (currentPage - 1) * pageSize;
     const clamped = bagSelectStatements(db, userId, where, false, parsed, { limit: pageSize, offset: clampedOffset });
-    const clampBatch = [...clamped.statements];
-    if (filters.q) {
-      const noteMatch = textContainsSql("bn.body", filters.q);
-      clampBatch.push(
-        db
-          .prepare(
-            `SELECT DISTINCT bn.bag_id FROM bag_notes bn WHERE bn.user_id = ? AND bn.bag_id IN (${clamped.ids}) AND ${noteMatch.sql}`,
-          )
-          .bind(userId, ...clamped.idParams, ...noteMatch.params),
-      );
-    }
-    const clampedResults = await db.batch(clampBatch);
+    const clampedResults = await db.batch(clamped.statements);
     bags = hydrateBags(
       clampedResults[0].results as unknown as BagRow[],
       clampedResults[1].results as unknown as TagRow[],
@@ -640,21 +709,16 @@ export async function queryHistoryPage(
       today,
       parsed,
     );
-    inNotes = filters.q
-      ? new Set((clampedResults[3].results as unknown as { bag_id: number }[]).map((r) => r.bag_id))
-      : new Set<number>();
+    inNotes = new Set<number>();
   } else {
     bags = hydrateBags(
       bagRes.results as unknown as BagRow[],
-      tagRes.results as unknown as TagRow[],
-      freezeRes.results as unknown as FreezeRow[],
+      tagRes!.results as unknown as TagRow[],
+      freezeRes!.results as unknown as FreezeRow[],
       today,
       parsed,
     );
-    inNotes =
-      notesIdx >= 0
-        ? new Set((restRes[notesIdx].results as unknown as { bag_id: number }[]).map((r) => r.bag_id))
-        : new Set<number>();
+    inNotes = new Set<number>();
   }
 
   return {
