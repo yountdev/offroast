@@ -88,7 +88,7 @@ struct SpendSections: View {
         // The tapped month, or the peak until one is tapped, as on the website.
         let labeled = months.first { $0.label == selectedMonth } ?? peak
         return Chart(months) { month in
-            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / 100), width: .ratio(0.6))
+            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / Double(Money.factor())), width: .ratio(0.6))
                 .foregroundStyle(.tint)
                 .accessibilityValue(Text(Money.format(month.cents)))
                 .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -112,7 +112,7 @@ struct SpendSections: View {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
                 if let dollars = value.as(Double.self) {
-                    AxisValueLabel(Money.format(Int(dollars * 100), whole: true))
+                    AxisValueLabel(Money.format(Int(dollars * Double(Money.factor())), whole: true))
                 }
             }
         }
@@ -130,7 +130,7 @@ struct SpendSections: View {
     }
 
     private func whole(_ cents: Int) -> String {
-        Money.format(Int((Double(cents) / 100).rounded()) * 100, whole: true)
+        Money.format(Int((Double(cents) / Double(Money.factor())).rounded()) * Money.factor(), whole: true)
     }
 
     private func load() async {

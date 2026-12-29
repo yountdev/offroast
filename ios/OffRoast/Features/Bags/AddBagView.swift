@@ -6,6 +6,9 @@ struct AddBagView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// A prepared JPEG, uploaded once the bag exists.
+    @State private var photo: Data?
+    @State private var photoProblem: String?
     @State private var edit: BagEdit
     /// The form as it started (or as Add Another reset it), to tell whether anything was typed.
     @State private var blank: BagEdit
@@ -34,7 +37,7 @@ struct AddBagView: View {
         _blank = State(initialValue: blank)
     }
 
-    private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) }
+    private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) || photo != nil }
     private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil) }
     private var canSave: Bool { isComplete && !isSaving }
     /// Stays up while saving, so the bar doesn't drop out from under the tap.
@@ -57,6 +60,8 @@ struct AddBagView: View {
                     }
 
                     BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate), showsRequirement: hasEdits)
+
+                    StagedPhotoSection(photo: $photo)
 
                     if store.tracksPrices {
                         BagOrderSection(draft: $order, current: orderID, reload: added.count)
@@ -123,6 +128,11 @@ struct AddBagView: View {
             .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
+            .alert("Bag Added", isPresented: Binding(get: { photoProblem != nil }, set: { if !$0 { photoProblem = nil } })) {
+                Button("OK") { dismiss() }
+            } message: {
+                Text(photoProblem ?? "")
+            }
             .onAppear {
                 if added.isEmpty, edit == blank, let grams = BagEdit.usualWeight(in: store.bags) {
                     edit.amountG = grams
@@ -155,10 +165,26 @@ struct AddBagView: View {
                     new.order = order.choice
                     new.itemCents = order.itemCents
                 }
+                if photo != nil { new.skipImageScrape = true }
                 let generation = store.generation
                 let bag = try await session.client.create(new)
                 guard generation == store.generation else { return }
                 store.insert(bag)
+                var photoProblem: String?
+                if let jpeg = photo {
+                    do throws(APIError) {
+                        try await store.setPhoto(jpeg, for: bag.id, using: session.client)
+                    } catch {
+                        photoProblem = String(localized: "Added \(bag.fullTitle), but the photo couldn't be uploaded. Add it from the bag's page.")
+                        session.handle(error)
+                    }
+                    photo = nil
+                }
+                // Stays open to say the photo failed; the bag itself is saved.
+                if let photoProblem, !addAnother {
+                    self.photoProblem = photoProblem
+                    return
+                }
                 guard addAnother else { return dismiss() }
                 // The next bag is often from the same order: keep the roaster, roast date, weight and state.
                 var next = BagEdit()
@@ -167,6 +193,7 @@ struct AddBagView: View {
                 next.amountG = edit.amountG
                 edit = next
                 blank = next
+                error = photoProblem
                 // Later bags join the order this one started or joined.
                 order = OrderDraft(orderID: bag.orderId)
                 blankOrder = order

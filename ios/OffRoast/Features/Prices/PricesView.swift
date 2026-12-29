@@ -5,6 +5,7 @@ struct PricesView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     /// The switch as last tapped or loaded here; until then, the synced setting.
+    @State private var currency = Money.currency
     @State private var chosen: Bool?
     @State private var error: String?
     @State private var query = ""
@@ -56,6 +57,12 @@ struct PricesView: View {
         Section {
             if let tracking {
                 Toggle("Track Prices", isOn: Binding(get: { tracking }, set: setTracking))
+                if tracking {
+                    Picker("Currency", selection: Binding(get: { currency }, set: setCurrency)) {
+                        ForEach(Money.currencies, id: \.code) { Text("\($0.name) (\($0.code))").tag($0.code) }
+                    }
+                    .pickerStyle(.navigationLink)
+                }
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else {
@@ -160,6 +167,8 @@ struct PricesView: View {
             let settings = try await session.client.settings()
             store.settingsChanged(settings)
             chosen = settings.priceTracking == true
+            currency = settings.currency ?? "USD"
+            Money.currency = currency
             if settings.priceTracking == true {
                 let orders = try await session.client.orders()
                 let subscriptions = try await session.client.subscriptions()
@@ -169,6 +178,26 @@ struct PricesView: View {
         } catch {
             self.error = error.localizedDescription
             session.handle(error)
+        }
+    }
+
+    private func setCurrency(_ code: String) {
+        let previous = currency
+        currency = code
+        error = nil
+        Task {
+            do throws(APIError) {
+                var change = AccountSettingsChange()
+                change.currency = code
+                store.settingsChanged(try await session.client.updateSettings(change))
+                // `settingsChanged` does nothing before the first totals arrive.
+                Money.currency = code
+                await load()
+            } catch {
+                currency = previous
+                self.error = error.localizedDescription
+                session.handle(error)
+            }
         }
     }
 

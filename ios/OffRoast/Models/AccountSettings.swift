@@ -13,6 +13,7 @@ nonisolated struct AccountSettings: Codable, Equatable, Sendable {
     var priceTracking: Bool? = nil
     /// Optional so stats cached before the app read it still decode.
     var agtronEnabled: Bool? = nil
+    var currency: String? = nil
 
     var showsAgtron: Bool {
         get { agtronEnabled ?? false }
@@ -43,6 +44,7 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var coffeeNameEnabled: Bool?
     var priceTracking: Bool?
     var agtronEnabled: Bool?
+    var currency: String?
 }
 
 nonisolated struct Account: Decodable, Sendable {

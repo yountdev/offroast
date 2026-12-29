@@ -273,7 +273,7 @@ struct OrderEditor: View {
 
     private var problem: String? {
         if Money.parse(draft.total) == .empty { return String(localized: "Enter what the order cost in total.") }
-        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map(Money.parse)
+        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map { Money.parse($0) }
         if entries.contains(.invalid) { return String(localized: "Amounts look like 6 or 6.50, with no minus sign.") }
         if draft.note.count > 500 { return String(localized: "The note can be at most 500 characters.") }
         return Money.partsProblem(

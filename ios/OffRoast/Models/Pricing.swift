@@ -1,13 +1,40 @@
 import Foundation
 
-/// US dollars, formatted and read as the website does (`src/shared/cost.ts`).
+/// The account's currency, formatted and read as the website does (`src/shared/cost.ts`).
+/// Amounts are in the currency's smallest unit: cents for dollars, whole yen for yen.
 nonisolated enum Money {
-    static func format(_ cents: Int, whole: Bool = false) -> String {
-        (Double(cents) / 100).formatted(
-            .currency(code: "USD")
-                .precision(.fractionLength(whole && cents % 100 == 0 ? 0 : 2))
-                .locale(Locale(identifier: "en_US"))
-        )
+    static let currencies: [(code: String, name: String)] = [
+        ("USD", "US Dollar"), ("EUR", "Euro"), ("GBP", "British Pound"), ("CAD", "Canadian Dollar"),
+        ("AUD", "Australian Dollar"), ("JPY", "Japanese Yen"), ("CHF", "Swiss Franc"), ("SEK", "Swedish Krona"),
+        ("NOK", "Norwegian Krone"), ("DKK", "Danish Krone"), ("NZD", "New Zealand Dollar"), ("SGD", "Singapore Dollar"),
+        ("KRW", "South Korean Won"), ("HKD", "Hong Kong Dollar"), ("MXN", "Mexican Peso"), ("BRL", "Brazilian Real"),
+        ("PLN", "Polish Zloty"),
+    ]
+
+    /// Kept between launches, so amounts read right before the settings arrive.
+    static var currency: String {
+        get { UserDefaults.standard.string(forKey: "currency") ?? "USD" }
+        set { UserDefaults.standard.set(newValue, forKey: "currency") }
+    }
+
+    static func decimals(_ code: String = currency) -> Int { ["JPY", "KRW"].contains(code) ? 0 : 2 }
+
+    /// Smallest units in one of the currency: 100 cents to the dollar, 1 yen to the yen.
+    static func factor(_ code: String = currency) -> Int { decimals(code) == 0 ? 1 : 100 }
+
+    private static func style(_ code: String, digits: Int) -> Decimal.FormatStyle.Currency {
+        Decimal.FormatStyle.Currency(code: code, locale: Locale(identifier: "en_US")).precision(.fractionLength(digits))
+    }
+
+    static func format(_ cents: Int, whole: Bool = false, currency code: String = currency) -> String {
+        let factor = factor(code)
+        let digits = whole && cents % factor == 0 ? 0 : decimals(code)
+        return (Decimal(cents) / Decimal(factor)).formatted(style(code, digits: digits))
+    }
+
+    /// "$", "€", "CA$" and so on.
+    static func symbol(_ code: String = currency) -> String {
+        Decimal(0).formatted(style(code, digits: 0)).filter { !$0.isNumber }.trimmed
     }
 
     enum Entry: Equatable {
@@ -18,22 +45,28 @@ nonisolated enum Money {
     }
 
     /// "6,50" means 6.50 and "1,250" means 1250.
-    static func parse(_ text: String) -> Entry {
+    static func parse(_ text: String, currency code: String = currency) -> Entry {
         var t = text.trimmed
-        if t.hasPrefix("$") { t.removeFirst() }
+        for mark in [code, symbol(code), "$", "¥", "￥", "₩"] {
+            if t.hasPrefix(mark) { t = String(t.dropFirst(mark.count)).trimmed }
+            if t.hasSuffix(mark) { t = String(t.dropLast(mark.count)).trimmed }
+        }
         if t.wholeMatch(of: /\d{1,3}(,\d{3})+(\.\d{1,2})?/) != nil {
             t = t.replacing(",", with: "")
-        } else if t.wholeMatch(of: /\d*,\d{1,2}/) != nil {
+        } else if decimals(code) > 0, t.wholeMatch(of: /\d*,\d{1,2}/) != nil {
             t = t.replacing(",", with: ".")
         }
         if t.isEmpty { return .empty }
-        guard t.wholeMatch(of: /\d+(\.\d{0,2})?|\.\d{1,2}/) != nil, let number = Double(t), number <= 100_000 else { return .invalid }
-        return .cents(Int((number * 100).rounded()))
+        let pattern = decimals(code) == 0 ? /\d+()?/ : /\d+(\.\d{0,2})?|\.\d{1,2}/
+        guard t.wholeMatch(of: pattern) != nil, let number = Double(t) else { return .invalid }
+        let cents = (number * Double(factor(code))).rounded()
+        return cents <= 10_000_000 ? .cents(Int(cents)) : .invalid
     }
 
-    static func input(_ cents: Int?) -> String {
+    static func input(_ cents: Int?, currency code: String = currency) -> String {
         guard let cents else { return "" }
-        return cents % 100 == 0 ? String(cents / 100) : String(format: "%d.%02d", cents / 100, cents % 100)
+        let factor = factor(code)
+        return cents % factor == 0 ? String(cents / factor) : String(format: "%d.%02d", cents / factor, cents % factor)
     }
 
     static func partsProblem(total: Int, shipping: Int, tax: Int, discount: Int) -> String? {
@@ -236,7 +269,7 @@ nonisolated struct OrderDraft: Equatable, Sendable {
         guard startsOrder else { return nil }
         if selection == .new, seller.trimmed.isEmpty { return String(localized: "Name the seller you paid.") }
         if Money.parse(total) == .empty { return String(localized: "Enter what the order cost in total.") }
-        let entries = [total, shipping, tax, discount].map(Money.parse)
+        let entries = [total, shipping, tax, discount].map { Money.parse($0) }
         if entries.contains(.invalid) { return String(localized: "Amounts look like 6 or 6.50, with no minus sign.") }
         return Money.partsProblem(
             total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0, discount: entries[3].value ?? 0

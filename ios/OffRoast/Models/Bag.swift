@@ -40,6 +40,8 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     let decafMethod: String?
     let productUrl: String?
     let imageKey: String?
+    /// Why the server couldn't take a photo from the product page, until it gets one.
+    var imageScrapeError: String? = nil
     let roaster: NamedRef?
     let origin: NamedRef?
     let region: String?
@@ -125,6 +127,8 @@ nonisolated struct NewBag: Encodable, Sendable {
     var producer: String?
     var farm: String?
     var productUrl: String?
+    /// Set when a photo is coming from the phone, so the server doesn't fetch the shop's.
+    var skipImageScrape: Bool?
     var amountG = 250
     var roastDate: String?
     var roastLevel: String?

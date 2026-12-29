@@ -145,6 +145,7 @@ final class BagStore {
 
     private func setStats(_ fresh: QueueStats) {
         stats = fresh
+        Money.currency = fresh.settings.currency ?? "USD"
         defaults.set(try? APIClient.encoder.encode(fresh), forKey: Self.statsKey)
     }
 
@@ -284,6 +285,7 @@ final class BagStore {
         defaults.removeObject(forKey: Self.lastSyncedKey)
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
+        Money.currency = "USD"
         do {
             try context.delete(model: CachedBag.self)
             try context.delete(model: CachedNote.self)
