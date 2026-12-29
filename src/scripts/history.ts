@@ -26,25 +26,8 @@ export function initHistory(go: Go = reload) {
     const search = form.querySelector<HTMLInputElement>("input[type='search']");
     const sheet = form.querySelector<HTMLElement>("[data-filter-sheet]");
     const closeSheet = () => {
-      if (sheet?.matches(":popover-open")) sheet.hidePopover();
+      if (sheet instanceof HTMLDialogElement && sheet.open) sheet.close("navigate");
     };
-    const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
-    if (desktop && sheet) {
-      desktop.addEventListener(
-        "change",
-        (event) => {
-          if (event.matches) closeSheet();
-        },
-        { signal },
-      );
-    }
-    sheet?.addEventListener(
-      "click",
-      (event) => {
-        if ((event.target as Element | null)?.closest("a")) closeSheet();
-      },
-      { signal },
-    );
 
     const moreToggle = form.querySelector<HTMLButtonElement>("[data-more-filters]");
     const morePanel = form.querySelector<HTMLElement>("[data-more-panel]");

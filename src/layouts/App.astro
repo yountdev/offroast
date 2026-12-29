@@ -57,6 +57,7 @@ const hideTabBar = hidesTabBar(path);
 <script>
   import { navigate } from "astro:transitions/client";
   import { initAppNav } from "../scripts/app-nav";
+  import { initMobileSheets } from "../scripts/mobile-sheet";
   import { localizeBuildTimes } from "../lib/build-time";
   import { flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
   import { installNavigation } from "../lib/client";
@@ -72,6 +73,7 @@ const hideTabBar = hidesTabBar(path);
   syncKeyboardShortcuts();
   localizeBuildTimes();
   initAppNav();
+  initMobileSheets();
   initToastHost();
   document.addEventListener("astro:after-swap", () => {
     restoreScroll();

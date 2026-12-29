@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import MobileSheet from "../MobileSheet.svelte";
   import { route } from "../../lib/client";
   import { SETTINGS_GROUPS, type SettingsPage } from "../settings/pages";
 
@@ -15,9 +16,12 @@
 <nav aria-label="Settings" class="mb-7 font-ui md:mb-0 md:[@media(min-height:36rem)]:sticky md:top-6 lg:sticky">
   <button
     type="button"
-    popovertarget="settings-menu"
+    data-sheet-trigger="settings-menu"
     data-side-toggle
-    class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-md border border-field bg-surface px-3.5 py-2 text-left text-base text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
+    aria-haspopup="dialog"
+    aria-controls="settings-menu"
+    aria-expanded="false"
+    class="flex min-h-12 min-w-11 w-full cursor-pointer items-center gap-3 rounded-md border border-field bg-surface px-3.5 py-2 text-left text-base text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
   >
     <span class="min-w-0 flex-1">
       <span class="sr-only">Settings page:</span>
@@ -26,7 +30,7 @@
     </span>
     <Icon name="caret-down" size={16} />
   </button>
-  <div id="settings-menu" popover class="settings-menu" data-side-nav>
+  <MobileSheet id="settings-menu" title="Settings" closeLabel="Close settings" breakpoint="48rem" class="settings-menu" data-side-nav>
     {#each groups as group}
       <div role="group" aria-label={group.label ?? undefined} class="grid gap-0.5">
         {#if group.label}
@@ -44,5 +48,5 @@
         {/each}
       </div>
     {/each}
-  </div>
+  </MobileSheet>
 </nav>

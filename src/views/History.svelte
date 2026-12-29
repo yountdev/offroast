@@ -1,6 +1,7 @@
 <script lang="ts">
   import { route } from "../lib/client";
   import Icon from "../components/Icon.svelte";
+  import MobileSheet from "../components/MobileSheet.svelte";
   import BagList from "../components/bags/BagList.svelte";
   import RestLegend from "../components/bags/RestLegend.svelte";
   import SearchField from "../components/SearchField.svelte";
@@ -63,33 +64,31 @@
     <SearchField class="max-sm:min-w-0 max-sm:flex-1 max-sm:max-w-none" name="q" value={q} aria-label="Search bags" placeholder="Search bags, roasters, notes…" />
     <button
       type="button"
-      popovertarget="history-filters"
+      data-sheet-trigger="history-filters"
       data-filter-toggle
+      aria-haspopup="dialog"
+      aria-controls="history-filters"
+      aria-expanded="false"
       aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : "Filters"}
-      class={`btn btn-small btn-quiet shrink-0 gap-1.5 sm:hidden pointer-coarse:min-w-11 ${activeFilterCount > 0 ? "border-ink bg-sunken font-semibold text-ink" : "border-field bg-surface px-2.5 font-normal text-muted hover:border-muted hover:text-ink"}`}
+      class={`btn btn-small btn-quiet min-h-11 min-w-11 shrink-0 gap-1.5 sm:hidden ${activeFilterCount > 0 ? "border-ink bg-sunken font-semibold text-ink" : "border-field bg-surface px-2.5 font-normal text-muted hover:border-muted hover:text-ink"}`}
     >
       <Icon name="funnel" size={16} />
       {#if activeFilterCount > 0}<span class="tabular-nums">{activeFilterCount}</span>{/if}
     </button>
 
-    <div id="history-filters" popover role="group" class="history-filters" data-filter-sheet aria-label="Filters">
-      <div class="flex items-center justify-between gap-2 pb-2 sm:hidden">
-        <span class="font-ui text-panel font-semibold text-ink">Filters</span>
-        <div class="flex items-center gap-1">
-          {#if activeFilterCount > 0}
-            <a class="btn btn-small btn-quiet" data-clear-filters href={clearFiltersHref}>Clear</a>
-          {/if}
-          <button
-            type="button"
-            popovertarget="history-filters"
-            popovertargetaction="hide"
-            aria-label="Close filters"
-            class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Icon name="x" size={18} />
-          </button>
-        </div>
-      </div>
+    <MobileSheet
+      id="history-filters"
+      title="Filters"
+      closeLabel="Close filters"
+      breakpoint="40rem"
+      class="history-filters"
+      data-filter-sheet
+    >
+      {#snippet actions()}
+        {#if activeFilterCount > 0}
+          <a class="btn btn-small btn-quiet" data-clear-filters href={clearFiltersHref}>Clear</a>
+        {/if}
+      {/snippet}
 
       <div class="grid grid-cols-2 gap-2 sm:contents">
         <select class={sel(Boolean(state))} name="state" aria-label="State">
@@ -156,7 +155,7 @@
         </div>
       </div>
       <noscript><button class="btn btn-small mt-1 sm:hidden" type="submit">Filter</button></noscript>
-    </div>
+    </MobileSheet>
   </div>
   <noscript><button class="btn btn-small max-sm:hidden" type="submit">Filter</button></noscript>
 </form>

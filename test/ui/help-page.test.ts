@@ -242,16 +242,20 @@ describe("help-search", () => {
 });
 
 describe("HelpNav", () => {
-  it("renders a mobile switcher button with the current group/topic and a shared popover menu with all topics", () => {
+  it("renders a mobile switcher button with the current group/topic and a shared modal sheet dialog with all topics", () => {
     render(HelpNav, { props: { current: "rest-windows" } });
 
     const nav = screen.getByRole("navigation", { name: "Help topics" });
-    const toggle = nav.querySelector<HTMLButtonElement>('button[popovertarget="help-menu"][data-side-toggle]');
+    const toggle = nav.querySelector<HTMLButtonElement>('button[data-sheet-trigger="help-menu"][data-side-toggle]');
     expect(toggle).not.toBeNull();
+    expect(toggle!.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(toggle!.getAttribute("aria-controls")).toBe("help-menu");
     expect(toggle!.textContent?.replace(/\s+/g, " ").trim()).toContain("Bags and rest / Rest windows");
 
-    const menu = nav.querySelector<HTMLElement>("#help-menu[popover][data-side-nav]");
+    const menu = nav.querySelector<HTMLElement>("dialog#help-menu[data-mobile-sheet][data-side-nav]");
     expect(menu).not.toBeNull();
+    expect(menu!.getAttribute("aria-labelledby")).toBe("help-menu-title");
+    expect(menu!.querySelector("button[data-sheet-close]")?.getAttribute("aria-label")).toBe("Close help topics");
 
     const allTopicsLink = menu!.querySelector<HTMLAnchorElement>('a[href="/help"]');
     expect(allTopicsLink?.textContent?.trim()).toBe("All help topics");

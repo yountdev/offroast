@@ -115,17 +115,14 @@ describe("History search", () => {
   it("toggles the More filters panel and closes an open filter sheet on select change", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <div id="history-filters" popover data-filter-sheet>
+      <dialog id="history-filters" open data-filter-sheet>
         <select name="state"><option value=""></option><option value="open">Open</option></select>
         <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters">More filters</button>
         <div id="history-more-filters" data-more-panel class="sm:hidden"></div>
-      </div>
+      </dialog>
     </form>`;
-    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
-    const hidePopover = vi.fn();
-    sheet.hidePopover = hidePopover;
-    const origMatches = sheet.matches.bind(sheet);
-    vi.spyOn(sheet, "matches").mockImplementation((sel) => (sel === ":popover-open" ? true : origMatches(sel)));
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
 
     const stop = initHistory(go);
     const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
@@ -142,7 +139,7 @@ describe("History search", () => {
     const select = document.querySelector("select")!;
     select.value = "open";
     select.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
     expect(go).toHaveBeenCalledWith("/all?state=open", { history: "push" });
     stop();
   });
@@ -267,10 +264,14 @@ describe("History mobile filter button", () => {
   it("renders a filter icon button targeting the filter sheet without counting search text", () => {
     renderHistory("?q=sey");
     const button = screen.getByRole("button", { name: "Filters" });
-    expect(button.getAttribute("popovertarget")).toBe("history-filters");
+    expect(button.getAttribute("data-sheet-trigger")).toBe("history-filters");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("aria-controls")).toBe("history-filters");
     expect(button.textContent?.trim()).toBe("");
     const sheet = document.getElementById("history-filters");
-    expect(sheet?.hasAttribute("popover")).toBe(true);
+    expect(sheet?.tagName).toBe("DIALOG");
+    expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
+    expect(sheet?.getAttribute("aria-labelledby")).toBe("history-filters-title");
   });
 
   it("shows the active filter count across primary and secondary filters and preserves q when clearing filters", () => {
