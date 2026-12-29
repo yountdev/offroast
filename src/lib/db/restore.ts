@@ -1,5 +1,5 @@
-import type { RestoreMode, ValidatedBackup } from "../../shared/backup";
-import { badRequest, conflict } from "./errors";
+import type { ValidatedBackup } from "../../shared/backup";
+import { conflict } from "./errors";
 import { formatMoney } from "../../shared/cost";
 import type { PlanDifference, PlanItem, RestoreChoices, RestorePlan } from "../../shared/restore-plan";
 import { parseSettingsAndRest, REST_KEYS } from "./rest";
@@ -108,7 +108,6 @@ export interface RestoreCounts {
 }
 
 export interface RestoreSummary {
-  mode: RestoreMode;
   /** Bags overwritten with the backup's version. */
   updated: number;
   added: RestoreCounts;
@@ -117,21 +116,6 @@ export interface RestoreSummary {
 
 /** Kept under D1's 2 MB limit on a bound value. */
 const CHUNK_CHARS = 400_000;
-
-/** Tables cleared on a Replace restore (children first; auth/users/sessions/passkeys are never touched). */
-const REPLACE_CLEAR_TABLES = [
-  "bag_tags",
-  "freezes",
-  "bag_notes",
-  "bags",
-  "orders",
-  "subscriptions",
-  "sellers",
-  "tags",
-  "roasters",
-  "origins",
-  "settings",
-] as const;
 
 function buildSettingsEntries(backup: ValidatedBackup): { key: string; value: string }[] {
   const entries: { key: string; value: string }[] = [];
@@ -333,33 +317,11 @@ const history = (freezes: FreezeFields[]) =>
 const sameNames = (a: string[], b: string[]) =>
   JSON.stringify(a.map(foldAscii).toSorted()) === JSON.stringify(b.map(foldAscii).toSorted());
 
-/** A Replace clears everything, so the file has to hold everything. */
-function requireWholeBackup(backup: ValidatedBackup) {
-  const needed = [
-    "settings",
-    "rest",
-    "roasters",
-    "origins",
-    "tags",
-    "bags",
-    "bag_tags",
-    "freezes",
-    "bag_notes",
-    "sellers",
-    "subscriptions",
-    "orders",
-  ] as const;
-  if (backup.partial || needed.some((key) => backup[key] === undefined)) {
-    throw badRequest("This backup holds only part of an account, so Replace would delete the rest. Use Merge instead.");
-  }
-}
-
 /** Turns the backup into one transaction's worth of statements, without writing anything. */
 async function planRestore(
   db: D1Database,
   userId: number,
   backup: ValidatedBackup,
-  mode: RestoreMode,
   photos: ReadonlyMap<string, number>,
   now: Date,
   choices: RestoreChoices,
@@ -387,11 +349,7 @@ async function planRestore(
   };
 
   const account = await readAccount(db, userId);
-  const replace = mode === "replace";
-  const kept = <T>(rows: T[]): T[] => (replace ? [] : rows);
-  const statements: D1PreparedStatement[] = replace
-    ? REPLACE_CLEAR_TABLES.map((table) => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId))
-    : [];
+  const statements: D1PreparedStatement[] = [];
 
   const skip = {
     bags: new Set(choices.skip?.bags),
@@ -467,24 +425,24 @@ async function planRestore(
   const roasterIds = lookup(
     "roasters",
     roasters,
-    kept(account.roasters),
+    account.roasters,
     named,
     (r) => ({ name: r.name, rest_min_days: r.rest_min_days }),
     "roasters",
   );
-  const originIds = lookup("origins", origins, kept(account.origins), named, (o) => ({ name: o.name }), "origins");
+  const originIds = lookup("origins", origins, account.origins, named, (o) => ({ name: o.name }), "origins");
   const tagIds = lookup(
     "tags",
     tags,
-    kept(account.tags),
+    account.tags,
     tagKey,
     (t) => ({ kind: t.kind, name: t.name, family: t.family }),
     "tags",
   );
-  const sellerIds = lookup("sellers", backup.sellers ?? [], kept(account.sellers), named, (s) => ({ name: s.name }));
+  const sellerIds = lookup("sellers", backup.sellers ?? [], account.sellers, named, (s) => ({ name: s.name }));
 
   const subscriptionIds = new Map<number, number>();
-  const matchSubscription = matcher(kept(account.subscriptions), subscriptionKey);
+  const matchSubscription = matcher(account.subscriptions, subscriptionKey);
   const newSubscriptions: Row[] = [];
   const sellerNames = new Map((backup.sellers ?? []).map((x) => [x.id, x.name]));
   for (const sub of backup.subscriptions ?? []) {
@@ -514,7 +472,7 @@ async function planRestore(
   statements.push(...inserts(db, userId, "subscriptions", newSubscriptions));
 
   const orderIds = new Map<number, number>();
-  const matchOrder = matcher(kept(account.orders), orderKey);
+  const matchOrder = matcher(account.orders, orderKey);
   const newOrders: Row[] = [];
   for (const order of backup.orders ?? []) {
     const { id: backupId, ...fields } = order;
@@ -552,10 +510,10 @@ async function planRestore(
     if (tag) tagsByBag.set(link.bag_id, [...(tagsByBag.get(link.bag_id) ?? []), tag]);
   }
 
-  const existing = kept(account.bags).map((b) => ({ ...b, tags: JSON.parse(b.tags) as BagIdentity["tags"] }));
+  const existing = account.bags.map((b) => ({ ...b, tags: JSON.parse(b.tags) as BagIdentity["tags"] }));
   const tasting = (rows: BagIdentity["tags"]) => rows.filter((t) => t.kind === "tasting_note").map((t) => t.name);
   const freezesOf = <T extends { bag_id: number }>(rows: T[]) => Map.groupBy(rows, (f) => f.bag_id);
-  const ourFreezes = freezesOf(kept(account.freezes));
+  const ourFreezes = freezesOf(account.freezes);
   const theirFreezes = freezesOf(backup.freezes ?? []);
 
   function differences(ours: (typeof existing)[number], theirs: NonNullable<ValidatedBackup["bags"]>[number]) {
@@ -610,7 +568,7 @@ async function planRestore(
   };
 
   // A photo belongs to one bag: purging or deleting that bag removes the file.
-  const taken = new Set([...account.trashedImages, ...kept(account.bags).map((b) => b.image_key)]);
+  const taken = new Set([...account.trashedImages, ...account.bags.map((b) => b.image_key)]);
   const bagIds = new Map<number, number>();
   const newBags: Row[] = [];
   const newBagIds = new Set<number>();
@@ -707,7 +665,7 @@ async function planRestore(
   added.freezes = newFreezes.length;
   statements.push(...inserts(db, userId, "freezes", newFreezes));
 
-  const noteKeys = new Set(kept(account.notes).map(noteKey));
+  const noteKeys = new Set(account.notes.map(noteKey));
   const newNotes: Row[] = [];
   const additions = new Map<number, string[]>();
   for (const note of backup.bag_notes ?? []) {
@@ -734,7 +692,7 @@ async function planRestore(
 
   // An account with nothing in it takes the backup's settings. Any other keeps its own unless chosen.
   const entries = buildSettingsEntries(backup);
-  const saved = new Set(kept(account.settings).map((r) => r.key));
+  const saved = new Set(account.settings.map((r) => r.key));
   const fresh = !account.bags.length;
   const flat = (rows: { key: string; value: string }[]) => {
     const { settings, rest } = parseSettingsAndRest(rows);
@@ -745,8 +703,8 @@ async function planRestore(
       [REST_KEYS.decaf, rest.decaf],
     ]);
   };
-  const mine = flat(kept(account.settings));
-  const theirs = flat([...kept(account.settings), ...entries]);
+  const mine = flat(account.settings);
+  const theirs = flat([...account.settings, ...entries]);
   const value = (key: string, v: unknown) => {
     if (typeof v === "boolean") return v ? "On" : "Off";
     if (key === REST_KEYS.decaf) return `${(v as { start: number }).start} days`;
@@ -761,12 +719,12 @@ async function planRestore(
     const label = SETTING_NAMES[entry.key];
     const byDefault = fresh && !saved.has(entry.key);
     const take = choices.settings?.[entry.key] ?? byDefault;
-    if (differs && label && !replace) {
+    if (differs && label) {
       const yours = value(entry.key, before);
       const other = entry.key === REST_KEYS.windows ? "Backup’s lengths" : value(entry.key, after);
       plan.settings.push({ key: entry.key, label, yours, backup: other, take: byDefault });
     }
-    if (replace || (differs && take)) chosenSettings.push(entry);
+    if (differs && take) chosenSettings.push(entry);
   }
   added.settings = chosenSettings.length;
   statements.push(
@@ -779,7 +737,7 @@ async function planRestore(
     ),
   );
 
-  return { statements, plan, summary: { mode, updated: updatedBagIds.size, added, skipped } satisfies RestoreSummary };
+  return { statements, plan, summary: { updated: updatedBagIds.size, added, skipped } satisfies RestoreSummary };
 }
 
 async function fingerprint(plan: RestorePlan) {
@@ -795,13 +753,13 @@ export async function previewRestore(
   photos: ReadonlyMap<string, number> = new Map(),
   now = new Date(),
 ): Promise<{ plan: RestorePlan; reviewed: string }> {
-  const { plan } = await planRestore(db, userId, backup, "merge", photos, now, {});
+  const { plan } = await planRestore(db, userId, backup, photos, now, {});
   return { plan, reviewed: await fingerprint(plan) };
 }
 
 /**
- * Restores a validated Off Roast JSON backup into `userId`'s account, all of it or none of it: every write,
- * including the deletes of a Replace, goes in one transaction. `photos` maps the account's stored photo keys
+ * Restores a validated Off Roast JSON backup into `userId`'s account, all of it or none of it: every write
+ * goes in one transaction. `photos` maps the account's stored photo keys
  * to their sizes; a bag keeps its photo only if the file is still there. `reviewed` is what `previewRestore`
  * returned, so choices are never applied to an account that has changed since.
  */
@@ -809,18 +767,16 @@ export async function restoreBackup(
   db: D1Database,
   userId: number,
   backup: ValidatedBackup,
-  mode: RestoreMode,
   now = new Date(),
   photos: ReadonlyMap<string, number> = new Map(),
   choices: RestoreChoices = {},
   reviewed?: string,
 ): Promise<RestoreSummary> {
-  if (mode === "replace") requireWholeBackup(backup);
   for (let attempt = 1; ; attempt++) {
     if (reviewed && (await previewRestore(db, userId, backup, photos, now)).reviewed !== reviewed) {
       throw conflict("Your account changed since this review. Check the list again.");
     }
-    const { statements, summary } = await planRestore(db, userId, backup, mode, photos, now, choices);
+    const { statements, summary } = await planRestore(db, userId, backup, photos, now, choices);
     try {
       if (statements.length) await db.batch(statements);
       return summary;

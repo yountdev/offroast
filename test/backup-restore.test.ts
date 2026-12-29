@@ -8,7 +8,7 @@ import { saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/re
 import { previewRestore, restoreBackup, sanitizeImageKey } from "../src/lib/db/restore";
 import { updateSettings } from "../src/lib/db/stats";
 import { MAX_BACKUP_BYTES, parseBackupData } from "../src/shared/backup";
-import { formatBackupPreview, inspectBackupText } from "../src/shared/backup-preview";
+import { inspectBackupText } from "../src/shared/backup-preview";
 import { bagCreate, orderCreate, restSettingsUpdate, subscriptionFields } from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 
@@ -103,38 +103,6 @@ describe("backup validation and preview", () => {
     expect(badDoseFreeze.ok).toBe(false);
   });
 
-  it("formats preview counts concisely", () => {
-    expect(
-      formatBackupPreview({
-        bags: 14,
-        roasters: 6,
-        origins: 1,
-        tags: 18,
-        freezes: 2,
-        notes: 1,
-        orders: 3,
-        hasSettings: true,
-        partial: false,
-        exportedAt: "2026-12-28T00:00:00.000Z",
-      }),
-    ).toBe("14 bags, 6 roasters, 1 origin, 18 tags, 2 freezes, 1 note, 3 orders, Settings included");
-
-    expect(
-      formatBackupPreview({
-        bags: 0,
-        roasters: 0,
-        origins: 0,
-        tags: 0,
-        freezes: 0,
-        notes: 0,
-        orders: 0,
-        hasSettings: false,
-        partial: true,
-        exportedAt: null,
-      }),
-    ).toBe("No records found in this backup");
-  });
-
   it("strips foreign or traversal image_key values while preserving target user keys", () => {
     expect(sanitizeImageKey("users/1/images/bags/1-abc.webp", 1)).toBe("users/1/images/bags/1-abc.webp");
     expect(sanitizeImageKey("users/1/images/bags/1-abc.webp", 2)).toBeNull();
@@ -144,7 +112,7 @@ describe("backup validation and preview", () => {
   });
 });
 
-describe("restoreBackup round-trip, remapping, merge, and replace", () => {
+describe("restoreBackup round-trip, remapping and merge", () => {
   async function seedRichAccount(db: D1Database, userId: number) {
     await updateSettings(db, userId, {
       weekly_grams: 350,
@@ -254,7 +222,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     );
 
     // An account with bags keeps its own settings unless they're chosen.
-    const summary = await restoreBackup(d1.db, secondUserId, parsed.data, "merge", new Date(), new Map(), {
+    const summary = await restoreBackup(d1.db, secondUserId, parsed.data, new Date(), new Map(), {
       settings: { weekly_grams: true, price_tracking: true, rest_decaf: true },
     });
     expect(summary.added.bags).toBe(1);
@@ -289,7 +257,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     expect(secondExport.rest.decaf.start).toBe(3);
 
     // Running Merge a second time must be idempotent (0 new duplicates)
-    const secondRun = await restoreBackup(d1.db, secondUserId, parsed.data, "merge");
+    const secondRun = await restoreBackup(d1.db, secondUserId, parsed.data);
     expect(secondRun.added.bags).toBe(0);
     expect(secondRun.skipped.bags).toBe(1);
     expect(secondRun.added.roasters).toBe(0);
@@ -308,37 +276,6 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     expect(afterSecondMerge.orders).toHaveLength(1);
   });
 
-  it("replaces existing account data cleanly in replace mode and preserves same-user image_key", async () => {
-    await seedRichAccount(d1.db, OWNER_ID);
-    const exported = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"));
-    const parsed = parseBackupData(exported);
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) return;
-
-    // Mutate account after backup: add an extra bag and change settings
-    await createBag(
-      d1.db,
-      OWNER_ID,
-      bagCreate.parse({ name: "Temporary Bag", state: "sealed", amount_g: 100 }),
-      "2026-12-22",
-    );
-    await updateSettings(d1.db, OWNER_ID, { weekly_grams: 100 });
-
-    const photos = new Map(exported.bags.map((b) => [String(b.image_key), 1234]));
-    const summary = await restoreBackup(d1.db, OWNER_ID, parsed.data, "replace", new Date(), photos);
-    expect(summary.mode).toBe("replace");
-    expect(summary.added.bags).toBe(1);
-
-    const afterReplace = await buildExport(d1.db, OWNER_ID);
-    expect(afterReplace.bags).toHaveLength(1);
-    expect(afterReplace.bags[0].name).toBe("Worka Sakaro");
-    expect(afterReplace.bags[0].image_key).toMatch(/^users\/1\/images\/bags\//);
-    expect(afterReplace.settings.weekly_grams).toBe(350);
-    expect(afterReplace.freezes).toHaveLength(1);
-    expect(afterReplace.bag_notes).toHaveLength(1);
-    expect(afterReplace.orders).toHaveLength(1);
-  });
-
   it("restores partial exports without requiring omitted sections", async () => {
     await seedRichAccount(d1.db, OWNER_ID);
     const partial = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"), {
@@ -347,12 +284,11 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const parsed = parseBackupData(partial);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.preview.partial).toBe(true);
-    expect(parsed.preview.bags).toBe(1);
-    expect(parsed.preview.roasters).toBe(0);
+    expect(parsed.data.bags).toHaveLength(1);
+    expect(parsed.data.roasters).toBeUndefined();
 
     const secondUserId = await createSecondUser(d1.db);
-    const summary = await restoreBackup(d1.db, secondUserId, parsed.data, "merge");
+    const summary = await restoreBackup(d1.db, secondUserId, parsed.data);
     expect(summary.added.bags).toBe(1);
     expect(summary.added.freezes).toBe(1);
     expect(summary.added.notes).toBe(1);
@@ -364,6 +300,12 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     expect(result.bags[0].order_id).toBeNull();
   });
 
+  async function empty(userId: number) {
+    for (const table of ["bag_tags", "freezes", "bag_notes", "bags", "orders", "subscriptions", "sellers", "tags"]) {
+      await d1.db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId).run();
+    }
+  }
+
   async function exportOfRichAccount() {
     await seedRichAccount(d1.db, OWNER_ID);
     const parsed = parseBackupData(await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z")));
@@ -371,31 +313,21 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     return parsed.data;
   }
 
-  it("keeps the account untouched when a Replace fails partway", async () => {
+  it("keeps the account untouched when a restore fails partway", async () => {
     const data = await exportOfRichAccount();
     const before = await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"));
-    const broken = { ...data, bags: data.bags!.map((bag) => ({ ...bag, amount_g: -1 })) };
+    const broken = { ...data, bags: data.bags!.map((bag) => ({ ...bag, name: "Broken", amount_g: -1 })) };
 
-    await expect(restoreBackup(d1.db, OWNER_ID, broken, "replace")).rejects.toThrow();
+    await expect(restoreBackup(d1.db, OWNER_ID, broken)).rejects.toThrow();
 
     expect(await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"))).toEqual(before);
-  });
-
-  it("refuses to Replace from a partial backup", async () => {
-    await seedRichAccount(d1.db, OWNER_ID);
-    const parsed = parseBackupData(await buildExport(d1.db, OWNER_ID, new Date(), { sections: ["bags"] }));
-    if (!parsed.ok) throw new Error(parsed.error);
-
-    await expect(restoreBackup(d1.db, OWNER_ID, parsed.data, "replace")).rejects.toThrow("Use Merge");
-
-    expect((await buildExport(d1.db, OWNER_ID)).orders).toHaveLength(1);
   });
 
   it("leaves a bag that's already here without a second open freeze", async () => {
     const data = await exportOfRichAccount();
     const open = data.freezes!.map((f) => ({ ...f, started_on: "2026-12-25", ended_on: null }));
 
-    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, freezes: open }, "merge");
+    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, freezes: open });
 
     expect(summary.added.freezes).toBe(0);
     expect((await buildExport(d1.db, OWNER_ID)).freezes.filter((f) => f.ended_on === null)).toHaveLength(0);
@@ -407,10 +339,12 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const bags = data.bags!.map((bag) => ({ ...bag, image_key: key }));
     const stored = () => d1.db.prepare("SELECT image_key, image_bytes FROM bags").first();
 
-    await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace");
+    await empty(OWNER_ID);
+    await restoreBackup(d1.db, OWNER_ID, { ...data, bags });
     expect(await stored()).toEqual({ image_key: null, image_bytes: 0 });
 
-    await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace", new Date(), new Map([[key, 2048]]));
+    await empty(OWNER_ID);
+    await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, new Date(), new Map([[key, 2048]]));
     expect(await stored()).toEqual({ image_key: key, image_bytes: 2048 });
   });
 
@@ -418,7 +352,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const data = await exportOfRichAccount();
     const bags = Array.from({ length: 1500 }, (_, i) => ({ ...data.bags![0], id: i + 1, name: `Bag ${i}` }));
 
-    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace");
+    const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, bags });
 
     expect(summary.added.bags).toBe(1500);
   });
@@ -435,7 +369,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     expect(plan.bags.changed[0].differences.map((d) => d.label)).toContain("State");
     expect(await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"))).toEqual(before);
 
-    const kept = await restoreBackup(d1.db, OWNER_ID, file, "merge");
+    const kept = await restoreBackup(d1.db, OWNER_ID, file);
     expect(kept.updated).toBe(0);
     expect((await buildExport(d1.db, OWNER_ID)).bags[0].state).not.toBe("empty");
 
@@ -443,7 +377,6 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
       d1.db,
       OWNER_ID,
       file,
-      "merge",
       new Date(),
       new Map(),
       {
@@ -463,7 +396,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const data = await exportOfRichAccount();
     const other = await createSecondUser(d1.db);
 
-    const summary = await restoreBackup(d1.db, other, data, "merge", new Date(), new Map(), {
+    const summary = await restoreBackup(d1.db, other, data, new Date(), new Map(), {
       skip: { bags: data.bags!.map((b) => b.id) },
     });
 
@@ -479,7 +412,7 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const { reviewed } = await previewRestore(d1.db, OWNER_ID, data);
     await d1.db.prepare("UPDATE bags SET state = 'empty'").run();
 
-    await expect(restoreBackup(d1.db, OWNER_ID, data, "merge", new Date(), new Map(), {}, reviewed)).rejects.toThrow(
+    await expect(restoreBackup(d1.db, OWNER_ID, data, new Date(), new Map(), {}, reviewed)).rejects.toThrow(
       "changed since this review",
     );
   });

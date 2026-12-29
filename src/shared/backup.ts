@@ -1,5 +1,5 @@
 import { z } from "astro/zod";
-import { type BackupPreview, MAX_BACKUP_BYTES, RESTORABLE_KEYS, type RestoreMode } from "./backup-preview";
+import { MAX_BACKUP_BYTES, RESTORABLE_KEYS } from "./backup-preview";
 import { readFamily, TAG_KINDS } from "./enums";
 import {
   bagState,
@@ -13,7 +13,7 @@ import {
   storedFamily,
 } from "./schemas";
 
-export { MAX_BACKUP_BYTES, type RestoreMode };
+export { MAX_BACKUP_BYTES };
 
 const name = z.string().trim().min(1).max(120);
 const optionalName = z
@@ -180,7 +180,6 @@ export const backupSchema = z.object({
   format: z.literal("offroast"),
   version: z.literal(1),
   exported_at: z.string().max(64).optional(),
-  partial: z.boolean().optional(),
   settings: settingsUpdate.optional(),
   rest: restSection.optional(),
   roasters: z.array(roasterRow).max(5_000).optional(),
@@ -197,23 +196,7 @@ export const backupSchema = z.object({
 
 export type ValidatedBackup = z.output<typeof backupSchema>;
 
-export type BackupParseResult =
-  { ok: true; data: ValidatedBackup; preview: BackupPreview } | { ok: false; error: string };
-
-export function buildBackupPreview(data: ValidatedBackup): BackupPreview {
-  return {
-    bags: data.bags?.length ?? 0,
-    roasters: data.roasters?.length ?? 0,
-    origins: data.origins?.length ?? 0,
-    tags: data.tags?.length ?? 0,
-    freezes: data.freezes?.length ?? 0,
-    notes: data.bag_notes?.length ?? 0,
-    orders: data.orders?.length ?? 0,
-    hasSettings: Boolean(data.settings || data.rest),
-    partial: Boolean(data.partial),
-    exportedAt: data.exported_at ?? null,
-  };
-}
+export type BackupParseResult = { ok: true; data: ValidatedBackup } | { ok: false; error: string };
 
 function summarizeIssue(issue: z.core.$ZodIssue): string {
   const path = issue.path.length ? issue.path.join(".") : "";
@@ -246,7 +229,6 @@ export function parseBackupData(raw: unknown): BackupParseResult {
   return {
     ok: true,
     data: parsed.data,
-    preview: buildBackupPreview(parsed.data),
   };
 }
 
@@ -254,7 +236,6 @@ const chosen = z.array(id).max(20_000).optional();
 
 /** The body of `POST /api/restore`, apart from the backup itself. */
 export const restoreRequest = z.object({
-  mode: z.enum(["merge", "replace"]),
   preview: z.boolean().optional(),
   reviewed: z.string().max(64).optional(),
   choices: z

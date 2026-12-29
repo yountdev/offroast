@@ -45,25 +45,12 @@ const SAMPLE_BACKUP = {
 };
 
 describe("POST /api/restore", () => {
-  it("returns 403 when replace mode is requested with a stale session", async () => {
+  it("restores records without a recent sign-in", async () => {
     const { ctx } = makeApiContext({
       url: "https://coffee.example.com/api/restore",
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode: "replace", backup: SAMPLE_BACKUP }),
-      session: makeStaleSession(),
-    });
-    const res = await POST(ctx);
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ code: "FORBIDDEN", error: "Confirm it's you first." });
-  });
-
-  it("allows merge mode with a stale session and restores records", async () => {
-    const { ctx } = makeApiContext({
-      url: "https://coffee.example.com/api/restore",
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode: "merge", backup: SAMPLE_BACKUP }),
+      body: JSON.stringify({ backup: SAMPLE_BACKUP }),
       session: makeStaleSession(),
     });
     const res = await POST(ctx);
@@ -77,46 +64,14 @@ describe("POST /api/restore", () => {
     expect(exported.bags[0].name).toBe("Kapsokisio");
   });
 
-  it("replaces existing account data when replace mode has a recent sign-in", async () => {
-    await createBag(d1.db, OWNER_ID, bagCreate.parse({ name: "Old Bag", state: "open", amount_g: 200 }), "2026-12-01");
-
-    const { ctx } = makeApiContext({
-      url: "https://coffee.example.com/api/restore",
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        mode: "replace",
-        backup: {
-          ...SAMPLE_BACKUP,
-          settings: {},
-          rest: {},
-          tags: [],
-          bag_tags: [],
-          freezes: [],
-          bag_notes: [],
-          sellers: [],
-          subscriptions: [],
-          orders: [],
-        },
-      }),
-      session: makeSession(),
-    });
-    const res = await POST(ctx);
-    expect(res.status).toBe(200);
-
-    const exported = await buildExport(d1.db, OWNER_ID);
-    expect(exported.bags).toHaveLength(1);
-    expect(exported.bags[0].name).toBe("Kapsokisio");
-  });
-
   it("returns 400 without modifying data for malformed JSON, wrong format, or unsupported version", async () => {
     await createBag(d1.db, OWNER_ID, bagCreate.parse({ name: "Keep Me", state: "open", amount_g: 200 }), "2026-12-01");
 
     for (const body of [
       "{not json",
-      JSON.stringify({ mode: "invalid", backup: SAMPLE_BACKUP }),
-      JSON.stringify({ mode: "replace", backup: { format: "nope", version: 1, bags: [] } }),
-      JSON.stringify({ mode: "replace", backup: { format: "offroast", version: 99, bags: [] } }),
+      JSON.stringify({ preview: "yes", backup: SAMPLE_BACKUP }),
+      JSON.stringify({ backup: { format: "nope", version: 1, bags: [] } }),
+      JSON.stringify({ backup: { format: "offroast", version: 99, bags: [] } }),
     ]) {
       const { ctx } = makeApiContext({
         url: "https://coffee.example.com/api/restore",

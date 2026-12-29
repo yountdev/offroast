@@ -1,11 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const mockWithRecentSignIn = vi.hoisted(() => vi.fn((work: () => unknown) => work()));
-
-vi.mock("../../src/lib/confirm-identity.svelte", () => ({
-  withRecentSignIn: mockWithRecentSignIn,
-}));
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RestoreBackup from "../../src/components/RestoreBackup.svelte";
 
@@ -28,11 +22,6 @@ function makeFile(name: string, content: string): File {
   Object.defineProperty(file, "text", { value: async () => content });
   return file;
 }
-
-beforeEach(() => {
-  mockWithRecentSignIn.mockClear();
-  mockWithRecentSignIn.mockImplementation((work: () => unknown) => work());
-});
 
 afterEach(() => {
   cleanup();
@@ -78,7 +67,6 @@ describe("RestoreBackup.svelte", () => {
 
   it("lists every change and applies only what's chosen", async () => {
     const summary = {
-      mode: "merge",
       updated: 1,
       added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 0 },
       skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
@@ -99,62 +87,18 @@ describe("RestoreBackup.svelte", () => {
     await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
       target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
     });
-    await screen.findByText("1 bag, 1 roaster, 1 origin, 1 tag, 1 freeze, 1 note, 1 order, Settings included");
-    await fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-
-    await screen.findByText("Merging will add 2 items. Nothing is deleted.");
+    const heading = await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     await fireEvent.click(screen.getByRole("radio", { name: "Use backup" }));
+    expect(screen.getByText(/overwrites its tasting notes and freeze history/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
     await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updates to 1 bag"));
     expect(bodies[1]).toMatchObject({
-      mode: "merge",
       reviewed: "abc",
       choices: { update: [2], skip: { orders: [9] } },
     });
-    expect(mockWithRecentSignIn).not.toHaveBeenCalled();
     expect(onRestored).toHaveBeenCalledTimes(1);
-  });
-
-  it("requires explicit confirmation and step-up authentication for Replace mode", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          summary: {
-            mode: "replace",
-            added: { bags: 1, roasters: 1, origins: 1, tags: 1, freezes: 1, notes: 1, orders: 1, settings: 1 },
-            skipped: { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(RestoreBackup);
-
-    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
-    await fireEvent.change(input, {
-      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
-    });
-
-    await screen.findByText("offroast-2026-12-28.json");
-    await fireEvent.click(screen.getByRole("radio", { name: /Replace account data/i }));
-
-    const restoreBtn = screen.getByRole("button", { name: "Restore backup" }) as HTMLButtonElement;
-    expect(restoreBtn.disabled).toBe(true);
-
-    await fireEvent.click(screen.getByRole("checkbox", { name: /I understand this will replace/i }));
-    expect(restoreBtn.disabled).toBe(false);
-
-    await fireEvent.click(restoreBtn);
-
-    await waitFor(() => {
-      expect(mockWithRecentSignIn).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("status").textContent).toContain("Replaced your account data");
-    });
   });
 });

@@ -1,12 +1,11 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
-import { signedInRecently } from "../../lib/auth/step-up";
 import { asDbError, DbError } from "../../lib/db/errors";
 import { previewRestore, restoreBackup } from "../../lib/db/restore";
 import { beforeWrite } from "../../lib/limits";
 import { MAX_BACKUP_BYTES, parseBackupData, restoreRequest } from "../../shared/backup";
 
-/** Small envelope allowance for `{ mode, backup }` wrapper around a 5 MiB backup file. */
+/** Small envelope allowance for `{ backup, choices }` wrapper around a 5 MiB backup file. */
 const MAX_REQUEST_BYTES = MAX_BACKUP_BYTES + 256 * 1024;
 
 const DB_ERROR_STATUS: Record<DbError["code"], number> = {
@@ -65,13 +64,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const { backup } = payload as { backup?: unknown };
   const asked = restoreRequest.safeParse(payload);
   if (!asked.success) {
-    return jsonError(400, "Choose Merge or Replace mode.");
+    return jsonError(400, "Invalid restore request.");
   }
-  const { mode, preview, choices, reviewed } = asked.data;
-
-  if (mode === "replace" && !signedInRecently(session)) {
-    return jsonError(403, "Confirm it's you first.", "FORBIDDEN");
-  }
+  const { preview, choices, reviewed } = asked.data;
 
   const parsed = parseBackupData(backup);
   if (!parsed.ok) {
@@ -84,16 +79,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return Response.json({ ok: true, ...(await previewRestore(env.DB, session.userId, parsed.data, photos)) });
     }
     await beforeWrite(env.DB, session.userId);
-    const summary = await restoreBackup(
-      env.DB,
-      session.userId,
-      parsed.data,
-      mode,
-      new Date(),
-      photos,
-      choices,
-      reviewed,
-    );
+    const summary = await restoreBackup(env.DB, session.userId, parsed.data, new Date(), photos, choices, reviewed);
     return Response.json({ ok: true, summary });
   } catch (thrown) {
     const err = asDbError(thrown);
