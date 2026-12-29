@@ -23,8 +23,11 @@ const MAIN_BASE =
 
 export const MAIN_CLASS = `${MAIN_BASE} pb-[calc(6rem+env(safe-area-inset-bottom))]`;
 
+const BAG_EDIT_PATH = /^\/bags\/[^/]+\/edit$/;
+
 export function hidesTabBar(path: string) {
-  return isOn(path, "/add");
+  const normalized = normalizePath(path);
+  return isOn(normalized, "/add") || BAG_EDIT_PATH.test(normalized);
 }
 
 export function mainClass(path: string) {
