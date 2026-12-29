@@ -79,7 +79,10 @@ struct BagDetailView: View {
             if deleted { dismiss() }
         }
         .task(id: initial.id) { await load() }
-        .onChange(of: notes) { _, notes in store.cacheNotes(notes, for: initial.id) }
+        .onChange(of: notes) { _, notes in
+            // Not after signing out, which empties the cache while a request may still be on its way.
+            if session.isSignedIn { store.cacheNotes(notes, for: initial.id) }
+        }
     }
 
     /// The bag's next step, with thawing its frozen doses beside it. The bag stays open, so Finish leads.

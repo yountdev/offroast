@@ -162,7 +162,6 @@ final class BagStore {
 
     /// Replaces a bag's saved notes with what the server just returned or the member just changed.
     func cacheNotes(_ notes: [BagNote], for bagID: Bag.ID) {
-        guard bags.contains(where: { $0.id == bagID }) else { return }
         do {
             try context.delete(model: CachedNote.self, where: #Predicate { $0.bagID == bagID })
             for note in notes { context.insert(CachedNote(note, bagID: bagID)) }
