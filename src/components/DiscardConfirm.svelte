@@ -41,7 +41,7 @@
   <button
     type="button"
     class="btn btn-small btn-danger"
-    {disabled}
+    aria-disabled={disabled || undefined}
     onclick={() => {
       if (!disabled) onDiscard();
     }}
@@ -52,7 +52,7 @@
     bind:this={keepEditingBtn}
     type="button"
     class="btn btn-small btn-quiet"
-    {disabled}
+    aria-disabled={disabled || undefined}
     onclick={() => {
       if (!disabled) onKeepEditing();
     }}

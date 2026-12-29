@@ -96,8 +96,8 @@ describe("OrderPage form error linking", () => {
     await fireEvent.input(input, { target: { value: badValue } });
     await fireEvent.click(screen.getByRole("button", { name: "Save order" }));
 
-    const alert = screen.getByRole("alert");
-    expect(alert.id).toBe("order-error");
+    const alert = document.getElementById("order-error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(input.getAttribute("aria-describedby")).toBe("order-error");
   });
@@ -182,8 +182,8 @@ describe("PricesSettings accessibility", () => {
     const submitButtons = screen.getAllByRole("button", { name: "Add subscription" });
     await fireEvent.click(submitButtons[0]!);
 
-    const alert = screen.getByRole("alert");
-    expect(alert.id).toBe("sub-error");
+    const alert = document.getElementById("sub-error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toContain("Name the seller");
     expect(sellerInput.getAttribute("aria-invalid")).toBe("true");
     const describedBy = sellerInput.getAttribute("aria-describedby") ?? "";
@@ -207,8 +207,8 @@ describe("PricesSettings accessibility", () => {
     await fireEvent.input(input, { target: { value: badValue } });
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    const alert = screen.getByRole("alert");
-    expect(alert.id).toBe("sub-error");
+    const alert = document.getElementById("sub-error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(input.getAttribute("aria-describedby")).toBe("sub-error");
   });

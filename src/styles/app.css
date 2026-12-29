@@ -164,7 +164,7 @@
     @apply col-span-full;
   }
   .row-action {
-    @apply inline-flex min-h-8 cursor-pointer items-center rounded-md border-0 bg-transparent px-2.5 font-ui text-ui font-semibold text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none pointer-coarse:min-h-11;
+    @apply inline-flex min-h-8 cursor-pointer items-center rounded-md border-0 bg-transparent px-2.5 font-ui text-ui font-semibold text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none pointer-coarse:min-h-11;
   }
   .row-action-danger {
     @apply text-danger hover:text-danger;
