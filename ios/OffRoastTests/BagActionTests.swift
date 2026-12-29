@@ -54,4 +54,9 @@ struct BagActionTests {
         ]
         return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
     }
+
+    @Test func trailingSwipesAreOnlyDeleteAndFreeze() {
+        #expect(BagAction.trailingSwipes(BagAction.available(for: .open)) == [.delete, .freeze])
+        #expect(BagAction.trailingSwipes(BagAction.available(for: .frozen)) == [.delete])
+    }
 }

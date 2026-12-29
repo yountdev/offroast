@@ -21,6 +21,11 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
         available(for: bag.state, dosesFrozen: bag.dosesFrozen)
     }
 
+    /// Delete first, so it sits at the edge as it does across iOS.
+    static func trailingSwipes(_ actions: [BagAction]) -> [BagAction] {
+        return [.delete, .freeze].filter { actions.dropFirst().contains($0) }
+    }
+
     var title: String {
         switch self {
         case .open: String(localized: "Open")

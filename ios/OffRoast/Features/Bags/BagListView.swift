@@ -375,6 +375,7 @@ struct HistoryView: View {
 
 /// The website's Up next band: the one bag to open (or thaw) next and why. Its page has the action.
 struct UpNextRow: View {
+    @AppStorage(BagPhoto.showsInListsKey) private var showsPhotos = true
     @Environment(\.dynamicTypeSize) private var typeSize
     let bag: Bag
 
@@ -395,7 +396,7 @@ struct UpNextRow: View {
     var body: some View {
         NavigationLink(value: bag) {
             HStack(alignment: .top, spacing: 12) {
-                if !typeSize.isAccessibilitySize {
+                if showsPhotos, !typeSize.isAccessibilitySize {
                     BagPhoto(bag: bag, cornerRadius: 10)
                         .frame(width: thumbnail, height: thumbnail)
                         .accessibilityHidden(true)
@@ -426,6 +427,7 @@ struct UpNextRow: View {
 
 /// A bag in a list, like the website's bag card: roaster, name, origin and process, tasting notes, and days rested on the right.
 struct BagRow: View {
+    @AppStorage(BagPhoto.showsInListsKey) private var showsPhotos = true
     let bag: Bag
     /// Marks the Up Next pick where it also appears in its state's list, as the website does.
     var isUpNext = false
@@ -441,9 +443,11 @@ struct BagRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
-            BagPhoto(bag: bag, cornerRadius: 10)
-                .frame(width: thumbnail, height: thumbnail)
-                .accessibilityHidden(true)
+            if showsPhotos {
+                BagPhoto(bag: bag, cornerRadius: 10)
+                    .frame(width: thumbnail, height: thumbnail)
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .top, spacing: 12) {
@@ -600,20 +604,18 @@ struct RestDays: View {
 }
 
 extension View {
-    /// The bag's main next step on a leading swipe, the rest on a trailing swipe, and all of them on a long press.
+    /// Leading swipe: the bag's next step. Trailing swipe: Delete, and Freeze where it applies.
+    /// Everything else, doses included, is on the long press.
     func bagActions(for bag: Bag) -> some View {
         let actions = BagAction.available(for: bag)
-        // Sealing again is a correction, so it stays out of the swipes.
-        let swipes = actions.dropFirst().filter { $0 != .seal }
         return swipeActions(edge: .leading) {
-            if let first = actions.first, !first.isDestructive {
-                BagActionButton(action: first, bag: bag).tint(first.swipeTint)
+            if let next = actions.first {
+                BagActionButton(action: next, bag: bag, isSwipe: true).tint(next.swipeTint)
             }
         }
         .swipeActions(edge: .trailing) {
-            ForEach(swipes.reversed()) { action in
-                BagActionButton(action: action, bag: bag, isSwipe: true)
-                    .tint(action.swipeTint)
+            ForEach(BagAction.trailingSwipes(actions)) { action in
+                BagActionButton(action: action, bag: bag, isSwipe: true).tint(action.swipeTint)
             }
         }
         .contextMenu {
