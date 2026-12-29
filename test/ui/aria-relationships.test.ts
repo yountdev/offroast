@@ -181,6 +181,52 @@ describe("BagForm.svelte ARIA relationships", () => {
     expect(identityGroup.getAttribute("aria-describedby")).toBe(alert.id);
     expect(document.getElementById(identityGroup.getAttribute("aria-describedby")!)).toBe(alert);
   });
+
+  it("scopes missing roast date aria-describedby to the warning text and announces it via a persistent status LiveStatus", async () => {
+    const submit = vi.fn(async () => null);
+    const { container } = render(BagForm, {
+      props: {
+        initial: { ...NEW_BAG, name: "Kamwangi AA" },
+        lists,
+        today: "2026-12-10",
+        adding: true,
+        submitLabel: "Add bag",
+        submit,
+      },
+    });
+
+    const initialStatuses = [
+      ...container.querySelectorAll('span[role="status"][aria-live="polite"][aria-atomic="true"]'),
+    ];
+    expect(initialStatuses.length).toBeGreaterThanOrEqual(2);
+    expect(initialStatuses.every((el) => el.textContent === "")).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Add bag" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    const roastDate = screen.getByLabelText("Roast date");
+    const describedIds = (roastDate.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    const askId = describedIds.find((id) => id.endsWith("-roast-date-ask"));
+    expect(askId).toBeTruthy();
+
+    const askEl = document.getElementById(askId!);
+    expect(askEl?.tagName).toBe("P");
+    expect(askEl?.textContent).toMatch(/can’t count/);
+    expect(askEl?.querySelector("button")).toBeNull();
+
+    const describedText = describedIds.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    expect(describedText).toMatch(/Recommended/);
+    expect(describedText).toMatch(/can’t count/);
+    expect(describedText).not.toMatch(/Add date|Save anyway/);
+
+    const activeStatus = initialStatuses.find((el) => /can’t count/.test(el.textContent ?? ""));
+    expect(activeStatus).toBeTruthy();
+    expect(activeStatus?.querySelector("button")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add date" }).closest('[role="status"], [role="alert"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Save anyway" }).closest('[role="status"], [role="alert"]')).toBeNull();
+  });
 });
 
 describe("ExportData.svelte ARIA relationships", () => {

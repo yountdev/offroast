@@ -86,10 +86,24 @@ it("asks before adding a bag without a roast date, and can freeze it on arrival"
   await user.click(screen.getByLabelText("Freeze on arrival"));
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   expect(submit).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert").textContent).toMatch(/can’t count/);
-  expect(document.activeElement).toBe(screen.getByLabelText("Roast date"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  const roastDate = screen.getByLabelText("Roast date");
+  const statusRegions = screen.getAllByRole("status");
+  expect(statusRegions.some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
+  for (const statusRegion of statusRegions) {
+    expect(within(statusRegion).queryAllByRole("button")).toEqual([]);
+  }
+  const describedByText = (roastDate.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+  expect(describedByText).toMatch(/Recommended/);
+  expect(describedByText).toMatch(/can’t count/);
+  expect(describedByText).not.toMatch(/Add date|Save anyway/);
+  expect(document.activeElement).toBe(roastDate);
   await user.click(screen.getByRole("button", { name: "Save anyway" }));
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ roast_date: null, frozen: true }));
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
 
   submit.mockClear();
   await user.click(screen.getByText("Empty"));
@@ -363,6 +377,7 @@ it("offers the most recently added roast date as a quick preset, hides in edit m
 
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
   expect(roastDate.value).toBe("");
+  expect(document.activeElement).toBe(roastDate);
 
   // Cross-year date includes the year
   cleanup();
@@ -449,14 +464,20 @@ it("clears roast-date validation error and stale askRoastDate prompt when a pres
   expect(screen.queryByRole("alert")).toBeNull();
   expect(roastDate.getAttribute("aria-invalid")).toBeNull();
 
-  // Trigger askRoastDate, pick Today, then Clear: alert should NOT pop back unprompted
+  // Trigger askRoastDate, pick Today, then Clear: prompt should NOT pop back unprompted
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
+  expect(document.activeElement).toBe(roastDate);
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toMatch(/can’t count/);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Save anyway" })).toBeTruthy();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
   await user.click(screen.getByRole("button", { name: "Today" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.activeElement).toBe(roastDate);
+  expect(screen.queryByRole("button", { name: "Save anyway" })).toBeNull();
+  expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(false);
 });
 
 it("wires aria-invalid and aria-describedby on Order Seller and Shipping/Tax/Discount errors", async () => {
