@@ -1,3 +1,4 @@
+import Synchronization
 import Photos
 import SwiftUI
 import UIKit
@@ -36,7 +37,11 @@ nonisolated enum RewindShareCard {
         }
     }
 
+    /// Moves on every `removeFiles()`, so a picture still being drawn then isn't left behind.
+    private static let removals = Atomic<Int>(0)
+
     static func removeFiles() {
+        removals.add(1, ordering: .sequentiallyConsistent)
         let folder = URL.temporaryDirectory
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? [] where name.hasPrefix("off-roast-rewind-") {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
@@ -45,10 +50,15 @@ nonisolated enum RewindShareCard {
 
     /// Draws off the main thread: at this size it would stall a swipe.
     @concurrent static func write(_ receipt: Rewind.Receipt) async throws -> URL {
+        let before = removals.load(ordering: .sequentiallyConsistent)
         let image = image(receipt)
         let url = URL.temporaryDirectory.appending(path: "off-roast-rewind-\(receipt.year).png")
         guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: url, options: .atomic)
+        if removals.load(ordering: .sequentiallyConsistent) != before {
+            try? FileManager.default.removeItem(at: url)
+            throw CancellationError()
+        }
         return url
     }
 
