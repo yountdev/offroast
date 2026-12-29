@@ -24,6 +24,18 @@ function parseDemoHash(): URL | null {
   }
 }
 
+export const DEMO_LOADERS: ReadonlyArray<() => Promise<unknown>> = [
+  () => import("../views/Queue"),
+  () => import("../views/History"),
+  () => import("../views/Board"),
+  () => import("../views/Stats"),
+  () => import("../views/Detail"),
+  () => import("../views/AddBag"),
+  () => import("../views/Prices"),
+  () => import("../lib/db/rest"),
+  () => import("../lib/db/options"),
+];
+
 export async function load(store: Awaited<ReturnType<typeof open>>) {
   const url = parseDemoHash();
   let search = url?.search ?? "";

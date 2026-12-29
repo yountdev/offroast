@@ -26,9 +26,16 @@ type DefinitionEntry = {
   handler: (input: never, ctx: DataContext) => Promise<unknown>;
 };
 
+export async function loadActionDefinitions(): Promise<Definitions> {
+  const { z } = await import("astro/zod");
+  // Avoid Zod's eval probe under the demo's script policy.
+  z.config({ jitless: true });
+  return (await import("../actions/definitions")).definitions;
+}
+
 export function connect(
   store: Awaited<ReturnType<typeof open>>,
-  loadDefinitions: () => Promise<Definitions> = () => import("../actions/definitions").then((m) => m.definitions),
+  loadDefinitions: () => Promise<Definitions> = loadActionDefinitions,
 ) {
   const unavailable = async () => ({ ok: false as const, reason: "Product photos are unavailable in the demo." });
   let pending: Promise<Definitions> | undefined;

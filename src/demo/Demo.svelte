@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { showToast } from "../lib/toast";
   import { OWNER_ID } from "../lib/auth/users";
   import "../scripts/bag-actions";
   import "../styles/navigation.css";
@@ -15,8 +16,15 @@
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
-  import { load } from "./load";
-  import { connect } from "./actions";
+  import { DEMO_LOADERS, load } from "./load";
+  import { connect, loadActionDefinitions } from "./actions";
+  import {
+    classifyDemoError,
+    OFFLINE_SCREEN_ERROR,
+    OFFLINE_VIEW_DESCRIPTION,
+    OFFLINE_VIEW_TITLE,
+    scheduleDemoPreload,
+  } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
   import { dismissToasts, flushQueuedToast, initToastHost, restoreScroll } from "../lib/toast";
@@ -98,6 +106,16 @@
   let store: Awaited<ReturnType<typeof open>>;
   let version = 0;
   let dispose = () => {};
+  let disposed = false;
+  let restoredHash: string | undefined;
+  let preloadStarted = false;
+  let cancelPreload = () => {};
+  function startPreload() {
+    if (disposed || preloadStarted) return;
+    preloadStarted = true;
+    const views = Object.values(lazy).filter((loader) => loader !== lazy.RewindDeck);
+    cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
+  }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const history = view === "History" ? mods.history!.initHistory() : undefined;
@@ -148,6 +166,7 @@
       await need(modulesFor(next));
       if (request !== version) return;
       await syncBanner();
+      if (request !== version) return;
       const typingInHistory =
         screenData?.page.view === "History" &&
         next.page.view === "History" &&
@@ -155,6 +174,7 @@
       const swap = async () => {
         dispose();
         previewing = false;
+        error = "";
         if (screenData) revokeScreenImage(screenData.page);
         screenData = next;
         updateTitle(next.page.view);
@@ -181,6 +201,37 @@
       }
       flushQueuedToast();
     } catch (e) {
+      if (request !== version) return;
+      const kind = classifyDemoError(e);
+      if (kind === "offline" && screenData) {
+        previewing = false;
+        const failedHash = location.hash;
+        const previousHash = screenHash(screenData);
+        if (failedHash !== previousHash) {
+          restoredHash = previousHash;
+          history.replaceState(history.state, "", `/demo${previousHash}`);
+        }
+        showToast(OFFLINE_VIEW_TITLE, {
+          id: "demo-offline-view",
+          description: OFFLINE_VIEW_DESCRIPTION,
+          error: true,
+          action: {
+            label: "Retry",
+            onClick: () => {
+              if (failedHash && failedHash !== location.hash) {
+                location.hash = failedHash;
+              } else {
+                void render(true);
+              }
+            },
+          },
+        });
+        return;
+      }
+      if (kind === "offline") {
+        error = OFFLINE_SCREEN_ERROR;
+        return;
+      }
       console.error(e);
       dispose();
       dispose = () => {};
@@ -189,6 +240,7 @@
     }
   }
   const screenUrl = (screen: Screen) => new URL(screen.path + screen.search, location.origin);
+  const screenHash = (screen: Screen) => `#${screen.path}${screen.search}${screen.hash ?? ""}`;
   const sidebarTop = () => document.querySelector("[data-side-nav]")?.getBoundingClientRect().top;
   /** Matches the app: page content swaps instantly while the tab and sidebar markers glide. */
   async function transition(sidebar: boolean, swap: () => Promise<void>) {
@@ -212,7 +264,7 @@
     const saved = await import("./queue-snapshot.json")
       .then((m) => m.default as unknown as QueueSnapshot)
       .catch(() => null);
-    if (!saved || !isQueueHash() || screenData || error) return;
+    if (disposed || !saved || !isQueueHash() || screenData || error) return;
     const { today, settings, data } = shiftDates(saved, daysBetween(SEED_DAY, localToday()));
     screenData = { path: "/", search: "", today, settings, page: { view: "Queue", data } } as Screen;
     previewing = true;
@@ -227,6 +279,7 @@
     resetButton.disabled = false;
     void open(showSnapshot)
       .then(async (value) => {
+        if (disposed) return;
         store = value;
         connect(store);
         // Only the tab that seeded this database can reuse the rendered sample Queue.
@@ -237,20 +290,24 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
-          // Preload the Queue loader so reloading /demo offline works after a single online visit.
-          void import("../views/Queue").catch(() => {});
+          startPreload();
           return;
         }
-        return render();
+        await render();
+        if (screenData && !error) startPreload();
       })
       .catch((e) => {
         console.error(e);
+        if (disposed) return;
         dispose();
         dispose = () => {};
         previewing = false;
         error = "Couldn’t load the sample collection. Try refreshing the page, checking browser storage, or resetting the demo.";
       });
     const change = (event: HashChangeEvent) => {
+      const restored = restoredHash;
+      restoredHash = undefined;
+      if (restored === location.hash) return;
       if (store && canLeaveDemo(event)) void render(true);
     };
     const refresh = () => {
@@ -259,6 +316,9 @@
     window.addEventListener("hashchange", change);
     window.addEventListener("demo-refresh", refresh);
     return () => {
+      disposed = true;
+      version++;
+      cancelPreload();
       dispose();
       disposeNav();
       disposeToasts();

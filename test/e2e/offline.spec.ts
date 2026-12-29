@@ -12,9 +12,17 @@ test("offline navigation offers the demo only after a visit", async ({ page, con
   await expect(page.getByText("Open demo")).toBeHidden();
 
   await context.setOffline(false);
+  await page.addInitScript(() => {
+    window.addEventListener("demo-warm-assets", (event) => {
+      if ((event as CustomEvent).detail?.complete) document.documentElement.dataset.warmed = "true";
+    });
+  });
   await page.goto("/demo");
+  await page.waitForSelector("html[data-warmed]");
   await expect(page.getByText("Opening the demo…")).toBeHidden();
   await context.setOffline(true);
   await page.goto("/help");
-  await expect(page.getByRole("link", { name: "Open demo" })).toBeVisible();
+  await page.getByRole("link", { name: "Open demo" }).click();
+  await page.getByRole("link", { name: "Board" }).first().click();
+  await expect(page.locator("[data-board]")).toBeVisible();
 });
