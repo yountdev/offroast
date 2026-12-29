@@ -1481,22 +1481,25 @@ main:not(:has([data-rest-ruler])) [data-rest-legend] {
     max-width: 32rem;
     max-height: 85dvh;
     margin: 0 auto;
-    overflow-y: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     border: solid var(--color-line);
     border-width: 1px 0 0;
     border-radius: 0.9rem 0.9rem 0 0;
-    padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+    padding: 0;
     background: var(--color-surface);
     color: var(--color-ink);
   }
   .history-filters:popover-open {
-    display: grid;
-    gap: 0.5rem;
+    display: flex;
+    flex-direction: column;
     animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .history-filters::backdrop {
     background: rgb(20 18 16 / 0.35);
+  }
+  [data-more-panel] > select:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 39.99rem) and (prefers-reduced-motion: reduce) {

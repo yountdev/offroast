@@ -112,15 +112,19 @@ describe("History search", () => {
     expect(go).toHaveBeenCalledWith("/all?q=ethi");
   });
 
-  it("toggles the More filters panel and closes an open filter sheet on select change", () => {
+  it("toggles the More filters panel and submits immediately on desktop select change", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
       <div id="history-filters" popover data-filter-sheet>
         <select name="state"><option value=""></option><option value="open">Open</option></select>
-        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters">More filters</button>
-        <div id="history-more-filters" data-more-panel class="sm:hidden"></div>
+        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+        <div id="history-more-filters" data-more-panel hidden></div>
       </div>
     </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
     const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
     const hidePopover = vi.fn();
     sheet.hidePopover = hidePopover;
@@ -133,17 +137,103 @@ describe("History search", () => {
 
     moreBtn.click();
     expect(moreBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(morePanel.classList.contains("sm:hidden")).toBe(false);
+    expect(morePanel.hidden).toBe(false);
 
     moreBtn.click();
     expect(moreBtn.getAttribute("aria-expanded")).toBe("false");
-    expect(morePanel.classList.contains("sm:hidden")).toBe(true);
+    expect(morePanel.hidden).toBe(true);
 
     const select = document.querySelector("select")!;
     select.value = "open";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     expect(hidePopover).toHaveBeenCalledOnce();
     expect(go).toHaveBeenCalledWith("/all?state=open", { history: "push" });
+    stop();
+  });
+
+  it("keeps the mobile filter sheet open across multiple select changes until Apply filters is submitted", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <div id="history-filters" popover data-filter-sheet>
+        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+        <select name="roaster" class="text-muted"><option value=""></option><option value="1">Sey</option></select>
+        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+        <div id="history-more-filters" data-more-panel class="hidden">
+          <select name="caffeine" class="text-muted"><option value=""></option><option value="decaf">Decaf</option></select>
+        </div>
+        <a data-clear-filters class="hidden" href="/all">Clear</a>
+        <button type="submit" data-apply-filters>Apply filters</button>
+      </div>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const hidePopover = vi.fn();
+    sheet.hidePopover = hidePopover;
+    const origMatches = sheet.matches.bind(sheet);
+    vi.spyOn(sheet, "matches").mockImplementation((sel) => (sel === ":popover-open" ? true : origMatches(sel)));
+
+    const stop = initHistory(go);
+    const stateSelect = form.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const roasterSelect = form.querySelector("select[name='roaster']") as unknown as HTMLSelectElement;
+    const caffeineSelect = form.querySelector("select[name='caffeine']") as unknown as HTMLSelectElement;
+    const moreLabel = form.querySelector<HTMLElement>("[data-more-filters-label]")!;
+    const clearLink = form.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).not.toHaveBeenCalled();
+    expect(hidePopover).not.toHaveBeenCalled();
+    expect(stateSelect.classList.contains("border-ink")).toBe(true);
+    expect(clearLink.classList.contains("hidden")).toBe(false);
+
+    roasterSelect.value = "1";
+    roasterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    caffeineSelect.value = "decaf";
+    caffeineSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(go).not.toHaveBeenCalled();
+    expect(hidePopover).not.toHaveBeenCalled();
+    expect(moreLabel.textContent).toBe("More filters (1)");
+
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledWith("/all?state=sealed&roaster=1&caffeine=decaf", { history: "push" });
+    stop();
+  });
+
+  it("restores staged mobile select values when the filter sheet is dismissed without applying", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <div id="history-filters" popover data-filter-sheet>
+        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+        <a data-clear-filters class="hidden" href="/all">Clear</a>
+      </div>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const stop = initHistory(go);
+    const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(stateSelect.value).toBe("sealed");
+    expect(clearLink.classList.contains("hidden")).toBe(false);
+
+    const toggleEvent = new Event("toggle");
+    Object.defineProperty(toggleEvent, "newState", { value: "closed" });
+    sheet.dispatchEvent(toggleEvent);
+
+    expect(stateSelect.value).toBe("");
+    expect(clearLink.classList.contains("hidden")).toBe(true);
+    expect(go).not.toHaveBeenCalled();
     stop();
   });
 
@@ -278,7 +368,50 @@ describe("History mobile filter button", () => {
     const button = screen.getByRole("button", { name: "Filters (2 active)" });
     expect(button.textContent?.trim()).toBe("2");
     const sheet = document.getElementById("history-filters")!;
-    const clearInSheet = sheet.querySelector<HTMLAnchorElement>("a[href*='/all']");
+    const clearInSheet = sheet.querySelector<HTMLAnchorElement>("a[data-clear-filters]");
     expect(clearInSheet?.getAttribute("href")).toBe("/all?q=washed");
+  });
+
+  it("collapses More filters by default and expands automatically when a secondary filter is active", () => {
+    renderHistory("?state=sealed");
+    const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
+    const morePanel = document.querySelector<HTMLElement>("[data-more-panel]")!;
+    expect(moreBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(morePanel.hidden).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>("[data-apply-filters]")?.textContent?.trim()).toBe(
+      "Apply filters",
+    );
+
+    cleanup();
+    renderHistory("?caffeine=decaf");
+    const expandedBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
+    const expandedPanel = document.querySelector<HTMLElement>("[data-more-panel]")!;
+    expect(expandedBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(expandedPanel.hidden).toBe(false);
+    expect(expandedBtn.textContent?.trim()).toBe("More filters (1)");
+  });
+
+  it("renders removable mobile active filter chips and a Clear link preserving q", () => {
+    renderHistory("?q=eth");
+    const emptyRow = document.querySelector<HTMLElement>("[data-active-filters]")!;
+    expect(emptyRow.classList.contains("hidden")).toBe(true);
+
+    cleanup();
+    renderHistory("?q=eth&state=sealed&roaster=1&page=2");
+    const chipRow = document.querySelector<HTMLElement>("[data-active-filters]")!;
+    expect(chipRow.classList.contains("hidden")).toBe(false);
+    expect(chipRow.textContent).toContain("State: Sealed");
+    expect(chipRow.textContent).toContain("Roaster: Sey");
+
+    const removeState = chipRow.querySelector<HTMLAnchorElement>("[data-remove-filter='state']")!;
+    expect(removeState.getAttribute("aria-label")).toBe("Remove State: Sealed filter");
+    expect(removeState.getAttribute("href")).toBe("/all?q=eth&roaster=1");
+
+    const removeRoaster = chipRow.querySelector<HTMLAnchorElement>("[data-remove-filter='roaster']")!;
+    expect(removeRoaster.getAttribute("aria-label")).toBe("Remove Roaster: Sey filter");
+    expect(removeRoaster.getAttribute("href")).toBe("/all?q=eth&state=sealed");
+
+    const clearChips = chipRow.querySelector<HTMLAnchorElement>("[data-clear-active-filters]")!;
+    expect(clearChips.getAttribute("href")).toBe("/all?q=eth");
   });
 });
