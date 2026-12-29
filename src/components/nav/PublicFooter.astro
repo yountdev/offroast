@@ -33,29 +33,63 @@ const links = [
   // A page too short to scroll shows both ends at once. There, Safari extends a sticky footer's color instead.
   // Only there, because Safari keeps that color after a sticky footer scrolls out of view.
   if (!customElements.get("page-end")) {
-    customElements.define("page-end", class extends HTMLElement {
-      // Opening a menu or section changes the page's height without a window resize.
-      height = new ResizeObserver(() => this.update());
-      update = () => {
-        const page = document.documentElement;
-        this.parentElement!.toggleAttribute("data-fits", page.scrollHeight <= window.innerHeight);
-        const reached = this.getBoundingClientRect().top <= window.innerHeight + 200;
-        page.toggleAttribute("data-at-footer", window.scrollY > 0 && reached);
-      };
-      connectedCallback() {
-        if (!matchMedia("(pointer: coarse)").matches) return;
-        window.addEventListener("scroll", this.update, { passive: true });
-        window.addEventListener("resize", this.update);
-        this.height.observe(document.body);
-        this.update();
-      }
-      disconnectedCallback() {
-        window.removeEventListener("scroll", this.update);
-        window.removeEventListener("resize", this.update);
-        this.height.disconnect();
-        document.documentElement.removeAttribute("data-at-footer");
-      }
-    });
+    customElements.define(
+      "page-end",
+      class extends HTMLElement {
+        reached = false;
+        height?: ResizeObserver;
+        footer?: IntersectionObserver;
+
+        updateFits = () => {
+          this.parentElement?.toggleAttribute(
+            "data-fits",
+            document.documentElement.scrollHeight <= window.innerHeight,
+          );
+          this.syncAtFooter();
+        };
+
+        syncAtFooter = () => {
+          document.documentElement.toggleAttribute("data-at-footer", this.reached && window.scrollY > 0);
+        };
+
+        onIntersect: IntersectionObserverCallback = (entries) => {
+          const entry = entries.at(-1);
+          if (!entry) return;
+          const next = entry.isIntersecting;
+          if (next !== this.reached) {
+            this.reached = next;
+            if (next) {
+              window.addEventListener("scroll", this.syncAtFooter, { passive: true });
+            } else {
+              window.removeEventListener("scroll", this.syncAtFooter);
+            }
+          }
+          this.syncAtFooter();
+        };
+
+        connectedCallback() {
+          if (!matchMedia("(pointer: coarse)").matches) return;
+          // Opening a menu or section changes the page's height without a window resize.
+          this.height = new ResizeObserver(this.updateFits);
+          this.footer = new IntersectionObserver(this.onIntersect, { rootMargin: "0px 0px 200px 0px" });
+          window.addEventListener("resize", this.updateFits);
+          this.height.observe(document.body);
+          this.footer.observe(this);
+          this.updateFits();
+        }
+
+        disconnectedCallback() {
+          window.removeEventListener("resize", this.updateFits);
+          window.removeEventListener("scroll", this.syncAtFooter);
+          this.height?.disconnect();
+          this.height = undefined;
+          this.footer?.disconnect();
+          this.footer = undefined;
+          this.reached = false;
+          document.documentElement.removeAttribute("data-at-footer");
+        }
+      },
+    );
   }
 </script>
 
