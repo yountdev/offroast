@@ -84,20 +84,28 @@ struct SpendSections: View {
 
     private func chart(_ months: [SpendReport.Spend.Month]) -> some View {
         Chart(months) { month in
-            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / 100))
+            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / 100), width: .ratio(0.6))
                 .foregroundStyle(.tint)
                 .accessibilityValue(Text(Money.format(month.cents)))
         }
-        .chartYAxis {
+        // Twelve month names don't fit a phone, so each gets its initial.
+        .chartXAxis {
             AxisMarks { value in
+                if let month = value.as(String.self) {
+                    AxisValueLabel(String(month.prefix(1)), centered: true)
+                }
+            }
+        }
+        .chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
                 if let dollars = value.as(Double.self) {
                     AxisValueLabel(Money.format(Int(dollars * 100), whole: true))
                 }
             }
         }
-        .frame(height: 160)
-        .padding(.vertical, 6)
+        .frame(height: 180)
+        .padding(.vertical, 12)
     }
 
     private func kind(_ title: LocalizedStringKey, _ kind: SpendReport.Spend.Kind) -> some View {
