@@ -1,9 +1,16 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DosesBand from "../../src/components/bags/DosesBand.svelte";
 import { actions } from "../helpers/astro-actions";
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 13, 12));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const setup = () =>
   render(DosesBand, { props: { id: 10, name: "Red Fruits", since: "2026-11-16", today: "2026-12-13" } });
@@ -21,5 +28,15 @@ describe("doses band", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Thaw doses" }));
     expect(actions.bags.thaw).toHaveBeenCalledWith({ id: 10, today: "2026-12-13" });
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("uses the device date when ahead of the server date", async () => {
+    vi.setSystemTime(new Date(2026, 11, 29, 12));
+    actions.bags.thaw = vi.fn().mockResolvedValue({ error: { message: "Nope." } });
+    render(DosesBand, { props: { id: 10, name: "Red Fruits", since: "2026-12-29", today: "2026-12-28" } });
+
+    expect(screen.getByText(/Since Dec 29, 2026 \/ 0 days/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Thaw doses" }));
+    expect(actions.bags.thaw).toHaveBeenCalledWith({ id: 10, today: "2026-12-29" });
   });
 });
