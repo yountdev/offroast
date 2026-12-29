@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import RestWindowSettings from "../../src/components/rest/RestWindowSettings.svelte";
 import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
 import { actions } from "../helpers/astro-actions";
@@ -118,4 +119,88 @@ it("saves decaf on its own with the saved windows", async () => {
   await fireEvent.change(decaf);
   expect(updateRest).toHaveBeenCalledWith({ windows: DEFAULT_REST_CONFIG.windows, decaf: { start: 30 } });
   expect((await screen.findByText("Saved")).getAttribute("role")).toBe("status");
+});
+
+describe("RestWindowSettings opt-in callout", () => {
+  const calloutCopy = "Rest windows are rough estimates, not a measure of your coffee.";
+
+  it("hides the opt-in callout when rest windows are enabled", () => {
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Use rest windows" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Ready and peak by roast level" })).toBeTruthy();
+  });
+
+  it("shows the opt-in callout when rest windows are disabled", () => {
+    render(RestWindowSettings, {
+      initial: { ...DEFAULT_REST_CONFIG, enabled: false },
+      defaults: DEFAULT_REST_CONFIG,
+    });
+
+    expect(screen.getByText(calloutCopy)).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Use rest windows" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("heading", { name: "Ready and peak by roast level" })).toBeNull();
+  });
+
+  it("reveals the opt-in callout when toggled off while keeping focus on the switch, and hides it again when toggled back on", async () => {
+    const user = userEvent.setup();
+    const setRestEnabled = vi.fn().mockResolvedValue({ data: { ok: true } });
+    actions.settings = { setRestEnabled };
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" });
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+
+    await user.click(toggle);
+    await vi.waitFor(() => {
+      expect(screen.getByText(calloutCopy)).toBeTruthy();
+    });
+    expect(setRestEnabled).toHaveBeenCalledWith({ enabled: false });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    expect(screen.queryByRole("heading", { name: "Ready and peak by roast level" })).toBeNull();
+
+    await user.click(toggle);
+    await vi.waitFor(() => {
+      expect(screen.queryByText(calloutCopy)).toBeNull();
+    });
+    expect(setRestEnabled).toHaveBeenCalledWith({ enabled: true });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Ready and peak by roast level" })).toBeTruthy();
+  });
+
+  it("keeps the opt-in callout hidden if turning rest windows off returns an error", async () => {
+    const user = userEvent.setup();
+    const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Couldn’t save." } });
+    actions.settings = { setRestEnabled };
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" });
+    await user.click(toggle);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Couldn’t save.");
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ready and peak by roast level" })).toBeTruthy();
+  });
+
+  it("keeps the opt-in callout hidden if turning rest windows off rejects", async () => {
+    const user = userEvent.setup();
+    const setRestEnabled = vi.fn().mockRejectedValue(new Error("Network error"));
+    actions.settings = { setRestEnabled };
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" });
+    await user.click(toggle);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("Couldn't reach Off Roast.");
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByText(calloutCopy)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ready and peak by roast level" })).toBeTruthy();
+  });
 });
