@@ -77,6 +77,7 @@ export const pricing = {
   ordersPage: defineAction(action(definitions.pricing.ordersPage)),
   orderChoices: defineAction(action(definitions.pricing.orderChoices)),
   getOrder: defineAction(action(definitions.pricing.getOrder)),
+  unlinkedBags: defineAction(action(definitions.pricing.unlinkedBags)),
   createOrder: defineAction(action(definitions.pricing.createOrder)),
   updateOrder: defineAction(action(definitions.pricing.updateOrder)),
   deleteOrder: defineAction(action(definitions.pricing.deleteOrder)),

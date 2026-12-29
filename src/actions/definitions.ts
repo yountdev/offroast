@@ -27,6 +27,7 @@ import {
   listOrders,
   listOrdersPage,
   listSubscriptions,
+  listUnlinkedBagsPage,
   loadSpendYear,
   orderChoices,
   updateOrder,
@@ -51,6 +52,7 @@ import {
   restSettingsUpdate,
   roasterRestUpdate,
   settingsUpdate,
+  unlinkedBagsInput,
 } from "../shared/schemas";
 
 export type ImageResult =
@@ -310,6 +312,7 @@ export const pricing = {
     if (!order) throw notFound("Order");
     return order;
   }),
+  unlinkedBags: read(unlinkedBagsInput, (input, ctx) => listUnlinkedBagsPage(ctx.db, ctx.userId, input)),
   createOrder: action(orderCreate, (input, ctx) => createOrder(ctx.db, ctx.userId, input)),
   updateOrder: action(orderUpdate, async (patch, ctx) => {
     await updateOrder(ctx.db, ctx.userId, patch);

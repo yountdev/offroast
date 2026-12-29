@@ -1,11 +1,13 @@
 import {
-  getOrder,
+  buildOrderView,
+  hasUnlinkedBagsStatement,
   listOrdersPage,
   listSubscriptionsWithRecentBoxes,
-  listUnlinkedBags,
+  orderDetailStatements,
   type CompactSubscriptionView,
   type OrderListItem,
 } from "../lib/db/pricing";
+import { parseSettings, settingsQuery } from "../lib/db/stats";
 import type { OrdersCursor } from "../shared/schemas";
 
 interface PricesData {
@@ -28,11 +30,12 @@ export function emptyPrices(): PricesData {
   };
 }
 
+function sellerNamesStatement(db: D1Database, userId: number) {
+  return db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId);
+}
+
 async function sellerNames(db: D1Database, userId: number) {
-  const { results } = await db
-    .prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE")
-    .bind(userId)
-    .all<{ name: string }>();
+  const { results } = await sellerNamesStatement(db, userId).all<{ name: string }>();
   return results.map((r) => r.name);
 }
 
@@ -54,13 +57,51 @@ export async function loadPrices(db: D1Database, userId: number): Promise<Prices
   };
 }
 
-export async function loadOrderPage(db: D1Database, userId: number, idParam: string) {
+export async function loadOrderPageWithSettings(db: D1Database, userId: number, idParam: string) {
   const id = Number(idParam);
   const validId = Number.isInteger(id) && id > 0;
-  const [order, sellers, unlinkedBags] = await Promise.all([
-    validId ? getOrder(db, userId, id) : null,
-    sellerNames(db, userId),
-    validId ? listUnlinkedBags(db, userId) : [],
+  if (!validId) {
+    const [settingsRes, sellersRes] = await db.batch([settingsQuery(db, userId), sellerNamesStatement(db, userId)]);
+    const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
+    const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
+    return { settings, order: null, sellers, hasUnlinkedBags: false };
+  }
+  const [orderRes, bagsRes, tagsRes, sellersRes, hasUnlinkedRes, settingsRes] = await db.batch([
+    ...orderDetailStatements(db, userId, id),
+    sellerNamesStatement(db, userId),
+    hasUnlinkedBagsStatement(db, userId),
+    settingsQuery(db, userId),
   ]);
-  return { order, sellers, unlinkedBags };
+  const settings = parseSettings(settingsRes.results as unknown as { key: string; value: string }[]);
+  const order = buildOrderView(orderRes, bagsRes, tagsRes, settings.coffee_name_enabled);
+  const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
+  const hasUnlinkedBags = hasUnlinkedRes.results.length > 0;
+  return { settings, order, sellers, hasUnlinkedBags };
+}
+
+export async function loadOrderPage(
+  db: D1Database,
+  userId: number,
+  idParam: string,
+  options?: { coffeeNameEnabled?: boolean },
+) {
+  if (options?.coffeeNameEnabled === undefined) {
+    const { order, sellers, hasUnlinkedBags } = await loadOrderPageWithSettings(db, userId, idParam);
+    return { order, sellers, hasUnlinkedBags };
+  }
+  const id = Number(idParam);
+  const validId = Number.isInteger(id) && id > 0;
+  if (!validId) {
+    const sellers = await sellerNames(db, userId);
+    return { order: null, sellers, hasUnlinkedBags: false };
+  }
+  const [orderRes, bagsRes, tagsRes, sellersRes, hasUnlinkedRes] = await db.batch([
+    ...orderDetailStatements(db, userId, id),
+    sellerNamesStatement(db, userId),
+    hasUnlinkedBagsStatement(db, userId),
+  ]);
+  const order = buildOrderView(orderRes, bagsRes, tagsRes, options.coffeeNameEnabled);
+  const sellers = (sellersRes.results as unknown as { name: string }[]).map((r) => r.name);
+  const hasUnlinkedBags = hasUnlinkedRes.results.length > 0;
+  return { order, sellers, hasUnlinkedBags };
 }

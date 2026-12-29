@@ -9,10 +9,12 @@ import {
   deleteOrder,
   deleteSubscription,
   getOrder,
+  hasUnlinkedBagsStatement,
   listOrders,
   listOrdersPage,
   listSubscriptions,
   listUnlinkedBags,
+  listUnlinkedBagsPage,
   loadSpend,
   orderChoices,
   updateSubscription,
@@ -1228,5 +1230,134 @@ describe("price tracking", () => {
     const parsed = definitions.pricing.orderChoices.input.parse({ today: TODAY, current: bag.order_id });
     const result = await definitions.pricing.orderChoices.handler(parsed, ctx);
     expect(result).toEqual(await orderChoices(db(), OWNER_ID, TODAY, bag.order_id));
+  });
+
+  it("paginates and filters unlinked bags using bags_user_unlinked_sort without temp B-tree sort", async () => {
+    const rawDb = db();
+    // Seed 101 unlinked bags with distinct dates so the 101st oldest bag is reachable by pagination and filter.
+    await rawDb.batch(
+      Array.from({ length: 101 }, (_, i) => {
+        const dayOffset = i;
+        const d = new Date(Date.UTC(2026, 0, 1 + dayOffset)).toISOString().slice(0, 10);
+        return rawDb
+          .prepare("INSERT INTO bags (user_id, name, amount_g, roast_date) VALUES (?, ?, 250, ?)")
+          .bind(OWNER_ID, i === 0 ? "Ancient Gesha 101st" : `Bag ${i}`, d);
+      }),
+    );
+
+    // Verify EXPLAIN QUERY PLAN for existence check (covering index) and paginated listUnlinkedBags (initial + cursor).
+    const existsPlan = (
+      await rawDb
+        .prepare("EXPLAIN QUERY PLAN SELECT 1 AS found FROM bags WHERE user_id = ? AND order_id IS NULL LIMIT 1")
+        .bind(OWNER_ID)
+        .all<{ detail: string }>()
+    ).results
+      .map((r) => r.detail)
+      .join("\n");
+    expect(existsPlan).toMatch(/USING COVERING INDEX (bags_user_order|bags_user_unlinked_sort)/);
+
+    const captured: { sql: string; params: unknown[] }[] = [];
+    const stmtMeta = new WeakMap<D1PreparedStatement, { raw: D1PreparedStatement; sql: string; params: unknown[] }>();
+    const wrapStmt = (raw: D1PreparedStatement, sql: string, params: unknown[] = []): D1PreparedStatement => {
+      const proxy: D1PreparedStatement = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...vals: unknown[]) => wrapStmt(target.bind(...vals), sql, vals);
+          if (prop === "all" || prop === "run" || prop === "raw") {
+            return async (...args: unknown[]) => {
+              captured.push({ sql, params });
+              return (target[prop] as (...a: unknown[]) => Promise<D1Result>)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMeta.set(proxy, { raw, sql, params });
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql), sql);
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            const raws = stmts.map((s) => {
+              const meta = stmtMeta.get(s);
+              if (meta) captured.push({ sql: meta.sql, params: meta.params });
+              return meta?.raw ?? s;
+            });
+            return target.batch(raws);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const page1 = await listUnlinkedBagsPage(trackedDb, OWNER_ID, { limit: 25, coffeeNameEnabled: true });
+    expect(page1.bags).toHaveLength(25);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).not.toBeNull();
+    // Passing coffeeNameEnabled skips querying settings.
+    expect(captured.some((c) => c.sql.includes("FROM settings"))).toBe(false);
+
+    const page1Plan = (
+      await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${captured[0].sql}`)
+        .bind(...captured[0].params)
+        .all<{ detail: string }>()
+    ).results
+      .map((r) => r.detail)
+      .join("\n");
+    expect(page1Plan).toContain("bags_user_unlinked_sort");
+    expect(page1Plan).not.toContain("USE TEMP B-TREE FOR ORDER BY");
+
+    captured.length = 0;
+    const page2 = await listUnlinkedBagsPage(trackedDb, OWNER_ID, {
+      limit: 25,
+      cursor: page1.nextCursor,
+      coffeeNameEnabled: true,
+    });
+    expect(page2.bags).toHaveLength(25);
+    const page2Plan = (
+      await rawDb
+        .prepare(`EXPLAIN QUERY PLAN ${captured[0].sql}`)
+        .bind(...captured[0].params)
+        .all<{ detail: string }>()
+    ).results
+      .map((r) => r.detail)
+      .join("\n");
+    expect(page2Plan).toContain("bags_user_unlinked_sort");
+    expect(page2Plan).not.toContain("USE TEMP B-TREE FOR ORDER BY");
+
+    // Walk all pages and confirm all 101 bags are returned in order with no duplicates.
+    const seenIds = new Set<number>([...page1.bags.map((b) => b.id), ...page2.bags.map((b) => b.id)]);
+    let cursor = page2.nextCursor;
+    let lastBagName = page2.bags.at(-1)?.name;
+    while (cursor) {
+      const next = await listUnlinkedBagsPage(rawDb, OWNER_ID, { limit: 25, cursor, coffeeNameEnabled: true });
+      for (const b of next.bags) {
+        expect(seenIds.has(b.id)).toBe(false);
+        seenIds.add(b.id);
+        lastBagName = b.name;
+      }
+      cursor = next.nextCursor;
+    }
+    expect(seenIds.size).toBe(101);
+    expect(lastBagName).toBe("Ancient Gesha 101st");
+
+    // Text filter reaches the 101st oldest bag directly in page 1.
+    const filtered = await listUnlinkedBagsPage(rawDb, OWNER_ID, { limit: 25, query: "ancient gesha" });
+    expect(filtered.bags.map((b) => b.name)).toEqual(["Ancient Gesha 101st"]);
+    expect(filtered.hasMore).toBe(false);
+    expect(filtered.nextCursor).toBeNull();
+
+    // Verify hasUnlinkedBagsStatement returns a row when unlinked bags exist.
+    const existsRes = await hasUnlinkedBagsStatement(rawDb, OWNER_ID).all();
+    expect(existsRes.results).toHaveLength(1);
+
+    // Verify getOrder skips settings query when coffeeNameEnabled is passed.
+    const ord = await createOrder(rawDb, OWNER_ID, orderCreate.parse({ ordered_on: TODAY, total_cents: 2400 }));
+    captured.length = 0;
+    const loadedOrder = await getOrder(trackedDb, OWNER_ID, ord.id, { coffeeNameEnabled: true });
+    expect(loadedOrder?.id).toBe(ord.id);
+    expect(captured.some((c) => c.sql.includes("FROM settings"))).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { SETTINGS_HOME } from "../../src/components/nav/links";
 import { createBearerSession } from "../../src/lib/auth/sessions";
 import { OWNER_ID } from "../../src/lib/auth/users";
 import { createBag } from "../../src/lib/db/bags";
-import { createOrder } from "../../src/lib/db/pricing";
+import { createOrder, createSubscription } from "../../src/lib/db/pricing";
 import { updateSettings } from "../../src/lib/db/stats";
 import { bagCreate, orderCreate } from "../../src/shared/schemas";
 import {
@@ -168,6 +168,58 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(okRes.status).toBe(200);
     const okHtml = await okRes.text();
     expect(okHtml).toContain("Shoebox");
+
+    // Seed 100 unlinked bags and verify zero unlinked bags or <option> elements appear in SSR HTML.
+    await d1.db.batch(
+      Array.from({ length: 100 }, (_, i) =>
+        d1.db
+          .prepare("INSERT INTO bags (user_id, name, amount_g, roast_date) VALUES (?, ?, 250, '2026-11-01')")
+          .bind(OWNER_ID, `Unlinked SSR Bag ${i}`),
+      ),
+    );
+    const openOrderRes = await renderPage(container, route, {
+      url: `/orders/${order.id}`,
+      params: { id: String(order.id) },
+    });
+    expect(openOrderRes.status).toBe(200);
+    const openOrderHtml = await openOrderRes.text();
+    expect(openOrderHtml).toContain("Attach existing bag");
+    expect(openOrderHtml).not.toContain("Unlinked SSR Bag");
+    expect(openOrderHtml).not.toContain("<option");
+
+    // Completed subscription box hides the attach control and still includes zero unlinked bags in SSR HTML.
+    const sub = await createSubscription(d1.db, OWNER_ID, {
+      seller: "Shoebox",
+      bags_per_box: 1,
+      price_cents: 3000,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+    });
+    const boxBag = await seedBag({
+      name: "Box Coffee",
+      roaster: "Shoebox",
+      order: {
+        kind: "new",
+        seller: null,
+        subscription_id: sub.id,
+        ordered_on: "2026-12-05",
+        total_cents: 3000,
+        shipping_cents: 0,
+        tax_cents: 0,
+        discount_cents: 0,
+      },
+    });
+    const fullBoxRes = await renderPage(container, route, {
+      url: `/orders/${boxBag.order_id}`,
+      params: { id: String(boxBag.order_id) },
+    });
+    expect(fullBoxRes.status).toBe(200);
+    const fullBoxHtml = await fullBoxRes.text();
+    expect(fullBoxHtml).toContain("Box Coffee");
+    expect(fullBoxHtml).not.toContain("Attach existing bag");
+    expect(fullBoxHtml).not.toContain("Unlinked SSR Bag");
+    expect(fullBoxHtml).not.toContain("<option");
   });
 
   test("stats.astro renders D1 stats and spending summary", async () => {
