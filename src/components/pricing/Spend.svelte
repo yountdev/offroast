@@ -41,7 +41,7 @@
           >
             {y}
           </a>{/each}
-      </nav>{:else}<form action={route("/stats")} method="get" data-spend-year-form class="shrink-0">
+      </nav>{:else}<form action={route("/stats")} method="get" data-spend-year-form data-shortcut-safe class="shrink-0">
         <select
           name="year"
           aria-label="Spending year"
