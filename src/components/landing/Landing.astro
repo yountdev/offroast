@@ -132,33 +132,93 @@ const sampleBags = next ? [next, ...moreBags] : moreBags;
 </Base>
 
 <script>
-  const list = document.querySelector<HTMLElement>(".answers")!;
-  let width = 0;
+  const list = document.querySelector<HTMLElement>(".answers");
+  const landing = list?.closest<HTMLElement>(".landing");
 
-  function reserve() {
-    width = list.offsetWidth;
-    list.style.minHeight = "";
-    const probe = list.cloneNode(true) as HTMLElement;
-    probe.classList.add("probe");
-    probe.inert = true;
-    probe.style.width = `${width}px`;
-    list.closest(".landing")!.appendChild(probe);
-    const items = probe.querySelectorAll("details");
-    items.forEach(item => item.removeAttribute("name"));
-    let tallest = 0;
-    for (const item of items) {
-      items.forEach(other => other.toggleAttribute("open", other === item));
-      tallest = Math.max(tallest, Math.ceil(probe.getBoundingClientRect().height));
+  if (list && landing) {
+    let width = 0;
+    let frameId: number | null = null;
+    let active = true;
+
+    function reserve(nextWidth?: number) {
+      if (!active || !list || !landing) return;
+      const measuredWidth = nextWidth ?? (list.getBoundingClientRect().width || list.offsetWidth);
+      if (measuredWidth <= 0) return;
+
+      width = measuredWidth;
+      const probe = list.cloneNode(true) as HTMLElement;
+      const items = probe.querySelectorAll("details");
+      if (items.length === 0) return;
+
+      probe.style.minHeight = "";
+      probe.classList.add("probe");
+      probe.inert = true;
+      probe.style.width = `${measuredWidth}px`;
+      for (const item of items) {
+        item.removeAttribute("name");
+        item.setAttribute("open", "");
+      }
+
+      let tallest = 0;
+      landing.appendChild(probe);
+      try {
+        const allOpenHeight = probe.getBoundingClientRect().height;
+        let totalAnswerHeight = 0;
+        let maxAnswerHeight = 0;
+        for (const item of items) {
+          const summary = item.querySelector("summary");
+          const answerHeight = summary
+            ? Math.max(0, item.clientHeight - summary.getBoundingClientRect().height)
+            : 0;
+          totalAnswerHeight += answerHeight;
+          if (answerHeight > maxAnswerHeight) maxAnswerHeight = answerHeight;
+        }
+        tallest = Math.ceil(allOpenHeight - totalAnswerHeight + maxAnswerHeight);
+      } finally {
+        probe.remove();
+      }
+
+      if (tallest > 0) {
+        list.style.minHeight = `${tallest}px`;
+      }
     }
-    probe.remove();
-    list.style.minHeight = `${tallest}px`;
-  }
 
-  reserve();
-  document.fonts.ready.then(reserve);
-  new ResizeObserver(() => {
-    if (list.offsetWidth !== width) requestAnimationFrame(reserve);
-  }).observe(list);
+    function scheduleReserve(nextWidth?: number) {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        reserve(nextWidth);
+      });
+    }
+
+    reserve();
+    document.fonts?.ready.then(() => reserve());
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        const nextWidth = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+        if (nextWidth > 0 && Math.abs(nextWidth - width) >= 0.5) {
+          scheduleReserve(nextWidth);
+        }
+      });
+      observer.observe(list);
+
+      window.addEventListener(
+        "pagehide",
+        () => {
+          active = false;
+          if (frameId !== null) {
+            cancelAnimationFrame(frameId);
+            frameId = null;
+          }
+          observer.disconnect();
+        },
+        { once: true },
+      );
+    }
+  }
 </script>
 
 <style>
