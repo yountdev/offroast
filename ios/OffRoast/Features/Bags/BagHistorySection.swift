@@ -17,29 +17,29 @@ struct BagHistorySection: View {
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var chipWidth: CGFloat = 92
 
     var body: some View {
         if !entries.isEmpty {
             Section {
                 let gaps = HistoryEntry.gaps(entries, in: bag)
-                ForEach(entries) { entry in
-                    Button {
-                        editing = entry
-                    } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            // The website writes the days between two events on the line that divides them.
-                            if let gap = gaps[entry.id] { detail(gap.text) }
+                // One row, as on the website: the days between two events are written on the line that divides them.
+                VStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        if entry.id != entries.first?.id { divider(gaps[entry.id]?.text) }
+                        Button {
+                            editing = entry
+                        } label: {
                             row(entry)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("history-\(entry.id)")
                     }
-                    .buttonStyle(.plain)
-                    // Otherwise the divider under a row without a gap starts at the chip's text.
-                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                    .accessibilityHint("Edit")
+                    if bag.state == .open, let open = bag.daysOpen, open > 0 {
+                        divider(String(localized: "\(BagStatus.days(open)) open"))
+                    }
                 }
-                if bag.state == .open, let open = bag.daysOpen, open > 0 {
-                    detail(String(localized: "\(BagStatus.days(open)) open"))
-                }
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
             } header: {
                 SectionTitle(title: "History")
                     // On the header, not the Section: a Section hands its modifiers to every row.
@@ -55,30 +55,52 @@ struct BagHistorySection: View {
     }
 
     private func row(_ entry: HistoryEntry) -> some View {
-        LabeledContent {
-            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                switch entry {
-                case .roasted:
-                    Text(day(bag.roastDate) ?? "")
-                case .opened:
-                    Text(day(bag.openedOn) ?? String(localized: "Add Date"))
-                case .freeze(let freeze):
-                    let end = day(freeze.endedOn) ?? String(localized: "now")
-                    Text("\(day(freeze.startedOn) ?? freeze.startedOn) to \(end)")
-                    if let count = length(freeze) { detail(BagStatus.days(count)) }
-                case .finished:
-                    Text(day(bag.emptiedOn) ?? String(localized: "Add Date"))
-                }
-            }
-        } label: {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        return layout {
             Text(entry.title(for: bag))
-                .brandFont(.subheadline, weight: .semibold)
+                .brandFont(.footnote, weight: .semibold)
                 .foregroundStyle(entry.tone.foreground)
-                .padding(.horizontal, 8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: typeSize.isAccessibilitySize ? nil : chipWidth)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .background(entry.tone.background, in: .rect(cornerRadius: 4))
+            VStack(alignment: .leading, spacing: 2) {
+                if let date = date(entry) {
+                    Text(date).brandFont(.subheadline, monospacedDigits: true)
+                } else {
+                    Text("Not recorded").brandFont(.subheadline).foregroundStyle(Color.inkMuted)
+                }
+                if case .freeze(let freeze) = entry, let count = length(freeze) { detail(BagStatus.days(count)) }
+            }
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Text(date(entry) == nil ? "Add Date" : "Edit")
+                .brandFont(.subheadline)
+                .foregroundStyle(.tint)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
         .contentShape(.rect)
+    }
+
+    private func divider(_ label: String?) -> some View {
+        HStack(spacing: 8) {
+            if let label { detail(label) }
+            Rectangle().fill(Color(.separator)).frame(height: 0.5)
+        }
+    }
+
+    private func date(_ entry: HistoryEntry) -> String? {
+        switch entry {
+        case .roasted: day(bag.roastDate)
+        case .opened: day(bag.openedOn)
+        case .finished: day(bag.emptiedOn)
+        case .freeze(let freeze):
+            HistoryEntry.range(freeze.startedOn, freeze.endedOn)
+        }
     }
 
     private func detail(_ text: String) -> some View {
@@ -154,6 +176,19 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         var text: String {
             isOpen ? String(localized: "\(BagStatus.days(days)) open") : String(localized: "\(BagStatus.days(days)) rested")
         }
+    }
+
+    /// The website's "Dec 13 to 27, 2026": month and year are only repeated when they differ.
+    static func range(_ from: String, _ to: String?) -> String {
+        let full = Date.FormatStyle.dateTime.month().day().year()
+        guard let start = LocalDate.parse(from) else { return from }
+        guard let to, let end = LocalDate.parse(to) else { return String(localized: "\(start.formatted(full)) to now") }
+        let calendar = Calendar.current
+        let first = calendar.isDate(start, equalTo: end, toGranularity: .year)
+            ? start.formatted(.dateTime.month().day()) : start.formatted(full)
+        let last = calendar.isDate(start, equalTo: end, toGranularity: .month)
+            ? "\(end.formatted(.dateTime.day())), \(end.formatted(.dateTime.year()))" : end.formatted(full)
+        return String(localized: "\(first) to \(last)")
     }
 
     func title(for bag: Bag) -> String {
