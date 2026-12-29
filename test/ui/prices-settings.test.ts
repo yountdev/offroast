@@ -851,3 +851,94 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
   });
 });
+
+describe("PricesSettings currency selector", () => {
+  it("hides the currency selector when price tracking is off and shows it inside Price tracking when on", () => {
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: false,
+      currency: "USD",
+    });
+    expect(screen.queryByLabelText("Currency")).toBeNull();
+    cleanup();
+
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+      currency: "USD",
+    });
+    const select = screen.getByLabelText("Currency") as unknown as HTMLSelectElement;
+    expect(select.value).toBe("USD");
+    expect(
+      screen.getByText("Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts."),
+    ).toBeTruthy();
+  });
+
+  it("saves the selected currency, updates labels and subscription prices immediately, and accepts its symbol in forms", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { currency: "EUR" } });
+    Object.assign(actions, { settings: { update } });
+    pricing.ordersPage.mockResolvedValue({
+      data: {
+        orders: [{ ...boxOrder, summary: "2 bags, €36" }],
+        hasMore: false,
+        nextCursor: null,
+      },
+    });
+
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+      currency: "USD",
+      today: "2026-12-10",
+    });
+
+    const selectEl = screen.getByLabelText("Currency");
+    await user.selectOptions(selectEl, "EUR");
+
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ currency: "EUR" });
+    });
+    expect((selectEl as unknown as HTMLSelectElement).value).toBe("EUR");
+    expect(screen.getAllByText(/€36 all-in/).length).toBeGreaterThan(0);
+
+    // Open New order form and verify dynamic (€) labels and € symbol parsing.
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    const totalInput = screen.getByLabelText("Total (€)");
+    await user.type(totalInput, "€18.50");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    await vi.waitFor(() => {
+      expect(pricing.createOrder).toHaveBeenCalledWith(expect.objectContaining({ total_cents: 1850 }));
+    });
+  });
+
+  it("formats and parses zero-decimal currencies like JPY without cents", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions: [makeSub({ id: 1, seller: "Glitch", price_cents: 2800, box_cents: 2800 })],
+      orders: [],
+      sellers: ["Glitch"],
+      tracking: true,
+      currency: "JPY",
+      today: "2026-12-10",
+    });
+
+    expect(screen.getByText(/¥2,800 all-in/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    const totalInput = screen.getByLabelText("Total (¥)") as HTMLInputElement;
+    expect(totalInput.getAttribute("inputmode")).toBe("numeric");
+    await user.type(totalInput, "¥2,800");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    await vi.waitFor(() => {
+      expect(pricing.createOrder).toHaveBeenCalledWith(expect.objectContaining({ total_cents: 2800 }));
+    });
+  });
+});

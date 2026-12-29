@@ -37,6 +37,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         lead: "No time zone to set",
         body: "Off Roast now uses your device's time zone, so days of rest stay right when you travel.",
       },
+      {
+        lead: "Choose your currency",
+        body: "If you track prices, pick your local currency in Settings so orders, bag costs, Stats and Rewind match what you pay.",
+        href: "/settings/prices",
+        linkLabel: "Open Prices",
+      },
     ],
   },
   {

@@ -115,7 +115,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         import("../lib/db/options"),
         path === "/settings/prices"
           ? import("../views/Prices").then(({ emptyPrices, loadPrices }) =>
-              settings.price_tracking ? loadPrices(db, OWNER_ID) : emptyPrices(),
+              settings.price_tracking ? loadPrices(db, OWNER_ID, settings.currency) : emptyPrices(),
             )
           : null,
       ]);

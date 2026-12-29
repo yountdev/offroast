@@ -24,6 +24,7 @@ function sampleStats(): StatsData {
       rewind_dismissed: 0,
       rewind_enabled: true,
       price_tracking: true,
+      currency: "USD",
       agtron_enabled: false,
       up_next_enabled: true,
       coffee_name_enabled: true,

@@ -6,6 +6,7 @@
   import type { OrderChoices } from "../../lib/db/pricing";
   import { queueToast } from "../../lib/toast";
   import { bagFullTitle } from "../../shared/bag-title";
+  import { DEFAULT_CURRENCY } from "../../shared/cost";
   import BagForm from "./BagForm.svelte";
   import BagPhoto from "./BagPhoto.svelte";
   import DeleteBag from "./DeleteBag.svelte";
@@ -17,6 +18,7 @@
     today: serverToday,
     imgSrc = null,
     pricing = null,
+    currency = DEFAULT_CURRENCY,
     agtron = false,
     weightPresets,
     coffeeName = true,
@@ -27,6 +29,7 @@
     today: string;
     imgSrc?: string | null;
     pricing?: OrderChoices | null;
+    currency?: string;
     agtron?: boolean;
     weightPresets?: number[];
     coffeeName?: boolean;
@@ -65,6 +68,7 @@
   initial={bagValues(bag)}
   initialOrder={{ order_id: bag.order_id, item_cents: bag.item_cents }}
   {pricing}
+  {currency}
   {agtron}
   {weightPresets}
   {coffeeName}

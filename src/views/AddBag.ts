@@ -17,7 +17,7 @@ export async function loadAddBag(db: D1Database, userId: number, today: string, 
   ]);
   const [pricing, orderRoastDate] = settings.price_tracking
     ? await Promise.all([
-        orderChoices(db, userId, today, requestedOrder),
+        orderChoices(db, userId, today, requestedOrder, settings.currency),
         requestedOrder === null ? null : lastRoastDate(db, userId, { orderId: requestedOrder, since }),
       ])
     : [null, null];
@@ -27,6 +27,7 @@ export async function loadAddBag(db: D1Database, userId: number, today: string, 
     today,
     lastRoastDate: known === null ? latestRoastDate : orderRoastDate,
     pricing,
+    currency: settings.currency,
     weightPresets: presets,
     settings,
     agtron: settings.agtron_enabled,

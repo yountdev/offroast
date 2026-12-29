@@ -53,6 +53,7 @@ const detailData = (imgSrc: string | null = "/images/bag.jpg"): DetailData => ({
   today: "2026-12-10",
   imgSrc,
   price: null,
+  currency: "USD",
   agtron: false,
   roastLevel: true,
   coffeeName: true,

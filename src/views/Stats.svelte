@@ -278,5 +278,5 @@
 {/if}
 
 {#if spend}<section id="spending" tabindex="-1" class="scroll-mt-4 outline-none">
-    <Spend {spend} years={spendYears} />
+    <Spend {spend} years={spendYears} currency={data.settings.currency} />
   </section>{/if}

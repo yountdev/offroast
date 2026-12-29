@@ -13,5 +13,5 @@ const { settings, rewindInNav, report, spend } = data;
 ---
 
 <App settings={settings} rewindInNav={rewindInNav} title={`Rewind ${report.year}`}>
-  <RewindDeck client:load {report} {spend} />
+  <RewindDeck client:load {report} {spend} currency={settings.currency} />
 </App>

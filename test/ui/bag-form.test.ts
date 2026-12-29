@@ -1013,3 +1013,68 @@ it("docks [data-form-actions] to bottom: 0 with safe-area padding when dockBotto
   expect(editBar.className).toContain("max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]");
   expect(editBar.className).not.toContain("max-md:bottom-0");
 });
+
+it("uses the active account currency for BagForm price labels and symbol parsing", async () => {
+  const user = userEvent.setup();
+  const submit = vi.fn(async () => null);
+  const pricing = {
+    orders: [],
+    subscriptions: [],
+    sellers: ["La Cabra"],
+    selected: "none",
+    itemCents: null,
+  };
+
+  render(BagForm, {
+    props: {
+      initial: { ...NEW_BAG, name: "Huila Pink Bourbon", roast_date: "2026-12-01" },
+      lists,
+      today: "2026-12-10",
+      pricing,
+      currency: "EUR",
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+
+  await user.selectOptions(screen.getByLabelText("Order"), "new");
+  await user.type(screen.getByRole("combobox", { name: "Seller" }), "La Cabra{Enter}");
+  const totalInput = screen.getByLabelText("Total charged (€)");
+  await user.type(totalInput, "€18.50");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      order: expect.objectContaining({ kind: "new", total_cents: 1850 }),
+    }),
+  );
+
+  cleanup();
+  submit.mockReset();
+  submit.mockResolvedValue(null);
+
+  render(BagForm, {
+    props: {
+      initial: { ...NEW_BAG, name: "Glitch Geisha", roast_date: "2026-12-01" },
+      lists,
+      today: "2026-12-10",
+      pricing,
+      currency: "JPY",
+      submitLabel: "Add bag",
+      submit,
+    },
+  });
+
+  await user.selectOptions(screen.getByLabelText("Order"), "new");
+  await user.type(screen.getByRole("combobox", { name: "Seller" }), "Glitch{Enter}");
+  const jpTotal = screen.getByLabelText("Total charged (¥)") as HTMLInputElement;
+  expect(jpTotal.placeholder).toBe("0");
+  await user.type(jpTotal, "¥2,800");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      order: expect.objectContaining({ kind: "new", total_cents: 2800 }),
+    }),
+  );
+});
