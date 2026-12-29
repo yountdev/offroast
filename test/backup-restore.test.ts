@@ -5,7 +5,7 @@ import { buildExport } from "../src/lib/db/export";
 import { addNote } from "../src/lib/db/notes";
 import { createOrder, createSubscription } from "../src/lib/db/pricing";
 import { saveRestConfig, setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
-import { restoreBackup, sanitizeImageKey } from "../src/lib/db/restore";
+import { previewRestore, restoreBackup, sanitizeImageKey } from "../src/lib/db/restore";
 import { updateSettings } from "../src/lib/db/stats";
 import { MAX_BACKUP_BYTES, parseBackupData } from "../src/shared/backup";
 import { formatBackupPreview, inspectBackupText } from "../src/shared/backup-preview";
@@ -117,7 +117,7 @@ describe("backup validation and preview", () => {
         partial: false,
         exportedAt: "2026-12-28T00:00:00.000Z",
       }),
-    ).toBe("14 bags · 6 roasters · 1 origin · 18 tags · 2 freezes · 1 note · 3 orders · Settings included");
+    ).toBe("14 bags, 6 roasters, 1 origin, 18 tags, 2 freezes, 1 note, 3 orders, Settings included");
 
     expect(
       formatBackupPreview({
@@ -253,7 +253,10 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
       "2026-12-01",
     );
 
-    const summary = await restoreBackup(d1.db, secondUserId, parsed.data, "merge");
+    // An account with bags keeps its own settings unless they're chosen.
+    const summary = await restoreBackup(d1.db, secondUserId, parsed.data, "merge", new Date(), new Map(), {
+      settings: { weekly_grams: true, price_tracking: true, rest_decaf: true },
+    });
     expect(summary.added.bags).toBe(1);
     expect(summary.added.roasters).toBe(1);
     expect(summary.added.origins).toBe(1);
@@ -418,5 +421,66 @@ describe("restoreBackup round-trip, remapping, merge, and replace", () => {
     const summary = await restoreBackup(d1.db, OWNER_ID, { ...data, bags }, "replace");
 
     expect(summary.added.bags).toBe(1500);
+  });
+
+  it("previews without writing, then overwrites only the bags that were chosen", async () => {
+    const data = await exportOfRichAccount();
+    const bags = data.bags!.map((bag) => ({ ...bag, state: "empty" as const, emptied_on: "2026-12-19" }));
+    const file = { ...data, bags };
+    const before = await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"));
+
+    const { plan, reviewed } = await previewRestore(d1.db, OWNER_ID, file);
+
+    expect(plan.bags.changed).toHaveLength(1);
+    expect(plan.bags.changed[0].differences.map((d) => d.label)).toContain("State");
+    expect(await buildExport(d1.db, OWNER_ID, new Date("2026-12-21T12:00:00.000Z"))).toEqual(before);
+
+    const kept = await restoreBackup(d1.db, OWNER_ID, file, "merge");
+    expect(kept.updated).toBe(0);
+    expect((await buildExport(d1.db, OWNER_ID)).bags[0].state).not.toBe("empty");
+
+    const used = await restoreBackup(
+      d1.db,
+      OWNER_ID,
+      file,
+      "merge",
+      new Date(),
+      new Map(),
+      {
+        update: [bags[0].id],
+      },
+      reviewed,
+    );
+    expect(used.updated).toBe(1);
+    const after = await buildExport(d1.db, OWNER_ID);
+    expect(after.bags).toHaveLength(1);
+    expect(after.bags[0]).toMatchObject({ state: "empty", emptied_on: "2026-12-19" });
+    expect(after.bag_tags).toEqual(before.bag_tags);
+    expect(after.freezes).toHaveLength(before.freezes.length);
+  });
+
+  it("leaves out unchosen items, and the names only they use", async () => {
+    const data = await exportOfRichAccount();
+    const other = await createSecondUser(d1.db);
+
+    const summary = await restoreBackup(d1.db, other, data, "merge", new Date(), new Map(), {
+      skip: { bags: data.bags!.map((b) => b.id) },
+    });
+
+    expect(summary.added.bags).toBe(0);
+    const after = await buildExport(d1.db, other);
+    expect(after.bags).toHaveLength(0);
+    expect(after.roasters).toHaveLength(0);
+    expect(after.bag_notes).toHaveLength(0);
+  });
+
+  it("won't apply choices to an account that changed since the review", async () => {
+    const data = await exportOfRichAccount();
+    const { reviewed } = await previewRestore(d1.db, OWNER_ID, data);
+    await d1.db.prepare("UPDATE bags SET state = 'empty'").run();
+
+    await expect(restoreBackup(d1.db, OWNER_ID, data, "merge", new Date(), new Map(), {}, reviewed)).rejects.toThrow(
+      "changed since this review",
+    );
   });
 });

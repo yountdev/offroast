@@ -14,6 +14,10 @@ That’s the name your password manager shows for your account’s passkeys. It 
 
 Exporting data, replacing your data from a backup, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
 
+## How do I bring back data from a backup?
+
+Choose Restore under Settings, Data and pick the JSON file. Merge lists everything it would add or change first, and nothing is saved until you confirm. Your bags and settings stay as they are unless you choose the backup’s version, though an account with no bags takes the backup’s settings. Bag photos aren’t in the file.
+
 ## How do I change my email?
 
 In [Settings, Account](app:/settings/account), choose Change email and type the code sent to the new address. Your other devices are signed out, and both addresses get a note about the change.

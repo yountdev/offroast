@@ -140,7 +140,7 @@ describe("POST /api/restore", () => {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "content-length": String(MAX_BACKUP_BYTES + 10_000),
+        "content-length": String(MAX_BACKUP_BYTES * 2),
       },
       body: "{}",
       session: makeSession(),

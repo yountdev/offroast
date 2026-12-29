@@ -55,49 +55,63 @@ describe("RestoreBackup.svelte", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("version (2) isn't supported"));
   });
 
-  it("previews record counts and completes a Merge restore without step-up prompt", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          summary: {
-            mode: "merge",
-            added: { bags: 1, roasters: 1, origins: 1, tags: 1, freezes: 1, notes: 1, orders: 1, settings: 1 },
-            skipped: { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const onRestored = vi.fn();
+  const PLAN = {
+    bags: {
+      new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }],
+      changed: [
+        {
+          id: 2,
+          title: "Kamwangi",
+          detail: "250g",
+          differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+        },
+      ],
+      notes: [],
+      same: 3,
+    },
+    orders: { new: [{ id: 9, title: "Sey", detail: "Dec 1, 2026, $24.00" }], same: 0 },
+    subscriptions: { new: [], same: 0 },
+    settings: [],
+    lists: [{ label: "Roasters", names: ["Sey"] }],
+    problems: [],
+  };
 
+  it("lists every change and applies only what's chosen", async () => {
+    const summary = {
+      mode: "merge",
+      updated: 1,
+      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 0 },
+      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        return Response.json(body.preview ? { ok: true, plan: PLAN, reviewed: "abc" } : { ok: true, summary });
+      }),
+    );
+    const onRestored = vi.fn();
     render(RestoreBackup, { props: { onRestored } });
 
     await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
-    await fireEvent.change(input, {
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
       target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
     });
+    await screen.findByText("1 bag, 1 roaster, 1 origin, 1 tag, 1 freeze, 1 note, 1 order, Settings included");
+    await fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("offroast-2026-12-28.json")).toBeTruthy();
-      expect(
-        screen.getByText("1 bag · 1 roaster · 1 origin · 1 tag · 1 freeze · 1 note · 1 order · Settings included"),
-      ).toBeTruthy();
-    });
-    expect(screen.getByText(/Bag photos are not stored in JSON backups/i)).toBeTruthy();
+    await screen.findByText("Merging will add 2 items. Nothing is deleted.");
+    await fireEvent.click(screen.getByRole("radio", { name: "Use backup" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
 
-    await fireEvent.click(screen.getByRole("button", { name: "Restore backup" }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/restore",
-        expect.objectContaining({
-          method: "POST",
-        }),
-      );
-      expect(screen.getByRole("status").textContent).toContain("Restored 1 bag");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updates to 1 bag"));
+    expect(bodies[1]).toMatchObject({
+      mode: "merge",
+      reviewed: "abc",
+      choices: { update: [2], skip: { orders: [9] } },
     });
     expect(mockWithRecentSignIn).not.toHaveBeenCalled();
     expect(onRestored).toHaveBeenCalledTimes(1);

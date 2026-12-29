@@ -78,11 +78,13 @@ test.describe("account export and deletion recovery", () => {
     });
 
     await expect(page.getByText("offroast-2026-12-28.json")).toBeVisible();
-    await expect(page.getByText(/1 bag · 1 roaster · 1 origin · 1 tag · 1 note · Settings included/)).toBeVisible();
+    await expect(page.getByText(/1 bag, 1 roaster, 1 origin, 1 tag, 1 note, Settings included/)).toBeVisible();
     await expect(page.getByText("Merge with existing data")).toBeVisible();
     await expect(page.getByText("Replace account data")).toBeVisible();
 
-    await page.getByRole("button", { name: "Restore backup" }).click();
+    await page.getByRole("button", { name: "Review changes" }).click();
+    await expect(page.getByRole("checkbox", { name: /Worka Sakaro/ })).toBeChecked();
+    await page.getByRole("button", { name: /^Merge/ }).click();
     await expect(page.locator("#restore-drawer").getByText(/Restored 1 bag/)).toBeVisible();
 
     const restoredBag = await worker.db

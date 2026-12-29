@@ -129,5 +129,5 @@ export function formatBackupPreview(preview: BackupPreview): string {
   if (preview.orders > 0) parts.push(pluralize(preview.orders, "order"));
   if (preview.hasSettings) parts.push("Settings included");
   if (!parts.length) return "No records found in this backup";
-  return parts.join(" · ");
+  return parts.join(", ");
 }

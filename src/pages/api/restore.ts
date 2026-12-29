@@ -2,12 +2,12 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { signedInRecently } from "../../lib/auth/step-up";
 import { asDbError, DbError } from "../../lib/db/errors";
-import { restoreBackup } from "../../lib/db/restore";
+import { previewRestore, restoreBackup } from "../../lib/db/restore";
 import { beforeWrite } from "../../lib/limits";
-import { MAX_BACKUP_BYTES, parseBackupData, type RestoreMode } from "../../shared/backup";
+import { MAX_BACKUP_BYTES, parseBackupData, restoreRequest } from "../../shared/backup";
 
 /** Small envelope allowance for `{ mode, backup }` wrapper around a 5 MiB backup file. */
-const MAX_REQUEST_BYTES = MAX_BACKUP_BYTES + 4096;
+const MAX_REQUEST_BYTES = MAX_BACKUP_BYTES + 256 * 1024;
 
 const DB_ERROR_STATUS: Record<DbError["code"], number> = {
   BAD_REQUEST: 400,
@@ -62,10 +62,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonError(400, "Invalid restore request.");
   }
 
-  const { mode, backup } = payload as { mode?: unknown; backup?: unknown };
-  if (mode !== "merge" && mode !== "replace") {
+  const { backup } = payload as { backup?: unknown };
+  const asked = restoreRequest.safeParse(payload);
+  if (!asked.success) {
     return jsonError(400, "Choose Merge or Replace mode.");
   }
+  const { mode, preview, choices, reviewed } = asked.data;
 
   if (mode === "replace" && !signedInRecently(session)) {
     return jsonError(403, "Confirm it's you first.", "FORBIDDEN");
@@ -77,9 +79,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    await beforeWrite(env.DB, session.userId);
     const photos = await photoSizes(env.BACKUPS, session.userId);
-    const summary = await restoreBackup(env.DB, session.userId, parsed.data, mode as RestoreMode, new Date(), photos);
+    if (preview) {
+      return Response.json({ ok: true, ...(await previewRestore(env.DB, session.userId, parsed.data, photos)) });
+    }
+    await beforeWrite(env.DB, session.userId);
+    const summary = await restoreBackup(
+      env.DB,
+      session.userId,
+      parsed.data,
+      mode,
+      new Date(),
+      photos,
+      choices,
+      reviewed,
+    );
     return Response.json({ ok: true, summary });
   } catch (thrown) {
     const err = asDbError(thrown);

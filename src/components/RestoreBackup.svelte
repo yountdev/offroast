@@ -3,6 +3,7 @@
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
   import { plural } from "../lib/ui";
+  import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import {
     formatBackupPreview,
     inspectBackupText,
@@ -12,6 +13,7 @@
   } from "../shared/backup-preview";
   import Icon from "./Icon.svelte";
   import LiveStatus from "./LiveStatus.svelte";
+  import RestoreReview from "./RestoreReview.svelte";
 
   let {
     onRestored,
@@ -31,13 +33,14 @@
   let mode = $state<RestoreMode>("merge");
   let replaceConfirmed = $state(false);
   let busy = $state(false);
+  let review = $state.raw<{ plan: RestorePlan; reviewed: string } | null>(null);
   let error = $state("");
   let doneMessage = $state("");
   let fileInput = $state<HTMLInputElement>();
   let toggleBtn = $state<HTMLButtonElement>();
 
   const previewSummary = $derived(preview ? formatBackupPreview(preview) : "");
-  const statusMessage = $derived(busy ? "Restoring backup…" : doneMessage);
+  const statusMessage = $derived(busy ? (mode === "merge" && !review ? "Reading backup…" : "Restoring backup…") : doneMessage);
   const canRestore = $derived(Boolean(parsedData) && !busy && (mode === "merge" || replaceConfirmed));
 
   $effect(() => {
@@ -74,6 +77,8 @@
       summary.skipped.notes +
       summary.skipped.orders;
 
+    if (summary.updated) addedParts.push(`updates to ${plural(summary.updated, "bag")}`);
+
     const verb = summary.mode === "replace" ? "Replaced your account data with" : "Restored";
     if (!addedParts.length) {
       if (summary.mode === "merge" && skippedTotal > 0) {
@@ -84,7 +89,7 @@
     const list =
       addedParts.length > 1 ? `${addedParts.slice(0, -1).join(", ")} and ${addedParts.at(-1)}` : addedParts[0];
     const skippedNote =
-      summary.mode === "merge" && skippedTotal > 0 ? " Existing items were kept as is." : "";
+      summary.mode === "merge" && skippedTotal > 0 ? " Everything else was left as it was." : "";
     return `${verb} ${list}.${skippedNote}`;
   }
 
@@ -93,6 +98,7 @@
     fileSize = 0;
     parsedData = null;
     preview = null;
+    review = null;
     mode = "merge";
     replaceConfirmed = false;
     error = "";
@@ -123,6 +129,7 @@
     doneMessage = "";
     parsedData = null;
     preview = null;
+    review = null;
     replaceConfirmed = false;
     fileName = file.name;
     fileSize = file.size;
@@ -155,24 +162,27 @@
     if (preview.partial) mode = "merge";
   }
 
-  async function postRestore(): Promise<{ data?: { ok: true; summary: RestoreSummary }; error?: { code: string; message: string } }> {
+  type Reply = { summary?: RestoreSummary; plan?: RestorePlan; reviewed?: string };
+
+  async function postRestore(
+    extra: { preview?: boolean; choices?: RestoreChoices; reviewed?: string } = {},
+  ): Promise<{ data?: Reply; error?: { code: string; message: string } }> {
     let res: Response;
     try {
       res = await fetch("/api/restore", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, backup: parsedData }),
+        body: JSON.stringify({ mode, backup: parsedData, ...extra }),
       });
     } catch {
       return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } };
     }
 
-    const body = (await res.json().catch(() => null)) as {
+    const body = (await res.json().catch(() => null)) as (Reply & {
       ok?: boolean;
-      summary?: RestoreSummary;
       error?: string;
       code?: string;
-    } | null;
+    }) | null;
 
     if (!res.ok) {
       if (res.status === 403) {
@@ -192,33 +202,59 @@
       };
     }
 
-    if (!body?.summary) {
+    if (!body?.summary && !body?.plan) {
       return { error: { code: "SERVER_ERROR", message: "Couldn't restore your backup right now. Try again in a moment." } };
     }
 
-    return { data: { ok: true, summary: body.summary } };
+    return { data: body };
+  }
+
+  async function loadReview() {
+    busy = true;
+    error = "";
+    const outcome = await postRestore({ preview: true });
+    busy = false;
+    if (outcome.data?.plan && outcome.data.reviewed) {
+      review = { plan: outcome.data.plan, reviewed: outcome.data.reviewed };
+    } else {
+      review = null;
+      error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
+    }
+  }
+
+  function finish(summary: RestoreSummary) {
+    doneMessage = formatCompletion(summary);
+    parsedData = null;
+    preview = null;
+    review = null;
+    replaceConfirmed = false;
+    if (fileInput) fileInput.value = "";
+    onRestored?.();
+  }
+
+  async function mergeReviewed(choices: RestoreChoices) {
+    const reviewed = review?.reviewed;
+    busy = true;
+    error = "";
+    const outcome = await postRestore({ choices, reviewed });
+    busy = false;
+    if (outcome.data?.summary) return finish(outcome.data.summary);
+    // The account moved on, so the list is read again before anything is applied.
+    if (outcome.error?.code === "CONFLICT") await loadReview();
+    error = outcome.error?.message ?? "";
   }
 
   async function submitRestore() {
     if (!canRestore) return;
+    if (mode === "merge") return loadReview();
     busy = true;
     error = "";
     doneMessage = "";
     try {
-      const outcome = mode === "replace" ? await withRecentSignIn(postRestore) : await postRestore();
+      const outcome = await withRecentSignIn(postRestore);
       if (!outcome) return;
-      if (outcome.error) {
-        error = outcome.error.message;
-        return;
-      }
-      if (outcome.data) {
-        doneMessage = formatCompletion(outcome.data.summary);
-        parsedData = null;
-        preview = null;
-        replaceConfirmed = false;
-        if (fileInput) fileInput.value = "";
-        onRestored?.();
-      }
+      if (outcome.error) error = outcome.error.message;
+      else if (outcome.data?.summary) finish(outcome.data.summary);
     } finally {
       busy = false;
     }
@@ -267,6 +303,17 @@
           <a class="btn btn-small" href="/">View your bags</a>
         </div>
       </div>
+    {:else if review}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span class="truncate text-ui font-medium text-ink">{fileName}</span>
+        <button class="row-action" type="button" disabled={busy} onclick={() => (review = null)}>Back</button>
+      </div>
+      {#if error}
+        <p class="note note-error m-0">{error}</p>
+      {/if}
+      {#key review}
+        <RestoreReview plan={review.plan} {busy} onMerge={mergeReviewed} onCancel={cancel} />
+      {/key}
     {:else if parsedData && preview}
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex min-w-0 items-center gap-2 text-ui">
@@ -307,7 +354,7 @@
                 {#if mode === "merge"}<span class="size-2 rounded-full bg-accent"></span>{/if}
               </span>
             </span>
-            <span class="text-label text-muted">Adds missing items and skips duplicates</span>
+            <span class="text-label text-muted">You review every change before anything is saved</span>
           </label>
 
           <label
@@ -363,7 +410,11 @@
           disabled={!canRestore}
           onclick={submitRestore}
         >
-          {busy ? "Restoring…" : "Restore backup"}
+          {#if mode === "merge"}
+            {busy ? "Reading…" : "Review changes"}
+          {:else}
+            {busy ? "Restoring…" : "Restore backup"}
+          {/if}
         </button>
       </div>
     {:else}
