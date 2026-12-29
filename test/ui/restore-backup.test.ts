@@ -60,15 +60,15 @@ describe("RestoreBackup.svelte", () => {
     },
     orders: { new: [{ id: 9, title: "Sey", detail: "Dec 1, 2026, $24.00" }], same: 0 },
     subscriptions: { new: [], same: 0 },
-    settings: [],
+    settings: [{ key: "weekly_grams", label: "Coffee a week", yours: "200g", backup: "300g", take: false }],
     lists: [{ label: "Roasters", names: ["Sey"] }],
     problems: [],
   };
 
-  it("lists every change and applies only what's chosen", async () => {
+  it("summarizes additions, surfaces conflicts up front, and applies only what's chosen", async () => {
     const summary = {
       updated: 1,
-      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 0 },
+      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 1 },
       skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
     };
     const bodies: Record<string, unknown>[] = [];
@@ -89,15 +89,27 @@ describe("RestoreBackup.svelte", () => {
     });
     const heading = await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    // Conflicts are surfaced immediately; additions and settings start collapsed.
     await fireEvent.click(screen.getByRole("radio", { name: "Use backup" }));
     expect(screen.getByText(/overwrites its tasting notes and freeze history/)).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Dec 1, 2026/ })).toBeNull();
+
+    // Expand New orders to uncheck the individual order.
+    const showButtons = screen.getAllByRole("button", { name: "Show" });
+    await fireEvent.click(showButtons[1]);
     await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
-    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    // Expand Settings and choose the backup's value.
+    await fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    await fireEvent.click(screen.getByRole("radio", { name: "Use 300g" }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 3 changes" }));
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updated 1 bag"));
     expect(bodies[1]).toMatchObject({
       reviewed: "abc",
-      choices: { update: [2], skip: { orders: [9] } },
+      choices: { update: [2], skip: { orders: [9] }, settings: { weekly_grams: true } },
     });
     expect(onRestored).toHaveBeenCalledTimes(1);
   });

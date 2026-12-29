@@ -22,6 +22,7 @@
   type Kind = "bags" | "orders" | "subscriptions" | "notes";
 
   const LIMIT = 6;
+  const CHANGED_LIMIT = 3;
   const skip = {
     bags: new SvelteSet<number>(),
     orders: new SvelteSet<number>(),
@@ -29,14 +30,16 @@
     notes: new SvelteSet<number>(),
   };
   const update = new SvelteSet<number>();
+  const openGroups = new SvelteSet<string>();
   const expanded = new SvelteSet<string>();
+  let settingsOpen = $state(false);
   let settings = $state(untrack(() => Object.fromEntries(plan.settings.map((s) => [s.key, s.take]))));
 
   const additions = $derived(
     (
       [
         { kind: "bags", title: "New bags", items: plan.bags.new },
-        { kind: "notes", title: "New notes on your bags", items: plan.bags.notes },
+        { kind: "notes", title: "Notes on your bags", items: plan.bags.notes },
         { kind: "orders", title: "New orders", items: plan.orders.new },
         { kind: "subscriptions", title: "New subscriptions", items: plan.subscriptions.new },
       ] as { kind: Kind; title: string; items: (PlanItem & { notes?: string[] })[] }[]
@@ -80,6 +83,13 @@
     return listsOnly ? "Merging will add the new names below." : "Nothing is selected.";
   });
 
+  const settingsSummary = $derived.by(() => {
+    const n = plan.settings.length;
+    if (settingCount === 0) return `${plural(n, "setting")} ${n === 1 ? "differs" : "differ"}, keeping yours`;
+    if (settingCount === n) return `${plural(n, "setting")} will use backup`;
+    return `${settingCount} of ${n} using backup`;
+  });
+
   let heading = $state<HTMLElement>();
   // The button that opened this list is gone, so focus moves to what replaced it.
   $effect(() => heading?.focus());
@@ -96,19 +106,28 @@
     keeps: plan.bags.changed.length - updating,
   });
 
-  async function showAll(key: string) {
+  async function showAll(key: string, limit = LIMIT) {
     expanded.add(key);
     await tick();
-    document.querySelectorAll<HTMLInputElement>(`[data-list="${key}"] > li:nth-child(${LIMIT + 1}) input`)[0]?.focus();
+    document.querySelectorAll<HTMLInputElement>(`[data-list="${key}"] > li:nth-child(${limit + 1}) input`)[0]?.focus();
   }
 
-  const visible = <T,>(key: string, items: T[]) => (expanded.has(key) ? items : items.slice(0, LIMIT));
+  function toggleGroup(kind: Kind) {
+    if (openGroups.has(kind)) openGroups.delete(kind);
+    else openGroups.add(kind);
+  }
+
+  const visible = <T,>(key: string, items: T[], limit = LIMIT) => (expanded.has(key) ? items : items.slice(0, limit));
 
   function setAll(kind: Kind, items: PlanItem[], on: boolean) {
     for (const item of items) {
       if (on) skip[kind].delete(item.id);
       else skip[kind].add(item.id);
     }
+  }
+
+  function setAllSettings(on: boolean) {
+    for (const s of plan.settings) settings[s.key] = on;
   }
 
   function useBackup(id: number, on: boolean) {
@@ -158,9 +177,9 @@
   </div>
 {/snippet}
 
-{#snippet more(key: string, count: number)}
-  {#if count > LIMIT && !expanded.has(key)}
-    <button class="row-action -ml-2.5 justify-self-start py-2.5" type="button" onclick={() => showAll(key)}>
+{#snippet more(key: string, count: number, limit = LIMIT)}
+  {#if count > limit && !expanded.has(key)}
+    <button class="row-action -ml-2.5 justify-self-start py-2.5" type="button" onclick={() => showAll(key, limit)}>
       Show all {count}
     </button>
   {/if}
@@ -172,7 +191,7 @@
       {summary}
     </h3>
     {#if !nothingNew}
-      <p class={`m-0 text-label ${updating ? "text-ink" : "text-muted"}`} aria-live="polite">
+      <p class={`m-0 text-label ${updating ? "font-medium text-ink" : "text-muted"}`} aria-live="polite">
         {updating
           ? "Updating a bag overwrites its tasting notes and freeze history with the backup’s."
           : total || listsOnly
@@ -180,7 +199,15 @@
             : "Choose what to take from the backup."}
       </p>
     {/if}
+    {#if plan.problems.length}
+      <div class="mt-2 grid gap-1.5 text-label text-muted">
+        {#each plan.problems as problem, i (i)}
+          <p class="m-0 wrap-anywhere"><span class="font-semibold text-ink">{problem.title}:</span> {problem.reason}</p>
+        {/each}
+      </div>
+    {/if}
   </div>
+
 {#if plan.bags.changed.length}
   <section class="border-t border-line" aria-labelledby="review-differs">
     <div class="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -199,7 +226,7 @@
       {/if}
     </div>
     <ul class="m-0 list-none p-0" data-list="changed">
-      {#each visible("changed", plan.bags.changed) as bag (bag.id)}
+      {#each visible("changed", plan.bags.changed, CHANGED_LIMIT) as bag (bag.id)}
         <li class="grid gap-2.5 border-t border-line py-3">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
@@ -219,71 +246,124 @@
         </li>
       {/each}
     </ul>
-    {@render more("changed", plan.bags.changed.length)}
+    {@render more("changed", plan.bags.changed.length, CHANGED_LIMIT)}
+  </section>
+{/if}
+
+{#if additions.length}
+  <section class="border-t border-line" aria-labelledby="review-additions">
+    <h3 id="review-additions" class="m-0 py-3 text-ui font-semibold text-ink">Will be added</h3>
+    <ul class="m-0 list-none p-0">
+      {#each additions as group (group.kind)}
+        <li class="border-t border-line">
+          <div class="flex min-h-11 items-center justify-between gap-2 py-2">
+            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1">
+              <input
+                type="checkbox"
+                class="size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                checked={group.chosen === group.items.length}
+                indeterminate={group.chosen > 0 && group.chosen < group.items.length}
+                onchange={(e) => setAll(group.kind, group.items, e.currentTarget.checked)}
+              />
+              <span class="min-w-0 text-ui font-medium text-ink">
+                {group.title}
+                <span class="ml-1 font-normal text-muted tabular-nums">
+                  {group.chosen === group.items.length ? group.items.length : `${group.chosen} of ${group.items.length}`}
+                </span>
+              </span>
+            </label>
+            <button
+              class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+              type="button"
+              aria-expanded={openGroups.has(group.kind)}
+              aria-controls={`review-group-${group.kind}`}
+              onclick={() => toggleGroup(group.kind)}
+            >
+              {openGroups.has(group.kind) ? "Hide" : "Show"}
+              <Icon name={openGroups.has(group.kind) ? "caret-up" : "caret-down"} size={14} />
+            </button>
+          </div>
+          {#if openGroups.has(group.kind)}
+            <div id={`review-group-${group.kind}`} class="pb-2 pl-7">
+              <ul class="m-0 list-none p-0" data-list={group.kind}>
+                {#each visible(group.kind, group.items) as item (item.id)}
+                  <li class="border-t border-line">
+                    <label class="flex min-h-11 cursor-pointer items-start gap-3 py-2.5 hover:bg-surface">
+                      <input
+                        type="checkbox"
+                        class="mt-1 size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        checked={!skip[group.kind].has(item.id)}
+                        onchange={(e) => setAll(group.kind, [item], e.currentTarget.checked)}
+                      />
+                      <span class="min-w-0">
+                        <span class="block text-ui text-ink wrap-anywhere">{item.title}</span>
+                        <span class="block text-label text-muted wrap-anywhere">{item.detail}</span>
+                        {#if item.notes}
+                          {#each item.notes as note, i (i)}
+                            <span class="mt-1 block text-label text-ink wrap-anywhere">{note}</span>
+                          {/each}
+                        {/if}
+                      </span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+              {@render more(group.kind, group.items.length)}
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
   </section>
 {/if}
 
 {#if plan.settings.length}
   <section class="border-t border-line" aria-labelledby="review-settings">
-    <h3 id="review-settings" class="m-0 py-3 text-ui font-semibold text-ink">Settings</h3>
-    <ul class="m-0 list-none p-0">
-      {#each plan.settings as s (s.key)}
-        <li class="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3">
-          <span class="text-ui font-medium text-ink">{s.label}</span>
-          {@render choice(`setting-${s.key}`, s.label, settings[s.key], (on) => (settings[s.key] = on), `Keep ${s.yours}`, `Use ${s.backup}`)}
-        </li>
-      {/each}
-    </ul>
+    <div class="flex min-h-11 items-center justify-between gap-2 py-2.5">
+      <div class="min-w-0">
+        <h3 id="review-settings" class="m-0 text-ui font-semibold text-ink">Settings</h3>
+        <p class="m-0 text-label text-muted tabular-nums">{settingsSummary}</p>
+      </div>
+      <button
+        class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+        type="button"
+        aria-expanded={settingsOpen}
+        aria-controls="review-settings-list"
+        onclick={() => (settingsOpen = !settingsOpen)}
+      >
+        {settingsOpen ? "Hide" : "Review"}
+        <Icon name={settingsOpen ? "caret-up" : "caret-down"} size={14} />
+      </button>
+    </div>
+    {#if settingsOpen}
+      <div id="review-settings-list">
+        {#if plan.settings.length > 1}
+          <div class="flex justify-end gap-3 border-t border-line py-2">
+            <button class="row-action whitespace-nowrap" type="button" onclick={() => setAllSettings(false)}>
+              Keep all mine
+            </button>
+            <button class="row-action -mr-2.5 whitespace-nowrap" type="button" onclick={() => setAllSettings(true)}>
+              Use backup for all
+            </button>
+          </div>
+        {/if}
+        <ul class="m-0 list-none p-0">
+          {#each plan.settings as s (s.key)}
+            <li class="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3">
+              <span class="text-ui font-medium text-ink">{s.label}</span>
+              {@render choice(`setting-${s.key}`, s.label, settings[s.key], (on) => (settings[s.key] = on), `Keep ${s.yours}`, `Use ${s.backup}`)}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
   </section>
 {/if}
 
-{#each additions as group (group.kind)}
-  <section class="border-t border-line" aria-labelledby={`review-${group.kind}`}>
-    <div class="flex flex-wrap items-center justify-between gap-2 py-3">
-      <h3 id={`review-${group.kind}`} class="m-0 text-ui font-semibold text-ink">
-        {group.title}
-        <span class="font-normal text-muted tabular-nums">{group.chosen} of {group.items.length}</span>
-      </h3>
-      {#if group.items.length > 1}
-        <button class="row-action -mr-2.5 whitespace-nowrap" type="button" onclick={() => setAll(group.kind, group.items, group.chosen < group.items.length)}>
-          {group.chosen < group.items.length ? "Select all" : "Select none"}
-        </button>
-      {/if}
-    </div>
-    <ul class="m-0 list-none p-0" data-list={group.kind}>
-      {#each visible(group.kind, group.items) as item (item.id)}
-        <li class="border-t border-line">
-          <label class="flex min-h-11 cursor-pointer items-start gap-3 py-2.5 hover:bg-surface">
-            <input
-              type="checkbox"
-              class="mt-1 size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              checked={!skip[group.kind].has(item.id)}
-              onchange={(e) => setAll(group.kind, [item], e.currentTarget.checked)}
-            />
-            <span class="min-w-0">
-              <span class="block text-ui text-ink wrap-anywhere">{item.title}</span>
-              <span class="block text-label text-muted wrap-anywhere">{item.detail}</span>
-              {#if item.notes}
-                {#each item.notes as note, i (i)}
-                  <span class="mt-1 block text-label text-ink wrap-anywhere">{note}</span>
-                {/each}
-              {/if}
-            </span>
-          </label>
-        </li>
-      {/each}
-    </ul>
-    {@render more(group.kind, group.items.length)}
-  </section>
-{/each}
-
-{#if plan.lists.length || plan.problems.length || same}
-  <div class="grid gap-2 text-label text-muted">
+{#if plan.lists.length || same}
+  <div class="grid gap-1.5 border-t border-line pt-3 text-label text-muted">
     {#each plan.lists as list (list.label)}
       <p class="m-0 wrap-anywhere"><span class="font-semibold text-ink">New {list.label.toLowerCase()}{plan.bags.new.length && list.label !== "Sellers" ? ", if their bags are added" : ""}:</span> {list.names.join(", ")}</p>
-    {/each}
-    {#each plan.problems as problem, i (i)}
-      <p class="m-0 wrap-anywhere"><span class="font-semibold text-ink">{problem.title}:</span> {problem.reason}</p>
     {/each}
     {#if same}
       <p class="m-0">Already the same, so left alone: {same}.</p>
