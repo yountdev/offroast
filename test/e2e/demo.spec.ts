@@ -18,4 +18,32 @@ test.describe("public /demo hydration", () => {
     const cardCount = await page.locator("[data-board-card]").count();
     expect(cardCount).toBeGreaterThan(0);
   });
+
+  test("keeps /demo#/orders/77 free of horizontal page overflow at 320x640", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const response = await page.goto("/demo#/orders/77");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const table = page.locator("table");
+    await expect(table).toBeVisible();
+
+    const actionsHeader = page.getByRole("columnheader", { name: "Actions" });
+    await expect(actionsHeader).toBeAttached();
+
+    const metrics = await page.evaluate(() => {
+      const tableEl = document.querySelector("table");
+      const wrapper = tableEl?.parentElement;
+      return {
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        wrapperScrollWidth: wrapper?.scrollWidth ?? 0,
+        wrapperClientWidth: wrapper?.clientWidth ?? 0,
+      };
+    });
+
+    expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+    expect(metrics.wrapperScrollWidth).toBeGreaterThan(metrics.wrapperClientWidth);
+  });
 });
