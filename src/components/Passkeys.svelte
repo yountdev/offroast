@@ -2,7 +2,7 @@
   import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
   import { onMount } from "svelte";
   import { actions } from "../lib/client";
-  import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity";
+  import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import { guardUnsavedChanges } from "../lib/unsaved";

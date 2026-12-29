@@ -1,8 +1,8 @@
 <script lang="ts">
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { actions } from "../../lib/client";
-  import { hasPasskeyStore, registerConfirm, setHasPasskey } from "../../lib/confirm-identity";
+  import { getHasPasskey, registerConfirm, setHasPasskey } from "../../lib/confirm-identity.svelte";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
   import { restoreFocus } from "../../lib/focus";
   import LiveStatus from "../LiveStatus.svelte";
@@ -13,7 +13,6 @@
   let codeInput = $state<HTMLInputElement>();
   let busy = $state<"passkey" | "send" | "code" | null>(null);
   let supported = $state(true);
-  let passkeyAvailable = $state(untrack(() => hasPasskey));
   let codeSent = $state(false);
   let code = $state("");
   let error = $state("");
@@ -21,15 +20,12 @@
   let settle: ((ok: boolean) => void) | null = null;
   let opener: HTMLElement | null = null;
 
-  const canUsePasskey = $derived(passkeyAvailable && supported);
+  const canUsePasskey = $derived(getHasPasskey() && supported);
 
   onMount(() => {
     supported = browserSupportsWebAuthn();
     setHasPasskey(hasPasskey);
-    const unsubscribePasskey = hasPasskeyStore.subscribe((value) => {
-      passkeyAvailable = value;
-    });
-    const unregisterConfirm = registerConfirm(() => {
+    return registerConfirm(() => {
       settle?.(false);
       opener =
         document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -41,10 +37,6 @@
       dialog?.showModal();
       return new Promise((resolve) => (settle = resolve));
     });
-    return () => {
-      unsubscribePasskey();
-      unregisterConfirm();
-    };
   });
 
   function finish(ok: boolean) {

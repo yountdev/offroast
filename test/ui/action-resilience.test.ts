@@ -11,7 +11,7 @@ import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import DeleteBag from "../../src/components/bags/DeleteBag.svelte";
 import DosesBand from "../../src/components/bags/DosesBand.svelte";
 import { NETWORK_ERROR, actions as clientActions } from "../../src/lib/client";
-import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identity";
+import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identity.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { dismissToasts, initToastHost, showToast } from "../../src/lib/toast";
 import { actions as rawActions } from "../helpers/astro-actions";
