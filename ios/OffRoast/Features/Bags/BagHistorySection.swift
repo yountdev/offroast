@@ -17,6 +17,8 @@ struct BagHistorySection: View {
         return entries
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         if !entries.isEmpty {
             Section {
@@ -53,7 +55,7 @@ struct BagHistorySection: View {
 
     private func row(_ entry: HistoryEntry) -> some View {
         LabeledContent {
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 switch entry {
                 case .roasted:
                     Text(day(bag.roastDate) ?? "")
@@ -74,8 +76,9 @@ struct BagHistorySection: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(entry.tone.background, in: .rect(cornerRadius: 4))
-                // One column for the chips, centered in it as on the website.
-                .frame(minWidth: chipColumn)
+                // One column for the chips, centered in it as on the website. At large text the rows
+                // stack, so the chip lines up with the dates instead.
+                .frame(minWidth: typeSize.isAccessibilitySize ? nil : chipColumn)
         }
         .contentShape(.rect)
     }
