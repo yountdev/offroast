@@ -212,6 +212,62 @@ describe("bags actions", () => {
     expect(await callAction(bags.removeImage, { id: bag.id }, ctx)).toEqual({ ok: true });
     expect(await d1.bucket.get(key)).toBeNull();
   });
+
+  it("maps storage_unavailable to SERVICE_UNAVAILABLE in setImageFromUrl and refreshImage", async () => {
+    const { ctx } = makeActionContext();
+    const productUrl = "https://roaster.example/products/r2-down";
+    const imageUrl = `${productUrl}/photo.jpg`;
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 8, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]);
+
+    const bag = await callAction<{ id: number }>(bags.create, { name: "R2 Down Bag", today: "2026-12-05" }, ctx);
+    await d1.db.prepare("UPDATE bags SET product_url = ? WHERE id = ?").bind(productUrl, bag.id).run();
+
+    const savedBackups = env.BACKUPS;
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url === productUrl) {
+          return new Response(`<meta property="og:image" content="${imageUrl}">`, {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          });
+        }
+        if (url === imageUrl) {
+          return new Response(jpeg, { status: 200, headers: { "Content-Type": "image/jpeg" } });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    env.BACKUPS = {
+      put: vi.fn(async () => {
+        throw new Error("R2 unavailable");
+      }),
+      delete: vi.fn(async () => {}),
+    } as unknown as R2Bucket;
+
+    try {
+      const setErr = await callAction(bags.setImageFromUrl, { id: bag.id, imageUrl }, ctx).catch((e) => e);
+      expect(setErr).toBeInstanceOf(MockActionError);
+      expect(setErr).toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        message: "Photo storage is temporarily unavailable. Try again.",
+      });
+
+      const refreshErr = await callAction(bags.refreshImage, { id: bag.id }, ctx).catch((e) => e);
+      expect(refreshErr).toBeInstanceOf(MockActionError);
+      expect(refreshErr).toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        message: "Photo storage is temporarily unavailable. Try again.",
+      });
+    } finally {
+      env.BACKUPS = savedBackups;
+      vi.unstubAllGlobals();
+      errSpy.mockRestore();
+    }
+  });
 });
 
 describe("notes actions", () => {
