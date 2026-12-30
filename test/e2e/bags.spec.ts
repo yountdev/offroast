@@ -197,7 +197,11 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("applies dark-mode photo dimming to the lightbox and form previews", async ({ page, worker, seedAuth }) => {
+  test("applies dark-mode photo dimming to form previews while leaving lightbox and picker unfiltered", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
     await seedAuth();
 
     const imageKey = "bags/dark-dimming-test.png";
@@ -213,7 +217,7 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
 
     const inserted = await worker.db
       .prepare(
-        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, image_key, updated_at) VALUES (1, 'Dark Dimming Test', 'sealed', '2026-12-20', 250, ?, '2026-12-20T00:00:00.000Z') RETURNING id",
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, product_url, image_key, updated_at) VALUES (1, 'Dark Dimming Test', 'sealed', '2026-12-20', 250, 'https://example.com/coffee', ?, '2026-12-20T00:00:00.000Z') RETURNING id",
       )
       .bind(imageKey)
       .first<{ id: number }>();
@@ -231,7 +235,7 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
 
     await page.emulateMedia({ colorScheme: "dark" });
 
-    // 1. Bag detail card thumbnail and lightbox image.
+    // 1. Bag detail card thumbnail (dimmed + outline) and enlarged lightbox (unfiltered + outline).
     await page.goto(`/bags/${bagId}`);
     const cardPhoto = page.locator("img.bag-photo");
     await expect(cardPhoto).toBeVisible();
@@ -243,17 +247,20 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     const lightboxPhoto = page.locator("dialog[open] img.bag-photo-lightbox");
     await expect(lightboxPhoto).toBeVisible();
     const lightboxDark = await lightboxPhoto.evaluate(readPhotoStyles);
-    expect(lightboxDark.filter).toBe(cardDark.filter);
+    expect(lightboxDark.filter).toBe("none");
     expect(lightboxDark.outlineOffset).toBe("-1px");
     expect(lightboxDark.borderRadius).not.toBe("4px");
 
-    // Light mode leaves the lightbox unfiltered.
-    await page.emulateMedia({ colorScheme: "light" });
-    const lightboxLight = await lightboxPhoto.evaluate(readPhotoStyles);
-    expect(lightboxLight.filter).toBe("none");
+    // 2. Edit bag preview image (dimmed + outline) and product-page photo picker (unfiltered + outline).
+    const bagImageUrl = `/api/bags/${bagId}/image?v=1`;
+    await page.route("**/_actions/bags.listImages*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json+devalue",
+        body: JSON.stringify([{ urls: 1 }, [2, 3], `${bagImageUrl}&choice=1`, `${bagImageUrl}&choice=2`]),
+      }),
+    );
 
-    // 2. Edit bag preview image.
-    await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(`/bags/${bagId}/edit`);
     const editPreview = page.locator("[data-photo-preview] img");
     await expect(editPreview).toBeVisible();
@@ -261,7 +268,20 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     expect(editDark.filter).toBe(cardDark.filter);
     expect(editDark.outlineOffset).toBe("-1px");
 
-    // 3. Add bag staged preview image.
+    await page.getByRole("button", { name: "Change image" }).click();
+    const pickerChoice = page.locator("[data-photo-choice] img").first();
+    await expect(pickerChoice).toBeVisible();
+    const pickerDark = await pickerChoice.evaluate(readPhotoStyles);
+    expect(pickerDark.filter).toBe("none");
+    expect(pickerDark.outlineOffset).toBe("-1px");
+
+    // Light mode leaves the edit preview unfiltered.
+    await page.emulateMedia({ colorScheme: "light" });
+    const editLight = await editPreview.evaluate(readPhotoStyles);
+    expect(editLight.filter).toBe("none");
+
+    // 3. Add bag staged preview image (dimmed + outline).
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/add");
     await page.locator('input[type="file"]').setInputFiles({
       name: "staged-photo.png",
