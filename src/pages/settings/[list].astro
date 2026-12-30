@@ -31,7 +31,7 @@ const data = entry
   <NotFoundPage />
 ) : (
   <SettingsShell page="lists" title={`${data.meta.label} settings`} loaded={data.loaded}>
-    <ListTabs list={data.list} />
+    <ListTabs client:load list={data.list} />
     <section class="settings-section">
       <h2>{data.meta.label}</h2>
       <p class="settings-intro">
