@@ -163,6 +163,20 @@ describe("Bark operator alerts", () => {
       group: "offroast",
       level: "active",
     });
+
+    await notifyOperator(
+      { BARK_URL, ORIGIN },
+      { title: "Bad icon", body: "Falls back to default", icon: "http://insecure.example/icon.png" },
+      fetcher,
+    );
+    expect(JSON.parse(String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[2][1].body))).toEqual({
+      device_key: DEVICE_KEY,
+      title: "Bad icon",
+      body: "Falls back to default",
+      group: "offroast",
+      level: "active",
+      icon: "https://offroast.app/brand/touch-icon.png",
+    });
   });
 
   test("notifyOperatorOnce deduplicates per key during the cooldown window", async () => {

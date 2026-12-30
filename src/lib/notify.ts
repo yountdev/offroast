@@ -82,7 +82,7 @@ export async function notifyOperator(
 ): Promise<boolean> {
   const target = parseBarkEndpoint(env.BARK_URL);
   if (!target) return false;
-  const icon = alert.icon === null ? undefined : (alert.icon ?? defaultIcon(env.ORIGIN));
+  const icon = alert.icon === null ? undefined : (httpsUrl(alert.icon) ?? defaultIcon(env.ORIGIN));
   const url = httpsUrl(alert.url);
   const secrets = target.deviceKey ? [target.url, target.deviceKey] : [target.url];
   try {
