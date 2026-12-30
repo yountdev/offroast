@@ -23,9 +23,10 @@
     required?: boolean;
     invalid?: boolean;
     describedBy?: string;
+    openOnFocus?: boolean;
   }
 
-  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy }: Props = $props();
+  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy, openOnFocus = true }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -342,6 +343,13 @@
     }
   }
 
+  function openList() {
+    if (open) return;
+    escaped = false;
+    open = true;
+    active = 0;
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -400,7 +408,10 @@
     {@attach holdStill}
     class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
-      if (e.target === e.currentTarget) input?.focus();
+      if (e.target === e.currentTarget) {
+        input?.focus();
+        openList();
+      }
     }}
   >
     {#if multiple}
@@ -454,10 +465,11 @@
       }}
       onfocus={() => {
         escaped = false;
-        open = true;
+        if (openOnFocus) open = true;
         active = 0;
         selected = null;
       }}
+      onclick={openList}
       onblur={() => {
         open = false;
         if (!escaped) commitTyped();
@@ -474,6 +486,9 @@
         onclick={() => {
           query = "";
           value = null;
+          escaped = false;
+          open = true;
+          active = 0;
           input.focus();
         }}>
         <Icon name="x" />
