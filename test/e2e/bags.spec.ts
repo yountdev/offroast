@@ -228,6 +228,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
       const style = getComputedStyle(el);
       return {
         filter: style.filter,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
         outlineOffset: style.outlineOffset,
         borderRadius: style.borderRadius,
       };
@@ -241,6 +243,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(cardPhoto).toBeVisible();
     const cardDark = await cardPhoto.evaluate(readPhotoStyles);
     expect(cardDark.filter).not.toBe("none");
+    expect(cardDark.outlineStyle).toBe("solid");
+    expect(cardDark.outlineWidth).toBe("1px");
     expect(cardDark.outlineOffset).toBe("-1px");
 
     await page.getByRole("button", { name: "Enlarge bag photo" }).click();
@@ -248,6 +252,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(lightboxPhoto).toBeVisible();
     const lightboxDark = await lightboxPhoto.evaluate(readPhotoStyles);
     expect(lightboxDark.filter).toBe("none");
+    expect(lightboxDark.outlineStyle).toBe("solid");
+    expect(lightboxDark.outlineWidth).toBe("1px");
     expect(lightboxDark.outlineOffset).toBe("-1px");
     expect(lightboxDark.borderRadius).not.toBe("4px");
 
@@ -266,6 +272,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(editPreview).toBeVisible();
     const editDark = await editPreview.evaluate(readPhotoStyles);
     expect(editDark.filter).toBe(cardDark.filter);
+    expect(editDark.outlineStyle).toBe("solid");
+    expect(editDark.outlineWidth).toBe("1px");
     expect(editDark.outlineOffset).toBe("-1px");
 
     await page.getByRole("button", { name: "Change image" }).click();
@@ -273,6 +281,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(pickerChoice).toBeVisible();
     const pickerDark = await pickerChoice.evaluate(readPhotoStyles);
     expect(pickerDark.filter).toBe("none");
+    expect(pickerDark.outlineStyle).toBe("solid");
+    expect(pickerDark.outlineWidth).toBe("1px");
     expect(pickerDark.outlineOffset).toBe("-1px");
 
     // Light mode leaves the edit preview unfiltered.
@@ -292,6 +302,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(stagedPreview).toBeVisible();
     const stagedDark = await stagedPreview.evaluate(readPhotoStyles);
     expect(stagedDark.filter).toBe(cardDark.filter);
+    expect(stagedDark.outlineStyle).toBe("solid");
+    expect(stagedDark.outlineWidth).toBe("1px");
     expect(stagedDark.outlineOffset).toBe("-1px");
   });
 });
