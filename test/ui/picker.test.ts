@@ -275,6 +275,57 @@ describe("Picker, one value", () => {
     flushSync();
     expect(value()).toBeNull();
   });
+
+  it("keeps the listbox closed on programmatic focus when openOnFocus is false, and opens on click, typing, ArrowDown, or clear", async () => {
+    const { user, input, value } = setup({ value: "Jasmine", openOnFocus: false });
+
+    input.focus();
+    flushSync();
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+
+    // Clicking the focused input opens the listbox; Escape closes it and clicking again reopens it.
+    await user.click(input);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.click(input);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    // Clicking the field wrapper also reopens a closed listbox.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(input.closest<HTMLElement>(".field")!);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    // Clear button clears the value, keeps focus, and opens the listbox.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear Test" }));
+    flushSync();
+    expect(value()).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    // Typing opens the listbox after programmatic focus.
+    input.blur();
+    flushSync();
+    input.focus();
+    flushSync();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.type(input, "pl");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    // ArrowDown opens the listbox after programmatic focus.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
 });
 
 describe("Picker, ordered values", () => {

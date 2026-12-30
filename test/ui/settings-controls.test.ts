@@ -6,7 +6,9 @@ import RestWindowSettings from "../../src/components/rest/RestWindowSettings.sve
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import SettingsForm from "../../src/components/SettingsForm.svelte";
 import SettingToggles from "../../src/components/SettingToggles.svelte";
+import TagManager from "../../src/components/TagManager.svelte";
 import type { Bag } from "../../src/lib/db/bags";
+import type { Options } from "../../src/lib/db/options";
 import type { OrderView } from "../../src/lib/db/pricing";
 import { buildRewind } from "../../src/lib/rewind";
 import { DEFAULT_REST_CONFIG } from "../../src/shared/rest-window";
@@ -198,6 +200,22 @@ describe("Uniform control heights and DESIGN.md tokens", () => {
     const mat = container.querySelector(".rewind-receipt-mat")!;
     expect(mat.classList.contains("rounded-md")).toBe(true);
     expect(mat.classList.contains("rounded-lg")).toBe(false);
+  });
+
+  it("gives the TagManager Show bags link a 44px coarse-pointer hit area via hit-inline", async () => {
+    const options = {
+      roasters: [{ id: 1, name: "Sey", bags: 2, rest_min_days: null }],
+      origins: [],
+      tags: [],
+    } as unknown as Options;
+
+    render(TagManager, { props: { options, list: "roasters" } });
+    await fireEvent.click(screen.getByRole("button", { name: /^Sey/ }));
+
+    const showBagsLink = screen.getByRole("link", { name: "Show 2 bags" });
+    expect(showBagsLink.classList.contains("hit-inline")).toBe(true);
+    expect(showBagsLink.classList.contains("inline-flex")).toBe(true);
+    expect(showBagsLink.classList.contains("items-center")).toBe(true);
   });
 });
 

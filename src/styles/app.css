@@ -190,7 +190,15 @@
   }
   .bag-photo-frame .bag-photo {
     border-radius: 4px;
+  }
+  .bag-photo-frame .bag-photo,
+  [data-photo-preview] img {
     filter: brightness(0.88) contrast(0.95) saturate(0.95);
+  }
+  .bag-photo-frame .bag-photo,
+  .bag-photo-lightbox,
+  [data-photo-preview] img,
+  [data-photo-choice] img {
     outline: 1px solid rgb(255 255 255 / 0.06);
     outline-offset: -1px;
   }

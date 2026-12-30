@@ -580,7 +580,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-ui">
           {#if row.bags}
-            <a class="no-underline hover:underline" href={route(`/all?${filter}=${row.id}`)}>Show {plural(row.bags, "bag")}</a>
+            <a class="hit-inline inline-flex items-center no-underline hover:underline" href={route(`/all?${filter}=${row.id}`)}>Show {plural(row.bags, "bag")}</a>
           {:else}
             <span class="text-muted">No bags use this {meta.singular}.</span>
           {/if}

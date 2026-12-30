@@ -240,6 +240,7 @@
       {#each imageChoices as url, i (url)}
         <button
           type="button"
+          data-photo-choice
           aria-label={`Use photo ${i + 1}`}
           disabled={busy}
           class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"

@@ -325,7 +325,7 @@ describe("RewindDeck", () => {
       expect(row.classList.contains("items-baseline")).toBe(false);
       expect(row.classList.contains("min-h-[4.75rem]")).toBe(true);
       const value = row.children[1];
-      expect(value.classList.contains("tabular-nums")).toBe(true);
+      expect(value.classList.contains("tabular-nums")).toBe(false);
     }
   });
 
@@ -604,6 +604,30 @@ describe("RewindDeck receipt spend and signoff", () => {
       props: { report, spend: sampleSpend({ total: 4800, pricedBags: 2, per100: 0 }) },
     });
     expect(screen.queryByText("Cost per cup")).toBeNull();
+  });
+
+  it("renders pace summary figures with proportional numerals instead of tabular-nums", () => {
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const base = sampleBags();
+    const tenBags: Bag[] = Array.from({ length: 10 }, (_, i) => ({
+      ...base[i % base.length],
+      id: i + 1,
+      roast_date: `2026-${String((i % 10) + 1).padStart(2, "0")}-10`,
+    }));
+    const report = buildRewind(tenBags, 2026, 200, 2026);
+
+    render(RewindDeck, {
+      props: { report, spend: sampleSpend({ total: 24000, pricedBags: 10, per100: 960 }) },
+    });
+
+    for (const label of ["Cups a day", "Cost per cup"]) {
+      const row = screen.getByText(label).closest("div")!;
+      const valueEl = row.children[1];
+      expect(valueEl.classList.contains("tabular-nums")).toBe(false);
+      expect(valueEl.classList.contains("col-start-2")).toBe(true);
+      expect(valueEl.classList.contains("whitespace-nowrap")).toBe(true);
+      expect(valueEl.classList.contains("text-rewind-figure")).toBe(true);
+    }
   });
 
   it("includes rounded spend in Copy summary and fallback textarea only when spend is present", async () => {
