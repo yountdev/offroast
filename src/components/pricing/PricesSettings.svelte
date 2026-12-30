@@ -84,6 +84,7 @@
   let error = $state("");
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
   let confirmDelete = $state<number | null>(null);
+  let openMenu = $state<number | null>(null);
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
@@ -403,6 +404,7 @@
     error = "";
     invalid = null;
     confirmDelete = null;
+    openMenu = null;
     pending = null;
     allowUnload = false;
     editing = sub ? sub.id : "new";
@@ -467,6 +469,7 @@
 
   function requestDelete(id: number) {
     if (busy) return;
+    openMenu = null;
     confirmDelete = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
   }
@@ -498,9 +501,37 @@
     reloadWithToast({ message });
   }
 
+  function toggleMenu(id: number) {
+    openMenu = openMenu === id ? null : id;
+  }
+
+  function closeMenu(id?: number) {
+    const prev = id ?? openMenu;
+    openMenu = null;
+    if (prev !== null) void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${prev}"]`));
+  }
+
+  function onMenuKeydown(event: KeyboardEvent, id: number) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeMenu(id);
+  }
+
+  $effect(() => {
+    if (openMenu === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(`[data-sub-menu-wrap="${openMenu}"]`)) return;
+      openMenu = null;
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  });
+
   function changeSub(...args: Parameters<typeof run>) {
     if (busy) return;
     confirmDelete = null;
+    openMenu = null;
     return run(...args);
   }
 
@@ -623,10 +654,80 @@
     {#each shownSubs as sub (sub.id)}{const boxes = $derived(subBoxes(sub))}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
-            <span class="settings-row-title flex flex-wrap items-center gap-2">
-              {title(sub)}{#if !sub.active}<span class="rounded border border-line bg-sunken px-1.5 py-0.5 text-micro font-normal text-muted">{sub.ended ? "Ended" : "Paused"}</span>{/if}
-            </span>
-            <span class="settings-row-hint">{billing(sub)}</span>
+            <div class="flex items-start justify-between gap-2">
+              <div class="grid min-w-0 gap-0.5">
+                <span class="settings-row-title flex flex-wrap items-center gap-2">
+                  {title(sub)}{#if !sub.active}<span class="rounded border border-line bg-sunken px-1.5 py-0.5 text-micro font-normal text-muted">{sub.ended ? "Ended" : "Paused"}</span>{/if}
+                </span>
+                <span class="settings-row-hint">{billing(sub)}</span>
+              </div>
+              {#if confirmDelete !== sub.id}
+                <div class="relative shrink-0 sm:hidden" data-sub-menu-wrap={sub.id}>
+                  <button
+                    type="button"
+                    class="inline-flex size-8 items-center justify-center rounded-md border border-transparent bg-sunken text-muted transition-colors duration-100 hover:bg-line hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
+                    aria-haspopup="menu"
+                    aria-expanded={openMenu === sub.id}
+                    aria-label={`Actions for ${title(sub)}`}
+                    data-sub-menu={sub.id}
+                    onclick={() => toggleMenu(sub.id)}
+                  >
+                    <Icon name="dots-three" size={20} />
+                  </button>
+                  {#if openMenu === sub.id}
+                    <div
+                      role="menu"
+                      tabindex="-1"
+                      aria-label={`Actions for ${title(sub)}`}
+                      class="absolute top-full right-0 z-20 mt-1.5 grid min-w-36 gap-0.5 rounded-md border border-line bg-surface p-1 shadow-[var(--shadow-float)]"
+                      onkeydown={(e) => onMenuKeydown(e, sub.id)}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="flex min-h-10 w-full cursor-pointer items-center rounded px-3 text-left font-ui text-ui font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        aria-disabled={busy || undefined}
+                        onclick={() => edit(sub)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="flex min-h-10 w-full cursor-pointer items-center rounded px-3 text-left font-ui text-ui font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        aria-disabled={busy || undefined}
+                        onclick={(e) =>
+                          rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`), e.currentTarget)}
+                      >
+                        {sub.active ? "Pause" : "Resume"}
+                      </button>
+                      {#if !sub.ended}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="flex min-h-10 w-full cursor-pointer items-center rounded px-3 text-left font-ui text-ui font-medium text-danger hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          aria-disabled={busy || undefined}
+                          onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
+                        >
+                          End
+                        </button>
+                      {/if}
+                      {#if !hasBoxes(sub)}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="flex min-h-10 w-full cursor-pointer items-center rounded px-3 text-left font-ui text-ui font-medium text-danger hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          aria-disabled={busy || undefined}
+                          onclick={() => requestDelete(sub.id)}
+                        >
+                          Remove
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </div>
             {#if boxes.length > 0}<span class="mt-2 flex flex-wrap gap-1.5 text-label">
                 {#each boxes as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
@@ -644,7 +745,10 @@
               </span>{/if}
           </div>
           <div
-            class="settings-row-control max-w-full flex-wrap justify-end max-sm:mt-1 max-sm:w-full max-sm:justify-start max-sm:border-t max-sm:border-line max-sm:pt-2"
+            class={[
+              "settings-row-control max-w-full flex-wrap justify-end",
+              confirmDelete === sub.id ? "max-sm:w-full max-sm:justify-start" : "max-sm:hidden",
+            ]}
             role={confirmDelete === sub.id ? "group" : undefined}
             aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
           >
