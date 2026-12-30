@@ -425,7 +425,10 @@ describe("OrderPage focus management", () => {
     render(OrderPage, { props: { order, sellers: ["Sey", "April"], today: "2026-12-10" } });
 
     await user.click(screen.getByRole("button", { name: "Edit order" }));
-    expect(document.activeElement?.tagName).toBe("INPUT");
+    const sellerInput = screen.getByRole("combobox", { name: "Seller" });
+    expect(document.activeElement).toBe(sellerInput);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(sellerInput.getAttribute("aria-expanded")).toBe("false");
 
     await user.click(screen.getByRole("button", { name: "Delete order" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
@@ -435,6 +438,26 @@ describe("OrderPage focus management", () => {
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit order" }));
+  });
+
+  it("opens the Seller listbox on explicit interaction after Edit order focuses it", async () => {
+    const user = userEvent.setup();
+    render(OrderPage, { props: { order, sellers: ["Sey", "April"], today: "2026-12-10" } });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    const sellerInput = screen.getByRole("combobox", { name: "Seller" });
+    expect(document.activeElement).toBe(sellerInput);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.click(sellerInput);
+    expect(screen.getByRole("listbox", { name: "Seller" })).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Clear Seller" }));
+    expect(document.activeElement).toBe(sellerInput);
+    expect(screen.getByRole("listbox", { name: "Seller" })).toBeTruthy();
   });
 
   it("keeps the order when Delete order is followed by a second Enter", async () => {

@@ -412,7 +412,7 @@
       <form bind:this={editFormEl} class="mb-6 grid gap-3 rounded-md border border-line bg-surface px-5 py-4" onsubmit={save} novalidate>
         <h2 class="panel-heading">Edit order</h2>
         <div class="grid gap-3 *:min-w-0 sm:grid-cols-2">
-          {#if !currentOrder.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" bind:value={draft.seller} />{/if}
+          {#if !currentOrder.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" openOnFocus={false} bind:value={draft.seller} />{/if}
           <label class="stack">
             {currentOrder.box ? "Box month" : "Order date"}
             <DateInput class="field pr-2" max={today} bind:value={draft.date} />
