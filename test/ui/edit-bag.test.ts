@@ -178,6 +178,7 @@ it("updates the thumbnail to the saved image URL when picking from a product pag
   setup(bag({ product_url: "https://example.com/coffee" }));
   await fireEvent.click(screen.getByRole("button", { name: "Pick image" }));
   const choice = await screen.findByRole("button", { name: "Use photo 2" });
+  expect(choice.hasAttribute("data-photo-choice")).toBe(true);
   await fireEvent.click(choice);
 
   await vi.waitFor(() => {

@@ -196,4 +196,114 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
   });
+
+  test("applies dark-mode photo dimming to form previews while leaving lightbox and picker unfiltered", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
+    await seedAuth();
+
+    const imageKey = "bags/dark-dimming-test.png";
+    const photoBytes = await sharp({
+      create: { width: 400, height: 400, channels: 3, background: { r: 235, g: 228, b: 220 } },
+    })
+      .png()
+      .toBuffer();
+
+    await worker.bucket.put(imageKey, photoBytes, {
+      httpMetadata: { contentType: "image/png" },
+    });
+
+    const inserted = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, product_url, image_key, updated_at) VALUES (1, 'Dark Dimming Test', 'sealed', '2026-12-20', 250, 'https://example.com/coffee', ?, '2026-12-20T00:00:00.000Z') RETURNING id",
+      )
+      .bind(imageKey)
+      .first<{ id: number }>();
+    const bagId = inserted?.id;
+    expect(bagId).toBeGreaterThan(0);
+
+    const readPhotoStyles = (el: HTMLImageElement) => {
+      const style = getComputedStyle(el);
+      return {
+        filter: style.filter,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        borderRadius: style.borderRadius,
+      };
+    };
+
+    await page.emulateMedia({ colorScheme: "dark" });
+
+    // 1. Bag detail card thumbnail (dimmed + outline) and enlarged lightbox (unfiltered + outline).
+    await page.goto(`/bags/${bagId}`);
+    const cardPhoto = page.locator("img.bag-photo");
+    await expect(cardPhoto).toBeVisible();
+    const cardDark = await cardPhoto.evaluate(readPhotoStyles);
+    expect(cardDark.filter).not.toBe("none");
+    expect(cardDark.outlineStyle).toBe("solid");
+    expect(cardDark.outlineWidth).toBe("1px");
+    expect(cardDark.outlineOffset).toBe("-1px");
+
+    await page.getByRole("button", { name: "Enlarge bag photo" }).click();
+    const lightboxPhoto = page.locator("dialog[open] img.bag-photo-lightbox");
+    await expect(lightboxPhoto).toBeVisible();
+    const lightboxDark = await lightboxPhoto.evaluate(readPhotoStyles);
+    expect(lightboxDark.filter).toBe("none");
+    expect(lightboxDark.outlineStyle).toBe("solid");
+    expect(lightboxDark.outlineWidth).toBe("1px");
+    expect(lightboxDark.outlineOffset).toBe("-1px");
+    expect(lightboxDark.borderRadius).not.toBe("4px");
+
+    // 2. Edit bag preview image (dimmed + outline) and product-page photo picker (unfiltered + outline).
+    const bagImageUrl = `/api/bags/${bagId}/image?v=1`;
+    await page.route("**/_actions/bags.listImages*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json+devalue",
+        body: JSON.stringify([{ urls: 1 }, [2, 3], `${bagImageUrl}&choice=1`, `${bagImageUrl}&choice=2`]),
+      }),
+    );
+
+    await page.goto(`/bags/${bagId}/edit`);
+    const editPreview = page.locator("[data-photo-preview] img");
+    await expect(editPreview).toBeVisible();
+    const editDark = await editPreview.evaluate(readPhotoStyles);
+    expect(editDark.filter).toBe(cardDark.filter);
+    expect(editDark.outlineStyle).toBe("solid");
+    expect(editDark.outlineWidth).toBe("1px");
+    expect(editDark.outlineOffset).toBe("-1px");
+
+    await page.getByRole("button", { name: "Change image" }).click();
+    const pickerChoice = page.locator("[data-photo-choice] img").first();
+    await expect(pickerChoice).toBeVisible();
+    const pickerDark = await pickerChoice.evaluate(readPhotoStyles);
+    expect(pickerDark.filter).toBe("none");
+    expect(pickerDark.outlineStyle).toBe("solid");
+    expect(pickerDark.outlineWidth).toBe("1px");
+    expect(pickerDark.outlineOffset).toBe("-1px");
+
+    // Light mode leaves the edit preview unfiltered.
+    await page.emulateMedia({ colorScheme: "light" });
+    const editLight = await editPreview.evaluate(readPhotoStyles);
+    expect(editLight.filter).toBe("none");
+
+    // 3. Add bag staged preview image (dimmed + outline).
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/add");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "staged-photo.png",
+      mimeType: "image/png",
+      buffer: TINY_PNG,
+    });
+    const stagedPreview = page.locator("[data-photo-preview] img");
+    await expect(stagedPreview).toBeVisible();
+    const stagedDark = await stagedPreview.evaluate(readPhotoStyles);
+    expect(stagedDark.filter).toBe(cardDark.filter);
+    expect(stagedDark.outlineStyle).toBe("solid");
+    expect(stagedDark.outlineWidth).toBe("1px");
+    expect(stagedDark.outlineOffset).toBe("-1px");
+  });
 });
