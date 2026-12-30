@@ -1302,7 +1302,7 @@
                       {#each pace as stat (stat.label)}
                         <div class="grid min-h-[4.75rem] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-0.5 border-b border-line py-3">
                           <dt class="col-start-1 row-start-1 text-label text-muted">{stat.label}</dt>
-                          <dd class="col-start-2 row-span-2 row-start-1 m-0 self-center text-rewind-figure leading-none font-bold whitespace-nowrap tabular-nums text-ink">{stat.value}</dd>
+                          <dd class="col-start-2 row-span-2 row-start-1 m-0 self-center text-rewind-figure leading-none font-bold whitespace-nowrap text-ink">{stat.value}</dd>
                           <dd class="col-start-1 row-start-2 m-0 text-micro text-muted">{stat.note}</dd>
                         </div>
                       {/each}
