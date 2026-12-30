@@ -108,11 +108,14 @@ test.describe("public /demo hydration", () => {
         innerWidth: window.innerWidth,
         wrapperScrollWidth: wrapper?.scrollWidth ?? 0,
         wrapperClientWidth: wrapper?.clientWidth ?? 0,
+        wrapperPosition: wrapper ? getComputedStyle(wrapper).position : "",
       };
     });
 
     expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
-    expect(metrics.wrapperScrollWidth).toBeGreaterThan(metrics.wrapperClientWidth);
+    expect(metrics.wrapperClientWidth).toBeGreaterThan(0);
+    expect(metrics.wrapperScrollWidth).toBeLessThanOrEqual(metrics.wrapperClientWidth);
+    expect(metrics.wrapperPosition).toBe("relative");
   });
 
   test("routes desktop Settings directly to Bags and loads Bags when widening from phone on #/settings", async ({
