@@ -382,7 +382,7 @@ test("the live site's config has no preview flag, and previews get nothing but t
   expect(appConfig().env.DB?.type).toBe("d1");
   expect(appConfig(true).env).toEqual({ PREVIEW: { type: "text", value: "1" }, ASSETS: { type: "assets" } });
   expect(appConfig(true).triggers).toEqual([]);
-  expect(appConfig().triggers.map((trigger) => trigger.schedule)).toEqual(["0 8 * * *", "0 * * * *"]);
+  expect(appConfig().triggers.map((trigger) => trigger.schedule)).toEqual(["0 * * * *", "0 8 * * *"]);
 });
 
 test("the verify job inspects the live build", () => {
