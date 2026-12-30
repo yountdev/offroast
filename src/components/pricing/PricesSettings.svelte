@@ -692,7 +692,7 @@
           <span class="settings-row-hint">{current.length ? "Subscribe somewhere else too?" : "No current subscriptions."}</span>
         </div>
         <div class="settings-row-control">
-          <button bind:this={addSubBtn} type="button" class="btn btn-small" onclick={() => edit(null)}>Add subscription</button>
+          <button bind:this={addSubBtn} type="button" class="btn btn-small btn-quiet" onclick={() => edit(null)}>Add subscription</button>
         </div>
       {/if}
     </li>
@@ -736,7 +736,7 @@
     <button
       bind:this={newOrderBtn}
       type="button"
-      class="btn btn-small shrink-0"
+      class="btn btn-small btn-quiet shrink-0"
       aria-expanded={creatingOrder}
       disabled={creatingOrder}
       onclick={openNewOrder}
