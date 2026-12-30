@@ -45,7 +45,7 @@ const SAMPLE_BACKUP = {
 };
 
 describe("POST /api/restore", () => {
-  it("restores records without a recent sign-in", async () => {
+  it("allows preview without a recent sign-in but requires one to apply", async () => {
     const previewReq = makeApiContext({
       url: "https://coffee.example.com/api/restore",
       method: "POST",
@@ -57,12 +57,28 @@ describe("POST /api/restore", () => {
     expect(previewRes.status).toBe(200);
     const { reviewed } = (await previewRes.json()) as { reviewed: string };
 
-    const { ctx } = makeApiContext({
+    const staleApply = makeApiContext({
       url: "https://coffee.example.com/api/restore",
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ backup: SAMPLE_BACKUP, reviewed }),
       session: makeStaleSession(),
+    });
+    const staleRes = await POST(staleApply.ctx);
+    expect(staleRes.status).toBe(403);
+    expect(await staleRes.json()).toEqual({
+      code: "FORBIDDEN",
+      error: "Sign in again to restore a backup.",
+    });
+
+    expect((await buildExport(d1.db, OWNER_ID)).bags).toHaveLength(0);
+
+    const { ctx } = makeApiContext({
+      url: "https://coffee.example.com/api/restore",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ backup: SAMPLE_BACKUP, reviewed }),
+      session: makeSession(),
     });
     const res = await POST(ctx);
     expect(res.status).toBe(200);

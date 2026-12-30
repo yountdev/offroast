@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { asDbError, DbError } from "../../lib/db/errors";
+import { signedInRecently } from "../../lib/auth/step-up";
 import { previewRestore, REVIEW_STALE_MESSAGE, restoreBackup } from "../../lib/db/restore";
 import { beforeScrape, beforeWrite } from "../../lib/limits";
 import { MAX_BACKUP_BYTES, parseBackupData, restoreRequest } from "../../shared/backup";
@@ -69,6 +70,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonError(400, message);
   }
   const { preview, choices, reviewed } = asked.data;
+  if (!preview && !signedInRecently(session)) {
+    return jsonError(403, "Sign in again to restore a backup.", "FORBIDDEN");
+  }
 
   try {
     if (preview) {

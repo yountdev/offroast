@@ -12,7 +12,7 @@ That’s the name your password manager shows for your account’s passkeys. It 
 
 ## Why am I asked to confirm it’s me?
 
-Exporting data, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
+Exporting data, restoring a backup, changing your email, adding or removing a passkey, and deleting the account need a sign-in from the last 15 minutes. Use a passkey or a code sent to your email.
 
 ## How do I bring back data from a backup?
 

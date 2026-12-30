@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { NETWORK_ERROR } from "../lib/client";
+  import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
   import { plural } from "../lib/ui";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
@@ -152,6 +153,14 @@
     }) | null;
 
     if (!res.ok) {
+      if (res.status === 403) {
+        return {
+          error: {
+            code: "FORBIDDEN",
+            message: body?.error || "Sign in again to restore a backup.",
+          },
+        };
+      }
       if (res.status === 413) {
         return { error: { code: "PAYLOAD_TOO_LARGE", message: body?.error || "This backup file is too large (maximum 5 MB)." } };
       }
@@ -205,8 +214,9 @@
     const reviewed = review?.reviewed;
     busy = true;
     error = "";
-    const outcome = await postRestore({ choices, reviewed });
+    const outcome = await withRecentSignIn(() => postRestore({ choices, reviewed }));
     busy = false;
+    if (!outcome) return;
     if (outcome.data?.summary) return finish(outcome.data.summary);
     // The account moved on, so the list is read again before anything is applied.
     if (outcome.error?.code === "REVIEW_STALE") {

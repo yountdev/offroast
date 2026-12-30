@@ -716,6 +716,14 @@ function planRestore(
       });
       continue;
     }
+    if (!hasFreezes && bag.state === "frozen") {
+      plan.problems.push({
+        title: describe(bag).title,
+        reason: "This backup doesn’t include freeze history, so a new frozen bag can’t be added.",
+      });
+      skipped.bags += 1;
+      continue;
+    }
     plan.bags.new.push(describe(bag));
     let photo = sanitizeImageKey(image_key, userId);
     if (photo !== null && (taken.has(photo) || !photos.has(photo))) photo = null;

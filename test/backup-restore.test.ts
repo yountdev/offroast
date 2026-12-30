@@ -647,4 +647,64 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     const after = await buildExport(d1.db, OWNER_ID);
     expect(after.rest.windows.light.ready).toBe(6);
   });
+
+  it("handles partial exports without freezes containing matched and new frozen bags", async () => {
+    const existing = await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({
+        name: "Already Frozen",
+        state: "sealed",
+        amount_g: 250,
+        roast_date: "2026-12-01",
+      }),
+      "2026-12-05",
+    );
+    await freezeBag(d1.db, OWNER_ID, existing.id, "2026-12-06", "bag");
+
+    const parsed = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [
+        {
+          id: 1,
+          name: "Already Frozen",
+          state: "frozen",
+          amount_g: 250,
+          roast_date: "2026-12-01",
+          roast_level: "light",
+        },
+        {
+          id: 2,
+          name: "Brand New Frozen",
+          state: "frozen",
+          amount_g: 250,
+          roast_date: "2026-12-10",
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const { plan, reviewed } = await previewRestore(d1.db, OWNER_ID, parsed.data);
+    expect(plan.bags.changed).toHaveLength(1);
+    expect(plan.bags.changed[0].title).toBe("Already Frozen");
+    expect(plan.bags.new).toHaveLength(0);
+    expect(plan.problems).toContainEqual({
+      title: "Brand New Frozen",
+      reason: "This backup doesn’t include freeze history, so a new frozen bag can’t be added.",
+    });
+
+    const summary = await restoreBackup(d1.db, OWNER_ID, parsed.data, new Date(), new Map(), { update: [1] }, reviewed);
+    expect(summary.updated).toBe(1);
+    expect(summary.added.bags).toBe(0);
+    expect(summary.skipped.bags).toBe(1);
+
+    const after = await buildExport(d1.db, OWNER_ID);
+    expect(after.bags).toHaveLength(1);
+    expect(after.bags[0].name).toBe("Already Frozen");
+    expect(after.bags[0].state).toBe("frozen");
+    expect(after.bags[0].roast_level).toBe("light");
+    expect(after.freezes.filter((f) => f.ended_on === null)).toHaveLength(1);
+  });
 });

@@ -208,7 +208,7 @@ export const backupSchema = z
       }
     }
 
-    if (!data.bags) return;
+    if (!data.bags || data.freezes === undefined) return;
     const openByBag = new Map<number, { index: number; mode: "bag" | "doses" }[]>();
     for (let i = 0; i < (data.freezes?.length ?? 0); i++) {
       const freeze = data.freezes![i];

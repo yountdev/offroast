@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RestoreBackup from "../../src/components/RestoreBackup.svelte";
+import { registerConfirm } from "../../src/lib/confirm-identity.svelte";
 
 const VALID_BACKUP = {
   format: "offroast",
@@ -111,5 +112,45 @@ describe("RestoreBackup.svelte", () => {
       choices: { update: [2], skip: { orders: [9] }, settings: { weekly_grams: true } },
     });
     expect(onRestored).toHaveBeenCalledTimes(1);
+  });
+
+  it("prompts for recent sign-in on 403 and retries merge after confirmation", async () => {
+    const summary = {
+      updated: 0,
+      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
+      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+    };
+    let mergeCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) return Response.json({ ok: true, plan: PLAN, reviewed: "abc" });
+        mergeCalls += 1;
+        if (mergeCalls === 1) {
+          return Response.json({ code: "FORBIDDEN", error: "Sign in again to restore a backup." }, { status: 403 });
+        }
+        return Response.json({ ok: true, summary });
+      }),
+    );
+
+    const ask = vi.fn(async () => true);
+    const unregister = registerConfirm(ask);
+    try {
+      render(RestoreBackup);
+      await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+        target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+      });
+      await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+      await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+      await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Restored 1 bag"));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(mergeCalls).toBe(2);
+    } finally {
+      unregister();
+    }
   });
 });
