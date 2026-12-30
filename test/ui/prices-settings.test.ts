@@ -985,3 +985,47 @@ describe("PricesSettings currency selector", () => {
     });
   });
 });
+
+describe("PricesSettings button hierarchy", () => {
+  it("renders Add subscription and New order as quiet buttons at rest and keeps inline form submit buttons primary", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const addSubTrigger = screen.getByRole("button", { name: "Add subscription" });
+    const newOrderTrigger = screen.getByRole("button", { name: "New order" });
+
+    expect(addSubTrigger.classList.contains("btn")).toBe(true);
+    expect(addSubTrigger.classList.contains("btn-small")).toBe(true);
+    expect(addSubTrigger.classList.contains("btn-quiet")).toBe(true);
+
+    expect(newOrderTrigger.classList.contains("btn")).toBe(true);
+    expect(newOrderTrigger.classList.contains("btn-small")).toBe(true);
+    expect(newOrderTrigger.classList.contains("btn-quiet")).toBe(true);
+
+    // Opening the subscription form renders its submit button as a primary button without btn-quiet.
+    await user.click(addSubTrigger);
+    const subSubmit = screen.getByRole("button", { name: "Add subscription" });
+    expect(subSubmit.getAttribute("type")).toBe("submit");
+    expect(subSubmit.classList.contains("btn")).toBe(true);
+    expect(subSubmit.classList.contains("btn-quiet")).toBe(false);
+    expect(newOrderTrigger.classList.contains("btn-quiet")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Opening the order form renders Save order as a primary button without btn-quiet, while New order stays quiet and disabled.
+    await user.click(newOrderTrigger);
+    const orderSubmit = screen.getByRole("button", { name: "Save order" });
+    expect(orderSubmit.getAttribute("type")).toBe("submit");
+    expect(orderSubmit.classList.contains("btn")).toBe(true);
+    expect(orderSubmit.classList.contains("btn-quiet")).toBe(false);
+    expect(newOrderTrigger.classList.contains("btn-quiet")).toBe(true);
+    expect((newOrderTrigger as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Add subscription" }).classList.contains("btn-quiet")).toBe(true);
+  });
+});
