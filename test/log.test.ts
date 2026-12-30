@@ -262,32 +262,29 @@ describe("restored diagnostic error fields", () => {
     expect(JSON.stringify(entry)).not.toContain("new-user@example.com");
   });
 
-  it("notifyOperator emits path, method, status, and redacted error details without leaking API key", async () => {
+  it("notifyOperator emits status and redacted error details without leaking Bark device key", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const secretKey = "as_live_super_secret_key_999";
+    const secretKey = "bark_live_super_secret_key_999";
+    const barkUrl = `https://api.day.app/${secretKey}`;
 
     const badStatus = vi.fn(async () => new Response("nope", { status: 503 })) as unknown as typeof fetch;
-    await notifyOperator({ ACTIVITYSMITH_API_KEY: secretKey }, { title: "Alert", body: "Body" }, badStatus);
+    await notifyOperator({ BARK_URL: barkUrl }, { title: "Alert", body: "Body" }, badStatus);
 
     const networkErr = vi.fn(async () =>
       Promise.reject(new TypeError(`network failure with ${secretKey}`)),
     ) as unknown as typeof fetch;
-    await notifyOperator({ ACTIVITYSMITH_API_KEY: secretKey }, { title: "Alert", body: "Body" }, networkErr);
+    await notifyOperator({ BARK_URL: barkUrl }, { title: "Alert", body: "Body" }, networkErr);
 
     expect(errSpy).toHaveBeenCalledTimes(2);
     expect(parseLine(errSpy, 0)).toMatchObject({
       level: "error",
       event: "notify.request_failed",
-      method: "POST",
-      path: "/push-notification",
       status: 503,
     });
     const second = parseLine(errSpy, 1);
     expect(second).toMatchObject({
       level: "error",
       event: "notify.request_error",
-      method: "POST",
-      path: "/push-notification",
       errorName: "TypeError",
       errorMessage: "network failure with [redacted]",
     });

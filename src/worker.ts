@@ -50,7 +50,7 @@ async function nightly(env: Env, time: Date) {
           await notifyOperator(env, {
             title: "Accounts purged",
             body: `Removed ${purged === 1 ? "1 expired account" : `${purged} expired accounts`} after the 7-day grace period.`,
-            metadata: { event: "accounts_purged", accounts_purged: purged },
+            group: "accounts",
           });
         }
       },
@@ -72,14 +72,9 @@ async function nightly(env: Env, time: Date) {
       notifyOperator(env, {
         title: subject,
         body: summary,
-        sound: "bell",
-        actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
-        metadata: {
-          category: "maintenance",
-          failed_count: failedNames.length,
-          total_count: tasks.length,
-          failed_tasks: failedNames.join(","),
-        },
+        group: "maintenance",
+        level: "timeSensitive",
+        url: "https://dash.cloudflare.com",
       }),
     ];
     if (env.EMAIL && env.MAIL_FROM) {
@@ -152,9 +147,9 @@ export default {
               notifyOperator(env, {
                 title: subject,
                 body: text.split("\n\n")[0]!,
-                sound: "bell",
-                actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
-                metadata: { category: "backups", check: "offsite" },
+                group: "backups",
+                level: "timeSensitive",
+                url: "https://dash.cloudflare.com",
               }),
             ]);
             if (mailed.status === "rejected") throw mailed.reason;

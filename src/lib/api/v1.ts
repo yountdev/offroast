@@ -63,7 +63,7 @@ export type ApiEnv = Pick<
   | "EMAIL_LIMITER"
   | "VERIFY_LIMITER"
   | "APPLE_APP_IDS"
-  | "ACTIVITYSMITH_API_KEY"
+  | "BARK_URL"
 > &
   TurnstileEnv;
 
@@ -372,8 +372,8 @@ on("DELETE", "account", async (call) => {
       notifyOperator(call.env, {
         title: "Account deletion scheduled",
         body: "An account entered the 7-day deletion grace period.",
-        redirection: call.env.ORIGIN,
-        metadata: { event: "deletion_scheduled", grace_days: 7, source: "api" },
+        group: "accounts",
+        url: call.env.ORIGIN,
       }),
     ]),
   );
@@ -386,8 +386,8 @@ on("POST", "account/keep", async (call) => {
     notifyOperator(call.env, {
       title: "Account deletion cancelled",
       body: "A member chose to keep their account.",
-      redirection: call.env.ORIGIN,
-      metadata: { event: "deletion_cancelled", source: "api" },
+      group: "accounts",
+      url: call.env.ORIGIN,
     }),
   );
   return new NoContent();
