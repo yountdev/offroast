@@ -278,7 +278,7 @@
                 alt={title}
                 loading="lazy"
                 decoding="async"
-                class="h-auto max-h-[calc(94dvh-3.5rem)] w-auto max-w-[94vw] rounded-md"
+                class="bag-photo-lightbox h-auto max-h-[calc(94dvh-3.5rem)] w-auto max-w-[94vw] rounded-md"
               />
             </dialog>
           {:else if showRecovery}
