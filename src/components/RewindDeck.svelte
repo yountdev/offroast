@@ -545,7 +545,7 @@
     >
       {#each viewAll ? slides : activeSlide ? [activeSlide] : [] as slide (slide.id)}
         <article
-          class={`rewind-card min-w-0 rounded-md border p-6 sm:p-8 ${slide.id === "cover" ? "rewind-cover border-ink bg-ink text-bg" : "border-line bg-surface"} ${
+          class={`rewind-card min-w-0 rounded-md border p-6 sm:p-8 ${slide.id === "cover" ? "rewind-cover" : "border-line bg-surface"} ${
             !viewAll ? (direction > 0 ? "rewind-enter-next" : "rewind-enter-prev") : ""
           }`}
           aria-label={slide.label}
@@ -556,35 +556,35 @@
                 <div class="-ml-[0.06em] text-rewind-year leading-[0.82] font-black tracking-[-0.06em] tabular-nums">
                   {report.year}
                 </div>
-                <h2 tabindex="-1" class="mt-5 mb-2 rewind-heading text-bg outline-none">
+                <h2 tabindex="-1" class="rewind-cover-heading mt-5 mb-2 rewind-heading outline-none">
                   Your year on the counter
                 </h2>
-                <p class="m-0 max-w-[54ch] font-ui text-body text-bg/70">
+                <p class="rewind-cover-muted m-0 max-w-[54ch] font-ui text-body">
                   {plural(report.uniqueRoasters, "roaster")} and {plural(report.uniqueOrigins, "origin")} logged across {plural(report.activeMonths, "month")}.
                 </p>
               </div>
 
-              <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-bg/20 pt-6 sm:grid-cols-4">
+              <dl class="rewind-cover-stats m-0 grid grid-cols-2 gap-x-6 gap-y-5 border-t pt-6 sm:grid-cols-4">
                 <div>
-                  <dt class="font-ui text-label text-bg/70">Bags logged</dt>
+                  <dt class="rewind-cover-muted font-ui text-label">Bags logged</dt>
                   <dd class="rewind-stat m-0 mt-1 text-rewind-figure leading-tight font-bold whitespace-nowrap">
                     {report.totalBags.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-label text-bg/70">Total coffee</dt>
+                  <dt class="rewind-cover-muted font-ui text-label">Total coffee</dt>
                   <dd class="rewind-stat m-0 mt-1 text-rewind-figure leading-tight font-bold whitespace-nowrap">
                     {formatWeight(report.totalGrams)}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-label text-bg/70">Est. cups (15g)</dt>
+                  <dt class="rewind-cover-muted font-ui text-label">Est. cups (15g)</dt>
                   <dd class="rewind-stat m-0 mt-1 text-rewind-figure leading-tight font-bold whitespace-nowrap">
                     ~{report.estimatedCups.toLocaleString("en-US")}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-ui text-label text-bg/70">Tasting notes</dt>
+                  <dt class="rewind-cover-muted font-ui text-label">Tasting notes</dt>
                   <dd class="rewind-stat m-0 mt-1 text-rewind-figure leading-tight font-bold whitespace-nowrap">
                     {report.uniqueTastingNotes.toLocaleString("en-US")}
                   </dd>
@@ -1376,10 +1376,45 @@
 {/if}
 
 <style>
+  .rewind-cover {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: var(--color-bg);
+  }
+  .rewind-cover-heading {
+    color: inherit;
+  }
+  .rewind-cover-muted {
+    color: color-mix(in oklab, var(--color-bg) 70%, transparent);
+  }
+  .rewind-cover-stats {
+    border-color: color-mix(in oklab, var(--color-bg) 20%, transparent);
+  }
+  .rewind-cover::selection,
+  .rewind-cover :global(*)::selection {
+    background: color-mix(in srgb, var(--color-accent) 70%, var(--color-ink));
+    color: var(--color-bg);
+  }
   .rewind-receipt-mat {
     background: color-mix(in oklab, var(--tone-bar, var(--color-line)) 24%, var(--color-sunken));
   }
   @media (prefers-color-scheme: dark) {
+    .rewind-cover {
+      border-color: var(--color-line);
+      background: var(--color-sunken);
+      color: var(--color-ink);
+    }
+    .rewind-cover-muted {
+      color: var(--color-muted);
+    }
+    .rewind-cover-stats {
+      border-color: var(--color-line);
+    }
+    .rewind-cover::selection,
+    .rewind-cover :global(*)::selection {
+      background: color-mix(in srgb, var(--color-accent) 32%, var(--color-sunken));
+      color: var(--color-ink);
+    }
     .rewind-receipt-mat {
       background: var(--color-sunken);
       box-shadow: inset 0 0 0 1px var(--color-line);

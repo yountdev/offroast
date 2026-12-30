@@ -140,4 +140,56 @@ test.describe("public /demo hydration", () => {
     await expect(page).toHaveURL(/\/demo#\/settings\/bags$/);
     await expect(page.getByRole("heading", { name: "Bag details" })).toBeVisible();
   });
+
+  test("renders Rewind cover card with sunken surface tokens in dark mode and dark ink cover in light mode", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/demo#/rewind");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Off Roast Rewind" })).toBeVisible({ timeout: 15_000 });
+
+    const cover = page.locator("article.rewind-cover");
+    await expect(cover).toBeVisible();
+
+    const darkColors = await cover.evaluate((el) => {
+      const card = getComputedStyle(el);
+      const heading = getComputedStyle(el.querySelector("h2")!);
+      const subtitle = getComputedStyle(el.querySelector("p")!);
+      const dl = getComputedStyle(el.querySelector("dl")!);
+      const dt = getComputedStyle(el.querySelector("dt")!);
+      const dd = getComputedStyle(el.querySelector("dd")!);
+      return {
+        bg: card.backgroundColor,
+        border: card.borderTopColor,
+        color: card.color,
+        heading: heading.color,
+        subtitle: subtitle.color,
+        dlBorder: dl.borderTopColor,
+        dt: dt.color,
+        dd: dd.color,
+      };
+    });
+
+    expect(darkColors.bg).toBe("rgb(35, 33, 30)");
+    expect(darkColors.border).toBe("rgb(52, 49, 44)");
+    expect(darkColors.color).toBe("rgb(241, 238, 233)");
+    expect(darkColors.heading).toBe("rgb(241, 238, 233)");
+    expect(darkColors.subtitle).toBe("rgb(182, 176, 166)");
+    expect(darkColors.dlBorder).toBe("rgb(52, 49, 44)");
+    expect(darkColors.dt).toBe("rgb(182, 176, 166)");
+    expect(darkColors.dd).toBe("rgb(241, 238, 233)");
+
+    // All cards mode keeps the dark sunken cover while other slides remain on --color-surface.
+    await page.getByRole("switch", { name: "All cards" }).click();
+    await expect(cover).toHaveCSS("background-color", "rgb(35, 33, 30)");
+    await expect(page.locator("article.rewind-card").nth(1)).toHaveCSS("background-color", "rgb(24, 23, 21)");
+
+    // Light mode preserves the dark ink cover card with white text.
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(cover).toHaveCSS("background-color", "rgb(20, 18, 15)");
+    await expect(cover).toHaveCSS("border-top-color", "rgb(20, 18, 15)");
+    await expect(cover).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(cover.locator("h2")).toHaveCSS("color", "rgb(255, 255, 255)");
+  });
 });
