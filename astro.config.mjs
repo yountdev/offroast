@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
-import { appendFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { appendFile, copyFile, mkdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { defineConfig } from "astro/config";
 import cloudflare from "@astrojs/cloudflare";
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { buildInfo, latestMigration } from "./scripts/version.mjs";
 import { contentSecurityPolicy, JS_FLAG } from "./src/shared/csp.mjs";
-import { CLIENT_DIR } from "./src/integrations/build-output.mjs";
+import { BUILD_OUTPUT, CLIENT_DIR, SERVER_DIR } from "./src/integrations/build-output.mjs";
 import { moduleGraph } from "./src/integrations/module-graph.mjs";
 
 const info = buildInfo();
@@ -61,11 +63,43 @@ const staticSecurityHeaders = {
   },
 };
 
+/**
+ * Astro's ssrMoveAssets moves every asset in the SSR Vite manifest from bundle/ to assets/,
+ * including Worker modules (such as sql-wasm.wasm) listed in worker.config.json's manifest.modules.
+ * Copy any moved module back so the Worker bundle matches its manifest.
+ */
+const restoreWorkerModules = {
+  name: "offroast:restore-worker-modules",
+  hooks: {
+    "astro:build:done": async () => {
+      const configPath = join(BUILD_OUTPUT, "worker.config.json");
+      if (!existsSync(configPath)) return;
+      const { manifest } = JSON.parse(await readFile(configPath, "utf8"));
+      for (const file of Object.keys(manifest?.modules ?? {})) {
+        const target = join(SERVER_DIR, file);
+        if (existsSync(target)) continue;
+        const moved = join(CLIENT_DIR, file);
+        if (!existsSync(moved)) {
+          throw new Error(`Worker manifest module "${file}" is missing from both ${SERVER_DIR} and ${CLIENT_DIR}`);
+        }
+        await mkdir(dirname(target), { recursive: true });
+        await copyFile(moved, target);
+      }
+    },
+  },
+};
+
 export default defineConfig({
   output: "server",
   site: process.env.SITE_URL,
   adapter: cloudflare({ imageService: "passthrough" }),
-  integrations: [svelte(), moduleGraph(), staticSecurityHeaders, ...(preview ? [unlistedPreview] : [])],
+  integrations: [
+    svelte(),
+    moduleGraph(),
+    restoreWorkerModules,
+    staticSecurityHeaders,
+    ...(preview ? [unlistedPreview] : []),
+  ],
   vite: {
     plugins: [tailwindcss()],
     // Keeps small page scripts in files, which the content security policy allows.
