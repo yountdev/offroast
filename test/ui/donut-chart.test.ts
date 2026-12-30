@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import DonutChart from "../../src/components/DonutChart.svelte";
+import ViewToggle from "../../src/components/ViewToggle.svelte";
 import { initDonuts } from "../../src/scripts/chart-view";
 
 interface Slice {
@@ -108,6 +109,21 @@ describe("DonutChart.svelte", () => {
       expect(centerLabel.textContent).toBe("bags");
     } finally {
       dispose();
+    }
+  });
+});
+
+describe("ViewToggle.svelte", () => {
+  it("uses 44px coarse-pointer touch targets while keeping fine-pointer sizing", () => {
+    render(ViewToggle, { props: { title: "Origins" } });
+
+    const donutBtn = screen.getByRole("button", { name: "Donut" });
+    const barsBtn = screen.getByRole("button", { name: "Bars" });
+
+    for (const btn of [donutBtn, barsBtn]) {
+      expect(btn.classList.contains("size-7")).toBe(true);
+      expect(btn.classList.contains("pointer-coarse:size-11")).toBe(true);
+      expect(btn.classList.contains("pointer-coarse:size-10")).toBe(false);
     }
   });
 });
