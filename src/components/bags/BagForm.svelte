@@ -1673,15 +1673,17 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1.5"
+        class={`flex flex-wrap items-center gap-2 max-sm:w-full ${confirmDiscard && cancelHref ? "max-sm:flex-col max-sm:items-stretch" : "max-sm:gap-1.5"}`}
         onkeydown={(e) => {
           if (e.key === "Escape" && confirmDiscard) dismissCancelConfirm();
         }}
       >
         {#if confirmDiscard && cancelHref}
           <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
-          <button class="btn btn-danger" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
-          <button bind:this={keepEditingBtn} class="btn btn-quiet" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
+          <div class="flex flex-nowrap items-center gap-2">
+            <button class="btn btn-danger max-sm:flex-1 max-sm:px-3" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
+            <button bind:this={keepEditingBtn} class="btn btn-quiet max-sm:flex-1 max-sm:px-3" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
+          </div>
         {:else}
           <button class="btn max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
             {busyMode === "primary" ? "Saving…" : submitLabel}

@@ -34,6 +34,7 @@ vi.mock("@simplewebauthn/browser", () => ({
 }));
 
 import Profile from "../../src/components/account/Profile.svelte";
+import DiscardConfirm from "../../src/components/DiscardConfirm.svelte";
 import Passkeys from "../../src/components/Passkeys.svelte";
 import OrderPage from "../../src/components/pricing/OrderPage.svelte";
 import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
@@ -564,5 +565,81 @@ describe("Profile unsaved-change guard and inline confirmation", () => {
     await vi.waitFor(() => expect(clientNavMocks.refresh).toHaveBeenCalledTimes(1));
     expect(unsavedDuringRefresh).toBe(false);
     expect(hasUnsavedChanges()).toBe(false);
+  });
+});
+
+describe("DiscardConfirm grouped button layout and behavior", () => {
+  it("groups Discard and Keep editing inside a non-wrapping container with role=group and custom messages", async () => {
+    const user = userEvent.setup();
+    const onDiscard = vi.fn();
+    const onKeepEditing = vi.fn();
+    const longMessage = "Discard unsaved changes to this subscription and switch to another row?";
+
+    render(DiscardConfirm, {
+      props: {
+        as: "span",
+        labelId: "custom-discard-label",
+        message: longMessage,
+        onDiscard,
+        onKeepEditing,
+      },
+    });
+
+    const group = screen.getByRole("group", { name: longMessage });
+    const prompt = screen.getByText(longMessage);
+    const discardBtn = screen.getByRole("button", { name: "Discard" });
+    const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
+    const buttonGroup = discardBtn.parentElement!;
+
+    expect(group.tagName).toBe("SPAN");
+    expect(group.getAttribute("aria-labelledby")).toBe("custom-discard-label");
+    expect(group.className).toContain("max-sm:flex-col");
+    expect(group.className).toContain("max-sm:items-stretch");
+    expect(prompt.parentElement).toBe(group);
+    expect(buttonGroup.tagName).toBe("SPAN");
+    expect(buttonGroup.parentElement).toBe(group);
+    expect(keepEditingBtn.parentElement).toBe(buttonGroup);
+    expect(buttonGroup.className).toContain("flex-nowrap");
+    expect(discardBtn.className).toContain("btn-small");
+    expect(discardBtn.className).toContain("max-sm:flex-1");
+    expect(keepEditingBtn.className).toContain("btn-small");
+    expect(keepEditingBtn.className).toContain("max-sm:flex-1");
+
+    keepEditingBtn.focus();
+    await user.keyboard("{Escape}");
+    expect(onKeepEditing).toHaveBeenCalledTimes(1);
+
+    await user.click(discardBtn);
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+
+    await user.click(keepEditingBtn);
+    expect(onKeepEditing).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores clicks and Escape when disabled", async () => {
+    const user = userEvent.setup();
+    const onDiscard = vi.fn();
+    const onKeepEditing = vi.fn();
+
+    render(DiscardConfirm, {
+      props: {
+        labelId: "disabled-discard-label",
+        disabled: true,
+        onDiscard,
+        onKeepEditing,
+      },
+    });
+
+    const discardBtn = screen.getByRole("button", { name: "Discard" });
+    const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
+    expect(discardBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(keepEditingBtn.getAttribute("aria-disabled")).toBe("true");
+
+    keepEditingBtn.focus();
+    await user.keyboard("{Escape}");
+    await user.click(discardBtn);
+    await user.click(keepEditingBtn);
+    expect(onDiscard).not.toHaveBeenCalled();
+    expect(onKeepEditing).not.toHaveBeenCalled();
   });
 });
