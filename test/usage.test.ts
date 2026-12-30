@@ -316,7 +316,7 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
 
   const pushes: string[] = [];
   const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url).endsWith("/push-notification")) {
+    if (String(url).endsWith("/push")) {
       pushes.push(String(init?.body));
       return Response.json({});
     }
@@ -334,7 +334,7 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
 
   const baseEnv = {
     DB: local.db,
-    ACTIVITYSMITH_API_KEY: "test-key",
+    BARK_URL: "https://api.day.app/test-key",
     ACCOUNT_ID: "acc",
     D1_EXPORT_TOKEN: "secret",
     EMAIL_LIMITS_TOKEN: "limits-secret",

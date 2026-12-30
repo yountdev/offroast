@@ -33,7 +33,7 @@ Replace every secret that could have been exposed. Rotate in the provider first,
 | `B2_UPLOAD_KEY` | `offroast-backup` Worker secret | Create a new `writeFiles`-only Backblaze key for the backup bucket, update `B2_UPLOAD_KEY` and `B2_UPLOAD_KEY_ID` (`workers/backup/cloudflare.config.ts`), then delete the old key |
 | `B2_CHECK_KEY` | `offroast` Worker secret | Create a new read/list-only Backblaze key for the backup bucket, update `B2_CHECK_KEY` and `B2_CHECK_KEY_ID` (`cloudflare.config.ts`), then delete the old key |
 | `APNS_KEY` | `offroast` Worker secret | Create a new APNs `.p8` key in Apple Developer, update `APNS_KEY` and `APNS_KEY_ID` on the Worker, then revoke the old key |
-| `ACTIVITYSMITH_API_KEY` | `offroast` and `offroast-backup` Worker secrets | Rotate in ActivitySmith and update both Workers |
+| `BARK_URL` | `offroast` and `offroast-backup` Worker secrets | Reset the device key in Bark and update both Workers |
 | Backup encryption key (`age`) | Private password manager and offline copy | Generate a new `age-keygen -pq` key pair, update the public key in `workers/backup/`, keep the old private key only until older locked backups expire (up to 90 days) |
 | GitHub PAT / SSH keys | Developer machines and GitHub Settings | Revoke compromised tokens or authentication keys in GitHub Settings |
 

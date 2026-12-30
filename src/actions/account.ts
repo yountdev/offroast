@@ -111,8 +111,8 @@ export const account = {
             notifyOperator(env, {
               title: "Account deletion scheduled",
               body: "An account entered the 7-day deletion grace period.",
-              redirection: env.ORIGIN,
-              metadata: { event: "deletion_scheduled", grace_days: 7, source: "web" },
+              group: "accounts",
+              url: env.ORIGIN,
             }),
           ]),
         );
@@ -130,8 +130,8 @@ export const account = {
         notifyOperator(env, {
           title: "Account deletion cancelled",
           body: "A member chose to keep their account.",
-          redirection: env.ORIGIN,
-          metadata: { event: "deletion_cancelled", source: "web" },
+          group: "accounts",
+          url: env.ORIGIN,
         }),
       );
       return { ok: true };

@@ -38,8 +38,8 @@ interface OffsiteEnv {
   B2_CHECK_KEY?: string;
 }
 interface NotifyEnv {
-  /** Optional ActivitySmith API key for operator push alerts and Live Activities (no member PII). */
-  ACTIVITYSMITH_API_KEY?: string;
+  /** Optional Bark push URL (including device key) for operator push alerts (no member PII). */
+  BARK_URL?: string;
 }
 interface Env extends NativeAppEnv, TurnstileEnv, OffsiteEnv, NotifyEnv {}
 declare namespace Cloudflare {

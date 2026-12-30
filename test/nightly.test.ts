@@ -432,7 +432,7 @@ test("nightly notifies the operator when expired accounts are purged", async () 
 
   const notifications: Record<string, unknown>[] = [];
   const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url) === "https://activitysmith.com/api/push-notification") {
+    if (String(url) === "https://api.day.app/push") {
       notifications.push(JSON.parse(init?.body as string) as Record<string, unknown>);
       return new Response(null, { status: 200 });
     }
@@ -445,7 +445,12 @@ test("nightly notifies the operator when expired accounts are purged", async () 
       const scheduledTime = Date.now() + 101 * 86_400_000;
       await worker.scheduled(
         { cron: "0 8 * * *", scheduledTime } as never,
-        { DB: d1.db, BACKUPS: d1.bucket, ACTIVITYSMITH_API_KEY: "test-key", ORIGIN: "https://a.example" } as never,
+        {
+          DB: d1.db,
+          BACKUPS: d1.bucket,
+          BARK_URL: "https://api.day.app/test-key",
+          ORIGIN: "https://a.example",
+        } as never,
         { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
       );
       await Promise.all(waits);
@@ -461,8 +466,8 @@ test("nightly notifies the operator when expired accounts are purged", async () 
     expect(notifications).toHaveLength(1);
     expect(notifications[0]).toMatchObject({
       title: "Accounts purged",
-      message: "Removed 1 expired account after the 7-day grace period.",
-      metadata: { event: "accounts_purged", accounts_purged: 1 },
+      body: "Removed 1 expired account after the 7-day grace period.",
+      group: "accounts",
     });
 
     // Multiple purged accounts use plural wording.
@@ -478,8 +483,8 @@ test("nightly notifies the operator when expired accounts are purged", async () 
     expect(notifications).toHaveLength(2);
     expect(notifications[1]).toMatchObject({
       title: "Accounts purged",
-      message: "Removed 2 expired accounts after the 7-day grace period.",
-      metadata: { event: "accounts_purged", accounts_purged: 2 },
+      body: "Removed 2 expired accounts after the 7-day grace period.",
+      group: "accounts",
     });
   } finally {
     vi.unstubAllGlobals();
@@ -497,7 +502,7 @@ test("checkOffsite alerts both email and notifyOperator, ignores notifyOperator 
       MAIL_FROM: "a@example.com",
       ORIGIN: "https://a.example",
       OFFSITE: "1",
-      ACTIVITYSMITH_API_KEY: "test-key",
+      BARK_URL: "https://api.day.app/test-key",
     };
     const base = Date.now() + 200 * 86_400_000;
     for (const night of [0, 1]) {
@@ -512,12 +517,12 @@ test("checkOffsite alerts both email and notifyOperator, ignores notifyOperator 
   };
 
   try {
-    // 1. Both email and ActivitySmith succeed.
+    // 1. Both email and Bark succeed.
     const alerts: Record<string, unknown>[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-        if (String(url) === "https://activitysmith.com/api/push-notification") {
+        if (String(url) === "https://api.day.app/push") {
           alerts.push(JSON.parse(init?.body as string) as Record<string, unknown>);
           return new Response(null, { status: 200 });
         }
@@ -530,9 +535,9 @@ test("checkOffsite alerts both email and notifyOperator, ignores notifyOperator 
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
       title: "Off Roast's off-site backup needs attention",
-      sound: "bell",
-      actions: [{ title: "Open Cloudflare", type: "open_url", url: "https://dash.cloudflare.com" }],
-      metadata: { category: "backups", check: "offsite" },
+      group: "backups",
+      level: "timeSensitive",
+      url: "https://dash.cloudflare.com/",
     });
 
     // 2. notifyOperator failure is ignored when email succeeds.
@@ -616,7 +621,7 @@ test("nightly runs all seven cleanup tasks and alerts the operator when writeBac
       {
         DB: d1.db,
         BACKUPS: failingBucket,
-        ACTIVITYSMITH_API_KEY: "test-key",
+        BARK_URL: "https://api.day.app/test-key",
         ORIGIN: "https://offroast.app",
         EMAIL: { send },
         MAIL_FROM: "hello@offroast.app",
@@ -648,8 +653,12 @@ test("nightly runs all seven cleanup tasks and alerts the operator when writeBac
     // Operator alert was sent via notifyOperator without personal data.
     const failurePush = pushCalls.find((p) => p.title === "Off Roast nightly maintenance failed");
     expect(failurePush).toBeDefined();
-    expect(String(failurePush!.message)).toContain("writeBackup");
-    expect(failurePush!.metadata).toMatchObject({ failed_tasks: "writeBackup", failed_count: 1, total_count: 8 });
+    expect(String(failurePush!.body)).toContain("writeBackup");
+    expect(failurePush).toMatchObject({
+      group: "maintenance",
+      level: "timeSensitive",
+      url: "https://dash.cloudflare.com/",
+    });
     expect(JSON.stringify(failurePush)).not.toContain("member@example.com");
     expect(JSON.stringify(failurePush)).not.toContain("Secret Bag");
 
