@@ -616,4 +616,35 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(after.bags[0].state).toBe("empty");
     expect(after.bags.some((b) => b.name === "Added During Race")).toBe(false);
   });
+
+  it("treats a rest window edit between preview and apply as stale even when the plan summary is unchanged", async () => {
+    const data = await exportOfRichAccount();
+    const withLightReady = (ready: number) =>
+      restSettingsUpdate.parse({
+        windows: {
+          ...data.rest!.windows!,
+          light: { ...data.rest!.windows!.light, ready },
+        },
+        decaf: data.rest!.decaf!,
+      });
+
+    // Account starts with light rest window ready = 4 days; backup has 7 days.
+    await saveRestConfig(d1.db, OWNER_ID, withLightReady(4));
+    const { plan: firstPlan, reviewed } = await previewRestore(d1.db, OWNER_ID, data);
+    expect(firstPlan.settings.find((s) => s.key === "rest_windows")).toMatchObject({
+      yours: "Custom lengths",
+      backup: "Backup’s lengths",
+    });
+
+    // User edits light rest window ready from 4 to 6 days (still shown as "Custom lengths" in the plan).
+    await saveRestConfig(d1.db, OWNER_ID, withLightReady(6));
+
+    await expect(
+      restoreBackup(d1.db, OWNER_ID, data, new Date(), new Map(), { settings: { rest_windows: true } }, reviewed),
+    ).rejects.toThrow("changed since this review");
+
+    // Rest window stays at 6 days instead of being overwritten with the backup's 7 days.
+    const after = await buildExport(d1.db, OWNER_ID);
+    expect(after.rest.windows.light.ready).toBe(6);
+  });
 });

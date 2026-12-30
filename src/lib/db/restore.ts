@@ -871,8 +871,8 @@ function planRestore(
 export const REVIEW_STALE_MESSAGE =
   "Your account changed since this review, so your choices were reset. Check the list again.";
 
-async function fingerprint(plan: RestorePlan) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(plan)));
+async function fingerprint(plan: RestorePlan, stamp: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([stamp, plan])));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -886,7 +886,7 @@ export async function previewRestore(
 ): Promise<{ plan: RestorePlan; reviewed: string }> {
   const account = await readAccount(db, userId);
   const { plan } = planRestore(db, userId, account, backup, photos, now, {});
-  return { plan, reviewed: await fingerprint(plan) };
+  return { plan, reviewed: await fingerprint(plan, account.stamp) };
 }
 
 /**
@@ -908,7 +908,7 @@ export async function restoreBackup(
     const account = await readAccount(db, userId);
     if (reviewed) {
       const { plan } = planRestore(db, userId, account, backup, photos, now, {});
-      if ((await fingerprint(plan)) !== reviewed) throw conflict(REVIEW_STALE_MESSAGE);
+      if ((await fingerprint(plan, account.stamp)) !== reviewed) throw conflict(REVIEW_STALE_MESSAGE);
     }
     const { statements, summary } = planRestore(db, userId, account, backup, photos, now, choices);
     if (!statements.length) return summary;
