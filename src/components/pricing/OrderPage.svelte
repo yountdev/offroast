@@ -325,7 +325,7 @@
       <div class="flex flex-wrap items-baseline justify-between gap-2 px-3 pt-4 pb-2 sm:px-5">
         <h2 class="panel-heading">Bags</h2>
         <span class="muted text-label">
-          {#if currentOrder.bags.length === 0}No bags{:else if currentOrder.bags.length === 1 && currentOrder.missing === 0}1 bag{:else}{currentOrder.missing > 0 ? `${currentOrder.bags.length} of ${currentOrder.expected} bags added` : plural(currentOrder.bags.length, "bag")}, split by {currentOrder.split}{/if}
+          {#if currentOrder.bags.length === 0}No bags{:else}{currentOrder.missing > 0 ? `${currentOrder.bags.length} of ${currentOrder.expected} bags added` : plural(currentOrder.bags.length, "bag")}, split by {currentOrder.split}{/if}
         </span>
       </div>
       {#if currentOrder.bags.length === 0}

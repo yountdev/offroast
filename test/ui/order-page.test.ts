@@ -406,7 +406,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
     expect(thirdCells[2].textContent?.trim()).toBe("$0.00");
   });
 
-  it("formats mobile item price with zero-decimal currencies and omits split wording on 1-bag orders", () => {
+  it("formats mobile item price with zero-decimal currencies and keeps split wording on 1-bag orders", () => {
     render(OrderPage, {
       props: {
         order: makeOrder({
@@ -434,8 +434,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
       },
     });
 
-    expect(screen.getByText("1 bag")).toBeTruthy();
-    expect(screen.queryByText(/split by/i)).toBeNull();
+    expect(screen.getByText("1 bag, split by item price")).toBeTruthy();
 
     const row = within(screen.getByRole("table")).getAllByRole("row")[1];
     const meta = within(row).getAllByRole("cell")[0].querySelector("span.sm\\:hidden");
