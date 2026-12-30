@@ -511,4 +511,109 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(after.roasters.map((r) => r.name)).toEqual(["sey"]);
     expect(after.sellers).toHaveLength(0);
   });
+
+  it("rejects changing a frozen bag's state when the backup omits freeze history", async () => {
+    const bag = await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({ name: "Frozen Lot", state: "open", amount_g: 250, roast_date: "2026-12-01" }),
+      "2026-12-05",
+    );
+    await freezeBag(d1.db, OWNER_ID, bag.id, "2026-12-06", "bag");
+
+    const exported = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"));
+    const { freezes: _omitted, ...withoutFreezes } = exported;
+
+    for (const nextState of ["sealed", "empty", "open"] as const) {
+      const parsed = parseBackupData({
+        ...withoutFreezes,
+        bags: withoutFreezes.bags.map((b) => ({
+          ...b,
+          state: nextState,
+          emptied_on: nextState === "empty" ? "2026-12-10" : null,
+        })),
+      });
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) return;
+
+      const { plan, reviewed } = await previewRestore(d1.db, OWNER_ID, parsed.data);
+      expect(plan.bags.changed).toHaveLength(0);
+      expect(plan.problems).toHaveLength(1);
+      expect(plan.problems[0].reason).toContain("freeze history");
+
+      await expect(
+        restoreBackup(d1.db, OWNER_ID, parsed.data, new Date(), new Map(), { update: [bag.id] }, reviewed),
+      ).rejects.toThrow("freeze history");
+    }
+
+    // The frozen bag and its active freeze remain intact and re-exportable.
+    const after = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"));
+    expect(after.bags[0].state).toBe("frozen");
+    expect(after.freezes.filter((f) => f.ended_on === null)).toHaveLength(1);
+    expect(parseBackupData(after).ok).toBe(true);
+  });
+
+  it("does not duplicate notes without created_at when restoring the same file twice", async () => {
+    for (const exported_at of ["2026-12-20T12:00:00.000Z", undefined]) {
+      await d1.reset();
+      const parsed = parseBackupData({
+        format: "offroast",
+        version: 1,
+        ...(exported_at ? { exported_at } : {}),
+        bags: [{ id: 1, name: "Timeless Lot", state: "open", amount_g: 250, roast_date: "2026-12-01" }],
+        bag_notes: [{ bag_id: 1, body: "Dialed in at 93C, juicy finish." }],
+      });
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) return;
+
+      const first = await restoreBackup(d1.db, OWNER_ID, parsed.data, new Date("2026-12-20T10:00:00.000Z"));
+      expect(first.added.notes).toBe(1);
+
+      const second = await restoreBackup(d1.db, OWNER_ID, parsed.data, new Date("2026-12-21T15:30:00.000Z"));
+      expect(second.added.notes).toBe(0);
+      expect(second.skipped.notes).toBe(1);
+
+      const after = await buildExport(d1.db, OWNER_ID);
+      expect(after.bag_notes).toHaveLength(1);
+      expect(after.bag_notes[0].body).toBe("Dialed in at 93C, juicy finish.");
+      expect(after.bag_notes[0].created_at).toBe(exported_at ?? "1970-01-01T00:00:00.000Z");
+    }
+  });
+
+  it("aborts the write transaction if an edit slips in after checking the review fingerprint", async () => {
+    const data = await exportOfRichAccount();
+    const file = {
+      ...data,
+      bags: [...data.bags!, { ...data.bags![0], id: 999, name: "Added During Race", roast_date: "2026-12-18" }],
+    };
+    const { reviewed } = await previewRestore(d1.db, OWNER_ID, file);
+
+    // Intercept the write batch (call #2) to simulate an edit committing after readAccount + fingerprint check.
+    let batchCalls = 0;
+    const racingDb = new Proxy(d1.db, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return async (stmts: D1PreparedStatement[]) => {
+            batchCalls += 1;
+            if (batchCalls === 2) {
+              await target.prepare("UPDATE bags SET state = 'empty' WHERE user_id = ?").bind(OWNER_ID).run();
+            }
+            return target.batch(stmts);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    await expect(restoreBackup(racingDb, OWNER_ID, file, new Date(), new Map(), {}, reviewed)).rejects.toThrow(
+      "changed since this review",
+    );
+
+    // The concurrent edit stays, and the restore's new bag was rolled back.
+    const after = await buildExport(d1.db, OWNER_ID);
+    expect(after.bags).toHaveLength(1);
+    expect(after.bags[0].state).toBe("empty");
+    expect(after.bags.some((b) => b.name === "Added During Race")).toBe(false);
+  });
 });

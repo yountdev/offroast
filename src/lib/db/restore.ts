@@ -117,6 +117,59 @@ export interface RestoreSummary {
 /** Kept under D1's 2 MB limit on a bound value. */
 const CHUNK_CHARS = 400_000;
 
+/** Stable fallback for notes in a backup that omit `created_at`, so re-importing the same file doesn't duplicate them. */
+const FALLBACK_NOTE_TIME = "1970-01-01T00:00:00.000Z";
+
+const SYNCED_TABLES = [
+  "roasters",
+  "origins",
+  "tags",
+  "sellers",
+  "subscriptions",
+  "orders",
+  "bags",
+  "bag_tags",
+  "freezes",
+  "bag_notes",
+  "settings",
+] as const;
+
+/**
+ * Compact SQL expression capturing the account's current state inside a single query/transaction.
+ * Combines row counts, latest `changed_at`, max `rowid`, tombstones, trashed bags, and key mutable
+ * fields so any concurrent insert, update (even within the same millisecond), or delete changes it.
+ */
+const ACCOUNT_STAMP_SQL = `json_array(
+  ${SYNCED_TABLES.map(
+    (t) =>
+      `(SELECT json_array(count(*), COALESCE(max(changed_at), ''), COALESCE(max(rowid), 0)) FROM ${t} WHERE user_id = ?1)`,
+  ).join(",\n  ")},
+  (SELECT json_array(count(*), COALESCE(max(deleted_at), '')) FROM tombstones WHERE user_id = ?1),
+  (SELECT json_array(count(*), COALESCE(max(id), 0), COALESCE(max(deleted_at), '')) FROM deleted_bags WHERE user_id = ?1),
+  (SELECT COALESCE(group_concat(row_sig, '|'), '') FROM (
+    SELECT id || ':' || state || ':' || COALESCE(opened_on, '') || ':' || COALESCE(emptied_on, '') || ':' ||
+           COALESCE(caffeine, '') || ':' || COALESCE(decaf_method, '') || ':' || COALESCE(low_caf_reason, '') || ':' ||
+           COALESCE(roast_level, '') || ':' || COALESCE(agtron, '') || ':' || COALESCE(rest_days, '') || ':' ||
+           COALESCE(item_cents, '') || ':' || COALESCE(product_url, '') || ':' || COALESCE(image_key, '') || ':' ||
+           COALESCE(order_id, '') || ':' || amount_g || ':' || name || ':' || COALESCE(roast_date, '') AS row_sig
+      FROM bags WHERE user_id = ?1 ORDER BY id
+  )),
+  (SELECT COALESCE(group_concat(row_sig, '|'), '') FROM (
+    SELECT id || ':' || bag_id || ':' || started_on || ':' || COALESCE(ended_on, '') || ':' || state_before || ':' || mode AS row_sig
+      FROM freezes WHERE user_id = ?1 ORDER BY id
+  )),
+  (SELECT COALESCE(group_concat(row_sig, '|'), '') FROM (
+    SELECT key || '=' || value AS row_sig FROM settings WHERE user_id = ?1 ORDER BY key
+  ))
+)`;
+
+/** True if changing a bag to `state` would leave its existing open freeze invalid when freeze history isn't in the backup. */
+function freezeStateConflict(state: string, activeFreeze: ExistingFreeze | undefined): boolean {
+  if (state === "frozen") return activeFreeze?.mode !== "bag";
+  if (state === "open") return activeFreeze !== undefined && activeFreeze.mode !== "doses";
+  return activeFreeze !== undefined;
+}
+
 function buildSettingsEntries(backup: ValidatedBackup): { key: string; value: string }[] {
   const entries: { key: string; value: string }[] = [];
   if (backup.settings) {
@@ -258,10 +311,11 @@ async function readAccount(db: D1Database, userId: number) {
     own("SELECT bag_id, body, created_at FROM bag_notes WHERE user_id = ?"),
     own("SELECT image_key FROM deleted_bags WHERE user_id = ? AND image_key IS NOT NULL"),
     own("SELECT key, value FROM settings WHERE user_id = ?"),
+    own(`SELECT ${ACCOUNT_STAMP_SQL} AS stamp`),
     ...tables.map((table) => db.prepare(`SELECT COALESCE(max(id), 0) + 1 AS id FROM ${table}`)),
   ]);
   const rows = <T>(i: number) => results[i].results as T[];
-  const nextId = Object.fromEntries(tables.map((table, i) => [table, rows<{ id: number }>(11 + i)[0].id])) as Record<
+  const nextId = Object.fromEntries(tables.map((table, i) => [table, rows<{ id: number }>(12 + i)[0].id])) as Record<
     (typeof tables)[number],
     number
   >;
@@ -277,6 +331,7 @@ async function readAccount(db: D1Database, userId: number) {
     notes: rows<ExistingNote>(8),
     trashedImages: rows<{ image_key: string }>(9).map((r) => r.image_key),
     settings: rows<{ key: string; value: string }>(10),
+    stamp: rows<{ stamp: string }>(11)[0].stamp,
     nextId,
   };
 }
@@ -346,8 +401,9 @@ function planRestore(
   now: Date,
   choices: RestoreChoices,
 ) {
-  const nowIso = now.toISOString();
-  const nowSql = nowIso.slice(0, 19).replace("T", " ");
+  const nowSql = now.toISOString().slice(0, 19).replace("T", " ");
+  const noteFallbackTime =
+    backup.exported_at && !Number.isNaN(Date.parse(backup.exported_at)) ? backup.exported_at : FALLBACK_NOTE_TIME;
   const added: RestoreCounts = {
     bags: 0,
     roasters: 0,
@@ -631,6 +687,21 @@ function planRestore(
         skipped.bags += 1;
         continue;
       }
+      const activeFreeze = (ourFreezes.get(ours.id) ?? []).find((f) => f.ended_on === null);
+      if (!hasFreezes && freezeStateConflict(bag.state, activeFreeze)) {
+        if (update.has(backupId)) {
+          throw conflict(
+            "This backup doesn't include freeze history, so a bag with an active freeze can't change to that state.",
+          );
+        }
+        plan.problems.push({
+          title: describe(bag).title,
+          reason:
+            "This backup doesn’t include freeze history, so its state can’t be changed while it has an active freeze.",
+        });
+        skipped.bags += 1;
+        continue;
+      }
       plan.bags.changed.push({ ...describe(bag), differences: found });
       if (!update.has(backupId)) {
         skipped.bags += 1;
@@ -727,7 +798,7 @@ function planRestore(
   for (const note of backup.bag_notes ?? []) {
     const bag_id = bagIds.get(note.bag_id);
     if (bag_id === undefined) continue;
-    const row = { bag_id, body: note.body, created_at: note.created_at ?? nowIso };
+    const row = { bag_id, body: note.body, created_at: note.created_at ?? noteFallbackTime };
     if (noteKeys.has(noteKey(row))) {
       skipped.notes += 1;
       continue;
@@ -840,10 +911,17 @@ export async function restoreBackup(
       if ((await fingerprint(plan)) !== reviewed) throw conflict(REVIEW_STALE_MESSAGE);
     }
     const { statements, summary } = planRestore(db, userId, account, backup, photos, now, choices);
+    if (!statements.length) return summary;
+    const guard = db
+      .prepare(`SELECT json(CASE WHEN (${ACCOUNT_STAMP_SQL}) = ?2 THEN '{}' ELSE 'REVIEW_STALE' END)`)
+      .bind(userId, account.stamp);
     try {
-      if (statements.length) await db.batch(statements);
+      await db.batch([guard, ...statements]);
       return summary;
     } catch (err) {
+      if (err instanceof Error && /malformed JSON/i.test(err.message)) {
+        throw conflict(REVIEW_STALE_MESSAGE);
+      }
       // Another write took one of the planned ids. Nothing was saved, so plan again.
       const taken = err instanceof Error && /UNIQUE constraint failed: \w+\.id\b/.test(err.message);
       if (!taken || attempt === 3) throw err;

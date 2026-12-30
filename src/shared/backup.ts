@@ -299,14 +299,19 @@ export function parseBackupData(raw: unknown): BackupParseResult {
 const chosen = z.array(id).max(20_000).optional();
 
 /** The body of `POST /api/restore`, apart from the backup itself. */
-export const restoreRequest = z.object({
-  preview: z.boolean().optional(),
-  reviewed: z.string().max(64).optional(),
-  choices: z
-    .object({
-      skip: z.object({ bags: chosen, orders: chosen, subscriptions: chosen, notes: chosen }).optional(),
-      update: chosen,
-      settings: z.record(z.string().max(40), z.boolean()).optional(),
-    })
-    .optional(),
-});
+export const restoreRequest = z
+  .object({
+    preview: z.boolean().optional(),
+    reviewed: z.string().trim().min(1).max(64).optional(),
+    choices: z
+      .object({
+        skip: z.object({ bags: chosen, orders: chosen, subscriptions: chosen, notes: chosen }).optional(),
+        update: chosen,
+        settings: z.record(z.string().max(40), z.boolean()).optional(),
+      })
+      .optional(),
+  })
+  .refine((data) => data.preview === true || Boolean(data.reviewed), {
+    message: "Review the backup before applying it.",
+    path: ["reviewed"],
+  });

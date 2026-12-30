@@ -46,11 +46,22 @@ const SAMPLE_BACKUP = {
 
 describe("POST /api/restore", () => {
   it("restores records without a recent sign-in", async () => {
+    const previewReq = makeApiContext({
+      url: "https://coffee.example.com/api/restore",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ preview: true, backup: SAMPLE_BACKUP }),
+      session: makeStaleSession(),
+    });
+    const previewRes = await POST(previewReq.ctx);
+    expect(previewRes.status).toBe(200);
+    const { reviewed } = (await previewRes.json()) as { reviewed: string };
+
     const { ctx } = makeApiContext({
       url: "https://coffee.example.com/api/restore",
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ backup: SAMPLE_BACKUP }),
+      body: JSON.stringify({ backup: SAMPLE_BACKUP, reviewed }),
       session: makeStaleSession(),
     });
     const res = await POST(ctx);
@@ -62,6 +73,27 @@ describe("POST /api/restore", () => {
     const exported = await buildExport(d1.db, OWNER_ID);
     expect(exported.bags).toHaveLength(1);
     expect(exported.bags[0].name).toBe("Kapsokisio");
+  });
+
+  it("rejects apply requests that omit or blank the reviewed fingerprint", async () => {
+    for (const payload of [
+      { backup: SAMPLE_BACKUP },
+      { backup: SAMPLE_BACKUP, reviewed: "" },
+      { backup: SAMPLE_BACKUP, reviewed: "   " },
+    ]) {
+      const { ctx } = makeApiContext({
+        url: "https://coffee.example.com/api/restore",
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+        session: makeSession(),
+      });
+      const res = await POST(ctx);
+      expect(res.status).toBe(400);
+    }
+
+    const exported = await buildExport(d1.db, OWNER_ID);
+    expect(exported.bags).toHaveLength(0);
   });
 
   it("returns 400 without modifying data for malformed JSON, wrong format, or unsupported version", async () => {

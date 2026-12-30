@@ -64,7 +64,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const { backup } = payload as { backup?: unknown };
   const asked = restoreRequest.safeParse(payload);
   if (!asked.success) {
-    return jsonError(400, "Invalid restore request.");
+    const first = asked.error.issues[0];
+    const message = first?.path[0] === "reviewed" ? first.message : "Invalid restore request.";
+    return jsonError(400, message);
   }
   const { preview, choices, reviewed } = asked.data;
 
