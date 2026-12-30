@@ -623,22 +623,28 @@
     {#each shownSubs as sub (sub.id)}{const boxes = $derived(subBoxes(sub))}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
-            <span class="settings-row-title">
-              {title(sub)}{#if !sub.active}<span class="muted font-normal">, {sub.ended ? "ended" : "paused"}</span>{/if}
+            <span class="settings-row-title flex flex-wrap items-center gap-2">
+              {title(sub)}{#if !sub.active}<span class="rounded border border-line bg-sunken px-1.5 py-0.5 text-micro font-normal text-muted">{sub.ended ? "Ended" : "Paused"}</span>{/if}
             </span>
             <span class="settings-row-hint">{billing(sub)}</span>
-            {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
+            {#if boxes.length > 0}<span class="mt-2 flex flex-wrap gap-1.5 text-label">
                 {#each boxes as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
                     title={orderSummaryText(box)}
-                    class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
+                    class={[
+                      "inline-flex min-h-8 items-center gap-1.5 rounded border px-2.5 no-underline transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11",
+                      box.open
+                        ? "border-accent/40 bg-accent/10 font-medium text-ink hover:border-accent/60 hover:bg-accent/15"
+                        : "border-line bg-surface text-muted hover:border-muted hover:bg-sunken hover:text-ink",
+                    ]}
                   >
-                    {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
+                    {#if box.open}<span class="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true"></span>{/if}
+                    <span>{box.label.replace(/^.*, /, "")}</span>{#if box.open}<span class="sr-only"> (open)</span>{/if}
                   </a>{/each}
               </span>{/if}
           </div>
           <div
-            class="settings-row-control max-w-full flex-wrap justify-end"
+            class="settings-row-control max-w-full flex-wrap justify-end max-sm:mt-1 max-sm:w-full max-sm:justify-start max-sm:border-t max-sm:border-line max-sm:pt-2"
             role={confirmDelete === sub.id ? "group" : undefined}
             aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
           >
@@ -666,7 +672,7 @@
                 Keep
               </button>
             {:else}
-              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
+              <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
                 label={sub.active ? "Pause" : "Resume"}
                 context={title(sub)}
@@ -678,11 +684,12 @@
               {#if !sub.ended}<RowActionButton
                   label="End"
                   context={title(sub)}
+                  class="row-action row-action-danger"
                   aria-disabled={busy || undefined}
                   onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
                 />{/if}
               {#if !hasBoxes(sub)}
-                <RowActionButton label="Remove" context={title(sub)} aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
+                <RowActionButton label="Remove" context={title(sub)} class="row-action row-action-danger" aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
               {:else if shownSubs.some((s) => !hasBoxes(s) && s.id !== editing)}
                 <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
