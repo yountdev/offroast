@@ -131,6 +131,7 @@
   let draftCleared = $state(false);
 
   let formEl: HTMLFormElement;
+  let navListEl = $state<HTMLDivElement>();
   let nameInput = $state<HTMLInputElement>();
   let identityBox = $state<HTMLDivElement>();
   let roastDateInput = $state<HTMLInputElement>();
@@ -316,13 +317,16 @@
 
   let navLockUntil = 0;
 
+  function prefersReducedMotion(): boolean {
+    return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  }
+
   function jumpToSection(key: SectionKey) {
     activeSection = key;
     navLockUntil = Date.now() + 900;
     const target = document.getElementById(`${formId}-sec-${key}`);
     if (!target) return;
-    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    target.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
     target.focus?.({ preventScroll: true });
   }
 
@@ -369,6 +373,23 @@
       window.removeEventListener("scroll", update);
       window.removeEventListener("scrollend", update);
     };
+  });
+
+  $effect(() => {
+    void activeSection;
+    void sectionKeys;
+    if (!navListEl || typeof navListEl.scrollTo !== "function") return;
+    const maxScroll = navListEl.scrollWidth - navListEl.clientWidth;
+    if (maxScroll <= 0) return;
+    const activeBtn = navListEl.querySelector<HTMLElement>('button[aria-current="location"]');
+    if (!activeBtn) return;
+    const listRect = navListEl.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    const targetLeft =
+      navListEl.scrollLeft + (btnRect.left - listRect.left) - (navListEl.clientWidth - btnRect.width) / 2;
+    const left = Math.max(0, Math.min(maxScroll, targetLeft));
+    if (Math.abs(left - navListEl.scrollLeft) < 1) return;
+    navListEl.scrollTo({ left, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   });
 
   const sectionClass =
@@ -961,7 +982,10 @@
     data-form-section-nav
     class="sticky top-0 z-10 -mx-5 mb-5 border-b border-line bg-bg/95 px-5 py-2.5 font-ui backdrop-blur lg:top-6 lg:z-auto lg:mx-0 lg:mb-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
   >
-    <div class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible">
+    <div
+      bind:this={navListEl}
+      class="flex gap-1.5 overflow-x-auto [scrollbar-width:none] max-lg:pr-8 max-lg:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:grid lg:gap-0.5 lg:overflow-visible"
+    >
       {#each sections as s (s.key)}
         <button
           type="button"

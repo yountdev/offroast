@@ -1078,3 +1078,159 @@ it("uses the active account currency for BagForm price labels and symbol parsing
     }),
   );
 });
+
+it("auto-scrolls the active section pill into view on overflowing viewports and clamps to bounds", async () => {
+  let observerCallback: IntersectionObserverCallback | undefined;
+  class MockIntersectionObserver {
+    constructor(cb: IntersectionObserverCallback) {
+      observerCallback = cb;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const origScrollHeight = Object.getOwnPropertyDescriptor(document.documentElement, "scrollHeight");
+  Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });
+  try {
+    const { container } = render(BagForm, {
+      props: {
+        initial: NEW_BAG,
+        lists,
+        today: "2026-12-16",
+        adding: true,
+        rest: true,
+        pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
+        submitLabel: "Add bag",
+        submit: vi.fn(async () => null),
+      },
+    });
+
+    const navList = container.querySelector<HTMLDivElement>("[data-form-section-nav] > div")!;
+    Object.defineProperty(navList, "clientWidth", { value: 350, configurable: true });
+    Object.defineProperty(navList, "scrollWidth", { value: 520, configurable: true });
+    let currentScrollLeft = 0;
+    Object.defineProperty(navList, "scrollLeft", {
+      get: () => currentScrollLeft,
+      set: (v: number) => {
+        currentScrollLeft = v;
+      },
+      configurable: true,
+    });
+    vi.spyOn(navList, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 350, 44));
+    const scrollToSpy = vi.fn((options?: ScrollToOptions | number) => {
+      if (typeof options === "object" && options && typeof options.left === "number") {
+        currentScrollLeft = options.left;
+      }
+    });
+    navList.scrollTo = scrollToSpy as unknown as typeof navList.scrollTo;
+
+    const nav = within(container.querySelector("[data-form-section-nav]")!);
+    const coffeeBtn = nav.getByRole("button", { name: /Coffee/ });
+    const roastBtn = nav.getByRole("button", { name: /Roast & rest/ });
+    const orderBtn = nav.getByRole("button", { name: /Order & price/ });
+
+    vi.spyOn(coffeeBtn, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(20 - currentScrollLeft, 0, 70, 36),
+    );
+    vi.spyOn(roastBtn, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(220 - currentScrollLeft, 0, 100, 36),
+    );
+    vi.spyOn(orderBtn, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(370 - currentScrollLeft, 0, 110, 36),
+    );
+
+    // Scroll-spy updates activeSection to "roast": centers pill at 200 - (350 - 100)/2 = 75.
+    const roastSection = container.querySelector<HTMLElement>('[data-form-section="roast"]')!;
+    observerCallback?.(
+      [{ target: roastSection, isIntersecting: true, intersectionRatio: 0.9 } as unknown as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    await vi.waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 75, behavior: "smooth" });
+    });
+
+    // Clicking "Order & price": raw target is 350 - (350 - 110)/2 = 230, clamped to maxScroll (170).
+    scrollToSpy.mockClear();
+    const user = userEvent.setup();
+    await user.click(orderBtn);
+    await vi.waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 170, behavior: "smooth" });
+    });
+
+    // Clicking back to "Coffee": clamps to 0.
+    scrollToSpy.mockClear();
+    await user.click(coffeeBtn);
+    await vi.waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 0, behavior: "smooth" });
+    });
+  } finally {
+    if (origScrollHeight) {
+      Object.defineProperty(document.documentElement, "scrollHeight", origScrollHeight);
+    } else {
+      delete (document.documentElement as unknown as Record<string, unknown>).scrollHeight;
+    }
+    vi.unstubAllGlobals();
+  }
+});
+
+it("skips horizontal nav scrolling when there is no overflow and respects prefers-reduced-motion", async () => {
+  const { container } = render(BagForm, {
+    props: {
+      initial: NEW_BAG,
+      lists,
+      today: "2026-12-16",
+      adding: true,
+      rest: true,
+      pricing: { orders: [], subscriptions: [], sellers: ["Sey"] },
+      submitLabel: "Add bag",
+      submit: vi.fn(async () => null),
+    },
+  });
+
+  const navList = container.querySelector<HTMLDivElement>("[data-form-section-nav] > div")!;
+  let scrollWidth = 350;
+  Object.defineProperty(navList, "clientWidth", { value: 350, configurable: true });
+  Object.defineProperty(navList, "scrollWidth", { get: () => scrollWidth, configurable: true });
+  vi.spyOn(navList, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 350, 44));
+  const scrollToSpy = vi.fn();
+  navList.scrollTo = scrollToSpy as unknown as typeof navList.scrollTo;
+
+  const nav = within(container.querySelector("[data-form-section-nav]")!);
+  const roastBtn = nav.getByRole("button", { name: /Roast & rest/ });
+  const orderBtn = nav.getByRole("button", { name: /Order & price/ });
+  vi.spyOn(roastBtn, "getBoundingClientRect").mockReturnValue(new DOMRect(220, 0, 100, 36));
+  vi.spyOn(orderBtn, "getBoundingClientRect").mockReturnValue(new DOMRect(350, 0, 110, 36));
+
+  // No overflow (desktop layout): scrollTo is never called.
+  const user = userEvent.setup();
+  await user.click(roastBtn);
+  expect(scrollToSpy).not.toHaveBeenCalled();
+
+  // Enable overflow and reduced motion: uses behavior: "auto".
+  scrollWidth = 520;
+  const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }) as MediaQueryList,
+  );
+  try {
+    await user.click(orderBtn);
+    await vi.waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 170, behavior: "auto" });
+    });
+  } finally {
+    matchMediaSpy.mockRestore();
+  }
+});
