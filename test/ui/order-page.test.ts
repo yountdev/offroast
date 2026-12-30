@@ -315,22 +315,23 @@ describe("OrderPage inline bag linking and delete return path", () => {
     const firstCoffeeCell = within(rows[0]).getAllByRole("cell")[0];
     const firstMeta = firstCoffeeCell.querySelector("span.sm\\:hidden");
     expect(firstMeta).not.toBeNull();
-    expect(firstMeta?.textContent?.trim()).toBe("250g");
+    expect(firstMeta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 250g");
     expect(firstMeta?.textContent).not.toContain("·");
 
     // When bag name matches roaster, the roaster span is omitted and metadata sits directly below the link.
     const secondCoffeeCell = within(rows[1]).getAllByRole("cell")[0];
-    expect(secondCoffeeCell.querySelectorAll("span")).toHaveLength(1);
+    expect(secondCoffeeCell.querySelectorAll(":scope > span")).toHaveLength(1);
     const secondMeta = secondCoffeeCell.querySelector("span.sm\\:hidden");
-    expect(secondMeta?.textContent?.trim()).toBe("340g");
+    expect(secondMeta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 340g");
   });
 
-  it("renders weight and item price separated by a slash inline for mobile on item-price-split orders", () => {
+  it("renders weight and item price with comma separator, proportional money figures, and null vs zero handling", () => {
     render(OrderPage, {
       props: {
         order: makeOrder({
           title: "Flower Child order",
           seller: "Flower Child",
+          expected: 3,
           split: "item price",
           bags: [
             {
@@ -357,6 +358,18 @@ describe("OrderPage inline bag linking and delete return path", () => {
               cost_cents: 0,
               cost_per_100g_cents: 0,
             },
+            {
+              id: 23,
+              name: "Promo Bag",
+              roaster: null,
+              roaster_id: null,
+              amount_g: 150,
+              roast_date: "2026-01-26",
+              item_cents: 0,
+              order_id: 4,
+              cost_cents: 0,
+              cost_per_100g_cents: 0,
+            },
           ],
         }),
         sellers: ["Flower Child"],
@@ -365,22 +378,40 @@ describe("OrderPage inline bag linking and delete return path", () => {
     });
 
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-    const firstCoffeeCell = within(rows[0]).getAllByRole("cell")[0];
-    const firstMeta = firstCoffeeCell.querySelector("span.sm\\:hidden");
-    expect(firstMeta).not.toBeNull();
-    expect(firstMeta?.textContent?.trim()).toBe("227g / $24.00");
-    expect(firstMeta?.textContent).not.toContain("·");
 
-    const secondCoffeeCell = within(rows[1]).getAllByRole("cell")[0];
-    expect(secondCoffeeCell.querySelectorAll("span")).toHaveLength(1);
-    const secondMeta = secondCoffeeCell.querySelector("span.sm\\:hidden");
-    expect(secondMeta?.textContent?.trim()).toBe("100g / $0.00");
+    // Priced bag: comma separator, visible "item" qualifier, sr-only labels, proportional price (no tabular-nums).
+    const firstCells = within(rows[0]).getAllByRole("cell");
+    const firstMeta = firstCells[0].querySelector("span.sm\\:hidden");
+    expect(firstMeta).not.toBeNull();
+    expect(firstMeta?.classList.contains("tabular-nums")).toBe(false);
+    expect(firstMeta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 227g, item price $24.00");
+    expect(firstMeta?.textContent).not.toContain("/");
+    expect(firstMeta?.textContent).not.toContain("·");
+    const firstPriceToken = firstMeta?.querySelectorAll(":scope > span")[1];
+    expect(firstPriceToken?.classList.contains("tabular-nums")).toBe(false);
+    expect(firstCells[2].textContent?.trim()).toBe("$24.00");
+
+    // item_cents: null omits the price on mobile and renders empty on desktop instead of fabricating $0.00.
+    const secondCells = within(rows[1]).getAllByRole("cell");
+    expect(secondCells[0].querySelectorAll(":scope > span")).toHaveLength(1);
+    const secondMeta = secondCells[0].querySelector("span.sm\\:hidden");
+    expect(secondMeta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 100g");
+    expect(secondMeta?.textContent).not.toContain("$0.00");
+    expect(secondCells[2].textContent?.trim()).toBe("");
+
+    // Explicit item_cents: 0 renders $0.00 on both mobile and desktop.
+    const thirdCells = within(rows[2]).getAllByRole("cell");
+    const thirdMeta = thirdCells[0].querySelector("span.sm\\:hidden");
+    expect(thirdMeta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 150g, item price $0.00");
+    expect(thirdCells[2].textContent?.trim()).toBe("$0.00");
   });
 
-  it("formats mobile item price with zero-decimal currencies", () => {
+  it("formats mobile item price with zero-decimal currencies and omits split wording on 1-bag orders", () => {
     render(OrderPage, {
       props: {
         order: makeOrder({
+          expected: 1,
+          missing: 0,
           split: "item price",
           bags: [
             {
@@ -403,8 +434,11 @@ describe("OrderPage inline bag linking and delete return path", () => {
       },
     });
 
+    expect(screen.getByText("1 bag")).toBeTruthy();
+    expect(screen.queryByText(/split by/i)).toBeNull();
+
     const row = within(screen.getByRole("table")).getAllByRole("row")[1];
     const meta = within(row).getAllByRole("cell")[0].querySelector("span.sm\\:hidden");
-    expect(meta?.textContent?.trim()).toBe("100g / ¥2,800");
+    expect(meta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 100g, item price ¥2,800");
   });
 });

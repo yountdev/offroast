@@ -322,14 +322,14 @@
     </div>
 
     <section bind:this={bagsEl} class="mb-6 overflow-hidden rounded-md border border-line bg-surface font-ui">
-      <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4 pb-2">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 px-3 pt-4 pb-2 sm:px-5">
         <h2 class="panel-heading">Bags</h2>
         <span class="muted text-label">
-          {#if currentOrder.bags.length === 0}No bags{:else}{currentOrder.missing > 0 ? `${currentOrder.bags.length} of ${currentOrder.expected} bags added` : plural(currentOrder.bags.length, "bag")}, split by {currentOrder.split}{/if}
+          {#if currentOrder.bags.length === 0}No bags{:else if currentOrder.bags.length === 1 && currentOrder.missing === 0}1 bag{:else}{currentOrder.missing > 0 ? `${currentOrder.bags.length} of ${currentOrder.expected} bags added` : plural(currentOrder.bags.length, "bag")}, split by {currentOrder.split}{/if}
         </span>
       </div>
       {#if currentOrder.bags.length === 0}
-        <p class="muted m-0 px-5 pb-4 text-ui">
+        <p class="muted m-0 px-3 pb-4 text-ui sm:px-5">
           No bags in this order. It still counts as spending; delete it if it shouldn’t.
         </p>
       {:else}
@@ -337,47 +337,53 @@
           <table class="w-full border-collapse text-ui">
             <thead>
               <tr class="text-left text-label text-muted">
-                <th scope="col" class="px-5 py-2 font-normal">Coffee</th>
+                <th scope="col" class="py-2 pr-1.5 pl-3 font-normal max-sm:w-full sm:px-5">Coffee</th>
                 <th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Weight</th>
                 {#if currentOrder.split === "item price"}<th scope="col" class="hidden px-2 py-2 text-right font-normal sm:table-cell">Price</th>{/if}
-                <th scope="col" class="px-2 py-2 text-right font-normal">Share</th>
-                <th scope="col" class="px-2 py-2 text-right font-normal">Per 100g</th>
-                <th scope="col" class="px-5 py-2 text-right font-normal"><span class="sr-only">Actions</span></th>
+                <th scope="col" class="px-0.5 py-2 text-right font-normal whitespace-nowrap min-[360px]:px-1 sm:px-2">Share</th>
+                <th scope="col" class="px-0.5 py-2 text-right font-normal whitespace-nowrap min-[360px]:px-1 sm:px-2">Per 100g</th>
+                <th scope="col" class="py-2 pr-3 pl-0.5 text-right font-normal min-[360px]:pl-1 sm:px-5"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {#each currentOrder.bags as bag (bag.id)}<tr class="border-t border-line">
-                  <td class="px-5 py-2.5">
-                    <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
-                    {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
-                    <span class="block text-label whitespace-nowrap text-muted tabular-nums sm:hidden">
-                      {currentOrder.split === "item price"
-                        ? `${formatGrams(bag.amount_g)} / ${formatMoney(bag.item_cents ?? 0, { currency })}`
-                        : formatGrams(bag.amount_g)}
+                  <td class="py-2.5 pr-1.5 pl-3 align-top sm:px-5 sm:align-middle">
+                    <a href={route(`/bags/${bag.id}`)} class="touch-link inline-block leading-snug font-medium wrap-anywhere text-ink sm:wrap-normal">{bag.name}</a>
+                    {#if bag.roaster && bag.name !== bag.roaster}<span class="mt-0.5 block text-label leading-snug text-muted">{bag.roaster}</span>{/if}
+                    <span class="mt-0.5 flex flex-wrap gap-x-1 text-label leading-snug text-muted sm:hidden">
+                      <span class="whitespace-nowrap tabular-nums"><span class="sr-only">Weight{" "}</span>{formatGrams(bag.amount_g)}{#if currentOrder.split === "item price" && bag.item_cents !== null},{/if}</span>
+                      {#if currentOrder.split === "item price" && bag.item_cents !== null}<span class="whitespace-nowrap">item<span class="sr-only">{" "}price</span> {formatMoney(bag.item_cents, { currency })}</span>{/if}
                     </span>
                   </td>
-                  <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
-                  {#if currentOrder.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">
-                      {formatMoney(bag.item_cents ?? 0, { currency })}
+                  <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell sm:align-middle">{formatGrams(bag.amount_g)}</td>
+                  {#if currentOrder.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell sm:align-middle">
+                      {bag.item_cents === null ? "" : formatMoney(bag.item_cents, { currency })}
                     </td>{/if}
-                  <td class="px-2 py-2.5 text-right font-medium">{formatMoney(bag.cost_cents, { currency })}</td>
-                  <td class="px-2 py-2.5 text-right text-muted">
+                  <td class="px-0.5 py-2.5 text-right align-top font-medium whitespace-nowrap min-[360px]:px-1 sm:px-2 sm:align-middle">{formatMoney(bag.cost_cents, { currency })}</td>
+                  <td class="px-0.5 py-2.5 text-right align-top whitespace-nowrap text-muted min-[360px]:px-1 sm:px-2 sm:align-middle">
                     {bag.cost_per_100g_cents === null ? "" : formatMoney(bag.cost_per_100g_cents, { currency })}
                   </td>
-                  <td class="px-5 py-2.5 text-right">
-                    <RowActionButton label="Unlink" context={bag.name} data-unlink={bag.id} aria-disabled={busy || bagBusy || undefined} onclick={() => unlinkBag(bag)} />
+                  <td class="py-2.5 pr-3 pl-0.5 text-right align-top min-[360px]:pl-1 sm:px-5 sm:align-middle">
+                    <RowActionButton
+                      label="Unlink"
+                      context={bag.name}
+                      class="row-action -my-1.5 -mr-1 px-1 pointer-coarse:-my-2.5 sm:my-0 sm:mr-0 sm:px-2.5"
+                      data-unlink={bag.id}
+                      aria-disabled={busy || bagBusy || undefined}
+                      onclick={() => unlinkBag(bag)}
+                    />
                   </td>
                 </tr>{/each}
               {#if currentOrder.missing > 0}<tr class="border-t border-dashed border-line text-muted">
-                  <td class="px-5 py-2.5">
+                  <td class="py-2.5 pr-1.5 pl-3 align-top sm:px-5 sm:align-middle">
                     {plural(currentOrder.missing, "bag")} not added yet
                     <span class="block text-label">Held back so the bags already added don’t look expensive.</span>
                   </td>
                   <td class="hidden sm:table-cell"></td>
                   {#if currentOrder.split === "item price"}<td class="hidden sm:table-cell"></td>{/if}
-                  <td class="px-2 py-2.5 text-right">{formatMoney(currentOrder.missing_cents, { currency })}</td>
-                  <td class="px-2 py-2.5"></td>
-                  <td class="px-5 py-2.5"></td>
+                  <td class="px-0.5 py-2.5 text-right align-top whitespace-nowrap min-[360px]:px-1 sm:px-2 sm:align-middle">{formatMoney(currentOrder.missing_cents, { currency })}</td>
+                  <td class="px-0.5 py-2.5 min-[360px]:px-1 sm:px-2"></td>
+                  <td class="py-2.5 pr-3 pl-0.5 min-[360px]:pl-1 sm:px-5"></td>
                 </tr>{/if}
             </tbody>
           </table>
