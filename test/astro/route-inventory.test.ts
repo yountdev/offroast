@@ -17,6 +17,7 @@ const TESTED_ROUTES: Record<string, string> = {
   "all.astro": "test/astro/d1-routes.test.ts",
   "api/bags/[id]/image.ts": "test/photo-upload.test.ts",
   "api/export.ts": "test/astro/d1-routes.test.ts",
+  "api/restore.ts": "test/api-restore.test.ts",
   "api/v1/[...path].ts": "test/astro/d1-routes.test.ts",
   "bags/[id]/edit.astro": "test/astro/d1-routes.test.ts",
   "bags/[id]/index.astro": "test/astro/d1-routes.test.ts",

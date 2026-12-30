@@ -46,6 +46,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     improvements: [
       "Attach a photo while adding a bag, or retry and upload one on the bag's page if a product link fails to load.",
+      "Restore from a JSON backup in Settings, Data. Bag photos aren’t part of the file.",
     ],
   },
   {
