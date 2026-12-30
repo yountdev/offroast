@@ -984,4 +984,61 @@ describe("PricesSettings currency selector", () => {
       expect(pricing.createOrder).toHaveBeenCalledWith(expect.objectContaining({ total_cents: 2800 }));
     });
   });
+
+  it("overlays FieldStatus inside the trailing edge of #currency-select on mobile while preserving save announcements", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data: { currency: string } }) => void;
+    const update = vi.fn(
+      () =>
+        new Promise<{ data: { currency: string } }>((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "USD",
+    });
+
+    const select = screen.getByLabelText("Currency");
+    const control = select.closest(".settings-row-control") as HTMLElement;
+    expect(control).toBeTruthy();
+    expect(control.classList.contains("relative")).toBe(true);
+    expect(control.classList.contains("max-sm:w-full")).toBe(true);
+    expect(select.classList.contains("max-sm:pr-12")).toBe(true);
+
+    const statusRegions = within(control).getAllByRole("status");
+    expect(statusRegions).toHaveLength(1);
+    const liveRegion = statusRegions[0];
+    expect(liveRegion.textContent).toBe("");
+
+    const checkIconWrapper = control.querySelector('span[aria-hidden="true"]') as HTMLElement;
+    expect(checkIconWrapper).toBeTruthy();
+    expect(checkIconWrapper.classList.contains("inline-flex")).toBe(true);
+    expect(checkIconWrapper.classList.contains("max-sm:pointer-events-none")).toBe(true);
+    expect(checkIconWrapper.classList.contains("max-sm:absolute")).toBe(true);
+    expect(checkIconWrapper.classList.contains("max-sm:inset-y-0")).toBe(true);
+    expect(checkIconWrapper.classList.contains("max-sm:right-7")).toBe(true);
+    expect(checkIconWrapper.classList.contains("max-sm:flex")).toBe(true);
+    expect(checkIconWrapper.classList.contains("opacity-0")).toBe(true);
+
+    const selectPromise = user.selectOptions(select, "AUD");
+    await vi.waitFor(() => {
+      expect(liveRegion.textContent).toBe("Saving…");
+    });
+    expect(checkIconWrapper.classList.contains("opacity-0")).toBe(true);
+
+    resolveUpdate({ data: { currency: "AUD" } });
+    await selectPromise;
+
+    await vi.waitFor(() => {
+      expect(liveRegion.textContent).toBe("Saved");
+    });
+    expect(checkIconWrapper.classList.contains("opacity-100")).toBe(true);
+    expect(within(control).getAllByRole("status")).toHaveLength(1);
+  });
 });

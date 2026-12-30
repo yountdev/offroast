@@ -585,11 +585,15 @@
             Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts.
           </span>
         </div>
-        <div class="settings-row-control max-sm:w-full">
-          <FieldStatus status={currencyStatus} inline />
+        <div class="settings-row-control relative max-sm:w-full">
+          <FieldStatus
+            status={currencyStatus}
+            inline
+            class="max-sm:pointer-events-none max-sm:absolute max-sm:inset-y-0 max-sm:right-7 max-sm:flex"
+          />
           <select
             id="currency-select"
-            class="field w-full sm:w-52"
+            class="field w-full max-sm:pr-12 sm:w-52"
             value={currency}
             disabled={currencyStatus === "saving"}
             aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
