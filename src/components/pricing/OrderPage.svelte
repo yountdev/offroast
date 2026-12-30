@@ -350,6 +350,11 @@
                   <td class="px-5 py-2.5">
                     <a href={route(`/bags/${bag.id}`)} class="inline-flex min-h-7 items-center font-medium text-ink pointer-coarse:min-h-11">{bag.name}</a>
                     {#if bag.roaster && bag.name !== bag.roaster}<span class="block text-label text-muted">{bag.roaster}</span>{/if}
+                    <span class="block text-label whitespace-nowrap text-muted tabular-nums sm:hidden">
+                      {currentOrder.split === "item price"
+                        ? `${formatGrams(bag.amount_g)} / ${formatMoney(bag.item_cents ?? 0, { currency })}`
+                        : formatGrams(bag.amount_g)}
+                    </span>
                   </td>
                   <td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">{formatGrams(bag.amount_g)}</td>
                   {#if currentOrder.split === "item price"}<td class="hidden px-2 py-2.5 text-right text-muted sm:table-cell">

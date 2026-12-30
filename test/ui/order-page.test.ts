@@ -273,4 +273,138 @@ describe("OrderPage inline bag linking and delete return path", () => {
 
     expect(navigate).toHaveBeenCalledWith("/settings/prices");
   });
+
+  it("renders weight inline for mobile on weight-split orders without middots", () => {
+    render(OrderPage, {
+      props: {
+        order: makeOrder({
+          split: "weight",
+          bags: [
+            {
+              id: 1,
+              name: "Kamwangi",
+              roaster: "La Cabra",
+              roaster_id: 1,
+              amount_g: 250,
+              roast_date: "2026-12-08",
+              item_cents: null,
+              order_id: 10,
+              cost_cents: 2100,
+              cost_per_100g_cents: 840,
+            },
+            {
+              id: 2,
+              name: "La Cabra",
+              roaster: "La Cabra",
+              roaster_id: 1,
+              amount_g: 340,
+              roast_date: "2026-12-09",
+              item_cents: null,
+              order_id: 10,
+              cost_cents: 2100,
+              cost_per_100g_cents: 618,
+            },
+          ],
+        }),
+        sellers: ["La Cabra"],
+        today: "2026-12-20",
+      },
+    });
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const firstCoffeeCell = within(rows[0]).getAllByRole("cell")[0];
+    const firstMeta = firstCoffeeCell.querySelector("span.sm\\:hidden");
+    expect(firstMeta).not.toBeNull();
+    expect(firstMeta?.textContent?.trim()).toBe("250g");
+    expect(firstMeta?.textContent).not.toContain("·");
+
+    // When bag name matches roaster, the roaster span is omitted and metadata sits directly below the link.
+    const secondCoffeeCell = within(rows[1]).getAllByRole("cell")[0];
+    expect(secondCoffeeCell.querySelectorAll("span")).toHaveLength(1);
+    const secondMeta = secondCoffeeCell.querySelector("span.sm\\:hidden");
+    expect(secondMeta?.textContent?.trim()).toBe("340g");
+  });
+
+  it("renders weight and item price separated by a slash inline for mobile on item-price-split orders", () => {
+    render(OrderPage, {
+      props: {
+        order: makeOrder({
+          title: "Flower Child order",
+          seller: "Flower Child",
+          split: "item price",
+          bags: [
+            {
+              id: 21,
+              name: "Shantawene",
+              roaster: "Flower Child",
+              roaster_id: 4,
+              amount_g: 227,
+              roast_date: "2026-01-26",
+              item_cents: 2400,
+              order_id: 4,
+              cost_cents: 2900,
+              cost_per_100g_cents: 1278,
+            },
+            {
+              id: 22,
+              name: "Sample",
+              roaster: null,
+              roaster_id: null,
+              amount_g: 100,
+              roast_date: "2026-01-26",
+              item_cents: null,
+              order_id: 4,
+              cost_cents: 0,
+              cost_per_100g_cents: 0,
+            },
+          ],
+        }),
+        sellers: ["Flower Child"],
+        today: "2026-02-08",
+      },
+    });
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const firstCoffeeCell = within(rows[0]).getAllByRole("cell")[0];
+    const firstMeta = firstCoffeeCell.querySelector("span.sm\\:hidden");
+    expect(firstMeta).not.toBeNull();
+    expect(firstMeta?.textContent?.trim()).toBe("227g / $24.00");
+    expect(firstMeta?.textContent).not.toContain("·");
+
+    const secondCoffeeCell = within(rows[1]).getAllByRole("cell")[0];
+    expect(secondCoffeeCell.querySelectorAll("span")).toHaveLength(1);
+    const secondMeta = secondCoffeeCell.querySelector("span.sm\\:hidden");
+    expect(secondMeta?.textContent?.trim()).toBe("100g / $0.00");
+  });
+
+  it("formats mobile item price with zero-decimal currencies", () => {
+    render(OrderPage, {
+      props: {
+        order: makeOrder({
+          split: "item price",
+          bags: [
+            {
+              id: 31,
+              name: "Ethiopia",
+              roaster: "Glitch",
+              roaster_id: 12,
+              amount_g: 100,
+              roast_date: "2026-10-20",
+              item_cents: 2800,
+              order_id: 71,
+              cost_cents: 4600,
+              cost_per_100g_cents: 4600,
+            },
+          ],
+        }),
+        sellers: ["Glitch"],
+        today: "2026-10-25",
+        currency: "JPY",
+      },
+    });
+
+    const row = within(screen.getByRole("table")).getAllByRole("row")[1];
+    const meta = within(row).getAllByRole("cell")[0].querySelector("span.sm\\:hidden");
+    expect(meta?.textContent?.trim()).toBe("100g / ¥2,800");
+  });
 });
