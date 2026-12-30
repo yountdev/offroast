@@ -778,14 +778,29 @@ it("allows the sticky action bar and discard confirmation buttons to wrap on nar
     expect(btn.className).not.toContain("whitespace-nowrap");
   }
 
-  // Trigger discard confirmation and verify its buttons also wrap without whitespace-nowrap
+  // Trigger discard confirmation and verify its buttons are grouped in a non-wrapping row without whitespace-nowrap
   await user.type(screen.getByLabelText("Name"), "Gesha");
   await user.click(cancelBtn);
-  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+  const prompt = screen.getByText("Discard unsaved changes?");
   const discardBtn = screen.getByRole("button", { name: "Discard" });
   const keepEditingBtn = screen.getByRole("button", { name: "Keep editing" });
+  const buttonGroup = discardBtn.parentElement!;
+  expect(keepEditingBtn.parentElement).toBe(buttonGroup);
+  expect(buttonGroup).not.toBe(prompt.parentElement);
+  expect(buttonGroup.parentElement).toBe(prompt.parentElement);
+  expect(buttonGroup.className).toContain("flex-nowrap");
+  expect(prompt.parentElement!.className).toContain("max-sm:flex-col");
+  expect(prompt.parentElement!.className).toContain("max-sm:items-stretch");
+  expect(discardBtn.className).toContain("max-sm:flex-1");
+  expect(keepEditingBtn.className).toContain("max-sm:flex-1");
   expect(discardBtn.className).not.toContain("whitespace-nowrap");
   expect(keepEditingBtn.className).not.toContain("whitespace-nowrap");
+
+  // Keep editing receives focus and Escape dismisses confirmation back to Cancel
+  expect(document.activeElement).toBe(keepEditingBtn);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
 });
 
 it("does not recreate IntersectionObserver across keystrokes when section keys stay stable", async () => {
