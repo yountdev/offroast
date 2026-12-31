@@ -95,41 +95,75 @@ async function networkFirstNavigation(request, pathname) {
   }
 }
 
+const WARM_CONCURRENCY = 6;
+const inFlightWarm = new Map();
+
+function runOnceInFlight(key, task) {
+  const existing = inFlightWarm.get(key);
+  if (existing) return existing;
+  const promise = Promise.resolve()
+    .then(task)
+    .finally(() => {
+      inFlightWarm.delete(key);
+    });
+  inFlightWarm.set(key, promise);
+  return promise;
+}
+
 async function warmDemoCaches(urls) {
   const [demoCache, staticCache] = await Promise.all([caches.open(DEMO_CACHE), caches.open(STATIC_CACHE)]);
 
   if (!(await demoCache.match(DEMO_URL))) {
-    try {
-      const demoResponse = await fetch(DEMO_URL, { credentials: "same-origin" });
-      if (isCacheableResponse(demoResponse)) {
-        await demoCache.put(DEMO_URL, demoResponse.clone());
+    await runOnceInFlight(DEMO_URL, async () => {
+      if (await demoCache.match(DEMO_URL)) return;
+      try {
+        const demoResponse = await fetch(DEMO_URL, { credentials: "same-origin" });
+        if (isCacheableResponse(demoResponse)) {
+          await demoCache.put(DEMO_URL, demoResponse.clone());
+        }
+      } catch {
+        // Ignore offline or transient errors while warming the demo shell.
       }
-    } catch {
-      // Ignore offline or transient errors while warming the demo shell.
-    }
+    });
   }
 
   if (!Array.isArray(urls)) return;
+  const targets = [];
+  const seen = new Set();
+  for (const rawUrl of urls) {
+    if (typeof rawUrl !== "string") continue;
+    let parsed;
+    try {
+      parsed = new URL(rawUrl, self.location.origin);
+    } catch {
+      continue;
+    }
+    if (parsed.origin !== self.location.origin) continue;
+    if (isExcludedPath(parsed.pathname) || !isCacheFirstAsset(parsed.pathname)) continue;
+    const target = `${parsed.pathname}${parsed.search}`;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    targets.push(target);
+  }
+
+  let cursor = 0;
+  const workerCount = Math.min(WARM_CONCURRENCY, targets.length);
   await Promise.all(
-    urls.map(async (rawUrl) => {
-      if (typeof rawUrl !== "string") return;
-      let parsed;
-      try {
-        parsed = new URL(rawUrl, self.location.origin);
-      } catch {
-        return;
-      }
-      if (parsed.origin !== self.location.origin) return;
-      if (isExcludedPath(parsed.pathname) || !isCacheFirstAsset(parsed.pathname)) return;
-      const target = `${parsed.pathname}${parsed.search}`;
-      if (await staticCache.match(target)) return;
-      try {
-        const response = await fetch(target, { credentials: "same-origin" });
-        if (isCacheableResponse(response)) {
-          await staticCache.put(target, response.clone());
-        }
-      } catch {
-        // Ignore individual asset failures during opportunistic warming.
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < targets.length) {
+        const target = targets[cursor++];
+        if (await staticCache.match(target)) continue;
+        await runOnceInFlight(target, async () => {
+          if (await staticCache.match(target)) return;
+          try {
+            const response = await fetch(target, { credentials: "same-origin" });
+            if (isCacheableResponse(response)) {
+              await staticCache.put(target, response.clone());
+            }
+          } catch {
+            // Ignore individual asset failures during opportunistic warming.
+          }
+        });
       }
     }),
   );
@@ -173,6 +207,14 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "WARM_DEMO") {
-    event.waitUntil(warmDemoCaches(event.data.urls));
+    const source = event.source;
+    const id = event.data.id ?? null;
+    event.waitUntil(
+      warmDemoCaches(event.data.urls).then(() => {
+        if (source && typeof source.postMessage === "function") {
+          source.postMessage({ type: "DEMO_WARMED", id });
+        }
+      }),
+    );
   }
 });
