@@ -7,7 +7,7 @@ Steps for containing a security incident or data exposure on Off Roast. Keep acc
 Maintenance mode shows a plain maintenance page and stops scheduled jobs (including backups, purges and reminders) so a bad state is never dumped over good backups.
 
 - **Fastest (works even if deploys or D1 are broken):** in the Cloudflare dashboard, open both **Workers & Pages > offroast** and **offroast-backup > Settings > Variables and Secrets**, set `MAINTENANCE` to `1`, and deploy. Then merge the same change in git. The next Deploy run probably needs `-f force=true`, because the dashboard was used.
-- **Via git:** set `MAINTENANCE: text("1")` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`, merge, then run `gh workflow run deploy.yml --ref main` and approve the deploy.
+- **Via git:** set `MAINTENANCE: text("1")` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts`, then merge to `main` (which deploys automatically).
 
 ## 2. Sign everyone out
 
