@@ -16,7 +16,7 @@ export default defineConfig({
   testDir: "test/e2e",
   testMatch: "**/*.spec.ts",
   fullyParallel: false,
-  workers: 1,
+  workers: 2,
   retries: process.env.CI ? 1 : 0,
   timeout: 30_000,
   expect: {
@@ -30,11 +30,35 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
-    viewport: { width: 1280, height: 800 },
     timezoneId: HOME_TIME_ZONE,
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
       args: ["--no-sandbox"],
     },
   },
+  projects: [
+    {
+      name: "desktop",
+      testIgnore: ["**/mobile-nav.spec.ts"],
+      use: {
+        viewport: { width: 1280, height: 800 },
+      },
+    },
+    {
+      name: "mobile",
+      testMatch: [
+        "**/mobile-nav.spec.ts",
+        "**/bags.spec.ts",
+        "**/history.spec.ts",
+        "**/orders.spec.ts",
+        "**/auth-email.spec.ts",
+        "**/mobile-sheets.spec.ts",
+      ],
+      use: {
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+  ],
 });
