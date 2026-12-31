@@ -72,25 +72,28 @@ async function offlineFallback() {
   });
 }
 
-async function networkFirstNavigation(request, pathname) {
-  if (isDemoPath(pathname)) {
-    const demoCache = await caches.open(DEMO_CACHE);
-    try {
-      const response = await fetch(request);
-      if (isCacheableResponse(response)) {
-        await demoCache.put(DEMO_URL, response.clone());
+async function networkFirstNavigation(request, pathname, event) {
+  const demo = isDemoPath(pathname);
+  try {
+    const preloaded = event?.preloadResponse ? await event.preloadResponse : undefined;
+    const response = preloaded ?? (await fetch(request));
+    if (demo && isCacheableResponse(response)) {
+      const copy = response.clone();
+      const cacheWrite = caches
+        .open(DEMO_CACHE)
+        .then((demoCache) => demoCache.put(DEMO_URL, copy))
+        .catch(() => {});
+      if (typeof event?.waitUntil === "function") {
+        event.waitUntil(cacheWrite);
       }
-      return response;
-    } catch {
+    }
+    return response;
+  } catch {
+    if (demo) {
+      const demoCache = await caches.open(DEMO_CACHE);
       const cachedDemo = await demoCache.match(DEMO_URL);
       if (cachedDemo) return cachedDemo;
-      return offlineFallback();
     }
-  }
-
-  try {
-    return await fetch(request);
-  } catch {
     return offlineFallback();
   }
 }
@@ -146,10 +149,12 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((key) => !CACHE_NAMES.has(key)).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
+    Promise.all([
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((key) => !CACHE_NAMES.has(key)).map((key) => caches.delete(key)))),
+      self.registration?.navigationPreload?.enable(),
+    ]).then(() => self.clients.claim()),
   );
 });
 
@@ -162,7 +167,7 @@ self.addEventListener("fetch", (event) => {
   if (isExcludedPath(url.pathname)) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request, url.pathname));
+    event.respondWith(networkFirstNavigation(request, url.pathname, event));
     return;
   }
 

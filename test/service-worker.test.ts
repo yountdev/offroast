@@ -9,7 +9,16 @@ const HEADERS_FILE = readFileSync(new URL("../public/_headers", import.meta.url)
 
 type Listener = (event: Record<string, unknown>) => void;
 
-function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+interface SwHarnessOptions {
+  navigationPreload?: boolean;
+  onCacheOpen?: (name: string) => Promise<void> | void;
+  onCachePut?: (name: string, key: string) => Promise<void> | void;
+}
+
+function createSwHarness(
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  options: SwHarnessOptions = {},
+) {
   const store = new Map<string, Map<string, Response>>();
   const normalizeKey = (req: RequestInfo | URL) => {
     const raw = typeof req === "string" ? req : req instanceof URL ? req.href : req.url;
@@ -19,6 +28,7 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
 
   const caches = {
     async open(name: string) {
+      await options.onCacheOpen?.(name);
       let bucket = store.get(name);
       if (!bucket) {
         bucket = new Map();
@@ -36,7 +46,9 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
           return bucket.get(normalizeKey(req))?.clone();
         },
         async put(req: RequestInfo | URL, res: Response) {
-          bucket.set(normalizeKey(req), res.clone());
+          const key = normalizeKey(req);
+          await options.onCachePut?.(name, key);
+          bucket.set(key, res.clone());
         },
       };
     },
@@ -51,6 +63,8 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
   const listeners = new Map<string, Listener[]>();
   const skipWaiting = vi.fn().mockResolvedValue(undefined);
   const claim = vi.fn().mockResolvedValue(undefined);
+  const navigationPreloadEnable = vi.fn().mockResolvedValue(undefined);
+  const hasNavigationPreload = options.navigationPreload ?? true;
 
   const selfObj: Record<string, unknown> = {
     location: new URL("https://offroast.app/sw.js"),
@@ -62,6 +76,7 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
     Request,
     skipWaiting,
     clients: { claim },
+    registration: hasNavigationPreload ? { navigationPreload: { enable: navigationPreloadEnable } } : {},
     addEventListener(type: string, fn: Listener) {
       const list = listeners.get(type) ?? [];
       list.push(fn);
@@ -80,25 +95,45 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
     await Promise.all(waits);
   }
 
-  async function dispatchFetch(
+  function startFetch(
     url: string,
-    opts: { method?: string; mode?: RequestMode } = {},
-  ): Promise<Response | undefined> {
+    opts: { method?: string; mode?: RequestMode; preloadResponse?: Promise<Response | undefined> } = {},
+  ): { response: Promise<Response | undefined>; waitUntilDone: () => Promise<void> } {
     const request = {
       url,
       method: opts.method ?? "GET",
       mode: opts.mode ?? "cors",
     };
     let responded: Promise<Response> | undefined;
+    const waits: Promise<unknown>[] = [];
     for (const fn of listeners.get("fetch") ?? []) {
       fn({
         request,
+        preloadResponse: opts.preloadResponse,
         respondWith(p: Promise<Response> | Response) {
           responded = Promise.resolve(p);
         },
+        waitUntil(p: Promise<unknown>) {
+          waits.push(p);
+        },
       });
     }
-    return responded ? await responded : undefined;
+    return {
+      response: responded ?? Promise.resolve(undefined),
+      waitUntilDone: async () => {
+        await Promise.all(waits);
+      },
+    };
+  }
+
+  async function dispatchFetch(
+    url: string,
+    opts: { method?: string; mode?: RequestMode; preloadResponse?: Promise<Response | undefined> } = {},
+  ): Promise<Response | undefined> {
+    const { response, waitUntilDone } = startFetch(url, opts);
+    const res = await response;
+    await waitUntilDone();
+    return res;
   }
 
   async function dispatchMessage(data: unknown) {
@@ -109,7 +144,17 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
     await Promise.all(waits);
   }
 
-  return { store, selfObj, skipWaiting, claim, dispatchLifecycle, dispatchFetch, dispatchMessage };
+  return {
+    store,
+    selfObj,
+    skipWaiting,
+    claim,
+    navigationPreloadEnable,
+    dispatchLifecycle,
+    dispatchFetch,
+    startFetch,
+    dispatchMessage,
+  };
 }
 
 describe("public/sw.js", () => {
@@ -304,6 +349,167 @@ describe("public/sw.js", () => {
     const cachedRootHtml = await cachedRoot?.text();
     expect(cachedRootHtml).toContain('<html data-demo-cached lang="en">');
     expect(cachedRootHtml).not.toMatch(/<script\b/i);
+  });
+
+  it("enables navigationPreload on activate when supported and activates cleanly when absent", async () => {
+    const supported = createSwHarness(async () => new Response("ok", { status: 200 }), {
+      navigationPreload: true,
+    });
+    await supported.dispatchLifecycle("activate");
+    expect(supported.navigationPreloadEnable).toHaveBeenCalledOnce();
+    expect(supported.claim).toHaveBeenCalledOnce();
+
+    const unsupported = createSwHarness(async () => new Response("ok", { status: 200 }), {
+      navigationPreload: false,
+    });
+    await unsupported.dispatchLifecycle("activate");
+    expect(unsupported.navigationPreloadEnable).not.toHaveBeenCalled();
+    expect(unsupported.claim).toHaveBeenCalledOnce();
+  });
+
+  it("consumes resolved event.preloadResponse without calling fetch and falls back to fetch when undefined", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return new Response(`fetched:${url}`, {
+        status: 200,
+        headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+      });
+    });
+    const harness = createSwHarness(fetchSpy);
+    await harness.dispatchLifecycle("install");
+    fetchSpy.mockClear();
+
+    const preloadedRes = await harness.dispatchFetch("https://offroast.app/", {
+      mode: "navigate",
+      preloadResponse: Promise.resolve(
+        new Response("PRELOADED_HTML", {
+          status: 200,
+          headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+        }),
+      ),
+    });
+    expect(await preloadedRes?.text()).toBe("PRELOADED_HTML");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const fallbackUndefined = await harness.dispatchFetch("https://offroast.app/help", {
+      mode: "navigate",
+      preloadResponse: Promise.resolve(undefined),
+    });
+    expect(await fallbackUndefined?.text()).toBe("fetched:https://offroast.app/help");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const fallbackAbsent = await harness.dispatchFetch("https://offroast.app/help", {
+      mode: "navigate",
+    });
+    expect(await fallbackAbsent?.text()).toBe("fetched:https://offroast.app/help");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles rejected event.preloadResponse with offline fallback or cached /demo without a redundant fetch", async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/offline.html") || url.includes("/brand/")) {
+        return new Response("OFFLINE_FALLBACK", { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      return new Response("DEMO_SHELL_HTML", { status: 200, headers: { "Content-Type": "text/html" } });
+    });
+    const harness = createSwHarness(fetchSpy);
+    await harness.dispatchLifecycle("install");
+    fetchSpy.mockClear();
+
+    const rejectedRoot = await harness.dispatchFetch("https://offroast.app/", {
+      mode: "navigate",
+      preloadResponse: Promise.reject(new TypeError("Failed to fetch")),
+    });
+    expect(await rejectedRoot?.text()).toBe("OFFLINE_FALLBACK");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const rejectedUncachedDemo = await harness.dispatchFetch("https://offroast.app/demo", {
+      mode: "navigate",
+      preloadResponse: Promise.reject(new TypeError("Failed to fetch")),
+    });
+    expect(await rejectedUncachedDemo?.text()).toBe("OFFLINE_FALLBACK");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Seed /demo cache, then verify rejected preloadResponse serves cached /demo without calling fetch.
+    await harness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    fetchSpy.mockClear();
+
+    const rejectedCachedDemo = await harness.dispatchFetch("https://offroast.app/demo", {
+      mode: "navigate",
+      preloadResponse: Promise.reject(new TypeError("Failed to fetch")),
+    });
+    expect(await rejectedCachedDemo?.text()).toBe("DEMO_SHELL_HTML");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("returns /demo HTML before CacheStorage open or put resolves and persists via event.waitUntil", async () => {
+    let releaseOpen!: () => void;
+    let releasePut!: () => void;
+    const openGate = new Promise<void>((resolve) => {
+      releaseOpen = resolve;
+    });
+    const putGate = new Promise<void>((resolve) => {
+      releasePut = resolve;
+    });
+    let demoOpenCount = 0;
+
+    let releasePreload!: (res: Response) => void;
+    const preloadPromise = new Promise<Response>((resolve) => {
+      releasePreload = resolve;
+    });
+
+    const fetchSpy = vi.fn(async () => new Response("SHOULD_NOT_FETCH", { status: 200 }));
+    const harness = createSwHarness(fetchSpy, {
+      onCacheOpen: async (name) => {
+        if (name === "offroast-demo-v1") {
+          demoOpenCount++;
+          await openGate;
+        }
+      },
+      onCachePut: async (name) => {
+        if (name === "offroast-demo-v1") {
+          await putGate;
+        }
+      },
+    });
+
+    const { response, waitUntilDone } = harness.startFetch("https://offroast.app/demo", {
+      mode: "navigate",
+      preloadResponse: preloadPromise,
+    });
+
+    // DEMO_CACHE must not be opened before the network/preload response arrives.
+    await Promise.resolve();
+    expect(demoOpenCount).toBe(0);
+
+    releasePreload(new Response("DEMO_PRELOADED_HTML", { status: 200, headers: { "Content-Type": "text/html" } }));
+
+    // Navigation response must resolve while caches.open and demoCache.put are still pending.
+    const res = await response;
+    expect(await res?.text()).toBe("DEMO_PRELOADED_HTML");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(demoOpenCount).toBe(1);
+    expect(harness.store.get("offroast-demo-v1")?.has("/demo")).toBeFalsy();
+
+    // Unblock background cache write and confirm waitUntil completes persistence.
+    releaseOpen();
+    releasePut();
+    await waitUntilDone();
+    expect(await harness.store.get("offroast-demo-v1")?.get("/demo")?.text()).toBe("DEMO_PRELOADED_HTML");
+
+    // Non-cacheable /demo responses must not open DEMO_CACHE.
+    const noStoreRes = await harness.dispatchFetch("https://offroast.app/demo", {
+      mode: "navigate",
+      preloadResponse: Promise.resolve(
+        new Response("PRIVATE_DEMO", {
+          status: 200,
+          headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" },
+        }),
+      ),
+    });
+    expect(await noStoreRes?.text()).toBe("PRIVATE_DEMO");
+    expect(demoOpenCount).toBe(1);
   });
 });
 
