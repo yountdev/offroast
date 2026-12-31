@@ -1004,10 +1004,11 @@ describe("options", () => {
     });
     const rechecked = await listOptions(tracedFull, OWNER_ID);
     expect(rechecked).toEqual(full);
-    expect(fullQueries).toHaveLength(4);
+    expect(fullQueries).toHaveLength(5);
     expect(
       fullQueries.filter((sql) => /\bSELECT\s+producer,\s*farm,\s*region\b[\s\S]*\bFROM bags\b/i.test(sql)),
     ).toHaveLength(1);
+    expect(fullQueries.filter((sql) => /\bGROUP BY amount_g\b/i.test(sql))).toHaveLength(1);
     expect(bag.id).toBeGreaterThan(0);
   });
 
