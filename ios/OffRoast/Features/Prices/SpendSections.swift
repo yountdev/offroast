@@ -1,106 +1,164 @@
 import Charts
+import Foundation
 import SwiftUI
+
+/// Tracks loading, retry, and error classification for `SpendSections`.
+nonisolated struct SpendLoadState: Equatable, Sendable {
+    enum Failure: Equatable, Sendable {
+        case unavailable
+        case recoverable(String)
+    }
+
+    private(set) var isLoading = false
+    private(set) var loadError: String?
+    private var unavailableAtReload: Int?
+    private(set) var generation = 0
+
+    static func classify(_ error: APIError) -> Failure {
+        if case .server(status: 404, _, _) = error {
+            return .unavailable
+        }
+        return .recoverable(error.localizedDescription)
+    }
+
+    func isUnavailable(for reload: Int) -> Bool {
+        unavailableAtReload == reload
+    }
+
+    @discardableResult
+    mutating func beginLoad() -> Int {
+        generation += 1
+        isLoading = true
+        loadError = nil
+        unavailableAtReload = nil
+        return generation
+    }
+
+    mutating func recordSuccess(token: Int) {
+        guard token == generation else { return }
+        isLoading = false
+        loadError = nil
+        unavailableAtReload = nil
+    }
+
+    mutating func recordFailure(_ error: APIError, reload: Int, token: Int) {
+        guard token == generation else { return }
+        isLoading = false
+        switch Self.classify(error) {
+        case .unavailable:
+            unavailableAtReload = reload
+            loadError = nil
+        case .recoverable(let message):
+            unavailableAtReload = nil
+            loadError = message
+        }
+    }
+
+    mutating func cancelLoad(token: Int) {
+        guard token == generation else { return }
+        isLoading = false
+    }
+}
 
 /// Spending for a year, on Stats. Empty unless prices are tracked, or when the server can't report it.
 struct SpendSections: View {
-    var refreshID = 0
+    private struct LoadKey: Equatable {
+        let year: String?
+        let reload: Int
+        let retry: Int
+    }
+
+    var reload = 0
+
     @State private var selectedMonth: String?
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @State private var report: SpendReport?
     @State private var year: String?
-    @State private var error: String?
-    @State private var lastLoadedTrigger: LoadTrigger?
     @State private var expanded: Set<String> = []
-    @State private var isUnavailable = false
+    @State private var retryCount = 0
+    @State private var loadState = SpendLoadState()
+
+    private var loadKey: LoadKey {
+        LoadKey(year: year, reload: reload, retry: retryCount)
+    }
 
     private static let limit = 8
 
-    private struct LoadTrigger: Equatable {
-        let year: String?
-        let refreshID: Int
-    }
-
     var body: some View {
-        if store.tracksPrices, !isUnavailable {
-            if let report {
-                sections(report)
-            } else if let error {
-                Section {
-                    ContentUnavailableView {
-                        EmptyTitle("Couldn't Load Spending", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(error)
-                            .foregroundStyle(Color.inkMuted)
-                            .brandFont(.subheadline)
-                    } actions: {
-                        Button("Try Again") { self.error = nil }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                    .onChange(of: refreshID) { _, _ in
-                        self.error = nil
-                    }
-                }
-            } else {
-                Section {
+        if store.tracksPrices, !loadState.isUnavailable(for: reload) {
+            Section {
+                if let report {
+                    summaryRows(report)
+                } else if let loadError = loadState.loadError, !loadState.isLoading {
+                    Label(loadError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.inkMuted)
+                    Button("Try Again") { retry() }
+                } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .task(id: refreshID) { await load() }
                 }
+            } header: {
+                SectionTitle(report.map { Text("Spending in \($0.spend.year)") } ?? Text("Spending"))
+                    .task(id: loadKey) { await load() }
+            } footer: {
+                if report != nil, let loadError = loadState.loadError {
+                    SectionNote(error: loadError)
+                } else if let spend = report?.spend, spend.orders > 0, spend.pricedBags > 0 {
+                    SectionNote(spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
+                }
+            }
+
+            if let report {
+                breakdownSections(report.spend)
             }
         }
     }
 
-    @ViewBuilder private func sections(_ report: SpendReport) -> some View {
+    @ViewBuilder private func summaryRows(_ report: SpendReport) -> some View {
         let spend = report.spend
-        Section {
-            if report.years.count > 1 {
-                Picker("Year", selection: Binding(get: { spend.year }, set: {
-                    year = $0
-                    expanded = []
-                })) {
+        if report.years.count > 1 {
+            HStack {
+                Picker("Year", selection: yearSelection(for: report)) {
                     ForEach(report.years, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
-            }
-            if spend.orders == 0 {
-                Text("No orders in \(spend.year) yet. Add one in Settings, Prices, or choose an order when you add a bag.")
-                    .foregroundStyle(Color.inkMuted)
-            } else {
-                LabeledContent("Spent") {
-                    Text(whole(spend.total))
+                if loadState.isLoading {
+                    ProgressView()
+                        .accessibilityLabel("Loading")
                 }
-                LabeledContent("Orders") { Text(spend.orders, format: .number) }
-                if spend.pricedBags > 0 {
-                    LabeledContent("Average per 100g") { Text(Money.format(spend.per100, currency: store.currency)) }
-                }
-                if let best = spend.best {
-                    let row = LabeledContent("Best Value") {
-                        Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0, currency: store.currency))")
-                    }
-                    if let bag = store.bags.first(where: { $0.id == best.id }) {
-                        NavigationLink(value: bag) { row }
-                    } else {
-                        row
-                    }
-                }
-                if spend.months.count(where: { $0.cents > 0 }) >= 3 {
-                    chart(spend.months)
-                }
-            }
-        } header: {
-            let trigger = LoadTrigger(year: year, refreshID: refreshID)
-            SectionTitle(Text("Spending in \(spend.year)"))
-                .task(id: trigger) {
-                    guard lastLoadedTrigger != trigger else { return }
-                    await load()
-                }
-        } footer: {
-            if spend.orders > 0, spend.pricedBags > 0 {
-                SectionNote(spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
             }
         }
+        if loadState.loadError != nil, !loadState.isLoading {
+            Button("Try Again") { retry() }
+        }
+        if spend.orders == 0 {
+            Text("No orders in \(spend.year) yet. Add one in Settings, Prices, or choose an order when you add a bag.")
+                .foregroundStyle(Color.inkMuted)
+        } else {
+            LabeledContent("Spent") {
+                Text(whole(spend.total))
+            }
+            LabeledContent("Orders") { Text(spend.orders, format: .number) }
+            if spend.pricedBags > 0 {
+                LabeledContent("Average per 100g") { Text(Money.format(spend.per100, currency: store.currency)) }
+            }
+            if let best = spend.best {
+                let row = LabeledContent("Best Value") {
+                    Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0, currency: store.currency))")
+                }
+                if let bag = store.bags.first(where: { $0.id == best.id }) {
+                    NavigationLink(value: bag) { row }
+                } else {
+                    row
+                }
+            }
+            if spend.months.count(where: { $0.cents > 0 }) >= 3 {
+                chart(spend.months)
+            }
+        }
+    }
 
+    @ViewBuilder private func breakdownSections(_ spend: SpendReport.Spend) -> some View {
         if spend.orders > 0 {
             Section(titled: "By Seller") {
                 ForEach(expanded.contains("sellers") ? spend.sellers : Array(spend.sellers.prefix(Self.limit)), id: \.name) { seller in
@@ -127,6 +185,23 @@ struct SpendSections: View {
                 }
             }
         }
+    }
+
+    private func yearSelection(for report: SpendReport) -> Binding<String> {
+        Binding(
+            get: {
+                if let year, report.years.contains(year) { return year }
+                return report.spend.year
+            },
+            set: {
+                year = $0
+                expanded = []
+            }
+        )
+    }
+
+    private func retry() {
+        retryCount += 1
     }
 
     private func chart(_ months: [SpendReport.Spend.Month]) -> some View {
@@ -197,22 +272,24 @@ struct SpendSections: View {
     }
 
     private func load() async {
-        let trigger = LoadTrigger(year: year, refreshID: refreshID)
-        error = nil
+        let token = loadState.beginLoad()
         do throws(APIError) {
-            report = try await session.client.spend(year: year)
-            lastLoadedTrigger = trigger
-        } catch {
-            if error.isCancelled { return }
-            guard !Task.isCancelled else { return }
-            // An older server has no `/spend`; offline, what's already shown stays.
-            if report == nil {
-                if error.isNotFound {
-                    isUnavailable = true
-                } else {
-                    self.error = error.localizedDescription
-                }
+            let next = try await session.client.spend(year: year)
+            guard !Task.isCancelled else {
+                loadState.cancelLoad(token: token)
+                return
             }
+            if report?.spend.year != next.spend.year {
+                selectedMonth = nil
+            }
+            report = next
+            loadState.recordSuccess(token: token)
+        } catch {
+            if error.isCancelled || Task.isCancelled {
+                loadState.cancelLoad(token: token)
+                return
+            }
+            loadState.recordFailure(error, reload: reload, token: token)
             session.handle(error)
         }
     }
