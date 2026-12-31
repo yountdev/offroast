@@ -69,7 +69,7 @@ struct BagDetailView: View {
         .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
         .toolbar {

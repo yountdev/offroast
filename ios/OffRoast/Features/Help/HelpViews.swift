@@ -96,7 +96,7 @@ struct HelpListView: View {
             }
         }
         .navigationTitle("Help")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -110,7 +110,7 @@ struct HelpPageView: View {
         } content: { document in
             HelpDocumentView(document: document, showsSummary: page == .privacy)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .modifier(HelpLinks())
     }
 }

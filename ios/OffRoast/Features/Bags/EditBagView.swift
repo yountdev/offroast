@@ -48,7 +48,7 @@ struct EditBagView: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle("Edit Bag")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {

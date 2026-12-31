@@ -81,7 +81,7 @@ struct ExportDataView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Export Data")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
         .sheet(item: $file) { file in

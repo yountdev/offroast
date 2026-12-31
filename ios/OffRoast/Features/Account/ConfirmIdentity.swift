@@ -106,7 +106,7 @@ private struct ConfirmIdentityView: View {
             }
             .warmBackground()
             .navigationTitle("Confirm It’s You")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) { dismiss() }

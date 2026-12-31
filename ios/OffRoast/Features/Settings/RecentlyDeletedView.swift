@@ -49,7 +49,7 @@ struct RecentlyDeletedView: View {
         .animation(.default, value: bags)
         .inlineTitleSpacing()
         .navigationTitle("Recently Deleted")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
         .alert("Couldn't Restore Bag", isPresented: Binding(get: { error != nil && !bags.isEmpty }, set: { if !$0 { error = nil } })) {
