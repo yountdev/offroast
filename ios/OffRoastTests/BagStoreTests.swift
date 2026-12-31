@@ -1470,12 +1470,18 @@ private nonisolated final class TokenBox: @unchecked Sendable {
 }
 
 private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) async throws -> (status: Int, headers: [String: String], body: Data)
+    nonisolated struct RequestSnapshot: Sendable {
+        let url: URL?
+        let httpMethod: String?
+    }
+
+    typealias Handler = @Sendable (RequestSnapshot) async throws -> (status: Int, headers: [String: String], body: Data)
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: Handler?
-    nonisolated(unsafe) private static var seen: [URLRequest] = []
-    nonisolated(unsafe) private var loadTask: Task<Void, Never>?
+    nonisolated(unsafe) private static var seen: [RequestSnapshot] = []
+    private let taskLock = NSLock()
+    private var loadTask: Task<Void, Never>?
 
     static func install(_ handler: @escaping Handler) -> URLSession {
         lock.withLock {
@@ -1487,7 +1493,7 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
         return URLSession(configuration: configuration)
     }
 
-    static var requests: [URLRequest] {
+    static var requests: [RequestSnapshot] {
         lock.withLock { seen }
     }
 
@@ -1496,18 +1502,18 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        let snapshot = RequestSnapshot(url: request.url, httpMethod: request.httpMethod)
         let current = Self.lock.withLock { () -> Handler? in
-            Self.seen.append(request)
+            Self.seen.append(snapshot)
             return Self.handler
         }
-        guard let current, let url = request.url else {
+        guard let current, let url = snapshot.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
-        let request = self.request
-        loadTask = Task {
+        let task = Task {
             do {
-                let (status, headers, body) = try await current(request)
+                let (status, headers, body) = try await current(snapshot)
                 guard !Task.isCancelled else { return }
                 let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
                 self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -1518,10 +1524,15 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
                 self.client?.urlProtocol(self, didFailWithError: error)
             }
         }
+        taskLock.withLock { loadTask = task }
     }
 
     override func stopLoading() {
-        loadTask?.cancel()
-        loadTask = nil
+        let task = taskLock.withLock { () -> Task<Void, Never>? in
+            let running = loadTask
+            loadTask = nil
+            return running
+        }
+        task?.cancel()
     }
 }
