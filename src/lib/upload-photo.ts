@@ -1,4 +1,7 @@
+import type { Attachment } from "svelte/attachments";
 import { NETWORK_ERROR, demo, upload } from "./client";
+import { shrinkPhoto } from "./shrink-photo";
+import { showToast } from "./toast";
 
 const MAX_UPLOAD_ERROR_LENGTH = 200;
 const UPLOAD_FAILED = "Upload failed.";
@@ -43,4 +46,94 @@ export async function uploadBagPhoto(
   } catch {
     return { ok: false, error: NETWORK_ERROR };
   }
+}
+
+interface ObjectUrlOwner {
+  replace(blob: Blob): string;
+  revoke(): void;
+}
+
+export function createObjectUrlOwner(): ObjectUrlOwner {
+  let current: string | null = null;
+  const revoke = () => {
+    if (current) {
+      URL.revokeObjectURL(current);
+      current = null;
+    }
+  };
+  const replace = (blob: Blob) => {
+    revoke();
+    current = URL.createObjectURL(blob);
+    return current;
+  };
+  return { replace, revoke };
+}
+
+interface BagPhotoUploadHandlerOptions {
+  getBagId: () => number | null;
+  objectUrl: ObjectUrlOwner;
+  setBusy: (busy: boolean) => void;
+  setError: (message: string) => void;
+  onUploaded: (result: { previewUrl: string; imageKey: string }) => void;
+}
+
+export function createBagPhotoUploadHandler(options: BagPhotoUploadHandlerOptions): (event: Event) => Promise<void> {
+  return async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const picked = input.files?.[0];
+    const bagId = options.getBagId();
+    if (!picked || bagId === null) return;
+    options.setBusy(true);
+    options.setError("");
+    try {
+      const file = await shrinkPhoto(picked);
+      const res = await uploadBagPhoto(bagId, file);
+      if (!res.ok) {
+        options.setError(res.error);
+        return;
+      }
+      const previewUrl = options.objectUrl.replace(file);
+      options.onUploaded({ previewUrl, imageKey: res.imageKey });
+      showToast("Photo uploaded.", { tone: "open" });
+    } catch {
+      options.setError(NETWORK_ERROR);
+    } finally {
+      options.setBusy(false);
+      input.value = "";
+    }
+  };
+}
+
+interface ImageWatcherOptions {
+  completeCheck: "sync" | "decode";
+  onStatus: (status: "loaded" | "failed", img: HTMLImageElement) => void;
+}
+
+export function createImageWatcher(options: ImageWatcherOptions): Attachment<HTMLImageElement> {
+  return (img) => {
+    let active = true;
+    const onLoad = () => {
+      options.onStatus("loaded", img);
+    };
+    const onError = () => {
+      options.onStatus("failed", img);
+    };
+    img.addEventListener("load", onLoad);
+    img.addEventListener("error", onError);
+    if (img.complete) {
+      if (img.naturalWidth > 0) {
+        onLoad();
+      } else if (options.completeCheck === "sync") {
+        onError();
+      } else {
+        // An image that failed before hydration never fires error again.
+        img.decode?.().catch(() => active && img.isConnected && onError());
+      }
+    }
+    return () => {
+      active = false;
+      img.removeEventListener("load", onLoad);
+      img.removeEventListener("error", onError);
+    };
+  };
 }

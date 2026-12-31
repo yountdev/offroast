@@ -4,9 +4,13 @@
   import { photoEdge } from "../lib/photo-edge";
   import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
   import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
-  import { shrinkPhoto } from "../lib/shrink-photo";
   import { showToast } from "../lib/toast";
-  import { PHOTO_ACCEPT, uploadBagPhoto } from "../lib/upload-photo";
+  import {
+    PHOTO_ACCEPT,
+    createBagPhotoUploadHandler,
+    createImageWatcher,
+    createObjectUrlOwner,
+  } from "../lib/upload-photo";
   import Icon from "../components/Icon.svelte";
   import LiveStatus from "../components/LiveStatus.svelte";
   import { daysBetween } from "../shared/dates";
@@ -22,7 +26,6 @@
   import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
   import { ROAST_LEVEL_LABEL } from "../shared/rest-window";
   import { formatMoney } from "../shared/cost";
-  import type { Attachment } from "svelte/attachments";
   import type { DetailData } from "./Detail";
   let { data }: { data: DetailData } = $props();
   const { bag, restConfig, today, imgSrc, price, currency, agtron, roastLevel, coffeeName, notes, timeZone } = $derived(data);
@@ -75,7 +78,7 @@
   let recoveryError = $state("");
   let recoveryDismissed = $state(false);
   let retryFailed = $state(false);
-  let ownedObjectUrl: string | null = null;
+  const objectUrl = createObjectUrlOwner();
   const recoveryBusy = $derived(recoveryAction !== null);
   const activeImgSrc = $derived(localImgSrc !== undefined ? localImgSrc : imgSrc);
   const showPhoto = $derived(Boolean(activeImgSrc && imgStatus !== "failed"));
@@ -91,14 +94,7 @@
     }
   });
 
-  function revokeOwnedUrl() {
-    if (ownedObjectUrl) {
-      URL.revokeObjectURL(ownedObjectUrl);
-      ownedObjectUrl = null;
-    }
-  }
-
-  onDestroy(revokeOwnedUrl);
+  onDestroy(objectUrl.revoke);
 
   let lastBagId = untrack(() => bag?.id ?? null);
   let lastPropImgSrc = untrack(() => imgSrc);
@@ -111,7 +107,7 @@
       lastBagId = nextBagId;
       lastPropImgSrc = nextPropImgSrc;
       lastScrapeError = nextScrapeError;
-      revokeOwnedUrl();
+      objectUrl.revoke();
       localImgSrc = undefined;
       imgStatus = "loading";
       edge = null;
@@ -121,20 +117,13 @@
     }
   });
 
-  const watchImage: Attachment<HTMLImageElement> = (img) => {
-    const sync = () => {
-      if (!img.complete) return;
-      imgStatus = img.naturalWidth > 0 ? "loaded" : "failed";
+  const watchImage = createImageWatcher({
+    completeCheck: "sync",
+    onStatus(status, img) {
+      imgStatus = status;
       edge = photoEdge(img);
-    };
-    img.addEventListener("load", sync);
-    img.addEventListener("error", sync);
-    sync();
-    return () => {
-      img.removeEventListener("load", sync);
-      img.removeEventListener("error", sync);
-    };
-  };
+    },
+  });
 
   function focusInRecovery(allowBody = false): boolean {
     const active = document.activeElement;
@@ -156,7 +145,7 @@
         return;
       }
       shouldMoveFocus = focusInRecovery();
-      revokeOwnedUrl();
+      objectUrl.revoke();
       localImgSrc = bagImageSrc({ id: bag.id, image_key: res.data.image_key });
       imgStatus = "loading";
       edge = null;
@@ -215,41 +204,35 @@
   }
 
   async function uploadPhotoInline(event: Event) {
+    if (recoveryBusy) return;
     const input = event.currentTarget as HTMLInputElement;
-    const picked = input.files?.[0];
-    if (!picked || !bag || recoveryBusy) return;
-    recoveryAction = "upload";
-    recoveryError = "";
+    if (!input.files?.[0] || !bag) return;
     let shouldMoveFocus = false;
-    let failed = false;
-    try {
-      const file = await shrinkPhoto(picked);
-      const res = await uploadBagPhoto(bag.id, file);
-      if (!res.ok) {
-        recoveryError = res.error;
-        failed = true;
-      } else {
+    let uploaded = false;
+    const run = createBagPhotoUploadHandler({
+      getBagId: () => bag?.id ?? null,
+      objectUrl,
+      setBusy: (busy) => {
+        recoveryAction = busy ? "upload" : null;
+      },
+      setError: (message) => {
+        recoveryError = message;
+      },
+      onUploaded: ({ previewUrl }) => {
         shouldMoveFocus = focusInRecovery(true);
-        revokeOwnedUrl();
-        ownedObjectUrl = URL.createObjectURL(file);
-        localImgSrc = ownedObjectUrl;
+        uploaded = true;
+        localImgSrc = previewUrl;
         imgStatus = "loading";
         edge = null;
-        showToast("Photo uploaded.", { tone: "open" });
-      }
-    } catch {
-      recoveryError = NETWORK_ERROR;
-      failed = true;
-    } finally {
-      recoveryAction = null;
-      input.value = "";
-    }
+      },
+    });
+    await run(event);
     if (shouldMoveFocus) {
       await restoreFocus(
         () => enlargePhotoBtn,
         () => firstFocusable(summaryEl) ?? summaryEl,
       );
-    } else if (failed && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (!uploaded && (!document.activeElement || document.activeElement === document.body)) {
       await focusAfterTick(input);
     }
   }
