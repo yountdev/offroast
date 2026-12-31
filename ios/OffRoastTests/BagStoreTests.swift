@@ -29,7 +29,7 @@ struct BagStoreTests {
     }
 
     private func makeSession(
-        token: String? = "tok",
+        token: String? = "tok-\(UUID().uuidString)",
         answering handler: @escaping BagStoreStubProtocol.Handler
     ) -> (session: SessionStore, box: TokenBox) {
         let box = TokenBox()
@@ -206,8 +206,9 @@ struct BagStoreTests {
     }
 
     @Test func cancelledTaskRefreshKeepsCachedBagsAndOnlineState() async throws {
+        let (seed, _, _) = makeStore()
+        seed.insert(try makeBag(id: 1, name: "Cached"))
         let (store, _, _) = makeStore()
-        store.insert(try makeBag(id: 1, name: "Cached"))
         let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: StubProtocol.session { _ in
             (200, [:], Data("[]".utf8))
         })

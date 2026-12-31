@@ -46,7 +46,7 @@ struct BagDetailView: View {
                         SectionNote("\(reason) You can also tap the photo box to add your own.")
                     }
                     .sheet(isPresented: $isShowingProductPhotos) {
-                        ProductPhotosView(bag: bag) { url in
+                        ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
                             try await store.setPhoto(from: url, for: bag.id, using: session.client)
                             photoError = nil
                         }

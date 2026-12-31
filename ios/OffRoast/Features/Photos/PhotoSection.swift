@@ -42,7 +42,7 @@ struct PhotoButton: View {
                     .ignoresSafeArea()
             }
             .sheet(isPresented: $isShowingProductPhotos) {
-                ProductPhotosView(bag: bag) { url in
+                ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
                     try await store.setPhoto(from: url, for: bag.id, using: session.client)
                     error = nil
                 }
