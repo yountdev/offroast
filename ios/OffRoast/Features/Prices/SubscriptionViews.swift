@@ -3,13 +3,18 @@ import SwiftUI
 /// One subscription: what it bills, its recent boxes, and pause, end or remove.
 struct SubscriptionDetailView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let id: Int
     @State private var sub: Subscription
+    @State private var showsAllBoxes = false
     @State private var isEditing = false
+    @State private var isConfirmingEnd = false
     @State private var isConfirmingRemove = false
     @State private var isBusy = false
     @State private var error: String?
+
+    private static let firstBoxes = 6
 
     init(id: Int, initial: Subscription) {
         self.id = id
@@ -17,6 +22,12 @@ struct SubscriptionDetailView: View {
     }
 
     private var boxes: [OrderSummary] { sub.boxes ?? [] }
+
+    private var sellers: [String] {
+        let orders = store.priceLists?.orders ?? []
+        let subscriptions = store.priceLists?.subscriptions ?? []
+        return OrderChoices(orders: orders, subscriptions: subscriptions + [sub], current: nil).sellers
+    }
 
     var body: some View {
         List {
@@ -34,8 +45,9 @@ struct SubscriptionDetailView: View {
                 }
 
                 if !boxes.isEmpty {
-                    Section(titled: "Boxes") {
-                        ForEach(boxes.prefix(6)) { box in
+                    let shown = showsAllBoxes ? boxes : Array(boxes.prefix(Self.firstBoxes))
+                    Section(titled: "Boxes", count: boxes.count) {
+                        ForEach(shown) { box in
                             NavigationLink {
                                 OrderView(id: box.id)
                             } label: {
@@ -47,13 +59,21 @@ struct SubscriptionDetailView: View {
                                 }
                             }
                         }
+                        if boxes.count > Self.firstBoxes {
+                            Button(showsAllBoxes ? "Show Fewer" : "Show All (\(boxes.count))") {
+                                withAnimation { showsAllBoxes.toggle() }
+                            }
+                        }
                     }
                 }
 
                 Section {
                     Button(sub.active ? "Pause" : "Resume") { change(SubscriptionBody(active: !sub.active)) }
                     if !sub.ended {
-                        Button("End Subscription") { change(SubscriptionBody(ended: true)) }
+                        Button("End Subscription") { isConfirmingEnd = true }
+                            .confirmationDialog("End \(sub.title)?", isPresented: $isConfirmingEnd, titleVisibility: .visible) {
+                                Button("End Subscription", role: .destructive) { change(SubscriptionBody(ended: true)) }
+                            }
                     }
                     // A subscription with boxes is ended instead, so they keep their history.
                     if boxes.isEmpty {
@@ -79,14 +99,23 @@ struct SubscriptionDetailView: View {
             Button("Edit") { isEditing = true }
         }
         .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
-            SubscriptionEditor(subscription: sub, sellers: [sub.seller])
+            SubscriptionEditor(subscription: sub, sellers: sellers)
         }
         .task { await load() }
     }
 
     private func load() async {
+        let generation = store.generation
         do throws(APIError) {
-            if let fresh = try await session.client.subscriptions().first(where: { $0.id == id }) { sub = fresh }
+            let subscriptions = try await session.client.subscriptions()
+            if let fresh = subscriptions.first(where: { $0.id == id }) { sub = fresh }
+            let orders: [OrderSummary]
+            if let cached = store.priceLists?.orders {
+                orders = cached
+            } else {
+                orders = try await session.client.orders()
+            }
+            if generation == store.generation { store.priceLists = (orders, subscriptions) }
         } catch {
             session.handle(error)
         }

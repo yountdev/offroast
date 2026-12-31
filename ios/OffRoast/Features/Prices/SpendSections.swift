@@ -8,7 +8,10 @@ struct SpendSections: View {
     @Environment(BagStore.self) private var store
     @State private var report: SpendReport?
     @State private var year: String?
+    @State private var expanded: Set<String> = []
     @State private var isUnavailable = false
+
+    private static let limit = 8
 
     var body: some View {
         if store.tracksPrices, !isUnavailable {
@@ -28,7 +31,10 @@ struct SpendSections: View {
         let spend = report.spend
         Section {
             if report.years.count > 1 {
-                Picker("Year", selection: Binding(get: { spend.year }, set: { year = $0 })) {
+                Picker("Year", selection: Binding(get: { spend.year }, set: {
+                    year = $0
+                    expanded = []
+                })) {
                     ForEach(report.years, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
             }
@@ -44,8 +50,13 @@ struct SpendSections: View {
                     LabeledContent("Average per 100g") { Text(Money.format(spend.per100)) }
                 }
                 if let best = spend.best {
-                    LabeledContent("Best Value") {
+                    let row = LabeledContent("Best Value") {
                         Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0))")
+                    }
+                    if let bag = store.bags.first(where: { $0.id == best.id }) {
+                        NavigationLink(value: bag) { row }
+                    } else {
+                        row
                     }
                 }
                 if spend.months.count(where: { $0.cents > 0 }) >= 3 {
@@ -63,14 +74,20 @@ struct SpendSections: View {
 
         if spend.orders > 0 {
             Section(titled: "By Seller") {
-                ForEach(spend.sellers.prefix(8), id: \.name) { seller in
+                ForEach(expanded.contains("sellers") ? spend.sellers : Array(spend.sellers.prefix(Self.limit)), id: \.name) { seller in
                     LabeledContent(seller.name) { Text(whole(seller.cents)) }
+                }
+                if spend.sellers.count > Self.limit {
+                    disclosure("sellers", more: spend.sellers.count - Self.limit)
                 }
             }
             if !spend.roasters.isEmpty {
                 Section(titled: "Cost per 100g by Roaster") {
-                    ForEach(spend.roasters.prefix(8), id: \.name) { roaster in
+                    ForEach(expanded.contains("roasters") ? spend.roasters : Array(spend.roasters.prefix(Self.limit)), id: \.name) { roaster in
                         LabeledContent(roaster.name) { Text(Money.format(roaster.per100)) }
+                    }
+                    if spend.roasters.count > Self.limit {
+                        disclosure("roasters", more: spend.roasters.count - Self.limit)
                     }
                 }
             }
@@ -126,6 +143,19 @@ struct SpendSections: View {
         } label: {
             Text(title)
             Text("\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax")
+        }
+    }
+
+    private func disclosure(_ key: String, more: Int) -> some View {
+        let label: LocalizedStringResource = expanded.contains(key) ? "Hide \(more) More" : "Show \(more) More"
+        return Button {
+            withAnimation {
+                if expanded.remove(key) == nil { expanded.insert(key) }
+            }
+        } label: {
+            Text(label)
+                .brandFont(.subheadline)
+                .frame(minHeight: 32)
         }
     }
 
