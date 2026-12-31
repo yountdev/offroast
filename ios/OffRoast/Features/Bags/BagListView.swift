@@ -402,7 +402,7 @@ struct UpNextRow: View {
         NavigationLink(value: bag) {
             HStack(alignment: .top, spacing: 12) {
                 if showsPhotos, !typeSize.isAccessibilitySize {
-                    BagPhoto(bag: bag, cornerRadius: 10)
+                    BagPhoto(bag: bag, cornerRadius: 10, targetSize: CGSize(width: thumbnail, height: thumbnail))
                         .frame(width: thumbnail, height: thumbnail)
                         .accessibilityHidden(true)
                 }
@@ -447,7 +447,7 @@ struct BagRow: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
             if showsPhotos {
-                BagPhoto(bag: bag, cornerRadius: 10)
+                BagPhoto(bag: bag, cornerRadius: 10, targetSize: CGSize(width: thumbnail, height: thumbnail))
                     .frame(width: thumbnail, height: thumbnail)
                     .accessibilityHidden(true)
             }
