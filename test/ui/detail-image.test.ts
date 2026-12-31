@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bag } from "../../src/lib/db/bags";
+import * as shrinkPhotoMod from "../../src/lib/shrink-photo";
 import type { DetailData } from "../../src/views/Detail";
 import Detail from "../../src/views/Detail.svelte";
 import { actions as rawActions } from "../helpers/astro-actions";
@@ -516,5 +517,114 @@ describe("Detail inline photo recovery bar", () => {
     });
     expect(dismissMock).toHaveBeenCalledTimes(1);
     expect(dismissMock).toHaveBeenCalledWith({ id: 1 });
+  });
+});
+
+describe("Detail inline photoless upload and shared validation", () => {
+  const photolessData = (bagOverrides: Partial<Bag> = {}): DetailData => ({
+    ...detailData(null),
+    bag: {
+      ...sampleBag,
+      product_url: null,
+      image_key: null,
+      image_scrape_error: null,
+      ...bagOverrides,
+    },
+  });
+
+  it("renders a compact Add photo strip for photoless bags and uploads inline without navigating to edit", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:detail-inline-1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ image_key: "users/1/images/bags/1-inline.jpg" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const { container, unmount } = render(Detail, { props: { data: photolessData() } });
+      const user = userEvent.setup();
+
+      const strip = container.querySelector("[data-photo-upload]");
+      expect(strip).not.toBeNull();
+      expect(strip?.closest("section.summary")).not.toBeNull();
+      expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+      expect(screen.getByText("No photo yet.")).toBeTruthy();
+      expect(screen.getByText("Add photo")).toBeTruthy();
+
+      const input = container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+      await user.upload(input, file);
+
+      await vi.waitFor(() => {
+        expect(container.querySelector("[data-photo-upload]")).toBeNull();
+      });
+      const img = container.querySelector<HTMLImageElement>("figure img");
+      expect(img?.getAttribute("src")).toBe("blob:detail-inline-1");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/bags/1/image",
+        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      );
+
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:detail-inline-1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("also shows the Add photo strip when a bag has a product_url but no scrape error (e.g. skipped scrape or demo import)", () => {
+    const { container } = render(Detail, {
+      props: { data: photolessData({ product_url: "https://roaster.example/coffee", image_scrape_error: null }) },
+    });
+
+    expect(container.querySelector("[data-photo-recovery]")).toBeNull();
+    expect(container.querySelector("[data-photo-upload]")).not.toBeNull();
+    expect(screen.getByText("Add photo")).toBeTruthy();
+  });
+
+  it("rejects unsupported file types and files over 5 MB before issuing a network request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const { container } = render(Detail, { props: { data: photolessData() } });
+      const input = container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+
+      const badType = new File(["not an image"], "notes.pdf", { type: "application/pdf" });
+      await fireEvent.change(input, { target: { files: [badType] } });
+      await vi.waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.gif", { type: "image/gif" });
+      await fireEvent.change(input, { target: { files: [oversized] } });
+      await vi.waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports local image preparation errors without falling back to NETWORK_ERROR", async () => {
+    vi.spyOn(shrinkPhotoMod, "shrinkPhoto").mockRejectedValueOnce(new Error("decode crash"));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const { container } = render(Detail, { props: { data: photolessData() } });
+      const input = container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "broken.jpg", { type: "image/jpeg" });
+      await fireEvent.change(input, { target: { files: [file] } });
+
+      await vi.waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
