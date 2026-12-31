@@ -218,6 +218,7 @@ struct OfflineNoticeSection: View {
             }
         }
     }
+
     /// Offline, how old the list is.
     private var notice: Text {
         guard let synced = store.lastSynced else { return Text("Offline") }

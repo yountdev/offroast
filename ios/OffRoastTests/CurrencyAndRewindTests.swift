@@ -103,19 +103,19 @@ struct RewindLockTests {
         func lock(_ roasted: String?) throws -> RewindLock? {
             RewindLock(bags: [try bag(roasted: roasted)], today: today)
         }
-        let unlocked = try #require(lock("2026-02-28"))
+        let unlocked = try #require(try lock("2026-02-28"))
         #expect(unlocked.daysRemaining == 0)
         #expect(!unlocked.isLocked)
 
-        let oneDayLeft = try #require(lock("2026-03-01"))
+        let oneDayLeft = try #require(try lock("2026-03-01"))
         #expect(oneDayLeft.daysRemaining == 1)
         #expect(oneDayLeft.isLocked)
 
-        let fresh = try #require(lock("2026-03-31"))
+        let fresh = try #require(try lock("2026-03-31"))
         #expect(fresh.daysRemaining == 31)
         #expect(fresh.isLocked)
 
-        let undated = try #require(lock(nil))
+        let undated = try #require(try lock(nil))
         #expect(undated.daysRemaining == nil)
         #expect(undated.isLocked)
 
