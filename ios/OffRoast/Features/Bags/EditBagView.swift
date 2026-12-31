@@ -26,7 +26,7 @@ struct EditBagView: View {
     }
 
     private var hasEdits: Bool { !edit.patch(from: original).isEmpty || order != originalOrder }
-    private var canSave: Bool { hasEdits && edit.isIdentifiable && edit.problem == nil && (order == originalOrder || order.problem == nil) && !isSaving }
+    private var canSave: Bool { hasEdits && edit.isIdentifiable && edit.problem == nil && (order == originalOrder || order.problem(currency: store.currency) == nil) && !isSaving }
 
     var body: some View {
         NavigationStack {
@@ -81,7 +81,8 @@ struct EditBagView: View {
                 let patch = edit.patch(from: original)
                 if !patch.isEmpty { store.replace(try await session.client.update(bag.id, patch)) }
                 if order != originalOrder {
-                    store.replace(try await session.client.setOrder(order.choice, itemCents: order.itemCents, bag: bag.id))
+                    let currency = store.currency
+                    store.replace(try await session.client.setOrder(order.choice(currency: currency), itemCents: order.itemCents(currency: currency), bag: bag.id))
                 }
                 dismiss()
             } catch {

@@ -5,7 +5,7 @@ struct PricesView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     /// The switch as last tapped or loaded here; until then, the synced setting.
-    @State private var currency = Money.currency
+    @State private var chosenCurrency: String?
     @State private var chosen: Bool?
     @State private var error: String?
     @State private var query = ""
@@ -19,6 +19,7 @@ struct PricesView: View {
     private static let firstOrders = 12
 
     private var tracking: Bool? { chosen ?? store.stats?.settings.priceTracking }
+    private var currency: String { chosenCurrency ?? store.currency }
     private var orders: [OrderSummary] { store.priceLists?.orders ?? [] }
     private var subscriptions: [Subscription] { store.priceLists?.subscriptions ?? [] }
 
@@ -41,10 +42,10 @@ struct PricesView: View {
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $isAddingSubscription, onDismiss: reload) {
-            SubscriptionEditor(subscription: nil, sellers: sellers)
+            SubscriptionEditor(subscription: nil, sellers: sellers, currency: store.currency)
         }
         .sheet(isPresented: $isAddingOrder, onDismiss: reload) {
-            OrderEditor(order: nil, sellers: sellers) { newOrder = $0 }
+            OrderEditor(order: nil, sellers: sellers, currency: store.currency) { newOrder = $0 }
         }
         .navigationDestination(item: $newOrder) { OrderView(id: $0) }
     }
@@ -87,7 +88,7 @@ struct PricesView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sub.title).brandFont(.body, weight: .semibold)
-                        Text(sub.billing)
+                        Text(sub.billing(currency: store.currency))
                             .brandFont(.footnote)
                             .foregroundStyle(Color.inkMuted)
                         if !sub.active {
@@ -167,8 +168,7 @@ struct PricesView: View {
             let settings = try await session.client.settings()
             store.settingsChanged(settings)
             chosen = settings.priceTracking == true
-            currency = settings.currency ?? "USD"
-            Money.currency = currency
+            chosenCurrency = nil
             if settings.priceTracking == true {
                 let orders = try await session.client.orders()
                 let subscriptions = try await session.client.subscriptions()
@@ -183,19 +183,18 @@ struct PricesView: View {
     }
 
     private func setCurrency(_ code: String) {
-        let previous = currency
-        currency = code
+        let previous = chosenCurrency
+        chosenCurrency = code
         error = nil
         Task {
             do throws(APIError) {
                 var change = AccountSettingsChange()
                 change.currency = code
                 store.settingsChanged(try await session.client.updateSettings(change))
-                // `settingsChanged` does nothing before the first totals arrive.
-                Money.currency = code
+                chosenCurrency = nil
                 await load()
             } catch {
-                currency = previous
+                chosenCurrency = previous
                 self.error = error.localizedDescription
                 session.handle(error)
             }
