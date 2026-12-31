@@ -671,26 +671,29 @@ describe("Detail inline photo recovery bar", () => {
     }
   });
 
-  it("moves focus to the summary fallback on local and persisted dismiss", async () => {
+  it("moves focus to the next focusable control in summary on local and persisted dismiss", async () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
     const user = userEvent.setup();
 
-    // 1. Local dismiss with no remaining focusable child falls back to section.summary.
+    // 1. Local dismiss moves focus to the inline Add photo input rendered in place of the recovery bar.
     const localWithDate = render(Detail, {
       props: { data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null }, "/images/bag.jpg") },
     });
-    const summary1 = localWithDate.container.querySelector<HTMLElement>("section.summary")!;
     const dismiss1 = screen.getByRole("button", { name: "Dismiss" });
     dismiss1.focus();
     await user.click(dismiss1);
     await vi.waitFor(() => {
       expect(localWithDate.container.querySelector("[data-photo-recovery]")).toBeNull();
-      expect(document.activeElement).toBe(summary1);
+      const addPhotoInput = localWithDate.container.querySelector<HTMLInputElement>(
+        '[data-photo-upload] input[type="file"]',
+      );
+      expect(addPhotoInput).not.toBeNull();
+      expect(document.activeElement).toBe(addPhotoInput);
     });
     localWithDate.unmount();
 
-    // 2. Local dismiss with a focusable child in summary moves focus to that first focusable child.
+    // 2. Local dismiss with an earlier focusable child in summary moves focus to that first focusable child.
     const localNoDate = render(Detail, {
       props: {
         data: recoveryData({ image_key: "bags/1.jpg", image_scrape_error: null, roast_date: null }, "/images/bag.jpg"),
@@ -706,16 +709,19 @@ describe("Detail inline photo recovery bar", () => {
     });
     localNoDate.unmount();
 
-    // 3. Persisted dismiss moves focus to summary fallback.
+    // 3. Persisted dismiss moves focus to the inline Add photo input in summary.
     rawActions.bags.dismissImageError = vi.fn().mockResolvedValue({ data: { ok: true } });
     const persisted = render(Detail, { props: { data: recoveryData() } });
-    const summary3 = persisted.container.querySelector<HTMLElement>("section.summary")!;
     const dismiss3 = screen.getByRole("button", { name: "Dismiss" });
     dismiss3.focus();
     await user.click(dismiss3);
     await vi.waitFor(() => {
       expect(persisted.container.querySelector("[data-photo-recovery]")).toBeNull();
-      expect(document.activeElement).toBe(summary3);
+      const addPhotoInput = persisted.container.querySelector<HTMLInputElement>(
+        '[data-photo-upload] input[type="file"]',
+      );
+      expect(addPhotoInput).not.toBeNull();
+      expect(document.activeElement).toBe(addPhotoInput);
     });
   });
 

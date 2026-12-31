@@ -179,9 +179,37 @@ describe("createBagPhotoUploadHandler", () => {
     expect(input.value).toBe("");
   });
 
-  it("sets NETWORK_ERROR and resets input when an unexpected error is thrown", async () => {
+  it("sets unreadable image error and resets input when shrinkPhoto rejects", async () => {
     const picked = new File(["img"], "bag.jpg", { type: "image/jpeg" });
     vi.spyOn(shrinkPhotoMod, "shrinkPhoto").mockRejectedValue(new Error("boom"));
+
+    const busyStates: boolean[] = [];
+    const errors: string[] = [];
+    const onUploaded = vi.fn();
+    const handler = createBagPhotoUploadHandler({
+      getBagId: () => 3,
+      objectUrl: createObjectUrlOwner(),
+      setBusy: (busy) => busyStates.push(busy),
+      setError: (msg) => errors.push(msg),
+      onUploaded,
+    });
+
+    const { input, event } = createFileEvent(picked);
+    await handler(event);
+
+    expect(busyStates).toEqual([true, false]);
+    expect(errors).toEqual(["", "Couldn’t read that image. Try another file."]);
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
+  });
+
+  it("sets NETWORK_ERROR and resets input when an unexpected error is thrown", async () => {
+    const picked = new File(["img"], "bag.jpg", { type: "image/jpeg" });
+    vi.spyOn(shrinkPhotoMod, "shrinkPhoto").mockResolvedValue(picked);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ image_key: "users/1/bags/3.webp" })));
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      throw new Error("boom");
+    });
 
     const busyStates: boolean[] = [];
     const errors: string[] = [];
