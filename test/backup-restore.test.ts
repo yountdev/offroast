@@ -707,4 +707,63 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(after.bags[0].roast_level).toBe("light");
     expect(after.freezes.filter((f) => f.ended_on === null)).toHaveLength(1);
   });
+
+  it("matches existing bags when region, producer, or farm change instead of adding duplicates", async () => {
+    await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({
+        name: "Bona Zuria",
+        roaster: "Airworks",
+        origin: "Ethiopia",
+        amount_g: 100,
+        roast_date: "2026-11-07",
+        roast_level: "light",
+      }),
+      "2026-12-05",
+    );
+
+    const exported = await buildExport(d1.db, OWNER_ID);
+    const parsed = parseBackupData({
+      ...exported,
+      bags: exported.bags.map((bag) => ({
+        ...bag,
+        region: "Bona Zuria, Sidama",
+        producer: "Tsegab Ayele, Tulu family",
+        farm: "Bare Station",
+        roast_level: "ultralight",
+      })),
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const { plan, reviewed } = await previewRestore(d1.db, OWNER_ID, parsed.data);
+    expect(plan.bags.new).toHaveLength(0);
+    expect(plan.bags.changed).toHaveLength(1);
+    expect(plan.bags.changed[0].differences).toEqual([
+      { label: "Region", yours: "None", backup: "Bona Zuria, Sidama" },
+      { label: "Producer", yours: "None", backup: "Tsegab Ayele, Tulu family" },
+      { label: "Farm", yours: "None", backup: "Bare Station" },
+      { label: "Roast level", yours: "Light", backup: "Ultralight" },
+    ]);
+
+    const summary = await restoreBackup(
+      d1.db,
+      OWNER_ID,
+      parsed.data,
+      new Date(),
+      new Map(),
+      { update: [parsed.data.bags![0].id] },
+      reviewed,
+    );
+    expect(summary.updated).toBe(1);
+    expect(summary.added.bags).toBe(0);
+
+    const after = await buildExport(d1.db, OWNER_ID);
+    expect(after.bags).toHaveLength(1);
+    expect(after.bags[0].region).toBe("Bona Zuria, Sidama");
+    expect(after.bags[0].producer).toBe("Tsegab Ayele, Tulu family");
+    expect(after.bags[0].farm).toBe("Bare Station");
+    expect(after.bags[0].roast_level).toBe("ultralight");
+  });
 });

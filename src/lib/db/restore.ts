@@ -21,9 +21,6 @@ interface BagIdentity {
   roast_date: string | null;
   roaster: string | null;
   origin: string | null;
-  region: string | null;
-  producer: string | null;
-  farm: string | null;
   amount_g: number;
   tags: { kind: string; name: string }[];
 }
@@ -33,7 +30,7 @@ const bagKey = (bag: BagIdentity) =>
     bag.name || "",
     bag.roast_date || "",
     bag.amount_g,
-    ...[bag.roaster, bag.origin, bag.region, bag.producer, bag.farm].map(foldAscii),
+    ...[bag.roaster, bag.origin].map(foldAscii),
     [
       ...new Set(
         bag.tags.filter((t) => t.kind !== "tasting_note").map((t) => JSON.stringify([t.kind, foldAscii(t.name)])),
@@ -151,6 +148,7 @@ const ACCOUNT_STAMP_SQL = `json_array(
            COALESCE(caffeine, '') || ':' || COALESCE(decaf_method, '') || ':' || COALESCE(low_caf_reason, '') || ':' ||
            COALESCE(roast_level, '') || ':' || COALESCE(agtron, '') || ':' || COALESCE(rest_days, '') || ':' ||
            COALESCE(item_cents, '') || ':' || COALESCE(product_url, '') || ':' || COALESCE(image_key, '') || ':' ||
+           COALESCE(region, '') || ':' || COALESCE(producer, '') || ':' || COALESCE(farm, '') || ':' ||
            COALESCE(order_id, '') || ':' || amount_g || ':' || name || ':' || COALESCE(roast_date, '') AS row_sig
       FROM bags WHERE user_id = ?1 ORDER BY id
   )),
@@ -267,6 +265,9 @@ const BAG_FIELDS = [
   ["caffeine", "Caffeine"],
   ["decaf_method", "Decaf method"],
   ["low_caf_reason", "Low-caffeine reason"],
+  ["region", "Region"],
+  ["producer", "Producer"],
+  ["farm", "Farm"],
   ["roast_level", "Roast level"],
   ["agtron", "Agtron"],
   ["rest_days", "Rest days"],
@@ -296,7 +297,7 @@ async function readAccount(db: D1Database, userId: number) {
       "SELECT id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note FROM orders WHERE user_id = ? ORDER BY id",
     ),
     own(
-      `SELECT b.id, b.name, b.roast_date, b.region, b.producer, b.farm, b.amount_g, b.image_key,
+      `SELECT b.id, b.name, b.roast_date, b.amount_g, b.image_key,
               ${BAG_FIELDS.map(([field]) => `b.${field}`).join(", ")},
               r.name AS roaster, o.name AS origin,
               (SELECT json_group_array(json_object('kind', t.kind, 'name', t.name))
