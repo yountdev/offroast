@@ -1,6 +1,14 @@
 name: Deploy
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "ios/**"
+      - "docs/**"
+      - ".claude/**"
+      - "*.md"
+      - "scripts/bag-art/CREDITS.md"
   workflow_dispatch:
     inputs:
       force:
