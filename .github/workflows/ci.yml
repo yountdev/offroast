@@ -252,35 +252,53 @@ jobs:
   ios:
     needs: [ios-changes]
     if: needs.ios-changes.outputs.run == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select Xcode 27.3 and verify simulator runtime
+      - name: Select Xcode 27.3+ and verify simulator runtime
         id: xcode
         run: |
-          found_xcode=""
-          found_version=""
-          installed=""
+          xcode_env="$(python3 - <<'PY'
+          import glob, os, plistlib, re, shlex, sys
 
-          for app in /Applications/Xcode*.app; do
-            [ -d "$app" ] || continue
-            ver="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
-            installed="${installed}${app} (${ver:-unknown})\n"
-            case "$ver" in
-              27.3|27.3.*)
-                found_xcode="$app"
-                found_version="$ver"
-                break
-                ;;
-            esac
-          done
+          def parse_ver(s):
+              parts = [int(p) for p in re.findall(r"\d+", str(s))]
+              return tuple(parts) if parts else ()
 
-          if [ -z "$found_xcode" ]; then
-            echo "::error::Xcode 27.3 is required (see ios/README.md) but was not found on this runner."
-            printf "Installed Xcode bundles:\n%b" "${installed:-(none)\n}"
-            exit 1
-          fi
+          installed = []
+          candidates = []
+          for app in sorted(glob.glob("/Applications/Xcode*.app")):
+              if not os.path.isdir(app):
+                  continue
+              plist_path = os.path.join(app, "Contents", "Info.plist")
+              ver_str = "unknown"
+              try:
+                  with open(plist_path, "rb") as f:
+                      ver_str = str(plistlib.load(f).get("CFBundleShortVersionString", "unknown"))
+              except Exception:
+                  pass
+              installed.append(f"{app} ({ver_str})")
+              vt = parse_ver(ver_str)
+              if len(vt) >= 2 and (vt[0], vt[1]) >= (27, 3):
+                  is_exact_27_3 = 1 if (vt[0], vt[1]) == (27, 3) else 0
+                  candidates.append((is_exact_27_3, vt, app, ver_str))
+
+          if not candidates:
+              summary = ", ".join(installed) or "(none)"
+              print(
+                  f"::error::Xcode 27.3 or newer is required (see ios/README.md) but was not found on this runner. Installed Xcode bundles: {summary}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          candidates.sort(reverse=True)
+          _, _, found_xcode, found_version = candidates[0]
+          print(f"found_xcode={shlex.quote(found_xcode)}")
+          print(f"found_version={shlex.quote(found_version)}")
+          PY
+          )"
+          eval "$xcode_env"
 
           sudo xcode-select -s "$found_xcode/Contents/Developer"
           echo "DEVELOPER_DIR=$found_xcode/Contents/Developer" >> "$GITHUB_ENV"
@@ -289,6 +307,10 @@ jobs:
 
           simulator_name="$(python3 - <<'PY'
           import json, re, subprocess, sys
+
+          def parse_ver(s):
+              parts = [int(p) for p in re.findall(r"\d+", str(s))]
+              return tuple(parts) if parts else ()
 
           runtimes_data = json.loads(
               subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available", "--json"], text=True)
@@ -302,28 +324,36 @@ jobs:
                   or str(r.get("name", "")).startswith("iOS ")
                   or ".iOS-" in str(r.get("identifier", ""))
               )
-              ver = str(r.get("version", ""))
-              if is_ios and (ver == "27.3" or ver.startswith("27.3.")):
-                  matching_runtimes.append(r)
+              vt = parse_ver(r.get("version", ""))
+              if is_ios and len(vt) >= 2 and (vt[0], vt[1]) >= (27, 3):
+                  is_exact_27_3 = 1 if (vt[0], vt[1]) == (27, 3) else 0
+                  matching_runtimes.append((is_exact_27_3, vt, r))
 
           if not matching_runtimes:
               available = [f"{r.get('name')} ({r.get('version')})" for r in runtimes_data.get("runtimes", [])]
-              print("::error::No available iOS 27.3 simulator runtime found on this runner.", file=sys.stderr)
-              print(f"Available runtimes: {', '.join(available) or '(none)'}", file=sys.stderr)
+              print(
+                  f"::error::No available iOS 27.3+ simulator runtime found on this runner. Available runtimes: {', '.join(available) or '(none)'}",
+                  file=sys.stderr,
+              )
               sys.exit(1)
 
+          matching_runtimes.sort(key=lambda item: (item[0], item[1]), reverse=True)
           devices_data = json.loads(
               subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"], text=True)
           )
-          runtime_ids = {r["identifier"] for r in matching_runtimes}
           iphones = []
-          for rt_id in runtime_ids:
-              for dev in devices_data.get("devices", {}).get(rt_id, []):
-                  if dev.get("isAvailable", True) and "iPhone" in dev.get("name", ""):
-                      iphones.append(dev["name"])
+          for _, _, rt in matching_runtimes:
+              rt_iphones = [
+                  dev["name"]
+                  for dev in devices_data.get("devices", {}).get(rt["identifier"], [])
+                  if dev.get("isAvailable", True) and "iPhone" in dev.get("name", "")
+              ]
+              if rt_iphones:
+                  iphones = rt_iphones
+                  break
 
           if not iphones:
-              print("::error::No available iPhone simulator found for the iOS 27.3 runtime.", file=sys.stderr)
+              print("::error::No available iPhone simulator found for an iOS 27.3+ runtime.", file=sys.stderr)
               sys.exit(1)
 
           pro = [name for name in iphones if re.match(r"^iPhone [0-9]+ Pro$", name)]
