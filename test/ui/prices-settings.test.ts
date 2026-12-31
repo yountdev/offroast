@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompactSubscriptionView, OrderListItem, SubscriptionView } from "../../src/lib/db/pricing";
@@ -1040,6 +1040,109 @@ describe("PricesSettings currency selector", () => {
     });
     expect(checkIconWrapper.classList.contains("opacity-100")).toBe(true);
     expect(within(control).getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("keeps focus, sets aria-disabled without native disabled, and reverts mid-save changes while saving", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data: { currency: string } }) => void;
+    const update = vi.fn(
+      () =>
+        new Promise<{ data: { currency: string } }>((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "USD",
+    });
+
+    const selectEl = screen.getByLabelText("Currency");
+    const select = selectEl as unknown as HTMLSelectElement;
+    select.focus();
+    expect(document.activeElement).toBe(select);
+    expect(select.disabled).toBe(false);
+    expect(select.getAttribute("aria-disabled")).toBeNull();
+    expect(select.getAttribute("aria-invalid")).toBeNull();
+    expect(select.getAttribute("aria-describedby")).toBe("currency-hint");
+
+    const firstChange = user.selectOptions(selectEl, "EUR");
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-disabled")).toBe("true");
+    });
+    expect(select.disabled).toBe(false);
+    expect(document.activeElement).toBe(select);
+    expect(select.value).toBe("EUR");
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({ currency: "EUR" });
+
+    // Attempting another selection while saving reverts the DOM value and does not send a second request.
+    await fireEvent.change(selectEl, { target: { value: "GBP" } });
+    expect(select.value).toBe("EUR");
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(select);
+
+    resolveUpdate({ data: { currency: "EUR" } });
+    await firstChange;
+
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-disabled")).toBeNull();
+    });
+    expect(select.disabled).toBe(false);
+    expect(select.value).toBe("EUR");
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("sets aria-invalid and links currency-error on save failure, then clears them on successful retry", async () => {
+    const user = userEvent.setup();
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Couldn’t save currency." } })
+      .mockResolvedValueOnce({ data: { currency: "EUR" } });
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "USD",
+    });
+
+    const selectEl = screen.getByLabelText("Currency");
+    const select = selectEl as unknown as HTMLSelectElement;
+    select.focus();
+    expect(select.getAttribute("aria-invalid")).toBeNull();
+    expect(select.getAttribute("aria-describedby")).toBe("currency-hint");
+
+    await user.selectOptions(selectEl, "EUR");
+
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(select.value).toBe("USD");
+    expect(select.disabled).toBe(false);
+    expect(select.getAttribute("aria-disabled")).toBeNull();
+    expect(select.getAttribute("aria-describedby")).toBe("currency-hint currency-error");
+    expect(document.activeElement).toBe(select);
+
+    const alert = document.getElementById("currency-error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain("Couldn’t save currency.");
+
+    await user.selectOptions(selectEl, "EUR");
+
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-invalid")).toBeNull();
+    });
+    expect(select.value).toBe("EUR");
+    expect(select.getAttribute("aria-describedby")).toBe("currency-hint");
+    expect(document.activeElement).toBe(select);
+    expect(update).toHaveBeenCalledTimes(2);
   });
 });
 

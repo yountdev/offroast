@@ -163,8 +163,12 @@
     tracking = on;
   }
 
-  async function handleCurrencyChange(value: string) {
-    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") return;
+  async function handleCurrencyChange(select: HTMLSelectElement) {
+    const { value } = select;
+    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") {
+      select.value = currency;
+      return;
+    }
     const prev = currency;
     clearTimeout(currencyTimer);
     currency = value;
@@ -595,9 +599,9 @@
             id="currency-select"
             class="field w-full max-sm:pr-12 sm:w-52"
             value={currency}
-            disabled={currencyStatus === "saving"}
-            aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
-            onchange={(e) => void handleCurrencyChange(e.currentTarget.value)}
+            aria-disabled={currencyStatus === "saving" || undefined}
+            {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
+            onchange={(e) => void handleCurrencyChange(e.currentTarget)}
           >
             {#each CURRENCIES as item (item.code)}
               <option value={item.code}>{currencyOptionLabel(item.code)}</option>
