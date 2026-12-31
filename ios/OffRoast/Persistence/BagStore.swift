@@ -7,7 +7,9 @@ import SwiftData
 final class BagStore {
     /// The last orders and subscriptions loaded, so Prices opens with them while it refreshes.
     var priceLists: (orders: [OrderSummary], subscriptions: [Subscription])?
-    private(set) var bags: [Bag] = []
+    private(set) var bags: [Bag] = [] {
+        didSet { invalidateDerivedCaches() }
+    }
     private(set) var lastError: APIError?
     private(set) var hasLoaded = false
     /// When the app last heard from the server. Nil until the first sync.
@@ -22,6 +24,44 @@ final class BagStore {
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
+    @ObservationIgnored private var cachedFinishedBags: [Bag]?
+    @ObservationIgnored private var cachedHistoryFilterChoices: [HistoryFilter.Kind: [String]]?
+    @ObservationIgnored private var cachedBagStats: BagStats?
+
+    /// Finished bags, most recently finished first. Bags without a date come last.
+    var finishedBags: [Bag] {
+        let currentBags = bags
+        if let cachedFinishedBags { return cachedFinishedBags }
+        let finished = currentBags
+            .filter { $0.state == .empty }
+            .sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
+        cachedFinishedBags = finished
+        return finished
+    }
+
+    /// Distinct History filter choices for every filter kind, derived from `finishedBags`.
+    var historyFilterChoices: [HistoryFilter.Kind: [String]] {
+        _ = bags
+        if let cachedHistoryFilterChoices { return cachedHistoryFilterChoices }
+        let choices = HistoryFilter.choicesByKind(in: finishedBags)
+        cachedHistoryFilterChoices = choices
+        return choices
+    }
+
+    /// All-time bag statistics for the Stats tab.
+    var bagStats: BagStats {
+        let currentBags = bags
+        if let cachedBagStats { return cachedBagStats }
+        let computed = BagStats(bags: currentBags)
+        cachedBagStats = computed
+        return computed
+    }
+
+    private func invalidateDerivedCaches() {
+        cachedFinishedBags = nil
+        cachedHistoryFilterChoices = nil
+        cachedBagStats = nil
+    }
 
     private static let cursorKey = "syncCursor"
     private static let lastSyncedKey = "lastSynced"
