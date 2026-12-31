@@ -133,8 +133,8 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await sync() }
-        .task { await sync() }
+        .refreshable { await store.sync(with: session) }
+        .task { await store.sync(with: session) }
     }
 
     /// Picks which bags show, with how many each choice has.
@@ -181,7 +181,7 @@ struct QueueView: View {
                 Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                     .brandFont(.subheadline)
             } actions: {
-                Button("Try Again") { Task { await sync() } }
+                Button("Try Again") { Task { await store.sync(with: session) } }
             }
         } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
@@ -220,14 +220,6 @@ struct QueueView: View {
     private var offlineNotice: Text {
         guard let synced = store.lastSynced else { return Text("Offline") }
         return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
-    }
-
-    private func sync() async {
-        do throws(APIError) {
-            try await store.sync(using: session.client)
-        } catch {
-            session.handle(error)
-        }
     }
 }
 
@@ -341,7 +333,7 @@ struct HistoryView: View {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                         .brandFont(.subheadline)
                 } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                    Button("Try Again") { Task { await store.sync(with: session) } }
                 }
             } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {
@@ -363,13 +355,7 @@ struct HistoryView: View {
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client)
-            } catch {
-                session.handle(error)
-            }
-        }
+        .refreshable { await store.sync(with: session) }
     }
 }
 

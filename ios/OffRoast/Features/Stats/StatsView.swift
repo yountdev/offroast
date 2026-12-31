@@ -45,7 +45,7 @@ struct StatsView: View {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                         .brandFont(.subheadline)
                 } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                    Button("Try Again") { Task { await store.sync(with: session) } }
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
@@ -61,13 +61,7 @@ struct StatsView: View {
         .navigationDestination(for: StatsRoute.self) { destination($0) }
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client)
-            } catch {
-                session.handle(error)
-            }
-        }
+        .refreshable { await store.sync(with: session) }
     }
 
     /// Turning price tracking off takes the Spending part with it.
