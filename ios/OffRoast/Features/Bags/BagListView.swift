@@ -83,12 +83,7 @@ struct QueueView: View {
     var body: some View {
         List {
             Group {
-                if store.isOffline, !store.bags.isEmpty {
-                    Section {
-                        Label { offlineNotice } icon: { Image(systemName: "wifi.slash") }
-                            .foregroundStyle(Color.inkMuted)
-                    }
-                }
+                OfflineNoticeSection()
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
                     switch section {
@@ -133,8 +128,7 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await store.sync(with: session, forceRefresh: true) }
-        .task { await store.sync(with: session) }
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 
     /// Picks which bags show, with how many each choice has.
@@ -176,7 +170,7 @@ struct QueueView: View {
             }
         } else if shown.isEmpty, let error = store.lastError {
             LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
-                await store.sync(with: session)
+                await store.sync(in: session)
             }
         } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
@@ -210,9 +204,22 @@ struct QueueView: View {
             }
         }
     }
+}
 
+/// Offline notice shown at the top of bag lists when cached bags are displayed without a connection.
+struct OfflineNoticeSection: View {
+    @Environment(BagStore.self) private var store
+
+    var body: some View {
+        if store.isOffline, !store.bags.isEmpty {
+            Section {
+                Label { notice } icon: { Image(systemName: "wifi.slash") }
+                    .foregroundStyle(Color.inkMuted)
+            }
+        }
+    }
     /// Offline, how old the list is.
-    private var offlineNotice: Text {
+    private var notice: Text {
         guard let synced = store.lastSynced else { return Text("Offline") }
         return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
     }
@@ -297,6 +304,8 @@ struct HistoryView: View {
 
     var body: some View {
         List {
+            OfflineNoticeSection()
+                .warmRows()
             if !filter.isEmpty { activeFilters }
             ForEach(months, id: \.title) { month in
                 Section(titled: Text(month.title), count: month.bags.count) {
@@ -323,8 +332,10 @@ struct HistoryView: View {
                 EmptySearch(query: query)
             } else if finished.isEmpty, let error = store.lastError {
                 LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
-                    await store.sync(with: session)
+                    await store.sync(in: session)
                 }
+            } else if !store.hasLoaded, store.lastError == nil {
+                ProgressView()
             } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {
                     EmptyTitle("No Finished Bags", systemImage: "clock.arrow.circlepath")
@@ -345,7 +356,7 @@ struct HistoryView: View {
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable { await store.sync(with: session, forceRefresh: true) }
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 }
 

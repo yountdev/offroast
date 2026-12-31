@@ -86,14 +86,7 @@ final class BagStore {
 
     /// Syncs when signed in, logging failures and signing out if the server rejects the session.
     func sync(with session: SessionStore, forceRefresh: Bool = false) async {
-        guard session.isSignedIn else { return }
-        do throws(APIError) {
-            try await sync(using: session.client, forceRefresh: forceRefresh)
-        } catch {
-            if error.isCancelled { return }
-            Log.app.error("Sync failed: \(error)")
-            session.handle(error)
-        }
+        await sync(in: session, forceRefresh: forceRefresh)
     }
 
     /// Pulls what changed since the last sync. Notes are mirrored row by row; bags are refetched
@@ -386,6 +379,20 @@ final class BagStore {
         } catch {
             Log.app.error("Saving the bag cache failed: \(error)")
             return false
+        }
+    }
+}
+
+extension BagStore {
+    /// Syncs using the active session and routes unauthorized responses back through `SessionStore`.
+    func sync(in session: SessionStore, using client: APIClient? = nil, forceRefresh: Bool = false) async {
+        guard session.isSignedIn else { return }
+        do throws(APIError) {
+            try await sync(using: client ?? session.client, forceRefresh: forceRefresh)
+        } catch {
+            if error.isCancelled { return }
+            Log.app.error("Sync failed: \(error)")
+            session.handle(error)
         }
     }
 }

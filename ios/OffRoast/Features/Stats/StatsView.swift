@@ -41,7 +41,7 @@ struct StatsView: View {
                 ProgressView()
             } else if store.bags.isEmpty, let error = store.lastError {
                 LoadErrorView("Couldn't Load Stats", message: error.localizedDescription) {
-                    await store.sync(with: session)
+                    await store.sync(in: session)
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
@@ -59,7 +59,7 @@ struct StatsView: View {
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             spendRefreshID += 1
-            await store.sync(with: session)
+            await store.sync(in: session)
         }
     }
 

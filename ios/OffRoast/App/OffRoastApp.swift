@@ -91,6 +91,7 @@ struct RootView: View {
         .environment(\.typeface, typeface)
         .task { await connectivity.monitor() }
         .task(id: session.isSignedIn) { await session.followDeviceTimeZone() }
+        .task(id: session.isSignedIn) { await bags.sync(in: session) }
         .onChange(of: connectivity.isConnected) { _, connected in
             if connected, bags.isOffline { sync() }
         }
@@ -134,7 +135,6 @@ struct RootView: View {
 
 extension RootView {
     private func sync() {
-        guard session.isSignedIn else { return }
-        Task { await bags.sync(with: session) }
+        Task { await bags.sync(in: session) }
     }
 }
