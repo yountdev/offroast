@@ -39,9 +39,10 @@
 <dialog
   {id}
   class={dialogClass}
-  aria-labelledby={titleId}
+  role="generic"
   data-mobile-sheet
   data-sheet-breakpoint={breakpoint}
+  data-sheet-labelledby={titleId}
   {...rest}
 >
   <div class={`mobile-sheet-header flex items-center justify-between gap-2 pb-1 ${HEADER_HIDE[breakpoint]}`}>

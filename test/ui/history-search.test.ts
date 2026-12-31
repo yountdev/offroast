@@ -492,7 +492,9 @@ describe("History mobile filter button", () => {
     const sheet = document.getElementById("history-filters");
     expect(sheet?.tagName).toBe("DIALOG");
     expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
-    expect(sheet?.getAttribute("aria-labelledby")).toBe("history-filters-title");
+    expect(sheet?.getAttribute("role")).toBe("generic");
+    expect(sheet?.getAttribute("data-sheet-labelledby")).toBe("history-filters-title");
+    expect(sheet?.getAttribute("aria-labelledby")).toBeNull();
   });
 
   it("shows the active filter count across primary and secondary filters and preserves q when clearing filters", () => {
