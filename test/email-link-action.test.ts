@@ -339,8 +339,9 @@ test("sendConfirmCode logs redacted errors and returns SERVICE_UNAVAILABLE on no
     expect(vi.mocked(errorSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
       expect.objectContaining({
         event: "confirm_code_email_failed",
-        code: "D1_ERR",
-        detail: "D1 unavailable for [address]",
+        errorName: "Error",
+        errorCode: "D1_ERR",
+        errorMessage: "D1 unavailable for [address]",
       }),
     );
     for (const call of errorSpy.mock.calls) {
