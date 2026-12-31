@@ -47,7 +47,8 @@ struct RewindView: View {
     @State private var showsAll = false
     /// The roaster guessed for this year, or 0 once skipped.
     @State private var guess: Int?
-    @State private var spending: SpendRows?
+    @State private var spendByYear: [Int: SpendReport.Spend] = [:]
+    @State private var loadingSpendYears: Set<Int> = []
     @State private var isAdding = false
     @State private var onScreen: Set<RewindSlide> = []
     @State private var controlsHeight: CGFloat = 0
@@ -65,7 +66,7 @@ struct RewindView: View {
         RewindSnapshot.Input(
             bags: store.bags,
             year: year,
-            spending: spending,
+            spendSummary: spendByYear[year],
             coffeeName: coffeeName,
             tracksPrices: tracksPrices,
             hasLoaded: store.hasLoaded
@@ -163,6 +164,7 @@ struct RewindView: View {
             onScreen.formIntersection(next.slides)
         }
         .task { await load() }
+        .task(id: year) { await loadSpend(for: year) }
     }
 
     private func card(_ item: RewindSlide, report: Rewind.Report, spend: Rewind.Spend?) -> some View {
@@ -312,12 +314,37 @@ struct RewindView: View {
     }
 
     private func load() async {
-        do throws(APIError) {
-            // Bags cached by an earlier version lack the dates and prices Rewind reads.
-            try await store.refresh(using: session.client)
-            if tracksPrices { spending = try await session.client.rewindSpendRows() }
+        let targetYear = year
+        let shouldLoadSpend = tracksPrices && spendByYear[targetYear] == nil && loadingSpendYears.insert(targetYear).inserted
+        defer { if shouldLoadSpend { loadingSpendYears.remove(targetYear) } }
+        // `async let` doesn't carry typed throws, so this catch is untyped.
+        do {
+            if shouldLoadSpend {
+                // Bags cached by an earlier version lack the dates and prices Rewind reads.
+                async let bags: Void = store.refresh(using: session.client)
+                async let report = session.client.spend(year: String(targetYear))
+                try await bags
+                spendByYear[targetYear] = try await report.spend
+            } else {
+                // Bags cached by an earlier version lack the dates and prices Rewind reads.
+                try await store.refresh(using: session.client)
+            }
+        } catch let error as APIError {
+            Log.app.error("Loading Rewind failed: \(error)")
+            session.handle(error)
         } catch {
             Log.app.error("Loading Rewind failed: \(error)")
+        }
+    }
+
+    private func loadSpend(for targetYear: Int) async {
+        guard tracksPrices, spendByYear[targetYear] == nil, loadingSpendYears.insert(targetYear).inserted else { return }
+        defer { loadingSpendYears.remove(targetYear) }
+        do throws(APIError) {
+            spendByYear[targetYear] = try await session.client.spend(year: String(targetYear)).spend
+        } catch {
+            guard !Task.isCancelled else { return }
+            Log.app.error("Loading Rewind spend failed: \(error)")
             session.handle(error)
         }
     }
@@ -327,7 +354,7 @@ nonisolated struct RewindSnapshot: Equatable, Sendable {
     nonisolated struct Input: Equatable, Sendable {
         let bags: [Bag]
         let year: Int
-        let spending: SpendRows?
+        let spendSummary: SpendReport.Spend?
         let coffeeName: Bool
         let tracksPrices: Bool
         let hasLoaded: Bool
@@ -341,8 +368,8 @@ nonisolated struct RewindSnapshot: Equatable, Sendable {
     init(input: Input, today: String = LocalDate.today, now: Date = .now) {
         let currentYear = Rewind.dateParts(today)?.year ?? input.year
         let report = Rewind.report(bags: input.bags, year: input.year, currentYear: currentYear, coffeeName: input.coffeeName)
-        let spend: Rewind.Spend? = if input.tracksPrices, let spending = input.spending {
-            Rewind.spend(orders: spending.orders, subscriptions: spending.subscriptions, bags: input.bags, year: input.year, coffeeName: input.coffeeName)
+        let spend: Rewind.Spend? = if input.tracksPrices, let summary = input.spendSummary {
+            Rewind.spend(from: summary, bags: input.bags)
         } else {
             nil
         }
@@ -369,7 +396,6 @@ nonisolated struct RewindSnapshotCache: Equatable, Sendable {
     }
 }
 
-/// The order rows from a full `GET /changes`, the one route that lists every order's price.
 /// Rewind waits for a month of roasts, as the website's does (`src/lib/rewind-dates.ts`).
 nonisolated struct RewindLock: Equatable, Sendable {
     static let minimumDays = 30
@@ -387,18 +413,6 @@ nonisolated struct RewindLock: Equatable, Sendable {
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: today)).day ?? 0
         daysRemaining = days > Self.minimumDays ? 0 : Self.minimumDays + 1 - max(0, days)
-    }
-}
-
-nonisolated struct SpendRows: Decodable, Equatable, Sendable {
-    let orders: [Rewind.Order]
-    let subscriptions: [Rewind.Subscription]
-}
-
-extension APIClient {
-    func rewindSpendRows() async throws(APIError) -> SpendRows {
-        nonisolated struct Response: Decodable, Sendable { let changes: SpendRows }
-        return try await send(.get, "changes", as: Response.self).changes
     }
 }
 

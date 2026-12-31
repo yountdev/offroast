@@ -343,11 +343,12 @@ function needsRecentSignIn(call: Call) {
 }
 
 on("GET", "account", async ({ env, session }) => {
-  const { email, timeZone, devices, activity } = await accountOverview(env.DB, session!);
+  const { email, timeZone, hasOrders, devices, activity } = await accountOverview(env.DB, session!);
   return {
     email,
     time_zone: timeZone,
     deleting_at: session!.deletingAt ?? null,
+    has_orders: hasOrders,
     sessions: devices.map((d) => ({
       id: d.id,
       kind: d.kind,

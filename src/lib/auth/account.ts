@@ -51,8 +51,14 @@ export interface Activity {
   at: string;
 }
 
-export async function accountOverview(db: D1Database, session: Session, now = Date.now()) {
-  const [user, sessions, events] = await db.batch([
+export async function accountOverview(
+  db: D1Database,
+  session: Session,
+  now = Date.now(),
+  options: { includeHasOrders?: boolean } = {},
+) {
+  const includeHasOrders = options.includeHasOrders ?? true;
+  const statements = [
     db.prepare("SELECT email, time_zone FROM users WHERE id = ?").bind(session.userId),
     db
       .prepare(
@@ -64,8 +70,15 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
         "SELECT kind, label, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20",
       )
       .bind(session.userId),
-  ]);
+  ];
+  if (includeHasOrders) {
+    statements.push(
+      db.prepare("SELECT EXISTS(SELECT 1 FROM orders WHERE user_id = ?) AS has_orders").bind(session.userId),
+    );
+  }
+  const [user, sessions, events, orders] = await db.batch(statements);
   const { email, time_zone } = user.results[0] as { email: string; time_zone: string };
+  const hasOrders = Boolean((orders?.results[0] as { has_orders?: number } | undefined)?.has_orders);
   const devices = (
     sessions.results as { id_hash: string; kind: SessionKind; label: string | null; expires_at: string }[]
   ).map(
@@ -80,6 +93,7 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
   return {
     email,
     timeZone: time_zone,
+    hasOrders,
     devices: devices.sort((a, b) => Number(b.current) - Number(a.current)),
     activity: (events.results as { kind: SecurityEvent; label: string | null; created_at: string }[]).map(
       (e): Activity => ({ kind: e.kind, label: e.label, at: e.created_at }),
