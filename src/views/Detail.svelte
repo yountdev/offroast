@@ -3,10 +3,12 @@
   import { MediaQuery } from "svelte/reactivity";
   import { photoEdge } from "../lib/photo-edge";
   import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
+  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
   import { shrinkPhoto } from "../lib/shrink-photo";
   import { showToast } from "../lib/toast";
   import { PHOTO_ACCEPT, uploadBagPhoto } from "../lib/upload-photo";
   import Icon from "../components/Icon.svelte";
+  import LiveStatus from "../components/LiveStatus.svelte";
   import { daysBetween } from "../shared/dates";
   import { bagTitle, usesExplicitName } from "../shared/bag-title";
   import { dosesSince, restAtEmpty } from "../shared/rest";
@@ -62,6 +64,9 @@
   const hasPurchase = $derived(Boolean(price || bag?.product_url));
   const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
   let viewer: HTMLDialogElement;
+  let summaryEl = $state<HTMLElement>();
+  let recoveryEl = $state<HTMLDivElement>();
+  let enlargePhotoBtn = $state<HTMLButtonElement>();
   let edge = $state<string | null>(null);
   const matchedEdge = $derived(dark?.current ? null : edge);
   let imgStatus = $state<"loading" | "loaded" | "failed">("loading");
@@ -131,10 +136,18 @@
     };
   };
 
+  function focusInRecovery(allowBody = false): boolean {
+    const active = document.activeElement;
+    if (!active) return allowBody;
+    if (recoveryEl?.contains(active)) return true;
+    return allowBody && active === document.body;
+  }
+
   async function retryFetch() {
-    if (!bag) return;
+    if (!bag || recoveryBusy) return;
     recoveryAction = "retry";
     recoveryError = "";
+    let shouldMoveFocus = false;
     try {
       const res = await actions.bags.refreshImage({ id: bag.id });
       if (res.error) {
@@ -142,6 +155,7 @@
         recoveryError = res.error.message;
         return;
       }
+      shouldMoveFocus = focusInRecovery();
       revokeOwnedUrl();
       localImgSrc = bagImageSrc({ id: bag.id, image_key: res.data.image_key });
       imgStatus = "loading";
@@ -153,23 +167,38 @@
     } finally {
       recoveryAction = null;
     }
+    if (shouldMoveFocus) {
+      await restoreFocus(
+        () => enlargePhotoBtn,
+        () => firstFocusable(summaryEl) ?? summaryEl,
+      );
+    }
   }
 
   async function dismissRecovery() {
-    if (!bag) return;
+    if (!bag || recoveryBusy) return;
     if (!bag.image_scrape_error && !retryFailed) {
+      const shouldMoveFocus = focusInRecovery();
       recoveryDismissed = true;
       recoveryError = "";
+      if (shouldMoveFocus) {
+        await restoreFocus(
+          () => firstFocusable(summaryEl),
+          () => summaryEl,
+        );
+      }
       return;
     }
     recoveryAction = "dismiss";
     recoveryError = "";
+    let shouldMoveFocus = false;
     try {
       const res = await actions.bags.dismissImageError({ id: bag.id });
       if (res.error) {
         recoveryError = res.error.message;
         return;
       }
+      shouldMoveFocus = focusInRecovery();
       recoveryDismissed = true;
       retryFailed = false;
     } catch {
@@ -177,32 +206,51 @@
     } finally {
       recoveryAction = null;
     }
+    if (shouldMoveFocus) {
+      await restoreFocus(
+        () => firstFocusable(summaryEl),
+        () => summaryEl,
+      );
+    }
   }
 
   async function uploadPhotoInline(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files?.[0];
-    if (!picked || !bag) return;
+    if (!picked || !bag || recoveryBusy) return;
     recoveryAction = "upload";
     recoveryError = "";
+    let shouldMoveFocus = false;
+    let failed = false;
     try {
       const file = await shrinkPhoto(picked);
       const res = await uploadBagPhoto(bag.id, file);
       if (!res.ok) {
         recoveryError = res.error;
-        return;
+        failed = true;
+      } else {
+        shouldMoveFocus = focusInRecovery(true);
+        revokeOwnedUrl();
+        ownedObjectUrl = URL.createObjectURL(file);
+        localImgSrc = ownedObjectUrl;
+        imgStatus = "loading";
+        edge = null;
+        showToast("Photo uploaded.", { tone: "open" });
       }
-      revokeOwnedUrl();
-      ownedObjectUrl = URL.createObjectURL(file);
-      localImgSrc = ownedObjectUrl;
-      imgStatus = "loading";
-      edge = null;
-      showToast("Photo uploaded.", { tone: "open" });
     } catch {
       recoveryError = NETWORK_ERROR;
+      failed = true;
     } finally {
       recoveryAction = null;
       input.value = "";
+    }
+    if (shouldMoveFocus) {
+      await restoreFocus(
+        () => enlargePhotoBtn,
+        () => firstFocusable(summaryEl) ?? summaryEl,
+      );
+    } else if (failed && (!document.activeElement || document.activeElement === document.body)) {
+      await focusAfterTick(input);
     }
   }
 </script>
@@ -210,7 +258,7 @@
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
       {#snippet children(history)}<div class={["grid grid-cols-1 items-start gap-4 lg:gap-5", hasDetails ? "columns" : "solo"]}>
-        <section class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
+        <section bind:this={summaryEl} tabindex="-1" class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
           <div class="stats flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3 lg:px-5 lg:py-4">
@@ -251,7 +299,7 @@
 
           {#if showPhoto && activeImgSrc}
             <figure class={["m-0 overflow-hidden", imgStatus === "loaded" && "bag-photo-frame border-line bg-sunken", matchedEdge !== null && "matched"]} style:background-color={matchedEdge}>
-              <button type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
+              <button bind:this={enlargePhotoBtn} type="button" aria-label="Enlarge bag photo" onclick={() => viewer.showModal()}>
                 {#key activeImgSrc}
                   <img src={activeImgSrc} alt={title} class="bag-photo" fetchpriority="high" decoding="async" {@attach watchImage} />
                 {/key}
@@ -283,6 +331,7 @@
             </dialog>
           {:else if showRecovery}
             <div
+              bind:this={recoveryEl}
               data-photo-recovery
               class="photo-recovery flex flex-wrap items-center justify-between gap-3 border-t border-line bg-sunken/50 px-4 py-3 font-ui lg:px-5 lg:py-3.5"
             >
@@ -290,9 +339,14 @@
                 <p class="m-0 text-label font-medium text-ink">
                   {productHost ? `Couldn’t fetch a photo from ${productHost}.` : "Couldn’t fetch a photo from the product page."}
                 </p>
-                {#if recoveryError}
-                  <p class="note note-error m-0 mt-0.5 text-label" role="alert">{recoveryError}</p>
-                {:else}
+                <LiveStatus
+                  id="photo-recovery-error"
+                  message={recoveryError}
+                  politeness="alert"
+                  visibility="visible"
+                  class="note note-error m-0 mt-0.5 block text-label empty:hidden"
+                />
+                {#if !recoveryError}
                   <p class="m-0 mt-0.5 text-label text-muted">
                     {bag.image_scrape_error ||
                       (demo ? "Upload your own photo of the bag." : "Retry fetching from the product page or upload your own.")}
@@ -304,7 +358,8 @@
                   <button
                     type="button"
                     class="btn btn-small btn-quiet"
-                    disabled={recoveryBusy}
+                    aria-disabled={recoveryBusy || undefined}
+                    aria-describedby={recoveryError ? "photo-recovery-error" : undefined}
                     onclick={retryFetch}
                   >
                     {recoveryAction === "retry" ? "Fetching…" : "Retry fetch"}
@@ -318,14 +373,19 @@
                     type="file"
                     accept={PHOTO_ACCEPT}
                     class="sr-only"
-                    disabled={recoveryBusy}
+                    aria-disabled={recoveryBusy || undefined}
+                    aria-describedby={recoveryError ? "photo-recovery-error" : undefined}
+                    onclick={(event) => {
+                      if (recoveryBusy) event.preventDefault();
+                    }}
                     onchange={uploadPhotoInline}
                   />
                 </label>
                 <button
                   type="button"
                   class="row-action"
-                  disabled={recoveryBusy}
+                  aria-disabled={recoveryBusy || undefined}
+                  aria-describedby={recoveryError ? "photo-recovery-error" : undefined}
                   onclick={dismissRecovery}
                 >
                   {recoveryAction === "dismiss" ? "Dismissing…" : "Dismiss"}
