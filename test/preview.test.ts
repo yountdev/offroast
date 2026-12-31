@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createContext } from "astro/middleware";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { parse } from "yaml";
 import { definitions } from "../src/actions/definitions";
 import { OWNER_ID, pageMode } from "../src/lib/auth/users";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
@@ -393,15 +394,105 @@ test("the verify job inspects the live build", () => {
 
 test("only the preview workflow builds a preview", () => {
   const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
-  for (const name of ["ci", "deploy", "preview-cleanup"]) expect(workflow(name)).not.toContain("PREVIEW");
+  expect(existsSync(".github/workflows/preview-cleanup.yml")).toBe(false);
+  for (const name of ["ci", "deploy"]) expect(workflow(name)).not.toContain("PREVIEW");
   expect(workflow("preview")).toContain('PREVIEW_PR="$PR"');
   expect(workflow("deploy")).not.toContain("pull_request");
 });
 
-test("preview jobs only run for pull requests with the preview label", () => {
-  for (const name of ["preview", "preview-cleanup"]) {
-    const conditions = readFileSync(`.github/workflows/${name}.yml`, "utf8").match(/^ {4}if: .*/gm) ?? [];
-    expect(conditions).toHaveLength(1);
-    expect(conditions[0]).toContain("'preview'");
+test("preview deploy and cleanup share one workflow, concurrency group, and mutually exclusive triggers", () => {
+  expect(existsSync(".github/workflows/preview-cleanup.yml")).toBe(false);
+
+  const workflow = parse(readFileSync(".github/workflows/preview.yml", "utf8")) as {
+    on: { pull_request: { types: string[] } };
+    permissions: Record<string, string>;
+    concurrency?: unknown;
+    jobs: Record<
+      string,
+      {
+        if?: string;
+        concurrency?: { group?: string; "cancel-in-progress"?: boolean };
+        permissions?: Record<string, string>;
+      }
+    >;
+  };
+
+  expect(workflow.on.pull_request.types).toEqual([
+    "opened",
+    "synchronize",
+    "reopened",
+    "labeled",
+    "closed",
+    "unlabeled",
+  ]);
+  expect(workflow.permissions).toEqual({ contents: "read" });
+  expect(workflow.concurrency).toBeUndefined();
+  expect(Object.keys(workflow.jobs)).toEqual(["preview", "remove-preview"]);
+
+  const expectedConcurrency = {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions syntax
+    group: "preview-pr-${{ github.event.pull_request.number }}",
+    "cancel-in-progress": true,
+  };
+
+  for (const job of Object.values(workflow.jobs)) {
+    expect(job.concurrency).toEqual(expectedConcurrency);
+    expect(job.permissions).toEqual({ contents: "read", "pull-requests": "write" });
+    expect(job.if).toContain("'preview'");
+    expect(job.if).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+    expect(job.if).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
+  }
+
+  const evaluateIf = (
+    expr: string,
+    ctx: { action: string; labels: string[]; label?: string; sameRepo?: boolean; login?: string },
+  ): boolean => {
+    const js = expr
+      .replaceAll("contains(github.event.pull_request.labels.*.name, 'preview')", 'labels.includes("preview")')
+      .replaceAll("github.event.pull_request.head.repo.full_name == github.repository", "sameRepo")
+      .replaceAll("github.event.pull_request.user.login != 'dependabot[bot]'", 'login !== "dependabot[bot]"')
+      .replaceAll("github.event.action", "action")
+      .replaceAll("github.event.label.name", "label");
+    return Boolean(
+      new Function("action", "labels", "label", "sameRepo", "login", `return (${js});`)(
+        ctx.action,
+        ctx.labels,
+        ctx.label ?? "",
+        ctx.sameRepo ?? true,
+        ctx.login ?? "yountdev",
+      ),
+    );
+  };
+
+  const previewIf = workflow.jobs.preview.if ?? "";
+  const removeIf = workflow.jobs["remove-preview"].if ?? "";
+
+  const cases: Array<{
+    action: string;
+    labels: string[];
+    label?: string;
+    sameRepo?: boolean;
+    login?: string;
+    expected: [boolean, boolean];
+  }> = [
+    { action: "opened", labels: ["preview"], expected: [true, false] },
+    { action: "opened", labels: [], expected: [false, false] },
+    { action: "synchronize", labels: ["preview"], expected: [true, false] },
+    { action: "reopened", labels: ["preview"], expected: [true, false] },
+    { action: "labeled", labels: ["preview"], label: "preview", expected: [true, false] },
+    { action: "labeled", labels: ["preview", "no-changelog"], label: "no-changelog", expected: [false, false] },
+    { action: "closed", labels: ["preview"], expected: [false, true] },
+    { action: "closed", labels: [], expected: [false, false] },
+    { action: "unlabeled", labels: [], label: "preview", expected: [false, true] },
+    { action: "unlabeled", labels: ["preview"], label: "no-changelog", expected: [false, false] },
+    { action: "opened", labels: ["preview"], sameRepo: false, expected: [false, false] },
+    { action: "closed", labels: ["preview"], login: "dependabot[bot]", expected: [false, false] },
+  ];
+
+  for (const c of cases) {
+    const previewRuns = evaluateIf(previewIf, c);
+    const removeRuns = evaluateIf(removeIf, c);
+    expect([previewRuns, removeRuns], JSON.stringify(c)).toEqual(c.expected);
+    expect(previewRuns && removeRuns, JSON.stringify(c)).toBe(false);
   }
 });
