@@ -195,4 +195,115 @@ test.describe("public /demo hydration", () => {
     await expect(cover).toHaveCSS("color", "rgb(255, 255, 255)");
     await expect(cover.locator("h2")).toHaveCSS("color", "rgb(255, 255, 255)");
   });
+
+  test("keeps keyboard focus outlines inset and unclipped on phone /demo#/settings rows", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/demo#/settings");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const nav = page.locator('nav[aria-label="Settings"]');
+    await expect(nav).toBeVisible();
+
+    const links = nav.locator("a");
+    const count = await links.count();
+    expect(count).toBeGreaterThanOrEqual(8);
+
+    // Move keyboard focus into the Settings nav by tabbing from the top of the document.
+    await page.keyboard.press("Tab");
+    const seen = new Set<string>();
+    for (let step = 0; step < 40 && seen.size < count; step += 1) {
+      const info = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!(el instanceof HTMLAnchorElement)) return null;
+        const settingsNav = document.querySelector('nav[aria-label="Settings"]');
+        if (!settingsNav?.contains(el)) return null;
+        const group = el.closest('[role="group"]');
+        if (!(group instanceof HTMLElement)) return null;
+
+        const style = getComputedStyle(el);
+        const groupStyle = getComputedStyle(group);
+        const rect = el.getBoundingClientRect();
+        const groupRect = group.getBoundingClientRect();
+        const outlineWidth = Number.parseFloat(style.outlineWidth);
+        const outlineOffset = Number.parseFloat(style.outlineOffset);
+        const outerExtent = outlineOffset + outlineWidth;
+
+        // Clipping box of overflow-hidden is the group's padding box (inside its border).
+        const clipLeft = groupRect.left + Number.parseFloat(groupStyle.borderLeftWidth);
+        const clipRight = groupRect.right - Number.parseFloat(groupStyle.borderRightWidth);
+        const clipTop = groupRect.top + Number.parseFloat(groupStyle.borderTopWidth);
+        const clipBottom = groupRect.bottom - Number.parseFloat(groupStyle.borderBottomWidth);
+
+        return {
+          text: el.textContent?.trim() ?? "",
+          matchesFocusVisible: el.matches(":focus-visible"),
+          outlineStyle: style.outlineStyle,
+          outlineWidth,
+          outlineOffset,
+          isFirst: el.matches(":first-child"),
+          isLast: el.matches(":last-child"),
+          radii: {
+            tl: style.borderTopLeftRadius,
+            tr: style.borderTopRightRadius,
+            br: style.borderBottomRightRadius,
+            bl: style.borderBottomLeftRadius,
+          },
+          outlineBox: {
+            left: rect.left - outerExtent,
+            right: rect.right + outerExtent,
+            top: rect.top - outerExtent,
+            bottom: rect.bottom + outerExtent,
+          },
+          clipBox: {
+            left: clipLeft,
+            right: clipRight,
+            top: clipTop,
+            bottom: clipBottom,
+          },
+        };
+      });
+
+      if (info) {
+        seen.add(info.text);
+        expect(info.matchesFocusVisible, `link "${info.text}" should match :focus-visible`).toBe(true);
+        expect(info.outlineStyle, `link "${info.text}" outline style`).toBe("solid");
+        expect(info.outlineWidth, `link "${info.text}" outline width`).toBe(2);
+        expect(info.outlineOffset, `link "${info.text}" outline offset`).toBe(-2);
+
+        const tolerance = 0.5;
+        expect(info.outlineBox.left, `link "${info.text}" left edge`).toBeGreaterThanOrEqual(
+          info.clipBox.left - tolerance,
+        );
+        expect(info.outlineBox.right, `link "${info.text}" right edge`).toBeLessThanOrEqual(
+          info.clipBox.right + tolerance,
+        );
+        expect(info.outlineBox.top, `link "${info.text}" top edge`).toBeGreaterThanOrEqual(
+          info.clipBox.top - tolerance,
+        );
+        expect(info.outlineBox.bottom, `link "${info.text}" bottom edge`).toBeLessThanOrEqual(
+          info.clipBox.bottom + tolerance,
+        );
+
+        const expectedTopRadius = info.isFirst ? "5px" : "0px";
+        const expectedBottomRadius = info.isLast ? "5px" : "0px";
+        expect(info.radii.tl, `link "${info.text}" top-left radius`).toBe(expectedTopRadius);
+        expect(info.radii.tr, `link "${info.text}" top-right radius`).toBe(expectedTopRadius);
+        expect(info.radii.br, `link "${info.text}" bottom-right radius`).toBe(expectedBottomRadius);
+        expect(info.radii.bl, `link "${info.text}" bottom-left radius`).toBe(expectedBottomRadius);
+      }
+
+      if (seen.size < count) {
+        await page.keyboard.press("Tab");
+      }
+    }
+
+    expect(seen.size).toBe(count);
+
+    // Desktop viewports (>= 768px) keep the outward 2px focus outline.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page).toHaveURL(/\/demo#\/settings\/bags$/);
+    const firstDesktopLink = nav.locator("a").first();
+    await firstDesktopLink.focus();
+    await expect(firstDesktopLink).toHaveCSS("outline-offset", "2px");
+  });
 });
