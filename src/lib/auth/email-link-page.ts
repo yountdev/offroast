@@ -2,20 +2,17 @@ import type { AstroGlobal } from "astro";
 import { env, waitUntil } from "cloudflare:workers";
 import { readForm } from "../body";
 import { TOO_MANY_TRIES, withinSignInLimit } from "./abuse";
-import { checkLoginToken, completeEmailSignIn, consumeLoginToken, isSignupLink, LOGIN_COOKIE } from "./email-link";
+import { completeEmailSignIn, consumeLoginToken, isSignupLink, LOGIN_COOKIE } from "./email-link";
 import { resolveUserForEmail } from "./users";
 
 export type EmailLinkView = "checking" | "sign-in" | "other-browser" | "expired" | "missing" | "refused" | "error";
 
-type EmailLinkPageResult =
-  { response: Response } | { view: EmailLinkView; token: string; signup: boolean; preview: boolean };
+type EmailLinkPageResult = { response: Response } | { view: EmailLinkView; signup: boolean; preview: boolean };
 
 /** Shared GET/POST server handler for `/login/email` and `/signup/email`. */
 export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boolean): Promise<EmailLinkPageResult> {
-  // Legacy ?t= links are kept working for one release; new links use #t= so tokens stay out of request analytics.
-  let token = astro.url.searchParams.get("t") ?? "";
-  const browser = astro.cookies.get(LOGIN_COOKIE)?.value;
-  let view: EmailLinkView = "expired";
+  let view: EmailLinkView = "checking";
+  let signup = defaultSignup;
   const preview = __DEMO_PREVIEW__ && astro.locals.preview;
 
   if (astro.request.method === "POST") {
@@ -32,9 +29,10 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
       };
     }
     const form = parsed.form;
-    token = String(form.get("t") ?? "");
+    const token = String(form.get("t") ?? "");
+    const browser = astro.cookies.get(LOGIN_COOKIE)?.value;
     const verified = token ? await consumeLoginToken(env.DB, token, browser) : null;
-    if (verified) view = "refused";
+    view = verified ? "refused" : token ? "expired" : "missing";
     const resolved = verified && (await resolveUserForEmail(env.DB, verified, String(form.get("tz") ?? "")));
     if (resolved) {
       await completeEmailSignIn(env, waitUntil, astro.request, astro.cookies, resolved);
@@ -42,26 +40,16 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
         response: astro.redirect(verified.purpose === "signup" ? "/welcome" : "/", 303),
       };
     }
-    if (!token) view = "missing";
+    if (!signup) {
+      signup = view === "refused" || (!!token && (await isSignupLink(env.DB, token)));
+    }
   } else if (preview) {
     view = preview.emailLink === "code" ? "other-browser" : preview.emailLink;
-  } else if (token) {
-    if (!(await withinSignInLimit(env, astro.request, "verify"))) {
-      return { response: new Response(TOO_MANY_TRIES.verify, { status: 429 }) };
-    }
-    const check = await checkLoginToken(env.DB, token, browser);
-    if (check === "same-browser") view = "sign-in";
-    else if (check === "other-browser") view = "other-browser";
-  } else {
-    view = "checking";
+    signup = defaultSignup || view === "refused" || preview.newAccount;
   }
 
-  const signup =
-    defaultSignup ||
-    view === "refused" ||
-    (preview ? preview.newAccount : !!token && (await isSignupLink(env.DB, token)));
   astro.response.headers.set("Cache-Control", "no-store");
   astro.response.headers.set("Referrer-Policy", "no-referrer");
 
-  return { view, token, signup, preview: !!preview };
+  return { view, signup, preview: !!preview };
 }

@@ -242,7 +242,7 @@ test("the no-JavaScript form post sends a returning member to the queue", async 
   expect(event).toEqual({ user_id: 1, kind: "signin_email" });
 });
 
-test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async () => {
+test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and ignores GET ?t=", async () => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   const originalLimiter = env.VERIFY_LIMITER;
   env.VERIFY_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
@@ -265,10 +265,11 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
       url: new URL("https://coffee.example.com/login/email?t=some-token"),
       request: new Request("https://coffee.example.com/login/email?t=some-token"),
       locals: {},
+      response: { headers: new Headers() },
       redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
     };
     const getResult = await handleEmailLinkPage(getAstro as never, false);
-    expect("response" in getResult && getResult.response.status).toBe(429);
+    expect(getResult).toEqual({ view: "checking", signup: false, preview: false });
   } finally {
     env.VERIFY_LIMITER = originalLimiter;
     vi.unstubAllGlobals();

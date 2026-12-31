@@ -32,7 +32,7 @@
   }
 
   function scrubUrl() {
-    if (window.location.hash || window.location.search.includes("t=")) {
+    if (window.location.hash) {
       history.replaceState(null, "", window.location.pathname);
     }
   }
@@ -81,8 +81,6 @@
     const hadHash = readHashToken() !== "";
     if (hadHash) {
       void checkHashToken();
-    } else if (window.location.search.includes("t=")) {
-      history.replaceState(null, "", window.location.pathname);
     } else if (view === "checking") {
       view = "missing";
     }
