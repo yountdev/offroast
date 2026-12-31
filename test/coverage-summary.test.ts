@@ -69,6 +69,6 @@ describe("coverage-summary script", () => {
       expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     }
     expect(ci).toContain("permissions:\n  contents: read");
-    expect(ci).toContain("needs: [verify, test, e2e, coverage]");
+    expect(ci).toContain("needs: [verify, swift-lint, test, e2e, coverage]");
   });
 });

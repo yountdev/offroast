@@ -36,12 +36,12 @@ it("requires verification, every Vitest project, e2e and coverage before the che
     expect(entry.shard_total).toBeUndefined();
   }
   expect(jobs.coverage.needs).toEqual(["test"]);
-  expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage"]);
+  expect(jobs.check.needs).toEqual(["verify", "swift-lint", "test", "e2e", "coverage"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
   const env: Record<string, string> = {};
   for (const job of jobs.check.needs) {
-    const key = job.toUpperCase() + "_RESULT";
+    const key = `${job.toUpperCase().replaceAll("-", "_")}_RESULT`;
     expect(gate.env[key]).toBe("${{ needs." + job + ".result }}");
     env[key] = "success";
   }
