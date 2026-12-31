@@ -1253,16 +1253,14 @@ struct BagStoreTests {
         let openedData = try makeBagData(id: 1, state: "open")
         store.insert(sealed)
 
-        let started = AsyncGate()
-        let release = AsyncGate()
+        let gate = AsyncGate()
         let client = makeClient { _ in
-            await started.open()
-            await release.wait()
+            await gate.enterAndWait()
             return (200, [:], openedData)
         }
 
         let first = Task { try await store.perform(.open, on: sealed, using: client) }
-        await started.wait()
+        await gate.waitUntilEntered()
 
         #expect(store.pendingActions[1] == .open)
         // A duplicate call for the same bag ID while in flight is ignored without issuing a second request.
@@ -1270,7 +1268,7 @@ struct BagStoreTests {
         #expect(BagStoreStubProtocol.requests.count == 1)
         #expect(store.pendingActions[1] == .open)
 
-        await release.open()
+        await gate.release()
         try await first.value
 
         #expect(store.pendingActions.isEmpty)
@@ -1303,21 +1301,19 @@ struct BagStoreTests {
         try await store.perform(.open, on: sealed, using: openClient)
         let change = try #require(store.lastChange)
 
-        let started = AsyncGate()
-        let release = AsyncGate()
+        let gate = AsyncGate()
         let errorBody = Data(#"{"error":{"code":"OFFLINE","message":"Couldn't reach server."}}"#.utf8)
         let failingClient = makeClient { _ in
-            await started.open()
-            await release.wait()
+            await gate.enterAndWait()
             return (503, ["Content-Type": "application/json"], errorBody)
         }
 
         let undoTask = Task { try await store.undo(change, using: failingClient) }
-        await started.wait()
+        await gate.waitUntilEntered()
         #expect(store.undoingChangeID == change.id)
         #expect(store.lastChange == change)
 
-        await release.open()
+        await gate.release()
         await #expect(throws: APIError.self) {
             try await undoTask.value
         }
@@ -1337,20 +1333,18 @@ struct BagStoreTests {
         try await store.perform(.open, on: sealed, using: openClient)
         let change = try #require(store.lastChange)
 
-        let started = AsyncGate()
-        let release = AsyncGate()
+        let gate = AsyncGate()
         let undoClient = makeClient { _ in
-            await started.open()
-            await release.wait()
+            await gate.enterAndWait()
             return (200, [:], sealedData)
         }
 
         let undoTask = Task { try await store.undo(change, using: undoClient) }
-        await started.wait()
+        await gate.waitUntilEntered()
         #expect(store.undoingChangeID == change.id)
         #expect(store.lastChange == change)
 
-        await release.open()
+        await gate.release()
         try await undoTask.value
 
         #expect(store.undoingChangeID == nil)
@@ -1412,16 +1406,14 @@ struct BagStoreTests {
         store.insert(sealed)
 
         // 1. In-flight perform interrupted by clear()
-        let performStarted = AsyncGate()
-        let performRelease = AsyncGate()
+        let performGate = AsyncGate()
         let performClient = makeClient { _ in
-            await performStarted.open()
-            await performRelease.wait()
+            await performGate.enterAndWait()
             return (200, [:], openedData)
         }
 
         let performTask = Task { try await store.perform(.open, on: sealed, using: performClient) }
-        await performStarted.wait()
+        await performGate.waitUntilEntered()
         #expect(store.pendingActions[1] == .open)
 
         store.clear()
@@ -1429,7 +1421,7 @@ struct BagStoreTests {
         #expect(store.undoingChangeID == nil)
         #expect(store.lastChange == nil)
 
-        await performRelease.open()
+        await performGate.release()
         try await performTask.value
         #expect(store.bags.isEmpty)
         #expect(store.lastChange == nil)
@@ -1441,16 +1433,14 @@ struct BagStoreTests {
         try await store.perform(.open, on: sealed, using: openClient)
         let staleChange = try #require(store.lastChange)
 
-        let undoStarted = AsyncGate()
-        let undoRelease = AsyncGate()
+        let undoGate = AsyncGate()
         let undoClient = makeClient { _ in
-            await undoStarted.open()
-            await undoRelease.wait()
+            await undoGate.enterAndWait()
             return (200, [:], sealedData)
         }
 
         let undoTask = Task { try await store.undo(staleChange, using: undoClient) }
-        await undoStarted.wait()
+        await undoGate.waitUntilEntered()
         #expect(store.undoingChangeID == staleChange.id)
 
         store.clear()
@@ -1464,29 +1454,12 @@ struct BagStoreTests {
         try await store.perform(.open, on: newerBag, using: newerClient)
         let newerChange = try #require(store.lastChange)
 
-        await undoRelease.open()
+        await undoGate.release()
         try await undoTask.value
 
         #expect(store.lastChange == newerChange)
         #expect(store.undoingChangeID == nil)
         #expect(store.bags.map(\.id) == [2])
-    }
-}
-
-private actor AsyncGate {
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private var isOpen = false
-
-    func wait() async {
-        if isOpen { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        let current = waiters
-        waiters.removeAll()
-        for waiter in current { waiter.resume() }
     }
 }
 
