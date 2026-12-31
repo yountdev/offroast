@@ -1,9 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, onTestFailed, test } from "vitest";
+import type { AstroCookies } from "astro";
+import { afterAll, beforeAll, beforeEach, describe, expect, onTestFailed, test, vi } from "vitest";
 import { definitions, type DataContext } from "../src/actions/definitions";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
 import { deletePasskey, listPasskeys, renamePasskey } from "../src/lib/auth/passkeys";
-import { createBearerSession } from "../src/lib/auth/sessions";
+import { createBearerSession, createSession, SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { OWNER_ID } from "../src/lib/auth/users";
+import { serveBagImageFast } from "../src/lib/bag-image-cache";
 import { dataContext } from "../src/lib/data-context";
 import { changesSince } from "../src/lib/db/changes";
 import { buildExport, exportSummary } from "../src/lib/db/export";
@@ -560,5 +562,60 @@ describe("one user can't reach another's data", () => {
     const rewindA2024 = await loadRewind(d1.db, OWNER_ID, TODAY, "2024", 150, true);
     expect(rewindA2024.report.availableYears).toEqual([2026, 2024]);
     expect(rewindA2024.report.totalBags).toBe(1);
+  });
+
+  test("serveBagImageFast blocks user B from reading user A's bag photo", async () => {
+    dirty = "b-auth";
+    const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+    let token = "";
+    const cookies = {
+      set(name: string, value: string) {
+        if (name === SESSION_COOKIE) token = value;
+      },
+    } as unknown as AstroCookies;
+    await createSession(d1.db, cookies, B, "email", null, now);
+    const cookieHeader = `${SESSION_COOKIE}=${token}`;
+
+    vi.stubGlobal("__DEMO_PREVIEW__", null);
+    try {
+      const callFast = async (method: "GET" | "HEAD", bagId: number) => {
+        const waits: Promise<unknown>[] = [];
+        const res = await serveBagImageFast(
+          new Request(`https://coffee.example.com/api/bags/${bagId}/image`, {
+            method,
+            headers: { Cookie: cookieHeader },
+          }),
+          env as unknown as Env,
+          { waitUntil: (p) => void waits.push(p) },
+          now,
+        );
+        await Promise.all(waits);
+        return res;
+      };
+
+      const ownRes = await callFast("GET", b.bag);
+      expect(ownRes?.status).toBe(200);
+      expect(new Uint8Array(await ownRes!.arrayBuffer())).toEqual(new Uint8Array([1]));
+
+      const getRes = await callFast("GET", a.bag);
+      expect(getRes?.status).toBe(404);
+
+      const headRes = await callFast("HEAD", a.bag);
+      expect(headRes?.status).toBe(404);
+
+      const bagRowA = await d1.db
+        .prepare("SELECT image_key FROM bags WHERE user_id = ? AND id = ?")
+        .bind(OWNER_ID, a.bag)
+        .first<{ image_key: string | null }>();
+      expect(bagRowA).toEqual({ image_key: `images/bags/${SECRET}.jpg` });
+
+      const r2ObjA = await d1.bucket.get(`images/bags/${SECRET}.jpg`);
+      expect(r2ObjA).not.toBeNull();
+      expect(new Uint8Array(await r2ObjA!.arrayBuffer())).toEqual(new Uint8Array([1]));
+
+      expect(await ownedByA()).toEqual(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
