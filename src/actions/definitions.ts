@@ -11,7 +11,6 @@ import {
   listBags,
   thawBag,
   updateBagForAction,
-  weightPresets,
 } from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
@@ -306,10 +305,7 @@ export const notes = {
 };
 
 export const options = {
-  list: query(async (ctx) => {
-    const [options, presets] = await Promise.all([listOptions(ctx.db, ctx.userId), weightPresets(ctx.db, ctx.userId)]);
-    return { ...options, weight_presets: presets };
-  }),
+  list: query((ctx) => listOptions(ctx.db, ctx.userId)),
   update: action(
     z.object({ table: optionTable, id, name: optionName.optional(), family: family.nullable().optional() }),
     async (input, ctx) => {

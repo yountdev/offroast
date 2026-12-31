@@ -1,6 +1,7 @@
 import { byName } from "../../shared/text-values";
 import { readFamily } from "../../shared/enums";
 import type { Family, MergeUndo, OptionTable, TagKind } from "../../shared/schemas";
+import { formatWeightPresets, weightPresetsStatement } from "./bags";
 import { badRequest, conflict, notFound } from "./errors";
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
@@ -101,12 +102,13 @@ const bagTextValues = (db: D1Database, userId: number) =>
     )
     .bind(userId);
 
-export async function listOptions(db: D1Database, userId: number): Promise<Options> {
-  const [roastersRes, originsRes, tagsRes, textRes] = await db.batch([
+export async function listOptions(db: D1Database, userId: number): Promise<Options & { weight_presets: number[] }> {
+  const [roastersRes, originsRes, tagsRes, textRes, presetsRes] = await db.batch([
     lookupCounts(db, userId, "roasters"),
     lookupCounts(db, userId, "origins"),
     tagCounts(db, userId),
     bagTextValues(db, userId),
+    weightPresetsStatement(db, userId),
   ]);
 
   const origins = originsRes.results as unknown as OptionCount[];
@@ -122,11 +124,15 @@ export async function listOptions(db: D1Database, userId: number): Promise<Optio
     regions: aggregateRegions(textRows, originById, (r) => r.origin ?? "")
       .map(({ name, origin, bags }) => ({ name, origin, bags }))
       .sort(byName),
+    weight_presets: formatWeightPresets(presetsRes.results as unknown as { amount_g: number }[]),
   };
 }
 
-export async function listPickerOptions(db: D1Database, userId: number): Promise<PickerOptions> {
-  const [roastersRes, originsRes, tagsRes, textRes] = await db.batch([
+export async function listPickerOptions(
+  db: D1Database,
+  userId: number,
+): Promise<PickerOptions & { weight_presets: number[] }> {
+  const [roastersRes, originsRes, tagsRes, textRes, presetsRes] = await db.batch([
     db.prepare("SELECT name, rest_min_days FROM roasters WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
     db.prepare("SELECT id, name FROM origins WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
     db
@@ -135,6 +141,7 @@ export async function listPickerOptions(db: D1Database, userId: number): Promise
       )
       .bind(userId),
     bagTextValues(db, userId),
+    weightPresetsStatement(db, userId),
   ]);
 
   const origins = originsRes.results as unknown as { id: number; name: string }[];
@@ -154,6 +161,7 @@ export async function listPickerOptions(db: D1Database, userId: number): Promise
     regions: aggregateRegions(textRows, originById, (r) => r.origin ?? "")
       .map(({ name, origin }) => ({ name, origin }))
       .sort(byName),
+    weight_presets: formatWeightPresets(presetsRes.results as unknown as { amount_g: number }[]),
   };
 }
 
