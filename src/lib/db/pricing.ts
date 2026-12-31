@@ -825,7 +825,22 @@ const FOUR_DIGIT_YEAR = /^\d{4}$/;
 
 export function orderYearsStatement(db: D1Database, userId: number): D1PreparedStatement {
   return db
-    .prepare("SELECT DISTINCT substr(ordered_on, 1, 4) AS year FROM orders WHERE user_id = ? ORDER BY year DESC")
+    .prepare(
+      `WITH RECURSIVE years(ordered_on) AS (
+         SELECT MAX(ordered_on)
+           FROM orders
+          WHERE user_id = ?1
+         UNION ALL
+         SELECT (
+           SELECT MAX(ordered_on)
+             FROM orders
+            WHERE user_id = ?1 AND ordered_on < substr(years.ordered_on, 1, 4) || '-01-01'
+         )
+           FROM years
+          WHERE years.ordered_on IS NOT NULL
+       )
+       SELECT substr(ordered_on, 1, 4) AS year FROM years WHERE ordered_on IS NOT NULL`,
+    )
     .bind(userId);
 }
 
@@ -983,8 +998,19 @@ export type SpendView = Awaited<ReturnType<typeof loadSpend>>;
 /** Spending for one year, and the years that have orders. Without a year: this one, else the latest with orders. */
 export async function loadSpendYear(db: D1Database, userId: number, today: string, year?: string) {
   const current = today.slice(0, 4);
-  const recorded = parseOrderYears(await orderYearsStatement(db, userId).all());
+  const initial = year ?? current;
+  const [yearsRes, orderRows, bagRows, tagRows, setting] = await db.batch([
+    orderYearsStatement(db, userId),
+    ...spendStatements(db, userId, initial),
+    db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'coffee_name_enabled'").bind(userId),
+  ]);
+  const recorded = parseOrderYears(yearsRes);
   const selected = year ?? (recorded.includes(current) ? current : (recorded[0] ?? current));
   const years = recorded.length ? [...new Set([current, ...recorded])].sort((a, b) => b.localeCompare(a)) : [];
-  return { years, spend: await loadSpend(db, userId, today, selected) };
+  const coffeeNameEnabled = ((setting.results[0] as { value?: string } | undefined)?.value ?? "1") === "1";
+  const spendRows: [D1Result, D1Result, D1Result] =
+    selected !== initial
+      ? ((await db.batch(spendStatements(db, userId, selected))) as [D1Result, D1Result, D1Result])
+      : [orderRows, bagRows, tagRows];
+  return { years, spend: buildSpend(spendRows, today, selected, coffeeNameEnabled) };
 }
