@@ -17,7 +17,7 @@ struct OffRoastApp: App {
             // The cache can always be rebuilt from the server.
             container = try! ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         }
-        _bags = State(initialValue: BagStore(context: container.mainContext))
+        _bags = State(initialValue: BagStore(container: container))
     }
 
     var body: some Scene {

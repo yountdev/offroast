@@ -1,4 +1,3 @@
-import OSLog
 import Foundation
 import Observation
 import SwiftData
@@ -17,9 +16,12 @@ final class BagStore {
     /// The Queue summary and account settings, from the last sync.
     private(set) var stats: QueueStats?
 
-    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored let cache: BagCacheActor
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var hydrationTask: Task<Void, Never>?
+    @ObservationIgnored private var persistenceTask: Task<Void, Never>?
+    @ObservationIgnored private var hasMutatedBags = false
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
 
@@ -27,14 +29,27 @@ final class BagStore {
     private static let lastSyncedKey = "lastSynced"
     private static let statsKey = "stats"
 
-    init(context: ModelContext, defaults: UserDefaults = .standard) {
-        self.context = context
+    convenience init(container: ModelContainer, defaults: UserDefaults = .standard) {
+        self.init(cache: BagCacheActor(modelContainer: container), defaults: defaults)
+    }
+
+    init(cache: BagCacheActor, defaults: UserDefaults = .standard) {
+        self.cache = cache
         self.defaults = defaults
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
-        let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
-        bags = cached.compactMap(\.bag)
-        hasLoaded = !bags.isEmpty
+        let initialGeneration = generation
+        hydrationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.hydrate(generation: initialGeneration)
+        }
+    }
+
+    private func hydrate(generation: Int) async {
+        let cached = await cache.loadBags()
+        guard generation == self.generation, !hasMutatedBags else { return }
+        bags = cached
+        hasLoaded = !cached.isEmpty
     }
 
     func refresh(using client: APIClient) async throws(APIError) {
@@ -45,8 +60,9 @@ final class BagStore {
             bags = fresh
             lastError = nil
             hasLoaded = true
+            hasMutatedBags = true
             isOffline = false
-            save(fresh)
+            enqueuePersistence { await $0.syncBags(fresh, generation: generation) }
         } catch {
             guard generation == self.generation else { return }
             lastError = error
@@ -83,6 +99,8 @@ final class BagStore {
 
     private func performSync(using client: APIClient) async throws(APIError) {
         let generation = generation
+        await hydrationTask?.value
+        guard generation == self.generation else { return }
         let cursor = defaults.string(forKey: Self.cursorKey)
         let changes: ChangeSet
         do {
@@ -104,6 +122,8 @@ final class BagStore {
         let fresh = try? await client.stats()
         guard generation == self.generation else { return }
         if let fresh { setStats(fresh) }
+        await waitForPersistence()
+        guard generation == self.generation else { return }
         defaults.set(changes.cursor, forKey: Self.cursorKey)
         let now = Date.now
         defaults.set(now, forKey: Self.lastSyncedKey)
@@ -113,34 +133,9 @@ final class BagStore {
     }
 
     func apply(_ changes: ChangeSet) {
-        do {
-            if changes.full {
-                try context.delete(model: CachedNote.self)
-            }
-            for id in changes.deletedNoteIDs {
-                try context.delete(model: CachedNote.self, where: #Predicate { $0.id == id })
-            }
-            for row in changes.notes {
-                let id = row.id
-                if let existing = try context.fetch(FetchDescriptor<CachedNote>(predicate: #Predicate { $0.id == id })).first {
-                    existing.bagID = row.bagId
-                    existing.body = row.body
-                    existing.createdAt = row.createdAt
-                } else {
-                    context.insert(CachedNote(row.note, bagID: row.bagId))
-                }
-            }
-            // A deleted bag's notes go with it.
-            let known = Set(bags.map(\.id))
-            if !known.isEmpty {
-                for note in try context.fetch(FetchDescriptor<CachedNote>()) where !known.contains(note.bagID) {
-                    context.delete(note)
-                }
-            }
-            try context.save()
-        } catch {
-            Log.app.error("Applying changes failed: \(error)")
-        }
+        let generation = generation
+        let knownBagIDs = Set(bags.map(\.id))
+        enqueuePersistence { await $0.apply(changes, knownBagIDs: knownBagIDs, generation: generation) }
     }
 
     private func setStats(_ fresh: QueueStats) {
@@ -158,23 +153,15 @@ final class BagStore {
     }
 
     /// Saved notes for a bag, newest first, for showing before the network answers.
-    func cachedNotes(for bagID: Bag.ID) -> [BagNote] {
-        let descriptor = FetchDescriptor<CachedNote>(
-            predicate: #Predicate { $0.bagID == bagID },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.id, order: .reverse)]
-        )
-        return ((try? context.fetch(descriptor)) ?? []).map(\.note)
+    func cachedNotes(for bagID: Bag.ID) async -> [BagNote] {
+        await waitForPersistence()
+        return await cache.cachedNotes(for: bagID)
     }
 
     /// Replaces a bag's saved notes with what the server just returned or the member just changed.
     func cacheNotes(_ notes: [BagNote], for bagID: Bag.ID) {
-        do {
-            try context.delete(model: CachedNote.self, where: #Predicate { $0.bagID == bagID })
-            for note in notes { context.insert(CachedNote(note, bagID: bagID)) }
-            try context.save()
-        } catch {
-            Log.app.error("Caching notes for bag \(bagID) failed: \(error)")
-        }
+        let generation = generation
+        enqueuePersistence { await $0.cacheNotes(notes, for: bagID, generation: generation) }
     }
 
     /// The last action, so the list can say what happened and offer an undo.
@@ -251,29 +238,44 @@ final class BagStore {
     }
 
     func remove(_ id: Bag.ID) {
-        bags.removeAll { $0.id == id }
-        save(bags)
+        guard let index = bags.firstIndex(where: { $0.id == id }) else { return }
+        bags.remove(at: index)
+        hasMutatedBags = true
+        let generation = generation
+        enqueuePersistence { await $0.removeBag(id: id, removedPosition: index, generation: generation) }
     }
 
     /// Adds a new bag, or updates it if a sync already brought it in. A bag listed twice crashes the list.
     func insert(_ bag: Bag) {
+        hasMutatedBags = true
+        let generation = generation
         if let index = bags.firstIndex(where: { $0.id == bag.id }) {
+            guard bags[index] != bag else { return }
             bags[index] = bag
+            enqueuePersistence { await $0.replaceBag(bag, at: index, generation: generation) }
         } else {
             bags.insert(bag, at: 0)
+            let orderedIDs = bags.map(\.id)
+            enqueuePersistence { await $0.insertBag(bag, orderedIDs: orderedIDs, generation: generation) }
         }
-        save(bags)
     }
 
     func replace(_ bag: Bag) {
         guard let index = bags.firstIndex(where: { $0.id == bag.id }) else { return }
+        guard bags[index] != bag else { return }
         bags[index] = bag
-        save(bags)
+        hasMutatedBags = true
+        let generation = generation
+        enqueuePersistence { await $0.replaceBag(bag, at: index, generation: generation) }
     }
 
     func clear() {
         generation += 1
+        let generation = generation
         syncTask = nil
+        hydrationTask?.cancel()
+        hydrationTask = nil
+        hasMutatedBags = false
         lastChange = nil
         lastError = nil
         bags = []
@@ -286,24 +288,36 @@ final class BagStore {
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
         Money.currency = "USD"
-        do {
-            try context.delete(model: CachedBag.self)
-            try context.delete(model: CachedNote.self)
-            try context.save()
-        } catch {
-            Log.app.error("Clearing the bag cache failed: \(error)")
+        enqueuePersistence { await $0.clear(generation: generation) }
+    }
+
+    /// Waits for startup hydration and all queued background persistence operations to complete.
+    func waitForPersistence() async {
+        if let hydrationTask {
+            await hydrationTask.value
+        }
+        while let task = persistenceTask {
+            await task.value
+            if persistenceTask == task { break }
         }
     }
 
-    private func save(_ bags: [Bag]) {
-        do {
-            try context.delete(model: CachedBag.self)
-            for (position, bag) in bags.enumerated() {
-                context.insert(CachedBag(id: bag.id, position: position, payload: try APIClient.encoder.encode(bag)))
-            }
-            try context.save()
-        } catch {
-            Log.app.error("Saving the bag cache failed: \(error)")
+    func cacheMetrics() async -> BagCacheActor.Metrics {
+        await waitForPersistence()
+        return await cache.metrics
+    }
+
+    func resetCacheMetrics() async {
+        await waitForPersistence()
+        await cache.resetMetrics()
+    }
+
+    private func enqueuePersistence(_ operation: @escaping @Sendable (BagCacheActor) async -> Void) {
+        let previous = persistenceTask
+        let cache = cache
+        persistenceTask = Task.detached {
+            await previous?.value
+            await operation(cache)
         }
     }
 }
