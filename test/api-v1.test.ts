@@ -6,6 +6,7 @@ import { createBearerSession } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
 import { hashInvite, OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
+import { authenticator } from "./helpers/authenticator";
 import { localD1 } from "./helpers/d1";
 import { backdateSyncRows, withFakeDate } from "./helpers/timing";
 
@@ -143,6 +144,142 @@ describe("api v1 auth", () => {
   });
 });
 
+describe("api v1 passkeys", () => {
+  it("registers a passkey, logs the audit event, queues a notice, and rejects invalid attestation", async () => {
+    const sent: { to: string; subject: string; text: string }[] = [];
+    const origEmail = env.EMAIL;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    env.EMAIL = { send: vi.fn(async (mail) => void sent.push(mail)) } as unknown as SendEmail;
+    try {
+      const optsRes = await api("/auth/passkeys/options", { method: "POST" });
+      expect(optsRes.status).toBe(200);
+      const opts = (await optsRes.json()) as { challenge: string; rp: { id: string } };
+      expect(opts.challenge).toBeTruthy();
+      expect(opts.rp.id).toBe(env.RP_ID);
+
+      const key = authenticator(env.RP_ID, env.ORIGIN);
+      const createdRes = await api("/auth/passkeys", {
+        method: "POST",
+        json: { name: "MacBook Pro", response: key.register(opts.challenge) },
+      });
+      expect(createdRes.status).toBe(201);
+      const passkey = (await createdRes.json()) as {
+        id: string;
+        name: string;
+        createdAt: string;
+        lastUsedAt: string | null;
+      };
+      expect(passkey).toEqual({
+        id: key.id,
+        name: "MacBook Pro",
+        createdAt: expect.any(String),
+        lastUsedAt: null,
+      });
+
+      const event = await d1.db
+        .prepare("SELECT kind, label FROM security_events WHERE user_id = ? AND kind = 'passkey_added'")
+        .bind(OWNER_ID)
+        .first<{ kind: string; label: string | null }>();
+      expect(event).toEqual({ kind: "passkey_added", label: "MacBook Pro" });
+
+      expect(deferred).toHaveLength(1);
+      await settle();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.to).toBe("owner@example.com");
+
+      // Invalid attestation (wrong challenge / bad payload) returns 400 and queues no notice.
+      const badOpts = (await (await api("/auth/passkeys/options", { method: "POST" })).json()) as { challenge: string };
+      const badKey = authenticator(env.RP_ID, "https://wrong.example");
+      const badRes = await api("/auth/passkeys", {
+        method: "POST",
+        json: { name: "Bad Key", response: badKey.register(badOpts.challenge) },
+      });
+      expect(badRes.status).toBe(400);
+      expect(await badRes.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      expect(deferred).toHaveLength(0);
+    } finally {
+      env.EMAIL = origEmail;
+      warn.mockRestore();
+    }
+  });
+
+  it("authenticates with a registered passkey, rejects bad assertions, and enforces rate limiters", async () => {
+    const origSignInLimiter = env.SIGN_IN_LIMITER;
+    const origVerifyLimiter = env.VERIFY_LIMITER;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const regOpts = (await (await api("/auth/passkeys/options", { method: "POST" })).json()) as { challenge: string };
+      const key = authenticator(env.RP_ID, env.ORIGIN);
+      expect(
+        (
+          await api("/auth/passkeys", {
+            method: "POST",
+            json: { name: "iPhone", response: key.register(regOpts.challenge) },
+          })
+        ).status,
+      ).toBe(201);
+      await settle();
+
+      const authOptsRes = await api("/auth/passkey/options", { method: "POST", auth: null });
+      expect(authOptsRes.status).toBe(200);
+      const authOpts = (await authOptsRes.json()) as { challenge: string; rpId: string };
+      expect(authOpts.challenge).toBeTruthy();
+      expect(authOpts.rpId).toBe(env.RP_ID);
+
+      const signedInRes = await api("/auth/passkey", {
+        method: "POST",
+        auth: null,
+        json: { response: key.signIn(authOpts.challenge), device: "iPhone 17" },
+      });
+      expect(signedInRes.status).toBe(201);
+      const session = (await signedInRes.json()) as { token: string; expires_at: string };
+      expect(session.token.length).toBeGreaterThan(20);
+
+      const sessionInfo = await api("/auth/session", { auth: session.token });
+      expect(sessionInfo.status).toBe(200);
+      expect(await sessionInfo.json()).toMatchObject({ method: "passkey" });
+
+      const signinEvent = await d1.db
+        .prepare("SELECT kind, label FROM security_events WHERE user_id = ? AND kind = 'signin_passkey'")
+        .bind(OWNER_ID)
+        .first<{ kind: string; label: string | null }>();
+      expect(signinEvent).toEqual({ kind: "signin_passkey", label: "iPhone 17" });
+
+      // Bad assertion (wrong origin/challenge) returns 401.
+      const badOpts = (await (await api("/auth/passkey/options", { method: "POST", auth: null })).json()) as {
+        challenge: string;
+      };
+      const badRes = await api("/auth/passkey", {
+        method: "POST",
+        auth: null,
+        json: { response: key.signIn(`${badOpts.challenge}-wrong`) },
+      });
+      expect(badRes.status).toBe(401);
+      expect(await badRes.json()).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+
+      // SIGN_IN_LIMITER returning { success: false } blocks /auth/passkey/options with 429.
+      env.SIGN_IN_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
+      const limitedOpts = await api("/auth/passkey/options", { method: "POST", auth: null });
+      expect(limitedOpts.status).toBe(429);
+      expect(await limitedOpts.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+
+      // VERIFY_LIMITER returning { success: false } blocks /auth/passkey with 429.
+      env.VERIFY_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
+      const limitedVerify = await api("/auth/passkey", {
+        method: "POST",
+        auth: null,
+        json: { response: key.signIn(badOpts.challenge) },
+      });
+      expect(limitedVerify.status).toBe(429);
+      expect(await limitedVerify.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+    } finally {
+      env.SIGN_IN_LIMITER = origSignInLimiter;
+      env.VERIFY_LIMITER = origVerifyLimiter;
+      warn.mockRestore();
+    }
+  });
+});
+
 describe("api v1 export", () => {
   it("downloads the member's data as the website does, and takes the same choices", async () => {
     const added = await api("/bags", { method: "POST", json: { name: "Lot 7" } });
@@ -172,6 +309,7 @@ describe("api v1 accounts", () => {
   const tokens = () => d1.db.prepare("SELECT count(*) AS n FROM login_tokens").first("n");
   afterEach(async () => {
     vi.restoreAllMocks();
+    env.TURNSTILE_SITE_KEY = undefined;
     env.TURNSTILE_SECRET_KEY = undefined;
     await d1.db.batch(
       ["DELETE FROM settings WHERE user_id = 0", "DELETE FROM invites", "DELETE FROM users WHERE id > 1"].map((sql) =>
@@ -280,6 +418,118 @@ describe("api v1 accounts", () => {
       paused_until: null,
       site_key: null,
     });
+
+    env.TURNSTILE_SITE_KEY = "site-key-123";
+    expect(await (await api("/auth/signup", { auth: null })).json()).toMatchObject({ site_key: null });
+
+    env.TURNSTILE_SECRET_KEY = "secret-key-456";
+    expect(await (await api("/auth/signup", { auth: null })).json()).toMatchObject({ site_key: "site-key-123" });
+  });
+
+  it("returns 503 with no deferred work when email sending is paused", async () => {
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    await d1.db
+      .prepare("INSERT INTO settings (user_id, key, value) VALUES (?, 'email_paused_until', ?)")
+      .bind(SYSTEM_ID, later)
+      .run();
+    const res = await ask({ email: "owner@example.com" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+    expect(deferred).toHaveLength(0);
+  });
+
+  it("returns 429 with no deferred work when EMAIL_LIMITER rejects a request", async () => {
+    const origLimiter = env.EMAIL_LIMITER;
+    env.EMAIL_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
+    try {
+      const res = await ask({ email: "owner@example.com" });
+      expect(res.status).toBe(429);
+      expect(await res.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+      expect(deferred).toHaveLength(0);
+    } finally {
+      env.EMAIL_LIMITER = origLimiter;
+    }
+  });
+});
+
+describe("api v1 account management", () => {
+  it("updates a valid IANA time zone and rejects invalid ones", async () => {
+    const ok = await api("/account", { method: "PATCH", json: { time_zone: "Asia/Tokyo" } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ time_zone: "Asia/Tokyo" });
+    expect(await d1.db.prepare("SELECT time_zone FROM users WHERE id = ?").bind(OWNER_ID).first("time_zone")).toBe(
+      "Asia/Tokyo",
+    );
+
+    const bad = await api("/account", { method: "PATCH", json: { time_zone: "Mars/Olympus" } });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+  });
+
+  it("returns 404 from POST /account/keep when deletion is not scheduled", async () => {
+    const res = await api("/account/keep", { method: "POST" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(deferred).toHaveLength(0);
+  });
+
+  it("requests and verifies an email change, rejecting invalid, duplicate, and wrong-code inputs", async () => {
+    const sent: { to: string; subject: string; text: string }[] = [];
+    const origEmail = env.EMAIL;
+    env.EMAIL = { send: vi.fn(async (mail) => void sent.push(mail)) } as unknown as SendEmail;
+    try {
+      const invalid = await api("/account/email", { method: "POST", json: { email: "not-an-email" } });
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+
+      const duplicate = await api("/account/email", { method: "POST", json: { email: "owner@example.com" } });
+      expect(duplicate.status).toBe(409);
+      expect(await duplicate.json()).toMatchObject({ error: { code: "CONFLICT" } });
+
+      const noPending = await api("/account/email/verify", { method: "POST", json: { code: "AAAAAAAA" } });
+      expect(noPending.status).toBe(400);
+      expect(await noPending.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+
+      const requested = await api("/account/email", { method: "POST", json: { email: "NewOwner@Example.com" } });
+      expect(requested.status).toBe(204);
+      expect(deferred).toHaveLength(1);
+      await settle();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.to).toBe("newowner@example.com");
+      const code = /\n([2-9A-Z]{8})\n/.exec(sent[0]!.text)![1];
+
+      const wrong = await api("/account/email/verify", { method: "POST", json: { code: "WRONGWRO" } });
+      expect(wrong.status).toBe(400);
+      expect(await wrong.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+
+      const confirmed = await api("/account/email/verify", { method: "POST", json: { code } });
+      expect(confirmed.status).toBe(200);
+      expect(await confirmed.json()).toEqual({ email: "newowner@example.com" });
+      expect(await d1.db.prepare("SELECT email FROM users WHERE id = ?").bind(OWNER_ID).first("email")).toBe(
+        "newowner@example.com",
+      );
+      expect(deferred).toHaveLength(1);
+      await settle();
+      expect(sent.slice(1).map((m) => m.to)).toEqual(["owner@example.com", "newowner@example.com"]);
+    } finally {
+      env.EMAIL = origEmail;
+    }
+  });
+
+  it("revokes an owned session by id and returns 404 for an unknown session id", async () => {
+    const other = await createBearerSession(d1.db, OWNER_ID, "email", "iPad");
+    const otherId = await sha256(other.token);
+
+    expect((await api("/auth/session", { auth: other.token })).status).toBe(200);
+
+    const revoked = await api(`/account/sessions/${otherId}`, { method: "DELETE" });
+    expect(revoked.status).toBe(204);
+    expect((await api("/auth/session", { auth: other.token })).status).toBe(401);
+    expect((await api("/auth/session")).status).toBe(200);
+
+    const missing = await api("/account/sessions/nonexistent-session-id", { method: "DELETE" });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
 });
 
@@ -988,6 +1238,45 @@ describe("api v1 devices", () => {
       ).results.map((r) => r.token);
       expect(afterRefresh).toEqual([...expectedKept].sort());
     });
+  });
+
+  it("deletes a registered device token with lowercase normalization", async () => {
+    const hex = "cd".repeat(32);
+    expect((await api("/devices", { method: "POST", json: { token: hex, environment: "sandbox" } })).status).toBe(204);
+    expect((await d1.db.prepare("SELECT COUNT(*) AS n FROM devices").first<{ n: number }>())!.n).toBe(1);
+
+    const deleted = await api(`/devices/${hex.toUpperCase()}`, { method: "DELETE" });
+    expect(deleted.status).toBe(204);
+    expect((await d1.db.prepare("SELECT COUNT(*) AS n FROM devices").first<{ n: number }>())!.n).toBe(0);
+  });
+});
+
+describe("api v1 deleted-bags", () => {
+  it("requires bearer auth, lists soft-deleted bags, restores them, and returns 404 for unknown ids", async () => {
+    expect((await api("/deleted-bags", { auth: null })).status).toBe(401);
+    expect((await api("/deleted-bags/1/restore", { method: "POST", auth: null })).status).toBe(401);
+
+    const created = (await (
+      await api("/bags", { method: "POST", json: { name: "Restorable Lot", roaster: "Sey" } })
+    ).json()) as { id: number };
+    expect((await api(`/bags/${created.id}`, { method: "DELETE" })).status).toBe(204);
+
+    const listedRes = await api("/deleted-bags");
+    expect(listedRes.status).toBe(200);
+    const listed = (await listedRes.json()) as { id: number; name: string }[];
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ name: "Restorable Lot" });
+
+    const restoredRes = await api(`/deleted-bags/${listed[0]!.id}/restore`, { method: "POST" });
+    expect(restoredRes.status).toBe(204);
+
+    expect((await (await api("/deleted-bags")).json()) as unknown[]).toEqual([]);
+    const active = (await (await api("/bags")).json()) as { name: string }[];
+    expect(active.map((b) => b.name)).toContain("Restorable Lot");
+
+    const missing = await api("/deleted-bags/999999/restore", { method: "POST" });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
 });
 
