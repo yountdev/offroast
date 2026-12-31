@@ -742,4 +742,95 @@ describe("AddBag staged photo upload", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("includes an Open bag link in the error toast when Save & add another fails to upload the staged photo", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:another-fail");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("Photo storage is temporarily unavailable.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      ),
+    );
+    rawActions.bags.create = vi.fn().mockResolvedValue({
+      data: makeBag({ id: 94, name: "Second Bag", roaster: null }),
+    });
+    rawActions.options.list = vi.fn().mockResolvedValue({ data: makeOptions() });
+
+    try {
+      const { container } = render(AddBag, {
+        props: {
+          lists: initialLists,
+          today: TODAY,
+          pricing: null,
+        },
+      });
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText("Name"), "Second Bag");
+      await user.click(screen.getByRole("button", { name: "Today" }));
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await user.upload(
+        fileInput,
+        new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" }),
+      );
+      await vi.waitFor(() => expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy());
+
+      await user.click(screen.getByRole("button", { name: "Save & add another" }));
+
+      await vi.waitFor(() => {
+        expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+      });
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:another-fail");
+
+      const toasts = document.querySelector<HTMLElement>("[data-toast-list]")!;
+      expect(within(toasts).getByText(/Added Second Bag, but the photo couldn’t be uploaded\./)).toBeTruthy();
+      const openBagBtn = within(toasts).getByRole("button", { name: "Open bag" });
+      await user.click(openBagBtn);
+      expect(navigateMock).toHaveBeenCalledWith("/bags/94", undefined);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("validates staged photo type, 5 MB limit, and local read failures before staging", async () => {
+    const shrinkMod = await import("../../src/lib/shrink-photo");
+    const { container } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+    const { fireEvent } = await import("@testing-library/svelte");
+    await fireEvent.change(fileInput, {
+      target: { files: [new File(["pdf"], "doc.pdf", { type: "application/pdf" })] },
+    });
+    await vi.waitFor(() => {
+      expect(within(container).getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+    });
+    expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
+
+    await fireEvent.change(fileInput, {
+      target: { files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.gif", { type: "image/gif" })] },
+    });
+    await vi.waitFor(() => {
+      expect(within(container).getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+    });
+
+    vi.spyOn(shrinkMod, "shrinkPhoto").mockRejectedValueOnce(new Error("decode crash"));
+    await fireEvent.change(fileInput, {
+      target: { files: [new File([new Uint8Array([0xff, 0xd8])], "bad.jpg", { type: "image/jpeg" })] },
+    });
+    await vi.waitFor(() => {
+      expect(within(container).getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+    });
+  });
 });

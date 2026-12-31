@@ -3,9 +3,8 @@
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
-  import { shrinkPhoto } from "../../lib/shrink-photo";
   import { bagImageSrc } from "../../lib/ui";
-  import { PHOTO_ACCEPT, uploadBagPhoto } from "../../lib/upload-photo";
+  import { PHOTO_ACCEPT, preparePhotoFile, uploadBagPhoto } from "../../lib/upload-photo";
   import type { Bag } from "../../lib/db/bags";
 
   let {
@@ -115,21 +114,23 @@
     busyAction = "upload";
     error = "";
     try {
-      const file = await shrinkPhoto(picked);
-      const res = await uploadBagPhoto(bag.id, file);
+      const prepared = await preparePhotoFile(picked);
+      if (!prepared.ok) {
+        error = prepared.error;
+        return;
+      }
+      const res = await uploadBagPhoto(bag.id, prepared.file);
       if (!res.ok) {
         error = res.error;
         return;
       }
       revokeOwnedUrl();
-      ownedObjectUrl = URL.createObjectURL(file);
+      ownedObjectUrl = URL.createObjectURL(prepared.file);
       previewSrc = ownedObjectUrl;
       imgStatus = "loading";
       imageKey = res.imageKey;
       imageChoices = [];
       showToast("Photo uploaded.", { tone: "open" });
-    } catch {
-      error = NETWORK_ERROR;
     } finally {
       busyAction = null;
       input.value = "";
