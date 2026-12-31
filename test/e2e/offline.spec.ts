@@ -26,8 +26,9 @@ test("offline navigation offers the demo only after a visit", async ({ page, con
       .getEntriesByType("resource")
       .map((entry) => new URL(entry.name).pathname)
       .filter((pathname) => pathname.startsWith("/_astro/") && pathname.endsWith(".js"));
-    const cache = await caches.open("offroast-static-v1");
-    const keys = (await cache.keys()).map((req) => new URL(req.url).pathname);
+    const buildCacheName = (await caches.keys()).find((name) => name.startsWith("offroast-build-"));
+    const cache = buildCacheName ? await caches.open(buildCacheName) : null;
+    const keys = cache ? (await cache.keys()).map((req) => new URL(req.url).pathname) : [];
     return { mainThreadJs: [...new Set(js)], cachedStaticUrls: keys };
   });
   expect(mainThreadJs.some((p) => /\/(?:zod|definitions|Board)\./.test(p))).toBe(false);
