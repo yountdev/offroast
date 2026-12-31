@@ -49,7 +49,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
     var region: String
     var producer: String
     var farm: String
-    var amountG: Int
+    var amountG: Int?
     var roastDate: Date?
     var roastLevel: RoastLevel?
     var agtron: Int?
@@ -85,7 +85,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         bag.producer = value(producer)
         bag.farm = value(farm)
         bag.productUrl = value(productUrl)
-        bag.amountG = amountG
+        bag.amountG = amountG ?? 0
         bag.roastDate = roastDate.map { LocalDate.string(from: $0) }
         bag.roastLevel = roastLevel?.rawValue
         bag.agtron = agtron
@@ -130,6 +130,12 @@ nonisolated struct BagEdit: Equatable, Sendable {
 
     /// Something the server will reject before it's sent.
     var problem: String? {
+        guard let amountG, amountG > 0 else {
+            return String(localized: "Weight needs to be a whole number of grams.")
+        }
+        if amountG > 100_000 {
+            return String(localized: "Weight can be at most 100,000g.")
+        }
         let url = productUrl.trimmed
         if !url.isEmpty, !(url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://")) {
             return String(localized: "The product link needs to start with http:// or https://.")
@@ -163,7 +169,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         text(producer, original.producer, .producer)
         text(farm, original.farm, .farm)
         text(productUrl, original.productUrl, .productUrl)
-        if amountG != original.amountG { patch.values[.amountG] = .int(amountG) }
+        if amountG != original.amountG, let amountG { patch.values[.amountG] = .int(amountG) }
         date(roastDate, original.roastDate, .roastDate)
         date(openedOn, original.openedOn, .openedOn)
         date(emptiedOn, original.emptiedOn, .emptiedOn)
