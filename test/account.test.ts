@@ -2,10 +2,12 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { definitions } from "../src/actions/definitions";
 import {
   accountOverview,
+  addPasskey,
   confirmEmailChange,
   GRACE_DAYS,
   keepAccount,
   notifyPasskeyChange,
+  PASSKEY_SAVE_ERROR,
   prunePurgeList,
   purgeAccounts,
   requestEmailChange,
@@ -14,6 +16,7 @@ import {
 } from "../src/lib/auth/account";
 import { issueLoginToken, consumeLoginToken } from "../src/lib/auth/email-link";
 import { recordEvent } from "../src/lib/auth/events";
+import { registrationOptions } from "../src/lib/auth/passkeys";
 import { PURGED_PREFIX, purgedKey } from "../src/lib/auth/purged";
 import {
   createBearerSession,
@@ -29,6 +32,7 @@ import { dataContext } from "../src/lib/data-context";
 import { deleteBag } from "../src/lib/db/trash";
 import { deviceName } from "../src/lib/device-name";
 import { storeBagImageBytes } from "../src/lib/scrape-image";
+import { authenticator } from "./helpers/authenticator";
 import { localD1 } from "./helpers/d1";
 
 const T0 = Date.parse("2026-12-10T12:00:00Z");
@@ -798,4 +802,70 @@ test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keepi
   expect(await photosOf(OTHER)).toBe(0);
   expect(await d1.bucket.head("images/bags/legacy.jpg")).toBeNull();
   expect(await count("SELECT count(*) AS n FROM users WHERE id = ?", OTHER)).toBe(0);
+});
+
+test("addPasskey saves the passkey, records passkey_added, and returns a deferred owner notice", async () => {
+  const rp = {
+    origins: ["https://coffee.example.com"],
+    origin: "https://coffee.example.com",
+    rpID: "coffee.example.com",
+    local: false,
+  };
+  const key = authenticator(rp.rpID, rp.origin);
+  const opts = await registrationOptions(db(), OWNER_ID, rp, T0);
+
+  // Invalid challenge returns null without recording an event or sending email.
+  expect(await addPasskey(env, rp, key.register("wrong-challenge"), "Bad Key", OWNER_ID, T0)).toBeNull();
+  expect(await count("SELECT count(*) AS n FROM security_events WHERE kind = 'passkey_added'")).toBe(0);
+  expect(sent).toHaveLength(0);
+
+  // Valid registration saves the passkey, records passkey_added, and defers the owner email.
+  const added = await addPasskey(env, rp, key.register(opts.challenge), "Desk Mac", OWNER_ID, T0);
+  expect(added).not.toBeNull();
+  expect(added!.passkey).toMatchObject({ id: key.id, name: "Desk Mac", lastUsedAt: null });
+  const event = await db()
+    .prepare("SELECT kind, label FROM security_events WHERE user_id = ? ORDER BY id DESC LIMIT 1")
+    .bind(OWNER_ID)
+    .first<{ kind: string; label: string | null }>();
+  expect(event).toEqual({ kind: "passkey_added", label: "Desk Mac" });
+  expect(sent).toHaveLength(0);
+
+  await added!.notice();
+  expect(sent.map((m) => m.to)).toEqual([OWNER_EMAIL]);
+});
+
+test("POST /api/v1/auth/passkeys returns PASSKEY_SAVE_ERROR on failure and defers notice on success", async () => {
+  const { token } = await signIn(OWNER_ID, "iPhone", Date.now());
+  const deferred: Promise<unknown>[] = [];
+  const call = async (path: string, body?: unknown) => {
+    const res = await handleApi(
+      new Request(`https://coffee.example.com${API_PREFIX}/${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      env,
+      (userId, zone) => dataContext(env, userId, zone),
+      (p) => {
+        deferred.push(p);
+      },
+    );
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+
+  const optsRes = await call("auth/passkeys/options");
+  expect(optsRes.status).toBe(200);
+  const challenge = String(optsRes.body.challenge);
+  const key = authenticator("coffee.example.com", "https://coffee.example.com");
+
+  const bad = await call("auth/passkeys", { name: "Bad", response: key.register("wrong-challenge") });
+  expect(bad).toEqual({ status: 400, body: { error: { code: "BAD_REQUEST", message: PASSKEY_SAVE_ERROR } } });
+  expect(deferred).toHaveLength(0);
+
+  const ok = await call("auth/passkeys", { name: "iPhone", response: key.register(challenge) });
+  expect(ok.status).toBe(201);
+  expect(ok.body).toMatchObject({ id: key.id, name: "iPhone" });
+  expect(deferred).toHaveLength(1);
+  await Promise.all(deferred);
+  expect(sent.map((m) => m.to)).toEqual([OWNER_EMAIL]);
 });
