@@ -16,18 +16,22 @@ export type ErrorFields = {
   errorName: string;
   errorCode?: string;
   errorMessage?: string;
+  errorCause?: ErrorFields;
 };
 
 const DEFAULT_WORKER: WorkerName = "offroast";
 const MAX_REQUEST_ID_LENGTH = 128;
+const MAX_ERROR_CAUSE_DEPTH = 3;
 const VALID_REQUEST_ID = /^[A-Za-z0-9._:/-]+$/;
 
 const EMAIL_PATTERN = /[^\s<>"'(),;:@]+@[^\s<>"'(),;:]+/g;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const BASIC_AUTH_PATTERN =
+  /\b[Bb][Aa][Ss][Ii][Cc]\s+(?!(?:[a-z]+|[A-Z][a-z]+|[A-Z]+)(?=$|[^A-Za-z0-9+/=]))(?:[A-Za-z0-9+/]{8,}={0,2}|[A-Za-z0-9+/]{6,}={1,2})/g;
 const PEM_KEY_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const QUERY_STRING_PATTERN = /(https?:\/\/[^\s?#]+|\/[^\s?#]+)\?[^\s#"'<>)]+/g;
 const SENSITIVE_KEY_PATTERN =
-  /^(authorization|cookie|set-cookie|api[_-]?key|private[_-]?key|secret|password|session[_-]?token|bearer[_-]?token)$/i;
+  /^(authorization|cookie|set-cookie|(?:x[_-]?)?api[_-]?key|private[_-]?key|secret|password|(?:(?:session|bearer|access|refresh|authorization|turnstile)[_-]?)?token)$/i;
 
 let asyncStore: LogContextStore | null = null;
 
@@ -76,12 +80,13 @@ export function withRequestIdHeader(response: Response, requestId: string): Resp
   }
 }
 
-/** Masks email addresses, bearer tokens, private keys, query strings, and optional literal secrets. */
+/** Masks email addresses, bearer/basic auth tokens, private keys, query strings, and optional literal secrets. */
 /** @internal */
 export function redactString(input: string, extraSecrets?: readonly string[]): string {
   let out = input
     .replace(PEM_KEY_PATTERN, "[redacted-key]")
     .replace(BEARER_PATTERN, "Bearer [redacted]")
+    .replace(BASIC_AUTH_PATTERN, "Basic [redacted]")
     .replace(QUERY_STRING_PATTERN, "$1?[redacted]")
     .replace(EMAIL_PATTERN, "[address]");
   if (extraSecrets) {
@@ -113,27 +118,48 @@ function redactValue(value: unknown, seen: WeakSet<object>, depth = 0): unknown 
   return out;
 }
 
-/** Normalizes any thrown value into structured error fields without dropping non-coded `Error` details. */
-export function errorFields(err: unknown, extraSecrets?: readonly string[]): ErrorFields {
+function extractErrorCause(
+  cause: unknown,
+  extraSecrets: readonly string[] | undefined,
+  seen: WeakSet<object>,
+  depth: number,
+): ErrorFields | undefined {
+  if (cause === undefined || cause === null || depth >= MAX_ERROR_CAUSE_DEPTH) return undefined;
+  if (typeof cause === "object" && seen.has(cause)) return undefined;
+  return extractErrorFields(cause, extraSecrets, seen, depth + 1);
+}
+
+function extractErrorFields(
+  err: unknown,
+  extraSecrets: readonly string[] | undefined,
+  seen: WeakSet<object>,
+  depth: number,
+): ErrorFields {
   if (err instanceof Error) {
+    seen.add(err);
     const code = "code" in err && typeof err.code === "string" && err.code ? err.code : undefined;
     const message = err.message ? redactString(err.message, extraSecrets) : undefined;
+    const errorCause = extractErrorCause(err.cause, extraSecrets, seen, depth);
     return {
       errorName: err.name || "Error",
       ...(code ? { errorCode: code } : {}),
       ...(message ? { errorMessage: message } : {}),
+      ...(errorCause ? { errorCause } : {}),
     };
   }
   if (err && typeof err === "object") {
-    const obj = err as { name?: unknown; code?: unknown; message?: unknown };
+    seen.add(err);
+    const obj = err as { name?: unknown; code?: unknown; message?: unknown; cause?: unknown };
     const errorName = typeof obj.name === "string" && obj.name ? obj.name : "UnknownError";
     const errorCode = typeof obj.code === "string" && obj.code ? obj.code : undefined;
     const errorMessage =
       typeof obj.message === "string" && obj.message ? redactString(obj.message, extraSecrets) : undefined;
+    const errorCause = extractErrorCause(obj.cause, extraSecrets, seen, depth);
     return {
       errorName,
       ...(errorCode ? { errorCode } : {}),
       ...(errorMessage ? { errorMessage } : {}),
+      ...(errorCause ? { errorCause } : {}),
     };
   }
   if (err !== undefined && err !== null) {
@@ -145,18 +171,23 @@ export function errorFields(err: unknown, extraSecrets?: readonly string[]): Err
   return { errorName: "UnknownError" };
 }
 
+/** Normalizes any thrown value into structured error fields without dropping non-coded `Error` details. */
+export function errorFields(err: unknown, extraSecrets?: readonly string[]): ErrorFields {
+  return extractErrorFields(err, extraSecrets, new WeakSet<object>(), 0);
+}
+
 function emit(level: LogLevel, event: string, fields?: Record<string, unknown>): void {
   const ctx = getLogContext();
   const seen = new WeakSet<object>();
   const redactedFields = fields ? (redactValue(fields, seen) as Record<string, unknown>) : undefined;
   const entry: Record<string, unknown> = {
+    ...redactedFields,
     ts: new Date().toISOString(),
     level,
     event,
     worker: ctx.worker ?? DEFAULT_WORKER,
     ...(ctx.requestId ? { requestId: ctx.requestId } : {}),
     ...(ctx.jobId ? { jobId: ctx.jobId } : {}),
-    ...redactedFields,
   };
   let line: string;
   try {

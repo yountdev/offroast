@@ -1,4 +1,4 @@
-import { log } from "../lib/log";
+import { errorFields, log } from "../lib/log";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
@@ -15,7 +15,6 @@ import {
   emailConfirmCode,
   emailSignIn,
   isSignupLink,
-  redactEmail,
   redeemLoginCode,
   setLoginBrowser,
 } from "../lib/auth/email-link";
@@ -113,9 +112,7 @@ export const server = {
               code: "TOO_MANY_REQUESTS",
               message: "Off Roast can't send you another code right now. Use a passkey, or try again in a few hours.",
             });
-          const { code, message } = (err ?? {}) as { code?: string; message?: string };
-          const detail = typeof message === "string" ? message : typeof err === "string" ? err : undefined;
-          log.error("confirm_code_email_failed", { code, detail: detail ? redactEmail(detail) : undefined });
+          log.error("confirm_code_email_failed", errorFields(err));
           return null;
         });
         if (sent === null)
