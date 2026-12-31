@@ -1,7 +1,7 @@
 import OSLog
 import SwiftUI
 
-enum RewindSlide: String, Identifiable {
+nonisolated enum RewindSlide: String, Identifiable, Sendable {
     case cover, rhythm, roasters, passport, flavors, vault, spend, superlatives, keepsake
 
     var id: Self { self }
@@ -52,6 +52,7 @@ struct RewindView: View {
     @State private var onScreen: Set<RewindSlide> = []
     @State private var controlsHeight: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
+    @State private var cache = RewindSnapshotCache()
 
     init(year: Int) {
         _year = State(initialValue: year)
@@ -60,78 +61,81 @@ struct RewindView: View {
     private var coffeeName: Bool { store.stats?.settings.coffeeNameEnabled ?? true }
     private var tracksPrices: Bool { store.stats?.settings.priceTracking ?? false }
 
-    private var report: Rewind.Report {
-        let currentYear = Rewind.dateParts(LocalDate.today)?.year ?? year
-        return Rewind.report(bags: store.bags, year: year, currentYear: currentYear, coffeeName: coffeeName)
-    }
-
-    private var spend: Rewind.Spend? {
-        guard tracksPrices, let spending else { return nil }
-        return Rewind.spend(orders: spending.orders, subscriptions: spending.subscriptions, bags: store.bags, year: year, coffeeName: coffeeName)
+    private var inputKey: RewindSnapshot.Input {
+        RewindSnapshot.Input(
+            bags: store.bags,
+            year: year,
+            spending: spending,
+            coffeeName: coffeeName,
+            tracksPrices: tracksPrices,
+            hasLoaded: store.hasLoaded
+        )
     }
 
     var body: some View {
-        let report = report
-        let spend = spend
-        let slides = RewindSlide.deck(for: report, spend: spend)
-        let index = slides.firstIndex(of: slide) ?? 0
-
         Group {
-            if store.hasLoaded, let lock = RewindLock(bags: store.bags), lock.isLocked {
-                locked(lock)
-            } else if slides.isEmpty {
-                empty(report)
-            } else if showsAll {
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        ForEach(slides) { card($0, report: report, spend: spend) }
+            if let snapshot = cache.snapshot {
+                let report = snapshot.report
+                let spend = snapshot.spend
+                let slides = snapshot.slides
+                let index = slides.firstIndex(of: slide) ?? 0
+
+                if let lock = snapshot.lock, lock.isLocked {
+                    locked(lock)
+                } else if slides.isEmpty {
+                    empty(report)
+                } else if showsAll {
+                    ScrollView {
+                        LazyVStack(spacing: 16) {
+                            ForEach(slides) { card($0, report: report, spend: spend) }
+                        }
+                        .padding()
                     }
-                    .padding()
-                }
-            } else {
-                // The years, chapters and buttons sit outside the pages, so only the cards move.
-                VStack(spacing: 0) {
-                    if report.availableYears.count > 1 { years(report) }
-                    progress(slides, index: index)
-                    ZStack(alignment: .bottom) {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 0) {
-                                ForEach(slides) { item in
-                                    ScrollView {
-                                        card(item, report: report, spend: spend)
-                                            .environment(\.isRewindOnScreen, onScreen.contains(item))
-                                            .padding(.horizontal)
-                                            .padding(.vertical, 12)
+                } else {
+                    // The years, chapters and buttons sit outside the pages, so only the cards move.
+                    VStack(spacing: 0) {
+                        if report.availableYears.count > 1 { years(report) }
+                        progress(slides, index: index)
+                        ZStack(alignment: .bottom) {
+                            ScrollView(.horizontal) {
+                                LazyHStack(spacing: 0) {
+                                    ForEach(slides) { item in
+                                        ScrollView {
+                                            card(item, report: report, spend: spend)
+                                                .environment(\.isRewindOnScreen, onScreen.contains(item))
+                                                .padding(.horizontal)
+                                                .padding(.vertical, 12)
+                                        }
+                                        // The end of a card can scroll clear of the floating buttons.
+                                        .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
+                                        .containerRelativeFrame(.horizontal)
+                                        .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+                                            if isVisible { onScreen.insert(item) } else { onScreen.remove(item) }
+                                        }
+                                        .id(item)
                                     }
-                                    // The end of a card can scroll clear of the floating buttons.
-                                    .contentMargins(.bottom, controlsHeight + bottomInset, for: .scrollContent)
-                                    .containerRelativeFrame(.horizontal)
-                                    .onScrollVisibilityChange(threshold: 0.01) { isVisible in
-                                        if isVisible { onScreen.insert(item) } else { onScreen.remove(item) }
-                                    }
-                                    .id(item)
                                 }
+                                .scrollTargetLayout()
                             }
-                            .scrollTargetLayout()
-                        }
-                        .scrollTargetBehavior(.paging)
-                        .scrollPosition(id: Binding(get: { slide }, set: { if let next = $0 { slide = next } }))
-                        .scrollIndicators(.hidden)
-                        .ignoresSafeArea(edges: .bottom)
-                        // Cards fade out under the chapter bar instead of being cut off.
-                        .mask {
-                            VStack(spacing: 0) {
-                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
-                                Color.black
-                            }
+                            .scrollTargetBehavior(.paging)
+                            .scrollPosition(id: Binding(get: { slide }, set: { if let next = $0 { slide = next } }))
+                            .scrollIndicators(.hidden)
                             .ignoresSafeArea(edges: .bottom)
+                            // Cards fade out under the chapter bar instead of being cut off.
+                            .mask {
+                                VStack(spacing: 0) {
+                                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                                    Color.black
+                                }
+                                .ignoresSafeArea(edges: .bottom)
+                            }
+                            controls(slides, index: index)
+                                .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
                         }
-                        controls(slides, index: index)
-                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
                     }
-                    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
+                    .sensoryFeedback(.selection, trigger: slide)
                 }
-                .sensoryFeedback(.selection, trigger: slide)
             }
         }
         .canvasBackground()
@@ -142,14 +146,21 @@ struct RewindView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close) { dismiss() }
             }
-            if !slides.isEmpty {
-                ToolbarItem(placement: .primaryAction) { options(report) }
+            if let snapshot = cache.snapshot, !snapshot.slides.isEmpty {
+                ToolbarItem(placement: .primaryAction) { options(snapshot.report) }
             }
         }
         .sheet(isPresented: $isAdding) { AddBagView() }
         .onChange(of: year) {
             slide = .cover
             guess = nil
+        }
+        .onChange(of: inputKey, initial: true) { _, nextInput in
+            let (next, _) = cache.resolve(for: nextInput)
+            if !next.slides.isEmpty, !next.slides.contains(slide) {
+                slide = next.slides[0]
+            }
+            onScreen.formIntersection(next.slides)
         }
         .task { await load() }
     }
@@ -312,9 +323,55 @@ struct RewindView: View {
     }
 }
 
+nonisolated struct RewindSnapshot: Equatable, Sendable {
+    nonisolated struct Input: Equatable, Sendable {
+        let bags: [Bag]
+        let year: Int
+        let spending: SpendRows?
+        let coffeeName: Bool
+        let tracksPrices: Bool
+        let hasLoaded: Bool
+    }
+
+    let report: Rewind.Report
+    let spend: Rewind.Spend?
+    let slides: [RewindSlide]
+    let lock: RewindLock?
+
+    init(input: Input, today: String = LocalDate.today, now: Date = .now) {
+        let currentYear = Rewind.dateParts(today)?.year ?? input.year
+        let report = Rewind.report(bags: input.bags, year: input.year, currentYear: currentYear, coffeeName: input.coffeeName)
+        let spend: Rewind.Spend? = if input.tracksPrices, let spending = input.spending {
+            Rewind.spend(orders: spending.orders, subscriptions: spending.subscriptions, bags: input.bags, year: input.year, coffeeName: input.coffeeName)
+        } else {
+            nil
+        }
+        self.report = report
+        self.spend = spend
+        self.slides = RewindSlide.deck(for: report, spend: spend)
+        self.lock = input.hasLoaded ? RewindLock(bags: input.bags, today: now) : nil
+    }
+}
+
+nonisolated struct RewindSnapshotCache: Equatable, Sendable {
+    private(set) var input: RewindSnapshot.Input?
+    private(set) var snapshot: RewindSnapshot?
+
+    @discardableResult
+    mutating func resolve(for input: RewindSnapshot.Input, today: String = LocalDate.today, now: Date = .now) -> (snapshot: RewindSnapshot, recomputed: Bool) {
+        if self.input == input, let snapshot {
+            return (snapshot, false)
+        }
+        let next = RewindSnapshot(input: input, today: today, now: now)
+        self.input = input
+        self.snapshot = next
+        return (next, true)
+    }
+}
+
 /// The order rows from a full `GET /changes`, the one route that lists every order's price.
 /// Rewind waits for a month of roasts, as the website's does (`src/lib/rewind-dates.ts`).
-nonisolated struct RewindLock {
+nonisolated struct RewindLock: Equatable, Sendable {
     static let minimumDays = 30
     /// Nil when no bag has a roast date yet.
     let daysRemaining: Int?
@@ -333,7 +390,7 @@ nonisolated struct RewindLock {
     }
 }
 
-nonisolated struct SpendRows: Decodable, Sendable {
+nonisolated struct SpendRows: Decodable, Equatable, Sendable {
     let orders: [Rewind.Order]
     let subscriptions: [Rewind.Subscription]
 }
