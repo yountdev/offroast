@@ -222,9 +222,16 @@ final class BagStore {
     }
 
     private(set) var lastChange: Change?
+    private(set) var pendingActions: [Bag.ID: BagAction] = [:]
+    private(set) var undoingChangeID: UUID?
 
     func perform(_ action: BagAction, on bag: Bag, using client: APIClient) async throws(APIError) {
+        guard pendingActions[bag.id] == nil else { return }
         let generation = generation
+        pendingActions[bag.id] = action
+        defer {
+            if generation == self.generation { pendingActions.removeValue(forKey: bag.id) }
+        }
         let changed = try await client.perform(action, on: bag.id)
         guard generation == self.generation else { return }
         if let changed {
@@ -236,21 +243,38 @@ final class BagStore {
     }
 
     func undo(_ change: Change, using client: APIClient) async throws(APIError) {
-        guard change.action.canUndo else { return }
-        dismiss(change)
+        guard change.action.canUndo, undoingChangeID == nil else { return }
+        let generation = generation
+        undoingChangeID = change.id
+        defer {
+            if generation == self.generation, undoingChangeID == change.id {
+                undoingChangeID = nil
+            }
+        }
         if change.action == .freeze || change.action == .freezeDoses {
             let previous = Set(change.before.freezes?.map(\.id) ?? [])
-            guard let thawed = try await client.perform(.thaw, on: change.before.id) else { return }
-            replace(thawed)
-            if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
-                replace(try await client.deleteFreeze(added.id))
+            if let thawed = try await client.perform(.thaw, on: change.before.id) {
+                guard generation == self.generation else { return }
+                replace(thawed)
+                if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
+                    let cleaned = try await client.deleteFreeze(added.id)
+                    guard generation == self.generation else { return }
+                    replace(cleaned)
+                }
             }
         } else if change.action == .thaw || change.action == .thawDoses {
             let again: BagAction = change.action == .thaw ? .freeze : .freezeDoses
-            if let refrozen = try await client.perform(again, on: change.before.id) { replace(refrozen) }
+            if let refrozen = try await client.perform(again, on: change.before.id) {
+                guard generation == self.generation else { return }
+                replace(refrozen)
+            }
         } else {
-            replace(try await client.update(change.before.id, StatePatch(restoring: change.before)))
+            let restored = try await client.update(change.before.id, StatePatch(restoring: change.before))
+            guard generation == self.generation else { return }
+            replace(restored)
         }
+        guard generation == self.generation else { return }
+        dismiss(change)
     }
 
     func dismiss(_ change: Change) {
@@ -312,6 +336,8 @@ final class BagStore {
         syncTask = nil
         syncForcesRefresh = false
         lastChange = nil
+        pendingActions = [:]
+        undoingChangeID = nil
         lastError = nil
         bags = []
         priceLists = nil
