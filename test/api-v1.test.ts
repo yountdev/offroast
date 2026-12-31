@@ -1,8 +1,9 @@
 import { LIMITS } from "../src/lib/limits";
+import { serveBagImageFast } from "../src/lib/bag-image-cache";
 import { storeBagImageBytes } from "../src/lib/scrape-image";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
-import { createBearerSession } from "../src/lib/auth/sessions";
+import { createBearerSession, SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { sha256 } from "../src/lib/auth/crypto";
 import { dataContext } from "../src/lib/data-context";
 import { hashInvite, OWNER_ID, SYSTEM_ID } from "../src/lib/auth/users";
@@ -592,6 +593,225 @@ describe("api v1 bags", () => {
       expect(row).toEqual({ image_key: null, image_bytes: 0 });
     } finally {
       env.BACKUPS = origBucket;
+    }
+  });
+
+  it("routes native GET/HEAD /api/v1/bags/:id/image through serveBagImageFast with 1 D1 query, shared edge cache, and conditional/HEAD R2 misses", async () => {
+    const bag = (await (await api("/bags", { method: "POST", json: { name: "Fast path photo bag" } })).json()) as {
+      id: number;
+    };
+    const put = await api(`/bags/${bag.id}/image`, {
+      method: "PUT",
+      body: JPEG,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    expect(put.status).toBe(200);
+    const { image_key } = (await put.json()) as { image_key: string };
+
+    const cookieId = "c".repeat(43);
+    await d1.db
+      .prepare(
+        "INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind) VALUES (?, ?, 'passkey', ?, ?, 'cookie')",
+      )
+      .bind(await sha256(cookieId), OWNER_ID, new Date().toISOString(), new Date(Date.now() + 86_400_000).toISOString())
+      .run();
+
+    const cacheStore = new Map<string, { body: ArrayBuffer; status: number; headers: Headers }>();
+    vi.stubGlobal("caches", {
+      default: {
+        match: async (req: Request) => {
+          const entry = cacheStore.get(req.url);
+          return entry
+            ? new Response(entry.body, { status: entry.status, headers: new Headers(entry.headers) })
+            : undefined;
+        },
+        put: async (req: Request, res: Response) => {
+          const body = await res.arrayBuffer();
+          cacheStore.set(req.url, { body, status: res.status, headers: new Headers(res.headers) });
+        },
+      },
+    });
+
+    const origDb = env.DB;
+    const origBucket = env.BACKUPS;
+    let d1Queries = 0;
+    let r2Gets = 0;
+    let r2Heads = 0;
+    let r2BodyStreams = 0;
+
+    const trackedDb = new Proxy(origDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            d1Queries++;
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const trackedBucket = new Proxy(origBucket, {
+      get(target, prop, receiver) {
+        if (prop === "get") {
+          return async (key: string, options?: R2GetOptions) => {
+            r2Gets++;
+            const result = await target.get(key, options);
+            if (result && "body" in result) r2BodyStreams++;
+            return result;
+          };
+        }
+        if (prop === "head") {
+          return async (key: string) => {
+            r2Heads++;
+            return target.head(key);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const fastEnv = { ...env, DB: trackedDb, BACKUPS: trackedBucket } as unknown as Env;
+    const callFast = async (path: string, init?: RequestInit) => {
+      const waits: Promise<unknown>[] = [];
+      const res = await serveBagImageFast(new Request(`https://offroast.example${path}`, init), fastEnv, {
+        waitUntil: (p) => void waits.push(p),
+      });
+      await Promise.all(waits);
+      return res;
+    };
+
+    try {
+      // Baseline: handleApi runs 2 sequential D1 queries (session lookup + bags.image_key).
+      env.DB = trackedDb;
+      env.BACKUPS = trackedBucket;
+      d1Queries = 0;
+      r2Gets = 0;
+      const baseline = await api(`/bags/${bag.id}/image`);
+      expect(baseline.status).toBe(200);
+      const etag = baseline.headers.get("ETag")!;
+      expect(new Uint8Array(await baseline.arrayBuffer())).toEqual(JPEG);
+      expect(d1Queries).toBe(2);
+      expect(r2Gets).toBe(1);
+
+      // Cold miss with matching If-None-Match: 1 D1 query, 1 conditional R2 get, 0 R2 body streams.
+      d1Queries = 0;
+      r2Gets = 0;
+      r2Heads = 0;
+      r2BodyStreams = 0;
+      const cold304 = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${token}`, "If-None-Match": etag },
+      });
+      expect(cold304).not.toBeNull();
+      expect(cold304!.status).toBe(304);
+      expect(cold304!.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(cold304!.headers.get("ETag")).toBe(etag);
+      expect(d1Queries).toBe(1);
+      expect(r2Gets).toBe(1);
+      expect(r2BodyStreams).toBe(0);
+
+      // Cold HEAD miss: 1 D1 query, 1 R2 head, 0 R2 gets, 0 R2 body streams.
+      d1Queries = 0;
+      r2Gets = 0;
+      r2Heads = 0;
+      r2BodyStreams = 0;
+      const coldHead = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        method: "HEAD",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(coldHead).not.toBeNull();
+      expect(coldHead!.status).toBe(200);
+      expect(coldHead!.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(coldHead!.headers.get("ETag")).toBe(etag);
+      expect(await coldHead!.text()).toBe("");
+      expect(d1Queries).toBe(1);
+      expect(r2Heads).toBe(1);
+      expect(r2Gets).toBe(0);
+      expect(r2BodyStreams).toBe(0);
+
+      // Cold GET miss: 1 D1 query, 1 R2 get, populates shared caches.default.
+      d1Queries = 0;
+      r2Gets = 0;
+      const coldGet = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(coldGet).not.toBeNull();
+      expect(coldGet!.status).toBe(200);
+      expect(coldGet!.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(coldGet!.headers.get("ETag")).toBe(etag);
+      expect(new Uint8Array(await coldGet!.arrayBuffer())).toEqual(JPEG);
+      expect(d1Queries).toBe(1);
+      expect(r2Gets).toBe(1);
+      expect(cacheStore.size).toBe(1);
+
+      // Warm native GET and 304 hit caches.default with 1 D1 query and 0 R2 reads.
+      d1Queries = 0;
+      r2Gets = 0;
+      r2Heads = 0;
+      const warmGet = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(warmGet!.status).toBe(200);
+      expect(warmGet!.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(new Uint8Array(await warmGet!.arrayBuffer())).toEqual(JPEG);
+      expect(d1Queries).toBe(1);
+      expect(r2Gets).toBe(0);
+
+      d1Queries = 0;
+      const warm304 = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${token}`, "If-None-Match": etag },
+      });
+      expect(warm304!.status).toBe(304);
+      expect(warm304!.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(d1Queries).toBe(1);
+      expect(r2Gets).toBe(0);
+
+      // Web request for the same bag reuses the exact same caches.default entry with 0 R2 reads.
+      d1Queries = 0;
+      const warmWeb = await callFast(`/api/bags/${bag.id}/image`, {
+        headers: { Cookie: `${SESSION_COOKIE}=${cookieId}` },
+      });
+      expect(warmWeb!.status).toBe(200);
+      expect(warmWeb!.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+      expect(new Uint8Array(await warmWeb!.arrayBuffer())).toEqual(JPEG);
+      expect(d1Queries).toBe(1);
+      expect(r2Gets).toBe(0);
+
+      // Error parity with handleApi: missing bearer, cookie token as bearer, invalid id, missing photo.
+      const missingFast = await callFast(`/api/v1/bags/${bag.id}/image`);
+      const missingApi = await api(`/bags/${bag.id}/image`, { auth: null });
+      expect(missingFast!.status).toBe(missingApi.status);
+      expect(missingFast!.headers.get("WWW-Authenticate")).toBe(missingApi.headers.get("WWW-Authenticate"));
+      expect(await missingFast!.json()).toEqual(await missingApi.json());
+
+      const cookieAsBearerFast = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${cookieId}` },
+      });
+      const cookieAsBearerApi = await api(`/bags/${bag.id}/image`, { auth: cookieId });
+      expect(cookieAsBearerFast!.status).toBe(cookieAsBearerApi.status);
+      expect(await cookieAsBearerFast!.json()).toEqual(await cookieAsBearerApi.json());
+
+      const badIdFast = await callFast("/api/v1/bags/0/image", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const badIdApi = await api("/bags/0/image");
+      expect(badIdFast!.status).toBe(badIdApi.status);
+      expect(await badIdFast!.json()).toEqual(await badIdApi.json());
+
+      // Deleting the bag photo immediately yields 404 (never serves stale cached bytes).
+      expect((await api(`/bags/${bag.id}/image`, { method: "DELETE" })).status).toBe(204);
+      const deletedFast = await callFast(`/api/v1/bags/${bag.id}/image`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const deletedApi = await api(`/bags/${bag.id}/image`);
+      expect(deletedFast!.status).toBe(deletedApi.status);
+      expect(await deletedFast!.json()).toEqual(await deletedApi.json());
+      expect(image_key).toBeTruthy();
+    } finally {
+      env.DB = origDb;
+      env.BACKUPS = origBucket;
+      vi.unstubAllGlobals();
     }
   });
 
