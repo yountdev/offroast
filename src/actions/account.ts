@@ -13,7 +13,7 @@ import { signedInRecently } from "../lib/auth/step-up";
 import { importDemoBags } from "../lib/db/demo-import";
 import { exportSummary } from "../lib/db/export";
 import { beforeWrite } from "../lib/limits";
-import { notifyOperator } from "../lib/notify";
+import { notifyDeletionCancelled, notifyDeletionScheduled } from "../lib/notify";
 import { demoBags } from "../shared/demo-bags";
 import { defineSafeAction } from "./boundary";
 
@@ -91,17 +91,7 @@ export const account = {
       const session = needsRecentSignIn(ctx);
       const { deletingAt, timeZone, notice } = await scheduleDeletion(env, session, email);
       clearSessionCookie(ctx.cookies);
-      waitUntil(
-        Promise.allSettled([
-          notice(),
-          notifyOperator(env, {
-            title: "Account deletion scheduled",
-            body: "An account entered the 7-day deletion grace period.",
-            group: "accounts",
-            url: env.ORIGIN,
-          }),
-        ]),
-      );
+      waitUntil(Promise.allSettled([notice(), notifyDeletionScheduled(env)]));
       return { deletingAt, timeZone };
     },
   }),
@@ -111,14 +101,7 @@ export const account = {
     handler: async (_input, ctx) => {
       if (!(await keepAccount(env.DB, ctx.locals.session!.userId)))
         throw new ActionError({ code: "NOT_FOUND", message: "It's too late to keep this account." });
-      waitUntil(
-        notifyOperator(env, {
-          title: "Account deletion cancelled",
-          body: "A member chose to keep their account.",
-          group: "accounts",
-          url: env.ORIGIN,
-        }),
-      );
+      waitUntil(notifyDeletionCancelled(env));
       return { ok: true };
     },
   }),

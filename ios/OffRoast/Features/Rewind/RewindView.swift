@@ -136,7 +136,7 @@ struct RewindView: View {
         }
         .canvasBackground()
         .navigationTitle("Off Roast Rewind")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

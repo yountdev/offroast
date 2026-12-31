@@ -89,9 +89,6 @@ test("sign-in pages ignore preview values in a normal build", async () => {
   expect(signupEmail).toContain("<title>Create an account / Off Roast</title>");
   expect(signupEmail).toContain("hills-page");
 
-  const legacy = await render("login/email", false, {}, "https://offroast.example/login/email?t=expired-token");
-  expect(legacy).toContain("Link expired");
-
   expect(await render("login", true)).toContain("Create an account");
   expect(await render("login", false)).not.toContain("Create an account");
 });

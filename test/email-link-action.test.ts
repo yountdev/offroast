@@ -71,6 +71,7 @@ beforeEach(async () => {
     [
       "DELETE FROM login_tokens",
       "DELETE FROM passkeys",
+      "DELETE FROM security_events",
       "DELETE FROM sessions",
       "DELETE FROM settings WHERE user_id = 0",
       "DELETE FROM users WHERE id > 1",
@@ -232,9 +233,16 @@ test("the no-JavaScript form post sends a returning member to the queue", async 
 
   const response = "response" in result ? result.response : undefined;
   expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
+  expect(astro.jar.has(LOGIN_COOKIE)).toBe(false);
+  expect(astro.jar.size).toBe(1);
+  const event = await d1.db
+    .prepare("SELECT user_id, kind FROM security_events WHERE user_id = ? AND kind = ?")
+    .bind(1, "signin_email")
+    .first<{ user_id: number; kind: string }>();
+  expect(event).toEqual({ user_id: 1, kind: "signin_email" });
 });
 
-test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async () => {
+test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and ignores GET ?t=", async () => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   const originalLimiter = env.VERIFY_LIMITER;
   env.VERIFY_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
@@ -257,10 +265,11 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
       url: new URL("https://coffee.example.com/login/email?t=some-token"),
       request: new Request("https://coffee.example.com/login/email?t=some-token"),
       locals: {},
+      response: { headers: new Headers() },
       redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
     };
     const getResult = await handleEmailLinkPage(getAstro as never, false);
-    expect("response" in getResult && getResult.response.status).toBe(429);
+    expect(getResult).toEqual({ view: "checking", signup: false, preview: false });
   } finally {
     env.VERIFY_LIMITER = originalLimiter;
     vi.unstubAllGlobals();

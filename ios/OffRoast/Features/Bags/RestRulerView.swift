@@ -137,7 +137,7 @@ struct RestWindowsInfo: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle("Rest Windows")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }.tint(.primary)

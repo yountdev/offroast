@@ -135,6 +135,34 @@ export async function notifyNewMember(
   );
 }
 
+/** Sends an alert when an account enters the 7-day deletion grace period. */
+export function notifyDeletionScheduled(env: NotifyEnv, fetcher: typeof fetch = fetch): Promise<boolean> {
+  return notifyOperator(
+    env,
+    {
+      title: "Account deletion scheduled",
+      body: "An account entered the 7-day deletion grace period.",
+      group: "accounts",
+      url: env.ORIGIN,
+    },
+    fetcher,
+  );
+}
+
+/** Sends an alert when a member cancels a pending account deletion. */
+export function notifyDeletionCancelled(env: NotifyEnv, fetcher: typeof fetch = fetch): Promise<boolean> {
+  return notifyOperator(
+    env,
+    {
+      title: "Account deletion cancelled",
+      body: "A member chose to keep their account.",
+      group: "accounts",
+      url: env.ORIGIN,
+    },
+    fetcher,
+  );
+}
+
 const ALERT_COOLDOWN_MS = 6 * 3_600_000;
 
 /**

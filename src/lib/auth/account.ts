@@ -1,3 +1,4 @@
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { formatDeletionDate } from "../account-deleted";
 import { runWithConcurrency } from "../concurrency";
 import { conflict, DbError } from "../db/errors";
@@ -13,11 +14,12 @@ import {
 import { OPEN_SHARE, signupPause } from "../email-quota";
 import { beforeNotice } from "../limits";
 import { errorFields, log } from "../log";
-import { siteOrigin } from "./config";
+import { siteOrigin, type RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
 import { isNewAccount, mailShare, type MailAccount } from "./mail-share";
+import { registerPasskey, type PasskeySummary } from "./passkeys";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
 import { sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
@@ -36,6 +38,7 @@ const CODE_TTL = 10 * MINUTE;
 const NEW_ADDRESS_CODES = 5;
 const NEW_ADDRESS_CODES_NEW_ACCOUNT = 3;
 export const GRACE_DAYS = 7;
+export const PASSKEY_SAVE_ERROR = "That passkey couldn't be saved. Try again.";
 
 export interface Device {
   id: string;
@@ -104,6 +107,24 @@ export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: ke
   } catch (err) {
     log.error("account.notice_failed", errorFields(err));
   }
+}
+
+/** Verifies and saves a new passkey, records the audit event, and returns the owner notice to run after responding. */
+export async function addPasskey(
+  env: MailEnv,
+  rp: RelyingParty,
+  response: RegistrationResponseJSON,
+  name: string,
+  userId: number,
+  now = Date.now(),
+): Promise<{ passkey: PasskeySummary; notice: () => Promise<void> } | null> {
+  const passkey = await registerPasskey(env.DB, rp, response, name, userId, now);
+  if (!passkey) return null;
+  await recordEvent(env.DB, userId, "passkey_added", name, now);
+  return {
+    passkey,
+    notice: () => notifyPasskeyChange(env, userId, "passkey_added"),
+  };
 }
 
 /** Each kind has its own count, so repeating a harmless change can't hide a serious one. */

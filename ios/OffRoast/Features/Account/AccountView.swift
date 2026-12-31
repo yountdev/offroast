@@ -41,7 +41,7 @@ struct AccountView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Account")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $isChangingEmail) {

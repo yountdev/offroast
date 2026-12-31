@@ -26,13 +26,8 @@ struct OrderView: View {
         .overlay {
             if order == nil {
                 if let error {
-                    ContentUnavailableView {
-                        EmptyTitle("Couldn't Load Order", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(error).foregroundStyle(Color.inkMuted)
-                            .brandFont(.subheadline)
-                    } actions: {
-                        Button("Try Again") { Task { await load() } }
+                    LoadErrorView("Couldn't Load Order", message: error) {
+                        await load()
                     }
                 } else {
                     ProgressView()
@@ -41,7 +36,7 @@ struct OrderView: View {
         }
         .inlineTitleSpacing()
         .navigationTitle(order?.title ?? String(localized: "Order"))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
             if order != nil {
@@ -244,7 +239,6 @@ struct OrderEditor: View {
     private let initial: Draft
     @State private var draft: Draft
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
 
     private struct Draft: Equatable {
@@ -319,25 +313,12 @@ struct OrderEditor: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle(order == nil ? "New Order" : "Edit Order")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if draft != initial { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm, action: save)
-                        .confirmButtonStyle()
-                        .disabled((order != nil && draft == initial) || problem != nil || isSaving)
-                }
-            }
-            .interactiveDismissDisabled(draft != initial || isSaving)
+            .editorToolbar(
+                hasEdits: draft != initial,
+                canSave: !((order != nil && draft == initial) || problem != nil || isSaving),
+                isSaving: isSaving,
+                onSave: save
+            )
         }
     }
 

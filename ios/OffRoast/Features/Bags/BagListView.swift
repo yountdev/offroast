@@ -175,13 +175,8 @@ struct QueueView: View {
                 EmptySearch(query: query)
             }
         } else if shown.isEmpty, let error = store.lastError {
-            ContentUnavailableView {
-                EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                    .brandFont(.subheadline)
-            } actions: {
-                Button("Try Again") { Task { await store.sync(with: session) } }
+            LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
+                await store.sync(with: session)
             }
         } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
@@ -327,13 +322,8 @@ struct HistoryView: View {
             } else if finished.isEmpty, !allFinished.isEmpty {
                 EmptySearch(query: query)
             } else if finished.isEmpty, let error = store.lastError {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { await store.sync(with: session) } }
+                LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
+                    await store.sync(with: session)
                 }
             } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {

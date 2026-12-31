@@ -4,7 +4,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { ActionError, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
-import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
+import { accountOverview, addPasskey, notifyPasskeyChange, PASSKEY_SAVE_ERROR } from "../lib/auth/account";
 import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
 import {
@@ -12,6 +12,7 @@ import {
   MailLimitError,
   checkLoginToken,
   clearLoginBrowser,
+  completeEmailSignIn,
   consumeLoginToken,
   emailConfirmCode,
   emailSignIn,
@@ -23,10 +24,8 @@ import { recordEvent } from "../lib/auth/events";
 import {
   authenticationOptions,
   deletePasskey,
-  hasPasskey,
   listPasskeys,
   passkeyAccount,
-  registerPasskey,
   registrationOptions,
   renamePasskey,
   verifyPasskey,
@@ -41,7 +40,6 @@ import {
 } from "../lib/auth/sessions";
 import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
-import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
 import { defineSafeAction } from "./boundary";
@@ -207,13 +205,10 @@ export const server = {
           return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
         const resolved = await resolveUserForEmail(env.DB, verified, timeZone);
         if (!resolved) return { ok: false as const, reason: "refused" as const, signup: true };
-        const device = deviceName(ctx.request.headers.get("user-agent"));
-        clearLoginBrowser(ctx.cookies);
-        await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
-        await recordEvent(env.DB, resolved.id, "signin_email", device);
-        if (resolved.created) waitUntil(notifyNewMember(env));
         const isSignup = verified.purpose === "signup";
-        const suggestPasskey = !isSignup && !(await hasPasskey(env.DB, resolved.id));
+        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
+          checkPasskey: !isSignup,
+        });
         return {
           ok: true as const,
           redirect: isSignup ? "/welcome" : "/",
@@ -235,13 +230,10 @@ export const server = {
             message: "That code didn't work. Check it, or ask for a new one.",
           });
         }
-        clearLoginBrowser(ctx.cookies);
-        const device = deviceName(ctx.request.headers.get("user-agent"));
-        await createSession(env.DB, ctx.cookies, resolved.id, "email", device);
-        await recordEvent(env.DB, resolved.id, "signin_email", device);
-        if (resolved.created) waitUntil(notifyNewMember(env));
         const isNew = typeof result === "object" && result.purpose === "signup";
-        const suggestPasskey = !isNew && !(await hasPasskey(env.DB, resolved.id));
+        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
+          checkPasskey: !isNew,
+        });
         return { isNew, suggestPasskey };
       },
     }),
@@ -267,20 +259,10 @@ export const server = {
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
         needsRecentSignIn(ctx);
-        const passkey = await registerPasskey(
-          env.DB,
-          relyingParty(env, ctx.request),
-          response,
-          name,
-          ctx.locals.session!.userId,
-        );
-        if (!passkey)
-          throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
-        await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
-        deferLogged(waitUntil, "account.notice_failed", () =>
-          notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"),
-        );
-        return passkey;
+        const added = await addPasskey(env, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
+        if (!added) throw new ActionError({ code: "BAD_REQUEST", message: PASSKEY_SAVE_ERROR });
+        deferLogged(waitUntil, "account.notice_failed", added.notice);
+        return added.passkey;
       },
     }),
 
