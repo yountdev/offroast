@@ -570,13 +570,13 @@ describe("public/sw.js", () => {
     const fetchSpy = vi.fn(async () => new Response("SHOULD_NOT_FETCH", { status: 200 }));
     const harness = createSwHarness(fetchSpy, {
       onCacheOpen: async (name) => {
-        if (name === "offroast-demo-v1") {
+        if (name === "offroast-demo-dev") {
           demoOpenCount++;
           await openGate;
         }
       },
       onCachePut: async (name) => {
-        if (name === "offroast-demo-v1") {
+        if (name === "offroast-demo-dev") {
           await putGate;
         }
       },
@@ -598,13 +598,13 @@ describe("public/sw.js", () => {
     expect(await res?.text()).toBe("DEMO_PRELOADED_HTML");
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(demoOpenCount).toBe(1);
-    expect(harness.store.get("offroast-demo-v1")?.has("/demo")).toBeFalsy();
+    expect(harness.store.get("offroast-demo-dev")?.has("/demo")).toBeFalsy();
 
     // Unblock background cache write and confirm waitUntil completes persistence.
     releaseOpen();
     releasePut();
     await waitUntilDone();
-    expect(await harness.store.get("offroast-demo-v1")?.get("/demo")?.text()).toBe("DEMO_PRELOADED_HTML");
+    expect(await harness.store.get("offroast-demo-dev")?.get("/demo")?.text()).toBe("DEMO_PRELOADED_HTML");
 
     // Non-cacheable /demo responses must not open DEMO_CACHE.
     const noStoreRes = await harness.dispatchFetch("https://offroast.app/demo", {
