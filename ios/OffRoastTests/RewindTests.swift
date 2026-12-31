@@ -90,6 +90,243 @@ struct RewindTests {
         #expect(Rewind.summary(for: report).hasPrefix("Off Roast Rewind 2026: The Steady Rotation\n1 bag, 250g, ~17 cups"))
     }
 
+    @Test func snapshotMatchesDirectRewindComputations() throws {
+        let today = "2026-12-28"
+        let now = try #require(LocalDate.parse(today))
+        let bags = try [
+            bag(1, roasted: "2026-01-15", grams: 250, extra: [
+                "order_id": 10,
+                "roaster": ["id": 1, "name": "Sey"],
+                "origin": ["id": 2, "name": "Ethiopia"],
+                "tasting_notes": [["id": 9, "name": "Peach", "family": "stone"]],
+            ]),
+            bag(2, roasted: "2026-06-20", grams: 300, extra: [
+                "order_id": 11,
+                "roaster": ["id": 2, "name": "Dak"],
+            ]),
+        ]
+        let spending = SpendRows(
+            orders: [
+                Rewind.Order(id: 10, orderedOn: "2026-01-10", totalCents: 2400),
+                Rewind.Order(id: 11, orderedOn: "2026-06-15", totalCents: 2800),
+            ],
+            subscriptions: []
+        )
+        let input = RewindSnapshot.Input(
+            bags: bags,
+            year: 2026,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true
+        )
+
+        let snapshot = RewindSnapshot(input: input, today: today, now: now)
+        let expectedReport = Rewind.report(bags: bags, year: 2026, currentYear: 2026, coffeeName: true)
+        let expectedSpend = Rewind.spend(orders: spending.orders, subscriptions: spending.subscriptions, bags: bags, year: 2026, coffeeName: true)
+        let expectedSlides = RewindSlide.deck(for: expectedReport, spend: expectedSpend)
+        let expectedLock = RewindLock(bags: bags, today: now)
+
+        #expect(snapshot.report == expectedReport)
+        #expect(snapshot.spend == expectedSpend)
+        #expect(snapshot.slides == expectedSlides)
+        #expect(snapshot.lock == expectedLock)
+        #expect(snapshot.slides.contains(.spend))
+    }
+
+    @Test func snapshotCacheSkipsRecomputationOnUnchangedInputsAndUpdatesOnDataChanges() throws {
+        let today = "2026-12-28"
+        let now = try #require(LocalDate.parse(today))
+        let bags2026 = try [
+            bag(1, roasted: "2026-02-10", grams: 250, extra: [
+                "order_id": 1,
+                "roaster": ["id": 1, "name": "Roaster A"],
+                "origin": ["id": 1, "name": "Kenya"],
+            ]),
+            bag(2, roasted: "2025-04-10", grams: 250, extra: [
+                "roaster": ["id": 2, "name": "Roaster B"],
+            ]),
+        ]
+        let spending = SpendRows(
+            orders: [Rewind.Order(id: 1, orderedOn: "2026-02-01", totalCents: 2200)],
+            subscriptions: []
+        )
+
+        var cache = RewindSnapshotCache()
+        let baseInput = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2026,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: false
+        )
+
+        // Initial compute
+        let initial = cache.resolve(for: baseInput, today: today, now: now)
+        #expect(initial.recomputed)
+        #expect(initial.snapshot.lock == nil)
+        #expect(initial.snapshot.spend != nil)
+
+        // Repeated UI-only updates (slide, onScreen, guess, showsAll, geometry) keep the same input key.
+        for _ in 0..<10 {
+            let repeated = cache.resolve(for: baseInput, today: today, now: now)
+            #expect(!repeated.recomputed)
+            #expect(repeated.snapshot == initial.snapshot)
+        }
+
+        // Loading completes -> computes lock
+        let loadedInput = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2026,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true
+        )
+        let loaded = cache.resolve(for: loadedInput, today: today, now: now)
+        #expect(loaded.recomputed)
+        #expect(loaded.snapshot.lock == RewindLock(bags: bags2026, today: now))
+
+        // Disabling price tracking removes spend and spend slide
+        let noPricesInput = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2026,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: false,
+            hasLoaded: true
+        )
+        let noPrices = cache.resolve(for: noPricesInput, today: today, now: now)
+        #expect(noPrices.recomputed)
+        #expect(noPrices.snapshot.spend == nil)
+        #expect(!noPrices.snapshot.slides.contains(.spend))
+
+        // Changing coffeeName setting updates derived titles
+        let originTitleInput = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2026,
+            spending: spending,
+            coffeeName: false,
+            tracksPrices: false,
+            hasLoaded: true
+        )
+        let originTitles = cache.resolve(for: originTitleInput, today: today, now: now)
+        #expect(originTitles.recomputed)
+        #expect(originTitles.snapshot.report.firstBag?.name == "Kenya")
+
+        // Switching year recomputes report for the selected year
+        let year2025Input = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2025,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: false,
+            hasLoaded: true
+        )
+        let year2025 = cache.resolve(for: year2025Input, today: today, now: now)
+        #expect(year2025.recomputed)
+        #expect(year2025.snapshot.report.year == 2025)
+        #expect(year2025.snapshot.report.totalBags == 1)
+
+        // Updating bags recomputes snapshot
+        let expandedBags = try bags2026 + [bag(3, roasted: "2025-09-01", grams: 300)]
+        let updatedBagsInput = RewindSnapshot.Input(
+            bags: expandedBags,
+            year: 2025,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: false,
+            hasLoaded: true
+        )
+        let updatedBags = cache.resolve(for: updatedBagsInput, today: today, now: now)
+        #expect(updatedBags.recomputed)
+        #expect(updatedBags.snapshot.report.totalBags == 2)
+
+        // Updating spending recomputes spend
+        let updatedSpending = SpendRows(
+            orders: [Rewind.Order(id: 1, orderedOn: "2026-02-01", totalCents: 3000)],
+            subscriptions: []
+        )
+        let updatedSpendInput = RewindSnapshot.Input(
+            bags: bags2026,
+            year: 2026,
+            spending: updatedSpending,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true
+        )
+        let updatedSpend = cache.resolve(for: updatedSpendInput, today: today, now: now)
+        #expect(updatedSpend.recomputed)
+        #expect(updatedSpend.snapshot.spend?.total == 3000)
+    }
+
+    @Test func snapshotCacheAvoidsRecomputationAcrossSimulatedSwipes() throws {
+        let today = "2026-12-28"
+        let now = try #require(LocalDate.parse(today))
+        let years = [2023, 2024, 2025, 2026]
+        var bags: [Bag] = []
+        var orders: [Rewind.Order] = []
+        var bagID = 1
+        var orderID = 1
+        for year in years {
+            for month in 1...12 {
+                for index in 0..<5 {
+                    let monthText = String(format: "%02d", month)
+                    let dayText = String(format: "%02d", min(28, 3 + index * 5))
+                    let date = "\(year)-\(monthText)-\(dayText)"
+                    orders.append(Rewind.Order(id: orderID, orderedOn: date, totalCents: 1800 + index * 200))
+                    bags.append(try bag(bagID, roasted: date, grams: 250 + index * 25, extra: [
+                        "order_id": orderID,
+                        "roaster": ["id": (bagID % 12) + 1, "name": "Roaster \((bagID % 12) + 1)"],
+                        "origin": ["id": (bagID % 8) + 1, "name": "Origin \((bagID % 8) + 1)"],
+                        "tasting_notes": [["id": (bagID % 10) + 1, "name": "Note \((bagID % 10) + 1)", "family": "stone"]],
+                    ]))
+                    bagID += 1
+                    orderID += 1
+                }
+            }
+        }
+        let spending = SpendRows(orders: orders, subscriptions: [])
+        let input = RewindSnapshot.Input(
+            bags: bags,
+            year: 2026,
+            spending: spending,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true
+        )
+
+        let swipeUpdates = 60
+        let clock = ContinuousClock()
+
+        var uncachedCount = 0
+        var uncachedSlideCount = 0
+        let uncachedDuration = clock.measure {
+            for _ in 0..<swipeUpdates {
+                let snapshot = RewindSnapshot(input: input, today: today, now: now)
+                uncachedCount += 1
+                uncachedSlideCount = snapshot.slides.count
+            }
+        }
+
+        var cache = RewindSnapshotCache()
+        var cachedRecomputeCount = 0
+        var cachedSlideCount = 0
+        let cachedDuration = clock.measure {
+            for _ in 0..<swipeUpdates {
+                let result = cache.resolve(for: input, today: today, now: now)
+                if result.recomputed { cachedRecomputeCount += 1 }
+                cachedSlideCount = result.snapshot.slides.count
+            }
+        }
+
+        #expect(uncachedCount == swipeUpdates)
+        #expect(cachedRecomputeCount == 1)
+        #expect(cachedSlideCount == uncachedSlideCount)
+        #expect(cachedDuration < uncachedDuration)
+    }
+
     private func bag(_ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
                      grams: Int = 250, extra: [String: Any] = [:]) throws -> Bag {
         var json: [String: Any] = [
