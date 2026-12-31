@@ -187,7 +187,6 @@ export default {
             .bind(EMAIL_LIMITS_STATE_KEY)
             .first<string>("value");
           const failures = parseEmailLimitsFailures(saved) + 1;
-          await saveEmailLimitsFailures(env.DB, failures);
           // Three hours in, then once a day.
           if (failures % 24 === 3) {
             await emailOwner(
@@ -197,6 +196,8 @@ export default {
               "usage",
             );
           }
+          // Last, so a failed email is sent again an hour later.
+          await saveEmailLimitsFailures(env.DB, failures);
         } catch (alertError) {
           log.error("email_limits_failure_tracking_failed", errorFields(alertError));
         }
