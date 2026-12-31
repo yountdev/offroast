@@ -1,12 +1,8 @@
 import type { AstroGlobal } from "astro";
 import { env, waitUntil } from "cloudflare:workers";
 import { readForm } from "../body";
-import { deviceName } from "../device-name";
-import { notifyNewMember } from "../notify";
 import { TOO_MANY_TRIES, withinSignInLimit } from "./abuse";
-import { checkLoginToken, clearLoginBrowser, consumeLoginToken, isSignupLink, LOGIN_COOKIE } from "./email-link";
-import { recordEvent } from "./events";
-import { createSession } from "./sessions";
+import { checkLoginToken, completeEmailSignIn, consumeLoginToken, isSignupLink, LOGIN_COOKIE } from "./email-link";
 import { resolveUserForEmail } from "./users";
 
 export type EmailLinkView = "checking" | "sign-in" | "other-browser" | "expired" | "missing" | "refused" | "error";
@@ -41,11 +37,7 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
     if (verified) view = "refused";
     const resolved = verified && (await resolveUserForEmail(env.DB, verified, String(form.get("tz") ?? "")));
     if (resolved) {
-      const device = deviceName(astro.request.headers.get("user-agent"));
-      clearLoginBrowser(astro.cookies);
-      await createSession(env.DB, astro.cookies, resolved.id, "email", device);
-      await recordEvent(env.DB, resolved.id, "signin_email", device);
-      if (resolved.created) waitUntil(notifyNewMember(env));
+      await completeEmailSignIn(env, waitUntil, astro.request, astro.cookies, resolved);
       return {
         response: astro.redirect(verified.purpose === "signup" ? "/welcome" : "/", 303),
       };

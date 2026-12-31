@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
   import { onMount, tick, untrack } from "svelte";
   import type { EmailLinkView } from "../lib/auth/email-link-page";
+  import { AUTH_CHANNEL, maybeQueuePasskeyToast } from "../lib/auth-client";
   import { actions } from "../lib/client";
-  import { queueToast } from "../lib/toast";
   import LiveStatus from "./LiveStatus.svelte";
 
   interface Props {
@@ -99,7 +98,7 @@
 
   function notifyTabs() {
     try {
-      const channel = new BroadcastChannel("offroast-auth");
+      const channel = new BroadcastChannel(AUTH_CHANNEL);
       channel.postMessage(null);
       channel.close();
     } catch {
@@ -126,15 +125,7 @@
         return;
       }
       notifyTabs();
-      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
-        queueToast({
-          id: "suggest-passkey",
-          message: "Signed in",
-          description: "Skip the email next time.",
-          tone: "default",
-          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
-        });
-      }
+      maybeQueuePasskeyToast(result.data.suggestPasskey);
       window.location.assign(result.data.redirect);
     } catch {
       error = "The connection dropped. Try again.";
