@@ -96,6 +96,8 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: node scripts/check-live-build.mjs
+      - run: PREVIEW_PR=1 PREVIEW_SHA=0000000 npm run build
+      - run: node scripts/check-preview-build.mjs
 
   test:
     name: test (${{ matrix.shard && format('{0} {1}/{2}', matrix.project, matrix.shard, matrix.shard_total) || matrix.project }})

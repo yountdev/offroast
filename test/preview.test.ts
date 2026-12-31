@@ -392,10 +392,11 @@ test("the verify job inspects the live build", () => {
   );
 });
 
-test("only the preview workflow builds a preview", () => {
+test("only the preview workflow deploys a preview and deploy/cleanup never set PREVIEW", () => {
   const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
   expect(existsSync(".github/workflows/preview-cleanup.yml")).toBe(false);
-  for (const name of ["ci", "deploy"]) expect(workflow(name)).not.toContain("PREVIEW");
+  expect(workflow("deploy")).not.toContain("PREVIEW");
+  expect(workflow("ci")).not.toContain("previews deploy");
   expect(workflow("preview")).toContain('PREVIEW_PR="$PR"');
   expect(workflow("deploy")).not.toContain("pull_request");
 });
