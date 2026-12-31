@@ -290,7 +290,7 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
     expect(container.textContent).not.toContain("browser storage");
 
     // Simulate navigating to #/all while offline and failing to fetch chunk
-    location.hash = "#/all";
+    history.replaceState(null, "", "/demo#/all");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
 
     await vi.waitFor(() => {
