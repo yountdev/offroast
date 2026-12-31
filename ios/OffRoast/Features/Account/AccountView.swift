@@ -144,6 +144,7 @@ struct AccountView: View {
         do throws(APIError) {
             account = try await session.client.accountDetails()
         } catch {
+            if error.isCancelled { return }
             if account == nil { loadError = error.localizedDescription } else { self.error = error.localizedDescription }
             session.handle(error)
         }

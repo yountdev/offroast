@@ -54,12 +54,13 @@ extension APIClient {
         if let items = picked?.queryItems { url.append(queryItems: items) }
         var request = URLRequest(url: url)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        guard !Task.isCancelled else { throw .cancelled }
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw .transport(error.localizedDescription)
+            throw Self.transportError(from: error)
         }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0

@@ -103,6 +103,7 @@ struct RecentlyDeletedView: View {
             bags = try await session.client.deletedBags()
             error = nil
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

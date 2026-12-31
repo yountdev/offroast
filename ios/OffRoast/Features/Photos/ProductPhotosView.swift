@@ -75,6 +75,7 @@ struct ProductPhotosView: View {
         do throws(APIError) {
             urls = try await session.client.imageCandidates(for: bag.id)
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

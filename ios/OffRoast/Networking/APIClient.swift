@@ -59,12 +59,13 @@ nonisolated struct APIClient: Sendable {
             }
         }
 
+        guard !Task.isCancelled else { throw .cancelled }
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw .transport(error.localizedDescription)
+            throw Self.transportError(from: error)
         }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -285,6 +286,7 @@ extension APIClient {
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = body
+        guard !Task.isCancelled else { throw .cancelled }
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw APIError.transport("No response.") }
@@ -292,7 +294,7 @@ extension APIClient {
         } catch let error as APIError {
             throw error
         } catch {
-            throw .transport(error.localizedDescription)
+            throw Self.transportError(from: error)
         }
     }
 
@@ -328,6 +330,16 @@ extension APIClient {
     func setImage(from url: URL, for id: Bag.ID) async throws(APIError) {
         nonisolated struct Body: Encodable, Sendable { let imageUrl: String }
         _ = try await send(.post, "bags/\(id)/image/url", body: Body(imageUrl: url.absoluteString), as: ImageKey.self)
+    }
+
+    nonisolated static func transportError(from error: any Error) -> APIError {
+        if error is CancellationError || Task.isCancelled {
+            return .cancelled
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return .cancelled
+        }
+        return .transport(error.localizedDescription)
     }
 
     nonisolated func error(from data: Data, status: Int) -> APIError {

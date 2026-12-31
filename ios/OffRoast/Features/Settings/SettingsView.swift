@@ -373,6 +373,7 @@ private struct SharedSettingsView: View {
         do throws(APIError) {
             settings = try await session.client.settings()
         } catch {
+            if error.isCancelled { return }
             loadError = error.localizedDescription
             session.handle(error)
         }

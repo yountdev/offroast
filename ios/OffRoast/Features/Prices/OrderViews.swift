@@ -200,6 +200,7 @@ struct OrderView: View {
             let orders = try await session.client.orders()
             sellers = OrderChoices(orders: orders, subscriptions: [], current: nil).sellers
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

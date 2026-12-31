@@ -127,6 +127,7 @@ struct BagOrderSection: View {
             choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: current)
             error = nil
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }
