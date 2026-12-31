@@ -1,3 +1,5 @@
+import Combine
+import Foundation
 import SwiftData
 import SwiftUI
 import UIKit
@@ -93,6 +95,13 @@ struct RootView: View {
             default:
                 break
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            sync()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) { _ in
+            sync()
+            Task { await session.followDeviceTimeZone() }
         }
         // Also at launch: a restored phone brings the cache but not the sign-in.
         .onChange(of: session.isSignedIn, initial: true) { _, signedIn in

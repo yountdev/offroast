@@ -133,7 +133,7 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await sync() }
+        .refreshable { await sync(forceRefresh: true) }
         .task { await sync() }
     }
 
@@ -222,9 +222,9 @@ struct QueueView: View {
         return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
     }
 
-    private func sync() async {
+    private func sync(forceRefresh: Bool = false) async {
         do throws(APIError) {
-            try await store.sync(using: session.client)
+            try await store.sync(using: session.client, forceRefresh: forceRefresh)
         } catch {
             session.handle(error)
         }
@@ -365,7 +365,7 @@ struct HistoryView: View {
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
             do throws(APIError) {
-                try await store.sync(using: session.client)
+                try await store.sync(using: session.client, forceRefresh: true)
             } catch {
                 session.handle(error)
             }
