@@ -26,6 +26,11 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
     var isOffline: Bool {
         if case .transport = self { true } else { false }
     }
+
+    /// The endpoint or resource does not exist on this server.
+    var isNotFound: Bool {
+        if case .server(404, _, _) = self { true } else { false }
+    }
 }
 
 nonisolated struct ErrorEnvelope: Decodable, Sendable {

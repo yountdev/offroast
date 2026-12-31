@@ -5,11 +5,12 @@ struct ProductPhotosView: View {
     @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
     let bag: Bag
-    let onChoose: (URL) async -> Bool
+    let onChoose: (URL) async throws(APIError) -> Void
 
     @State private var urls: [URL]?
     @State private var selection: URL?
     @State private var error: String?
+    @State private var saveError: String?
     @State private var isSaving = false
 
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
@@ -43,7 +44,10 @@ struct ProductPhotosView: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(urls.enumerated()), id: \.element) { index, url in
-                        Button { selection = url } label: {
+                        Button {
+                            selection = url
+                            saveError = nil
+                        } label: {
                             CandidateTile(url: url, isSelected: selection == url)
                         }
                         .buttonStyle(.plain)
@@ -52,6 +56,16 @@ struct ProductPhotosView: View {
                     }
                 }
                 .padding()
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let saveError {
+                    SectionNote(error: saveError)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                        .padding(.vertical, 10)
+                        .background(Color.canvas)
+                        .overlay(alignment: .bottom) { Divider() }
+                }
             }
             .overlay {
                 if isSaving { ProgressView().controlSize(.large) }
@@ -83,9 +97,18 @@ struct ProductPhotosView: View {
     private func choose() {
         guard let selection else { return }
         isSaving = true
+        saveError = nil
         Task {
-            if await onChoose(selection) { dismiss() }
-            isSaving = false
+            defer { isSaving = false }
+            do throws(APIError) {
+                try await onChoose(selection)
+                dismiss()
+            } catch {
+                let message = error.localizedDescription
+                saveError = message
+                AccessibilityNotification.Announcement(message).post()
+                session.handle(error)
+            }
         }
     }
 }

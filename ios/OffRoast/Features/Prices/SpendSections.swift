@@ -3,22 +3,47 @@ import SwiftUI
 
 /// Spending for a year, on Stats. Empty unless prices are tracked, or when the server can't report it.
 struct SpendSections: View {
+    var refreshID = 0
     @State private var selectedMonth: String?
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @State private var report: SpendReport?
     @State private var year: String?
+    @State private var error: String?
+    @State private var lastLoadedTrigger: LoadTrigger?
     @State private var isUnavailable = false
+
+    private struct LoadTrigger: Equatable {
+        let year: String?
+        let refreshID: Int
+    }
 
     var body: some View {
         if store.tracksPrices, !isUnavailable {
             if let report {
                 sections(report)
+            } else if let error {
+                Section {
+                    ContentUnavailableView {
+                        EmptyTitle("Couldn't Load Spending", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(error)
+                            .foregroundStyle(Color.inkMuted)
+                            .brandFont(.subheadline)
+                    } actions: {
+                        Button("Try Again") { self.error = nil }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .onChange(of: refreshID) { _, _ in
+                        self.error = nil
+                    }
+                }
             } else {
                 Section {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .task { await load() }
+                        .task(id: refreshID) { await load() }
                 }
             }
         }
@@ -53,8 +78,12 @@ struct SpendSections: View {
                 }
             }
         } header: {
+            let trigger = LoadTrigger(year: year, refreshID: refreshID)
             SectionTitle(Text("Spending in \(spend.year)"))
-                .task(id: year) { await load() }
+                .task(id: trigger) {
+                    guard lastLoadedTrigger != trigger else { return }
+                    await load()
+                }
         } footer: {
             if spend.orders > 0, spend.pricedBags > 0 {
                 SectionNote(spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
@@ -134,11 +163,21 @@ struct SpendSections: View {
     }
 
     private func load() async {
+        let trigger = LoadTrigger(year: year, refreshID: refreshID)
+        error = nil
         do throws(APIError) {
             report = try await session.client.spend(year: year)
+            lastLoadedTrigger = trigger
         } catch {
+            guard !Task.isCancelled else { return }
             // An older server has no `/spend`; offline, what's already shown stays.
-            if report == nil { isUnavailable = true }
+            if report == nil {
+                if error.isNotFound {
+                    isUnavailable = true
+                } else {
+                    self.error = error.localizedDescription
+                }
+            }
             session.handle(error)
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 import UIKit
 
@@ -103,7 +104,11 @@ final class SessionStore {
     }
 
     func signOut() async {
-        _ = try? await client.send(.post, "auth/signout", as: APIClient.Empty.self)
+        do throws(APIError) {
+            _ = try await client.send(.post, "auth/signout", as: APIClient.Empty.self)
+        } catch {
+            Log.auth.warning("Sign-out request failed: \(error.localizedDescription, privacy: .private)")
+        }
         forget()
     }
 
@@ -115,7 +120,11 @@ final class SessionStore {
         // The launch token signs in again on every launch, so it stays valid.
         if replaced.token == UserDefaults.standard.string(forKey: "devToken") { return }
         #endif
-        _ = try? await replaced.send(.post, "auth/signout", as: APIClient.Empty.self)
+        do throws(APIError) {
+            _ = try await replaced.send(.post, "auth/signout", as: APIClient.Empty.self)
+        } catch {
+            Log.auth.warning("Replacing previous session sign-out failed: \(error.localizedDescription, privacy: .private)")
+        }
     }
 
     /// Deleting the account ended every session already, so there's nothing to sign out of.
@@ -126,7 +135,10 @@ final class SessionStore {
 
     /// Drops a token the server no longer accepts.
     func handle(_ error: APIError) {
-        if error.isUnauthorized { forget() }
+        if error.isUnauthorized {
+            Log.auth.warning("Clearing session after unauthorized response")
+            forget()
+        }
     }
 
     private func forget() {

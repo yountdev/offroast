@@ -73,6 +73,20 @@ struct APIClientTests {
         #expect(urls == [URL(string: "https://a.example/1.jpg")!])
     }
 
+    @Test func uploadImageReturnsNilWhenImageKeyDecodeFails() async throws {
+        let client = makeClient { _ in (200, [:], Data("not json".utf8)) }
+        let key = try await client.uploadImage(Data([0xFF, 0xD8, 0xFF]), for: 1)
+        #expect(key == nil)
+    }
+
+    @Test func isNotFoundMatchesOnlyHTTP404() {
+        #expect(APIError.server(status: 404, code: "NOT_FOUND", message: "Not found.").isNotFound)
+        #expect(!APIError.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again.").isNotFound)
+        #expect(!APIError.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops.").isNotFound)
+        #expect(!APIError.transport("offline").isNotFound)
+        #expect(!APIError.decoding("bad json").isNotFound)
+    }
+
     private func makeClient(answering handler: @escaping StubProtocol.Handler) -> APIClient {
         APIClient(baseURL: base, token: "t", session: StubProtocol.install(handler))
     }
