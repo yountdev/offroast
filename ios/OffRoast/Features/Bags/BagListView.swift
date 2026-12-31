@@ -83,12 +83,7 @@ struct QueueView: View {
     var body: some View {
         List {
             Group {
-                if store.isOffline, !store.bags.isEmpty {
-                    Section {
-                        Label { offlineNotice } icon: { Image(systemName: "wifi.slash") }
-                            .foregroundStyle(Color.inkMuted)
-                    }
-                }
+                OfflineNoticeSection()
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
                     switch section {
@@ -133,8 +128,7 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await sync(forceRefresh: true) }
-        .task { await sync() }
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 
     /// Picks which bags show, with how many each choice has.
@@ -181,7 +175,7 @@ struct QueueView: View {
                 Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                     .brandFont(.subheadline)
             } actions: {
-                Button("Try Again") { Task { await sync() } }
+                Button("Try Again") { Task { await store.sync(in: session) } }
             }
         } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
@@ -215,19 +209,34 @@ struct QueueView: View {
             }
         }
     }
+}
 
-    /// Offline, how old the list is.
-    private var offlineNotice: Text {
-        guard let synced = store.lastSynced else { return Text("Offline") }
-        return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+/// Offline notice shown at the top of bag lists when cached bags are displayed without a connection.
+struct OfflineNoticeSection: View {
+    @Environment(BagStore.self) private var store
+
+    var body: some View {
+        if store.isOffline, !store.bags.isEmpty {
+            Section {
+                Label { notice } icon: { Image(systemName: "wifi.slash") }
+                    .foregroundStyle(Color.inkMuted)
+            }
+        }
     }
 
+<<<<<<< HEAD
     private func sync(forceRefresh: Bool = false) async {
         do throws(APIError) {
             try await store.sync(using: session.client, forceRefresh: forceRefresh)
         } catch {
             session.handle(error)
         }
+=======
+    /// Offline, how old the list is.
+    private var notice: Text {
+        guard let synced = store.lastSynced else { return Text("Offline") }
+        return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+>>>>>>> 5a3d644505a05828c4be100b8ed8f2e213c9b23d
     }
 }
 
@@ -310,6 +319,8 @@ struct HistoryView: View {
 
     var body: some View {
         List {
+            OfflineNoticeSection()
+                .warmRows()
             if !filter.isEmpty { activeFilters }
             ForEach(months, id: \.title) { month in
                 Section(titled: Text(month.title), count: month.bags.count) {
@@ -341,8 +352,10 @@ struct HistoryView: View {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                         .brandFont(.subheadline)
                 } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                    Button("Try Again") { Task { await store.sync(in: session) } }
                 }
+            } else if !store.hasLoaded, store.lastError == nil {
+                ProgressView()
             } else if finished.isEmpty, store.hasLoaded {
                 ContentUnavailableView {
                     EmptyTitle("No Finished Bags", systemImage: "clock.arrow.circlepath")
@@ -363,6 +376,7 @@ struct HistoryView: View {
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
+<<<<<<< HEAD
         .refreshable {
             do throws(APIError) {
                 try await store.sync(using: session.client, forceRefresh: true)
@@ -370,6 +384,9 @@ struct HistoryView: View {
                 session.handle(error)
             }
         }
+=======
+        .refreshable { await store.sync(in: session) }
+>>>>>>> 5a3d644505a05828c4be100b8ed8f2e213c9b23d
     }
 }
 

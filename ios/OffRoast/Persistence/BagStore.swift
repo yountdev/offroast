@@ -331,3 +331,15 @@ final class BagStore {
         }
     }
 }
+
+extension BagStore {
+    /// Syncs using the active session and routes unauthorized responses back through `SessionStore`.
+    func sync(in session: SessionStore, using client: APIClient? = nil, forceRefresh: Bool = false) async {
+        guard session.isSignedIn else { return }
+        do throws(APIError) {
+            try await sync(using: client ?? session.client, forceRefresh: forceRefresh)
+        } catch {
+            session.handle(error)
+        }
+    }
+}
