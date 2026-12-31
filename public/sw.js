@@ -1,17 +1,15 @@
-const CACHE_VERSION = "v1";
-const STATIC_CACHE = `offroast-static-${CACHE_VERSION}`;
-const DEMO_CACHE = `offroast-demo-${CACHE_VERSION}`;
-const CACHE_NAMES = new Set([STATIC_CACHE, DEMO_CACHE]);
+const BUILD_VERSION = "dev";
+const MEDIA_VERSION = "v1";
+const BUILD_CACHE = `offroast-build-${BUILD_VERSION}`;
+const DEMO_CACHE = `offroast-demo-${BUILD_VERSION}`;
+const MEDIA_CACHE = `offroast-media-${MEDIA_VERSION}`;
+const CACHE_NAMES = new Set([BUILD_CACHE, DEMO_CACHE, MEDIA_CACHE]);
 
 const OFFLINE_URL = "/offline.html";
 const DEMO_URL = "/demo";
 
-const PRECACHE_URLS = [
-  OFFLINE_URL,
-  "/brand/favicon.svg?v=2",
-  "/brand/wordmark.svg?v=2",
-  "/brand/wordmark-reversed.svg?v=2",
-];
+const BUILD_PRECACHE_URLS = [OFFLINE_URL];
+const MEDIA_PRECACHE_URLS = ["/brand/favicon.svg?v=2", "/brand/wordmark.svg?v=2", "/brand/wordmark-reversed.svg?v=2"];
 
 const isDemoPath = (pathname) => pathname === "/demo" || pathname === "/demo/";
 
@@ -22,13 +20,19 @@ const isExcludedPath = (pathname) =>
   pathname === "/api" ||
   pathname.startsWith("/api/");
 
-const isCacheFirstAsset = (pathname) =>
+const isBuildAsset = (pathname) =>
   pathname === OFFLINE_URL ||
   pathname.startsWith("/_astro/") ||
-  pathname.startsWith("/demo-bags/") ||
-  pathname.startsWith("/brand/") ||
   pathname === "/sql-wasm.wasm" ||
   pathname.endsWith("/sql-wasm.wasm");
+
+const isMediaAsset = (pathname) => pathname.startsWith("/demo-bags/") || pathname.startsWith("/brand/");
+
+const cacheNameForAsset = (pathname) => {
+  if (isBuildAsset(pathname)) return BUILD_CACHE;
+  if (isMediaAsset(pathname)) return MEDIA_CACHE;
+  return null;
+};
 
 const isCacheableResponse = (response) => {
   if (response?.status !== 200) return false;
@@ -39,8 +43,8 @@ const isCacheableResponse = (response) => {
   return true;
 };
 
-async function cacheFirst(request) {
-  const cache = await caches.open(STATIC_CACHE);
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
@@ -51,8 +55,8 @@ async function cacheFirst(request) {
 }
 
 async function offlineFallback() {
-  const [staticCache, demoCache] = await Promise.all([caches.open(STATIC_CACHE), caches.open(DEMO_CACHE)]);
-  const [offline, cachedDemo] = await Promise.all([staticCache.match(OFFLINE_URL), demoCache.match(DEMO_URL)]);
+  const [buildCache, demoCache] = await Promise.all([caches.open(BUILD_CACHE), caches.open(DEMO_CACHE)]);
+  const [offline, cachedDemo] = await Promise.all([buildCache.match(OFFLINE_URL), demoCache.match(DEMO_URL)]);
   if (!offline) return Response.error();
   // A cached redirect from /offline.html to /offline cannot satisfy a navigation directly.
 
@@ -96,7 +100,11 @@ async function networkFirstNavigation(request, pathname) {
 }
 
 async function warmDemoCaches(urls) {
-  const [demoCache, staticCache] = await Promise.all([caches.open(DEMO_CACHE), caches.open(STATIC_CACHE)]);
+  const [demoCache, buildCache, mediaCache] = await Promise.all([
+    caches.open(DEMO_CACHE),
+    caches.open(BUILD_CACHE),
+    caches.open(MEDIA_CACHE),
+  ]);
 
   if (!(await demoCache.match(DEMO_URL))) {
     try {
@@ -120,13 +128,16 @@ async function warmDemoCaches(urls) {
         return;
       }
       if (parsed.origin !== self.location.origin) return;
-      if (isExcludedPath(parsed.pathname) || !isCacheFirstAsset(parsed.pathname)) return;
+      if (isExcludedPath(parsed.pathname)) return;
+      const cacheName = cacheNameForAsset(parsed.pathname);
+      if (!cacheName) return;
+      const targetCache = cacheName === MEDIA_CACHE ? mediaCache : buildCache;
       const target = `${parsed.pathname}${parsed.search}`;
-      if (await staticCache.match(target)) return;
+      if (await targetCache.match(target)) return;
       try {
         const response = await fetch(target, { credentials: "same-origin" });
         if (isCacheableResponse(response)) {
-          await staticCache.put(target, response.clone());
+          await targetCache.put(target, response.clone());
         }
       } catch {
         // Ignore individual asset failures during opportunistic warming.
@@ -137,10 +148,10 @@ async function warmDemoCaches(urls) {
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting()),
+    Promise.all([
+      caches.open(BUILD_CACHE).then((cache) => cache.addAll(BUILD_PRECACHE_URLS)),
+      caches.open(MEDIA_CACHE).then((cache) => cache.addAll(MEDIA_PRECACHE_URLS)),
+    ]).then(() => self.skipWaiting()),
   );
 });
 
@@ -166,8 +177,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isCacheFirstAsset(url.pathname)) {
-    event.respondWith(cacheFirst(request));
+  const cacheName = cacheNameForAsset(url.pathname);
+  if (cacheName) {
+    event.respondWith(cacheFirst(request, cacheName));
   }
 });
 

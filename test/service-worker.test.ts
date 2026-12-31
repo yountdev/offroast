@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
+import { BUILD_VERSION_MARKER, computeSwVersion, stampSwFile, stampSwSource } from "../src/integrations/sw-version.mjs";
 import { FAVICON, WORDMARK, WORDMARK_REVERSED } from "../src/shared/brand";
 
 const SW_SOURCE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
@@ -9,8 +12,11 @@ const HEADERS_FILE = readFileSync(new URL("../public/_headers", import.meta.url)
 
 type Listener = (event: Record<string, unknown>) => void;
 
-function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
-  const store = new Map<string, Map<string, Response>>();
+function createSwHarness(
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  options: { source?: string; store?: Map<string, Map<string, Response>> } = {},
+) {
+  const store = options.store ?? new Map<string, Map<string, Response>>();
   const normalizeKey = (req: RequestInfo | URL) => {
     const raw = typeof req === "string" ? req : req instanceof URL ? req.href : req.url;
     const url = new URL(raw, "https://offroast.app");
@@ -70,7 +76,7 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
   };
   selfObj.self = selfObj;
 
-  vm.runInNewContext(SW_SOURCE, selfObj, { filename: "public/sw.js" });
+  vm.runInNewContext(options.source ?? SW_SOURCE, selfObj, { filename: "public/sw.js" });
 
   async function dispatchLifecycle(type: "install" | "activate") {
     const waits: Promise<unknown>[] = [];
@@ -113,29 +119,74 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
 }
 
 describe("public/sw.js", () => {
-  it("precaches offline.html and core brand assets on install and cleans old caches on activate", async () => {
+  it("precaches offline.html in build cache and core brand assets in media cache, and cleans old caches on activate", async () => {
     const harness = createSwHarness(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       return new Response(`body:${url}`, { status: 200 });
     });
 
+    harness.store.set("offroast-static-v1", new Map([["/stale", new Response("legacy")]]));
     harness.store.set("offroast-static-v0", new Map([["/stale", new Response("old")]]));
     harness.store.set("offroast-demo-v0", new Map([["/demo", new Response("old demo")]]));
+    harness.store.set("offroast-build-old", new Map([["/_astro/old.js", new Response("old chunk")]]));
+    harness.store.set("offroast-demo-old", new Map([["/demo", new Response("old demo shell")]]));
 
     await harness.dispatchLifecycle("install");
     expect(harness.skipWaiting).toHaveBeenCalledOnce();
 
-    const staticCache = harness.store.get("offroast-static-v1");
-    expect(staticCache?.has("/offline.html")).toBe(true);
-    expect(staticCache?.has("/brand/favicon.svg?v=2")).toBe(true);
-    expect(staticCache?.has("/brand/wordmark.svg?v=2")).toBe(true);
-    expect(staticCache?.has("/brand/wordmark-reversed.svg?v=2")).toBe(true);
+    const buildCache = harness.store.get("offroast-build-dev");
+    const mediaCache = harness.store.get("offroast-media-v1");
+    expect(buildCache?.has("/offline.html")).toBe(true);
+    expect(buildCache?.has("/brand/favicon.svg?v=2")).toBe(false);
+    expect(mediaCache?.has("/brand/favicon.svg?v=2")).toBe(true);
+    expect(mediaCache?.has("/brand/wordmark.svg?v=2")).toBe(true);
+    expect(mediaCache?.has("/brand/wordmark-reversed.svg?v=2")).toBe(true);
+    expect(mediaCache?.has("/offline.html")).toBe(false);
 
     await harness.dispatchLifecycle("activate");
     expect(harness.claim).toHaveBeenCalledOnce();
+    expect(harness.store.has("offroast-static-v1")).toBe(false);
     expect(harness.store.has("offroast-static-v0")).toBe(false);
     expect(harness.store.has("offroast-demo-v0")).toBe(false);
-    expect(harness.store.has("offroast-static-v1")).toBe(true);
+    expect(harness.store.has("offroast-build-old")).toBe(false);
+    expect(harness.store.has("offroast-demo-old")).toBe(false);
+    expect(harness.store.has("offroast-build-dev")).toBe(true);
+    expect(harness.store.has("offroast-media-v1")).toBe(true);
+  });
+
+  it("rotates build and demo caches across deploys while preserving offroast-media-v1", async () => {
+    const store = new Map<string, Map<string, Response>>();
+    store.set("offroast-static-v1", new Map([["/_astro/legacy.js", new Response("legacy")]]));
+
+    const fetchImpl = async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return new Response(`body:${url}`, { status: 200 });
+    };
+
+    const version1 = computeSwVersion({ commit: "aaa1111", build: "10" }, OFFLINE_HTML);
+    const sw1 = createSwHarness(fetchImpl, { source: stampSwSource(SW_SOURCE, version1), store });
+    await sw1.dispatchLifecycle("install");
+    await sw1.dispatchLifecycle("activate");
+    await sw1.dispatchFetch("https://offroast.app/_astro/v1.js");
+    await sw1.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    await sw1.dispatchFetch("https://offroast.app/demo-bags/1-316b7b5f0284.webp");
+
+    expect(store.has("offroast-static-v1")).toBe(false);
+    expect(store.get(`offroast-build-${version1}`)?.has("/_astro/v1.js")).toBe(true);
+    expect(store.get(`offroast-demo-${version1}`)?.has("/demo")).toBe(true);
+    expect(store.get("offroast-media-v1")?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(true);
+
+    const version2 = computeSwVersion({ commit: "bbb2222", build: "11" }, OFFLINE_HTML);
+    const sw2 = createSwHarness(fetchImpl, { source: stampSwSource(SW_SOURCE, version2), store });
+    await sw2.dispatchLifecycle("install");
+    await sw2.dispatchLifecycle("activate");
+
+    expect(store.has(`offroast-build-${version1}`)).toBe(false);
+    expect(store.has(`offroast-demo-${version1}`)).toBe(false);
+    expect(store.has("offroast-static-v1")).toBe(false);
+    expect(store.get(`offroast-build-${version2}`)?.has("/offline.html")).toBe(true);
+    expect(store.get("offroast-media-v1")?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(true);
+    expect(store.get("offroast-media-v1")?.has("/brand/favicon.svg?v=2")).toBe(true);
   });
 
   it("uses network-first for app navigations, never caches authenticated HTML, and falls back to offline.html", async () => {
@@ -211,6 +262,18 @@ describe("public/sw.js", () => {
 
     // Each of the 4 assets should only have been fetched once.
     expect(fetchSpy).toHaveBeenCalledTimes(4);
+
+    // Build assets route to BUILD_CACHE; media assets route to MEDIA_CACHE.
+    const buildCache = harness.store.get("offroast-build-dev");
+    const mediaCache = harness.store.get("offroast-media-v1");
+    expect(buildCache?.has("/_astro/Demo.abc.js")).toBe(true);
+    expect(buildCache?.has("/_astro/sql-wasm.xyz.wasm")).toBe(true);
+    expect(buildCache?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(false);
+    expect(buildCache?.has("/brand/touch-icon.png")).toBe(false);
+    expect(mediaCache?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(true);
+    expect(mediaCache?.has("/brand/touch-icon.png")).toBe(true);
+    expect(mediaCache?.has("/_astro/Demo.abc.js")).toBe(false);
+    expect(mediaCache?.has("/_astro/sql-wasm.xyz.wasm")).toBe(false);
   });
 
   it("never intercepts /_actions/, /api/, /sw.js, POST requests, or cross-origin requests, and never caches Set-Cookie responses", async () => {
@@ -229,7 +292,7 @@ describe("public/sw.js", () => {
 
     // Even if a cache-first path returned Set-Cookie, it must not be cached.
     await harness.dispatchFetch("https://offroast.app/_astro/cookie.js");
-    expect(harness.store.get("offroast-static-v1")?.has("/_astro/cookie.js")).toBeFalsy();
+    expect(harness.store.get("offroast-build-dev")?.has("/_astro/cookie.js")).toBeFalsy();
   });
 
   it("warms /demo shell and static assets via WARM_DEMO message without caching excluded paths", async () => {
@@ -250,16 +313,22 @@ describe("public/sw.js", () => {
       ],
     });
 
-    expect(harness.store.get("offroast-demo-v1")?.has("/demo")).toBe(true);
-    const staticCache = harness.store.get("offroast-static-v1");
-    expect(staticCache?.has("/_astro/Demo.abc.js")).toBe(true);
-    expect(staticCache?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(true);
-    expect(staticCache?.has("/_actions/bags.list")).toBe(false);
-    expect(staticCache?.has("/api/v1/bags")).toBe(false);
-    expect(staticCache?.has("/settings")).toBe(false);
+    expect(harness.store.get("offroast-demo-dev")?.has("/demo")).toBe(true);
+    const buildCache = harness.store.get("offroast-build-dev");
+    const mediaCache = harness.store.get("offroast-media-v1");
+    expect(buildCache?.has("/_astro/Demo.abc.js")).toBe(true);
+    expect(buildCache?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(false);
+    expect(buildCache?.has("/_actions/bags.list")).toBe(false);
+    expect(buildCache?.has("/api/v1/bags")).toBe(false);
+    expect(buildCache?.has("/settings")).toBe(false);
+    expect(mediaCache?.has("/demo-bags/1-316b7b5f0284.webp")).toBe(true);
+    expect(mediaCache?.has("/_astro/Demo.abc.js")).toBe(false);
+    expect(mediaCache?.has("/_actions/bags.list")).toBe(false);
+    expect(mediaCache?.has("/api/v1/bags")).toBe(false);
+    expect(mediaCache?.has("/settings")).toBe(false);
   });
 
-  it("injects data-demo-cached into offline.html only when /demo is cached in offroast-demo-v1", async () => {
+  it("injects data-demo-cached into offline.html only when /demo is cached in offroast-demo-dev", async () => {
     let online = false;
     const harness = createSwHarness(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -330,5 +399,42 @@ describe("public/offline.html and public/_headers", () => {
 
   it("configures /sw.js with Cache-Control: no-cache in public/_headers", () => {
     expect(HEADERS_FILE).toMatch(/^\/sw\.js\s*\n\s+Cache-Control:\s*no-cache\b/m);
+  });
+});
+
+describe("sw-version build stamping", () => {
+  it("computes a deterministic BUILD_VERSION that changes when commit, build, or offline.html changes", () => {
+    const base = computeSwVersion({ commit: "2cc371e", build: "42" }, "<html>offline v1</html>");
+    const repeat = computeSwVersion({ commit: "2cc371e", build: "42" }, "<html>offline v1</html>");
+    const newCommit = computeSwVersion({ commit: "9ab1234", build: "42" }, "<html>offline v1</html>");
+    const newBuild = computeSwVersion({ commit: "2cc371e", build: "43" }, "<html>offline v1</html>");
+    const newOffline = computeSwVersion({ commit: "2cc371e", build: "42" }, "<html>offline v2</html>");
+
+    expect(base).toMatch(/^2cc371e-42-[0-9a-f]{8}$/);
+    expect(repeat).toBe(base);
+    expect(newCommit).not.toBe(base);
+    expect(newBuild).not.toBe(base);
+    expect(newOffline).not.toBe(base);
+  });
+
+  it("stamps sw.js on disk and throws when the BUILD_VERSION marker is missing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "offroast-sw-version-"));
+    try {
+      writeFileSync(join(dir, "sw.js"), SW_SOURCE, "utf8");
+      writeFileSync(join(dir, "offline.html"), OFFLINE_HTML, "utf8");
+
+      const version = await stampSwFile(dir, { commit: "2cc371e", build: "42" });
+      const stamped = readFileSync(join(dir, "sw.js"), "utf8");
+      expect(stamped).toContain(`const BUILD_VERSION = "${version}";`);
+      expect(stamped).not.toContain(BUILD_VERSION_MARKER);
+
+      // Re-stamping a file without the marker fails loudly.
+      await expect(stampSwFile(dir, { commit: "2cc371e", build: "43" })).rejects.toThrow(
+        /Missing service worker build version marker/,
+      );
+      expect(() => stampSwSource("const OTHER = 1;", "abc")).toThrow(/Missing service worker build version marker/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

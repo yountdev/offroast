@@ -10,6 +10,7 @@ import { buildInfo, latestMigration } from "./scripts/version.mjs";
 import { contentSecurityPolicy, JS_FLAG } from "./src/shared/csp.mjs";
 import { BUILD_OUTPUT, CLIENT_DIR, SERVER_DIR } from "./src/integrations/build-output.mjs";
 import { moduleGraph } from "./src/integrations/module-graph.mjs";
+import { swVersion } from "./src/integrations/sw-version.mjs";
 
 const info = buildInfo();
 // The only inline scripts the pages contain: Astro's own, plus the one in Base.astro.
@@ -98,6 +99,7 @@ export default defineConfig({
     moduleGraph(),
     restoreWorkerModules,
     staticSecurityHeaders,
+    swVersion(info),
     ...(preview ? [unlistedPreview] : []),
   ],
   vite: {
