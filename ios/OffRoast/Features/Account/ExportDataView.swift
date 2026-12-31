@@ -73,7 +73,7 @@ struct ExportDataView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Export Data")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .sheet(item: $file) { file in
             ShareSheet(url: file.url)

@@ -96,7 +96,7 @@ struct TastingNotesEditor: View {
             .warmBackground()
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Tasting Notes")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {

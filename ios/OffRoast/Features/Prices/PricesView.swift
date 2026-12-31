@@ -36,7 +36,7 @@ struct PricesView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Prices")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .modifier(OrderSearch(isOn: tracking == true, query: $query))
         .task { await load() }
         .refreshable { await load() }

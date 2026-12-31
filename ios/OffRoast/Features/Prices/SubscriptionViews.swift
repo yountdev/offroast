@@ -73,7 +73,7 @@ struct SubscriptionDetailView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle(sub.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
             Button("Edit") { isEditing = true }
@@ -194,7 +194,7 @@ struct SubscriptionEditor: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle(subscription == nil ? "Add Subscription" : "Edit Subscription")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {

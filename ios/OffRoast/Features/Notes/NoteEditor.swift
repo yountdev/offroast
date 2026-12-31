@@ -65,7 +65,7 @@ struct NoteEditor: View {
                     footer
                 }
                 .navigationTitle(target == .new ? "New Note" : "Edit Note")
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) {

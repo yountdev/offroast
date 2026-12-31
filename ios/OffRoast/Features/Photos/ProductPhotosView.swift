@@ -20,7 +20,7 @@ struct ProductPhotosView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .canvasBackground()
                 .navigationTitle("Product Photos")
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) { dismiss() }.tint(.primary)

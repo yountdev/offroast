@@ -41,7 +41,7 @@ struct OrderView: View {
         }
         .inlineTitleSpacing()
         .navigationTitle(order?.title ?? String(localized: "Order"))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
             if order != nil {
@@ -318,7 +318,7 @@ struct OrderEditor: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle(order == nil ? "New Order" : "Edit Order")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {

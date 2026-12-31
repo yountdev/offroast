@@ -78,7 +78,7 @@ struct RestWindowsView: View {
         .warmBackground()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
