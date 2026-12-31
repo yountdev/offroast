@@ -15,13 +15,9 @@ private struct HelpLoader<Value, Content: View>: View {
             if let value {
                 content(value)
             } else if failed {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load This Page", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("Check your connection and try again.").foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { await load() } }
+                LoadErrorView("Couldn't Load This Page", description: "Check your connection and try again.") {
+                    await load()
+                } extraActions: {
                     Link("Open on the Website", destination: APIClient.configuredBaseURL.appending(path: webPath))
                         // Past the in-app routing, which would bring the reader back here.
                         .environment(\.openURL, OpenURLAction { _ in .systemAction })

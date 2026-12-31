@@ -39,13 +39,8 @@ struct StatsView: View {
             if !store.hasLoaded {
                 ProgressView()
             } else if store.bags.isEmpty, let error = store.lastError {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Stats", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                LoadErrorView("Couldn't Load Stats", message: error.localizedDescription) {
+                    _ = try? await store.sync(using: session.client)
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
