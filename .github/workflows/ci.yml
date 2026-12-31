@@ -208,8 +208,175 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  ios-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect iOS or API v1 changes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            echo "Push to main: running iOS unit tests."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Event $EVENT_NAME: skipping iOS unit tests."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed_files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" 2>/dev/null || git diff --name-only --no-renames "$BASE_SHA..$HEAD_SHA")"
+          echo "Changed files:"
+          echo "$changed_files"
+
+          if printf '%s\n' "$changed_files" | grep -qE '^(ios/|src/pages/api/v1/|src/lib/api/|docs/ios-api\.md$|\.github/workflows/ci\.yml$)'; then
+            echo "Matched iOS-relevant paths: running iOS unit tests."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No iOS-relevant paths changed: skipping iOS unit tests."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    needs: [ios-changes]
+    if: needs.ios-changes.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode 27.3 and verify simulator runtime
+        id: xcode
+        run: |
+          found_xcode=""
+          found_version=""
+          installed=""
+
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            ver="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+            installed="${installed}${app} (${ver:-unknown})\n"
+            case "$ver" in
+              27.3|27.3.*)
+                found_xcode="$app"
+                found_version="$ver"
+                break
+                ;;
+            esac
+          done
+
+          if [ -z "$found_xcode" ]; then
+            echo "::error::Xcode 27.3 is required (see ios/README.md) but was not found on this runner."
+            printf "Installed Xcode bundles:\n%b" "${installed:-(none)\n}"
+            exit 1
+          fi
+
+          sudo xcode-select -s "$found_xcode/Contents/Developer"
+          echo "DEVELOPER_DIR=$found_xcode/Contents/Developer" >> "$GITHUB_ENV"
+          echo "version=$found_version" >> "$GITHUB_OUTPUT"
+          xcodebuild -version
+
+          simulator_name="$(python3 - <<'PY'
+          import json, re, subprocess, sys
+
+          runtimes_data = json.loads(
+              subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available", "--json"], text=True)
+          )
+          matching_runtimes = []
+          for r in runtimes_data.get("runtimes", []):
+              if not r.get("isAvailable", True):
+                  continue
+              is_ios = (
+                  str(r.get("platform", "")).lower() == "ios"
+                  or str(r.get("name", "")).startswith("iOS ")
+                  or ".iOS-" in str(r.get("identifier", ""))
+              )
+              ver = str(r.get("version", ""))
+              if is_ios and (ver == "27.3" or ver.startswith("27.3.")):
+                  matching_runtimes.append(r)
+
+          if not matching_runtimes:
+              available = [f"{r.get('name')} ({r.get('version')})" for r in runtimes_data.get("runtimes", [])]
+              print("::error::No available iOS 27.3 simulator runtime found on this runner.", file=sys.stderr)
+              print(f"Available runtimes: {', '.join(available) or '(none)'}", file=sys.stderr)
+              sys.exit(1)
+
+          devices_data = json.loads(
+              subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"], text=True)
+          )
+          runtime_ids = {r["identifier"] for r in matching_runtimes}
+          iphones = []
+          for rt_id in runtime_ids:
+              for dev in devices_data.get("devices", {}).get(rt_id, []):
+                  if dev.get("isAvailable", True) and "iPhone" in dev.get("name", ""):
+                      iphones.append(dev["name"])
+
+          if not iphones:
+              print("::error::No available iPhone simulator found for the iOS 27.3 runtime.", file=sys.stderr)
+              sys.exit(1)
+
+          pro = [name for name in iphones if re.match(r"^iPhone [0-9]+ Pro$", name)]
+          print(pro[0] if pro else iphones[0])
+          PY
+          )"
+
+          echo "Selected simulator: $simulator_name"
+          echo "SIMULATOR_NAME=$simulator_name" >> "$GITHUB_ENV"
+      - name: Cache XcodeGen
+        id: xcodegen-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/bin/xcodegen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-v1
+      - name: Ensure XcodeGen is installed
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1 || ! xcodegen --version >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+      - name: Cache iOS build intermediates
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ios/build/Build/Intermediates.noindex
+            ios/build/ModuleCache.noindex
+          key: ios-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/project.yml', 'ios/OffRoast/**/*.swift', 'ios/OffRoastTests/**/*.swift') }}
+          restore-keys: |
+            ios-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-
+      - name: Run iOS unit tests
+        env:
+          OFFROAST_DEV_TOKEN: ""
+        run: ios/scripts/test.sh "$SIMULATOR_NAME"
+      - name: Upload iOS test artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-results
+          path: |
+            ios/build/test.xcresult
+            ios/build/test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   check:
-    needs: [verify, test, e2e, coverage]
+    needs: [verify, test, e2e, coverage, ios-changes, ios]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -220,8 +387,10 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
+          IOS_CHANGES_RESULT: ${{ needs.ios-changes.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
         run: |
-          if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ]; then
-            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
+          if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ] || [ "$IOS_CHANGES_RESULT" != "success" ] || { [ "$IOS_RESULT" != "success" ] && [ "$IOS_RESULT" != "skipped" ]; }; then
+            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT, ios-changes=$IOS_CHANGES_RESULT, ios=$IOS_RESULT"
             exit 1
           fi
