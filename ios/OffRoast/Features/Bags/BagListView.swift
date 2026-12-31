@@ -133,7 +133,7 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await store.sync(with: session) }
+        .refreshable { await store.sync(with: session, forceRefresh: true) }
         .task { await store.sync(with: session) }
     }
 
@@ -345,7 +345,7 @@ struct HistoryView: View {
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable { await store.sync(with: session) }
+        .refreshable { await store.sync(with: session, forceRefresh: true) }
     }
 }
 

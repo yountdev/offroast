@@ -12,6 +12,8 @@ final class BagStore {
     private(set) var hasLoaded = false
     /// When the app last heard from the server. Nil until the first sync.
     private(set) var lastSynced: Date?
+    /// The local calendar date (`YYYY-MM-DD`) of the last successful `/bags` fetch.
+    private(set) var lastHydratedDate: String?
     /// The last sync couldn't reach the server, so everything shown is from the cache.
     private(set) var isOffline = false
     /// The Queue summary and account settings, from the last sync.
@@ -22,12 +24,15 @@ final class BagStore {
     @ObservationIgnored private let persistsCursor: Bool
     @ObservationIgnored private let saveContext: () throws -> Void
     @ObservationIgnored private let imageLoader: BagImageLoader
+    @ObservationIgnored private let today: () -> String
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var syncForcesRefresh = false
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
 
     private static let cursorKey = "syncCursor"
     private static let lastSyncedKey = "lastSynced"
+    private static let lastHydratedDateKey = "lastHydratedDate"
     private static let statsKey = "stats"
 
     init(
@@ -35,14 +40,17 @@ final class BagStore {
         defaults: UserDefaults = .standard,
         persistsCursor: Bool = true,
         saveContext: (() throws -> Void)? = nil,
-        imageLoader: BagImageLoader = .shared
+        imageLoader: BagImageLoader = .shared,
+        today: @escaping () -> String = { LocalDate.today }
     ) {
         self.context = context
         self.defaults = defaults
         self.persistsCursor = persistsCursor
         self.saveContext = saveContext ?? { try context.save() }
         self.imageLoader = imageLoader
+        self.today = today
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
+        lastHydratedDate = defaults.string(forKey: Self.lastHydratedDateKey)
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
         bags = cached.compactMap(\.bag)
@@ -52,6 +60,7 @@ final class BagStore {
     @discardableResult
     func refresh(using client: APIClient) async throws(APIError) -> Bool {
         let generation = generation
+        let requestDate = today()
         do {
             let fresh = try await client.bags()
             guard generation == self.generation else { return false }
@@ -59,7 +68,11 @@ final class BagStore {
             hasLoaded = true
             isOffline = false
             let saved = save(fresh)
-            if saved { lastError = nil }
+            if saved {
+                lastHydratedDate = requestDate
+                defaults.set(requestDate, forKey: Self.lastHydratedDateKey)
+                lastError = nil
+            }
             return saved
         } catch {
             guard generation == self.generation else { return false }
@@ -72,10 +85,10 @@ final class BagStore {
     }
 
     /// Syncs when signed in, logging failures and signing out if the server rejects the session.
-    func sync(with session: SessionStore) async {
+    func sync(with session: SessionStore, forceRefresh: Bool = false) async {
         guard session.isSignedIn else { return }
         do throws(APIError) {
-            try await sync(using: session.client)
+            try await sync(using: session.client, forceRefresh: forceRefresh)
         } catch {
             if error.isCancelled { return }
             Log.app.error("Sync failed: \(error)")
@@ -84,31 +97,42 @@ final class BagStore {
     }
 
     /// Pulls what changed since the last sync. Notes are mirrored row by row; bags are refetched
-    /// from `/bags` only when a table behind them changed, since rest stage and status are computed there.
+    /// from `/bags` when a table behind them changed, the local calendar day rolled over, or a
+    /// forced refresh is requested, since rest stage and status are computed on the server.
     /// Calls made while a sync is running wait for that one instead of starting another.
-    func sync(using client: APIClient) async throws(APIError) {
-        if let syncTask {
-            await syncTask.value
-            if let lastError { throw lastError }
-            return
+    func sync(using client: APIClient, forceRefresh: Bool = false) async throws(APIError) {
+        let generation = generation
+        while let running = syncTask {
+            let alreadyForcing = syncForcesRefresh
+            await running.value
+            guard generation == self.generation else { return }
+            if !forceRefresh || alreadyForcing {
+                if let lastError { throw lastError }
+                return
+            }
         }
         var failure: APIError?
         let task = Task {
+            defer {
+                // After a `clear()` this may be a newer sync's task.
+                if generation == self.generation {
+                    self.syncTask = nil
+                    self.syncForcesRefresh = false
+                }
+            }
             do throws(APIError) {
-                try await self.performSync(using: client)
+                try await self.performSync(using: client, forceRefresh: forceRefresh)
             } catch {
                 failure = error
             }
         }
-        let generation = generation
         syncTask = task
+        syncForcesRefresh = forceRefresh
         await task.value
-        // After a `clear()` this may be a newer sync's task.
-        if generation == self.generation { syncTask = nil }
         if let failure { throw failure }
     }
 
-    private func performSync(using client: APIClient) async throws(APIError) {
+    private func performSync(using client: APIClient, forceRefresh: Bool) async throws(APIError) {
         let generation = generation
         let cursor = persistsCursor ? defaults.string(forKey: Self.cursorKey) : nil
         let changes: ChangeSet
@@ -124,7 +148,7 @@ final class BagStore {
         }
         guard generation == self.generation else { return }
         var persisted = true
-        if changes.touchesBags || !hasLoaded || bags.isEmpty {
+        if forceRefresh || changes.touchesBags || !hasLoaded || bags.isEmpty || lastHydratedDate != today() {
             persisted = try await refresh(using: client)
         }
         guard generation == self.generation else { return }
@@ -326,15 +350,18 @@ final class BagStore {
     func clear() {
         generation += 1
         syncTask = nil
+        syncForcesRefresh = false
         lastChange = nil
         lastError = nil
         bags = []
         priceLists = nil
         lastSynced = nil
+        lastHydratedDate = nil
         isOffline = false
         hasLoaded = false
         defaults.removeObject(forKey: Self.cursorKey)
         defaults.removeObject(forKey: Self.lastSyncedKey)
+        defaults.removeObject(forKey: Self.lastHydratedDateKey)
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
         Money.currency = "USD"
