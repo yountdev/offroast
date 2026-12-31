@@ -71,13 +71,8 @@ struct ProductPhotosView: View {
                 if isSaving { ProgressView().controlSize(.large) }
             }
         } else if let error {
-            ContentUnavailableView {
-                EmptyTitle("Couldn't Load Photos", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(error).foregroundStyle(Color.inkMuted)
-                    .brandFont(.subheadline)
-            } actions: {
-                Button("Try Again") { Task { await load() } }
+            LoadErrorView("Couldn't Load Photos", message: error) {
+                await load()
             }
         } else {
             ProgressView("Looking for Photos…")

@@ -29,13 +29,8 @@ struct RecentlyDeletedView: View {
             if !hasLoaded, error == nil {
                 ProgressView()
             } else if let error, bags.isEmpty {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Deleted Bags", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { await load() } }
+                LoadErrorView("Couldn't Load Deleted Bags", message: error) {
+                    await load()
                 }
             } else if bags.isEmpty {
                 ContentUnavailableView {

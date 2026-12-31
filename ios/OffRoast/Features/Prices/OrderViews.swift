@@ -26,13 +26,8 @@ struct OrderView: View {
         .overlay {
             if order == nil {
                 if let error {
-                    ContentUnavailableView {
-                        EmptyTitle("Couldn't Load Order", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(error).foregroundStyle(Color.inkMuted)
-                            .brandFont(.subheadline)
-                    } actions: {
-                        Button("Try Again") { Task { await load() } }
+                    LoadErrorView("Couldn't Load Order", message: error) {
+                        await load()
                     }
                 } else {
                     ProgressView()
