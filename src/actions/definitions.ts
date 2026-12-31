@@ -349,20 +349,11 @@ export const settings = {
 };
 
 export const pricing = {
-  orders: query(async (ctx) => listOrders(ctx.db, ctx.userId, (await getSettings(ctx.db, ctx.userId)).currency)),
-  ordersPage: read(ordersPageInput, async (input, ctx) =>
-    listOrdersPage(ctx.db, ctx.userId, input, (await getSettings(ctx.db, ctx.userId)).currency),
-  ),
+  orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
+  ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
   orderChoices: read(
     z.object({ today: isoDate.optional(), current: id.nullable().optional() }).default({}),
-    async ({ today, current }, ctx) =>
-      orderChoices(
-        ctx.db,
-        ctx.userId,
-        today ?? ctx.today(),
-        current ?? null,
-        (await getSettings(ctx.db, ctx.userId)).currency,
-      ),
+    ({ today, current }, ctx) => orderChoices(ctx.db, ctx.userId, today ?? ctx.today(), current ?? null),
   ),
   spend: read(
     z.object({ today: isoDate.optional(), year: z.number().int().min(1970).max(9999).optional() }).default({}),

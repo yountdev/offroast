@@ -1,6 +1,6 @@
 import { bagTitle } from "../../shared/bag-title";
 import { addDays } from "../../shared/dates";
-import { DEFAULT_CURRENCY, formatOrderSummary, splitOrder, type BagCost } from "../../shared/cost";
+import { DEFAULT_CURRENCY, formatOrderSummary, isCurrencyCode, splitOrder, type BagCost } from "../../shared/cost";
 import type {
   OrderChoice,
   OrderCreate,
@@ -393,12 +393,26 @@ export async function getOrder(db: D1Database, userId: number, id: number) {
 }
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 
-export async function listOrders(db: D1Database, userId: number, currency: string = DEFAULT_CURRENCY) {
-  const { results } = await db
+function currencySettingStatement(db: D1Database, userId: number): D1PreparedStatement {
+  return db.prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'currency'").bind(userId);
+}
+
+function parseCurrencySetting(result: D1Result): string {
+  const value = (result.results[0] as { value?: string } | undefined)?.value;
+  return value && isCurrencyCode(value) ? value : DEFAULT_CURRENCY;
+}
+
+export async function listOrders(db: D1Database, userId: number, currency?: string) {
+  const statement = db
     .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC`)
-    .bind(userId)
-    .all<OrderSummaryRow>();
-  return results.map((o) => toOrderListItem(o, currency));
+    .bind(userId);
+  if (currency !== undefined) {
+    const { results } = await statement.all<OrderSummaryRow>();
+    return results.map((o) => toOrderListItem(o, currency));
+  }
+  const [orderRows, setting] = await db.batch([statement, currencySettingStatement(db, userId)]);
+  const resolvedCurrency = parseCurrencySetting(setting);
+  return (orderRows.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, resolvedCurrency));
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
@@ -435,10 +449,12 @@ export async function listOrdersPage(
   db: D1Database,
   userId: number,
   options: { limit?: number; cursor?: OrdersCursor | null } = {},
-  currency: string = DEFAULT_CURRENCY,
+  currency?: string,
 ) {
   const { statement, limit } = ordersPageStatement(db, userId, options);
-  return parseOrdersPage(await statement.all(), limit, currency);
+  if (currency !== undefined) return parseOrdersPage(await statement.all(), limit, currency);
+  const [pageRows, setting] = await db.batch([statement, currencySettingStatement(db, userId)]);
+  return parseOrdersPage(pageRows, limit, parseCurrencySetting(setting));
 }
 
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
@@ -597,17 +613,21 @@ function hydrateSubscriptionRow(sub: SubscriptionRow) {
   };
 }
 
-export async function listSubscriptions(
-  db: D1Database,
-  userId: number,
-  ordersPromise: Promise<OrderListItem[]> = listOrders(db, userId),
-) {
-  const [{ results }, orders] = await Promise.all([
-    db.prepare(SUBSCRIPTION_LIST_SQL).bind(userId).all<SubscriptionRow>(),
-    ordersPromise,
-  ]);
-  const boxesBySubscription = Map.groupBy(orders, (o) => o.subscription_id);
-  return results.map((sub) => ({
+export async function listSubscriptions(db: D1Database, userId: number, currency?: string) {
+  const statements: D1PreparedStatement[] = [
+    db.prepare(SUBSCRIPTION_LIST_SQL).bind(userId),
+    db
+      .prepare(
+        `${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND o.subscription_id IS NOT NULL ORDER BY o.subscription_id, o.ordered_on DESC, o.id DESC`,
+      )
+      .bind(userId),
+  ];
+  if (currency === undefined) statements.push(currencySettingStatement(db, userId));
+  const [subRows, boxRows, setting] = await db.batch(statements);
+  const resolvedCurrency = currency ?? parseCurrencySetting(setting);
+  const boxes = (boxRows.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, resolvedCurrency));
+  const boxesBySubscription = Map.groupBy(boxes, (o) => o.subscription_id);
+  return (subRows.results as unknown as SubscriptionRow[]).map((sub) => ({
     ...hydrateSubscriptionRow(sub),
     boxes: boxesBySubscription.get(sub.id) ?? [],
   }));
@@ -750,7 +770,7 @@ export async function orderChoices(
   userId: number,
   today: string,
   current: number | null = null,
-  currency: string = DEFAULT_CURRENCY,
+  currency?: string,
 ) {
   const since = addDays(today, -60);
   const ordersStatement =
@@ -769,7 +789,7 @@ export async function orderChoices(
              ) ORDER BY ordered_on DESC, id DESC`,
           )
           .bind(userId, since, userId, current, since);
-  const [orderRows, subRows, sellerRows] = await db.batch([
+  const statements: D1PreparedStatement[] = [
     ordersStatement,
     db
       .prepare(
@@ -780,8 +800,11 @@ export async function orderChoices(
       )
       .bind(userId),
     db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId),
-  ]);
-  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, currency));
+  ];
+  if (currency === undefined) statements.push(currencySettingStatement(db, userId));
+  const [orderRows, subRows, sellerRows, setting] = await db.batch(statements);
+  const resolvedCurrency = currency ?? parseCurrencySetting(setting);
+  const orders = (orderRows.results as unknown as OrderSummaryRow[]).map((o) => toOrderListItem(o, resolvedCurrency));
   const recent = orders
     .filter((o) => o.id === current || (o.ordered_on >= since && (o.open || !o.box)))
     .sort((a, b) => Number(b.open) - Number(a.open) || b.ordered_on.localeCompare(a.ordered_on));
