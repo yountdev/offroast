@@ -8,6 +8,7 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
     @State private var part = Part.overview
+    @State private var spendReload = 0
 
     private enum Part: Hashable { case overview, coffee, flavors, spending }
 
@@ -29,7 +30,7 @@ struct StatsView: View {
                 case .flavors:
                     StatsSections(stats: stats, part: .flavors, route: $route)
                 case .spending:
-                    SpendSections().warmRows()
+                    SpendSections(reload: spendReload).warmRows()
                 }
             }
         }
@@ -66,6 +67,9 @@ struct StatsView: View {
                 try await store.sync(using: session.client)
             } catch {
                 session.handle(error)
+            }
+            if shownPart == .spending {
+                spendReload += 1
             }
         }
     }

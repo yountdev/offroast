@@ -58,4 +58,64 @@ struct PricingTests {
         """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
+
+    @Test func classifiesSpendErrors() {
+        #expect(SpendLoadState.classify(.server(status: 404, code: "NOT_FOUND", message: "Not found")) == .unavailable)
+        #expect(SpendLoadState.classify(.server(status: 500, code: "INTERNAL", message: "Server error")) == .recoverable("Server error"))
+        #expect(SpendLoadState.classify(.transport("The Internet connection appears to be offline.")) == .recoverable("The Internet connection appears to be offline."))
+        let decoding = APIError.decoding("typeMismatch")
+        #expect(SpendLoadState.classify(decoding) == .recoverable(decoding.localizedDescription))
+    }
+
+    @Test func spendLoadStateResetsOnRetryAndPullToRefresh() {
+        var state = SpendLoadState()
+
+        let first = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Server error"), reload: 0, token: first)
+        #expect(!state.isLoading)
+        #expect(!state.isUnavailable(for: 0))
+        #expect(state.loadError == "Server error")
+
+        let retry = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        state.recordFailure(.server(status: 404, code: "NOT_FOUND", message: "Not found"), reload: 0, token: retry)
+        #expect(!state.isLoading)
+        #expect(state.isUnavailable(for: 0))
+        #expect(state.loadError == nil)
+
+        // Pull-to-refresh increments the reload token and clears unavailability.
+        #expect(!state.isUnavailable(for: 1))
+        let refreshed = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(!state.isUnavailable(for: 1))
+
+        state.recordSuccess(token: refreshed)
+        #expect(!state.isLoading)
+        #expect(!state.isUnavailable(for: 1))
+        #expect(state.loadError == nil)
+    }
+
+    @Test func spendLoadStateIgnoresCancelledAndStaleLoads() {
+        var state = SpendLoadState()
+
+        let first = state.beginLoad()
+        let second = state.beginLoad()
+
+        // Stale failure or cancellation from the first request must not overwrite the second.
+        state.recordFailure(.transport("cancelled"), reload: 0, token: first)
+        state.cancelLoad(token: first)
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        // Cancelling the active request stops loading without showing an error.
+        state.cancelLoad(token: second)
+        #expect(!state.isLoading)
+        #expect(state.loadError == nil)
+        #expect(!state.isUnavailable(for: 0))
+    }
 }
