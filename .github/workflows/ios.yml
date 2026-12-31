@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +41,28 @@ jobs:
             if [ "$a1" -ne "$b1" ]; then [ "$a1" -gt "$b1" ]; return; fi
             if [ "$a2" -ne "$b2" ]; then [ "$a2" -gt "$b2" ]; return; fi
             [ "$a3" -ge "$b3" ]
+          }
+
+          find_simulator() {
+            local devices="$1"
+            selected_runtime_ver=""
+            sim_name=""
+            while IFS= read -r rt_ver; do
+              [ -n "$rt_ver" ] || continue
+              ver_ge "$rt_ver" "$min_ios" || continue
+              local section candidate
+              section="$(printf '%s\n' "$devices" | awk -v target="-- iOS ${rt_ver} --" '$0 == target {flag=1; next} /^-- /{flag=0} flag')"
+              candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone [0-9]+ Pro \(' | sed 's/ *($//' || true)"
+              if [ -z "$candidate" ]; then
+                candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone[^(]*\(' | sed 's/ *($//' || true)"
+              fi
+              if [ -n "$candidate" ]; then
+                if [ -z "$selected_runtime_ver" ] || ver_ge "$rt_ver" "$selected_runtime_ver"; then
+                  selected_runtime_ver="$rt_ver"
+                  sim_name="$candidate"
+                fi
+              fi
+            done < <(printf '%s\n' "$devices" | sed -nE 's/^-- iOS ([0-9]+(\.[0-9]+)*) --$/\1/p')
           }
 
           min_ios="$(awk '/^[[:space:]]*iOS:[[:space:]]*/ { gsub(/["'\'']/, "", $2); print $2; exit }' ios/project.yml)"
@@ -80,23 +102,16 @@ jobs:
           echo "$runtimes"
 
           all_devices="$(xcrun simctl list devices available)"
-          selected_runtime_ver=""
-          sim_name=""
-          while IFS= read -r rt_ver; do
-            [ -n "$rt_ver" ] || continue
-            ver_ge "$rt_ver" "$min_ios" || continue
-            section="$(printf '%s\n' "$all_devices" | awk -v target="-- iOS ${rt_ver} --" '$0 == target {flag=1; next} /^-- /{flag=0} flag')"
-            candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone [0-9]+ Pro \(' | sed 's/ *($//' || true)"
-            if [ -z "$candidate" ]; then
-              candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone[^(]*\(' | sed 's/ *($//' || true)"
-            fi
-            if [ -n "$candidate" ]; then
-              if [ -z "$selected_runtime_ver" ] || ver_ge "$rt_ver" "$selected_runtime_ver"; then
-                selected_runtime_ver="$rt_ver"
-                sim_name="$candidate"
-              fi
-            fi
-          done < <(printf '%s\n' "$all_devices" | sed -nE 's/^-- iOS ([0-9]+(\.[0-9]+)*) --$/\1/p')
+          find_simulator "$all_devices"
+
+          if [ -z "$sim_name" ]; then
+            echo "No iOS >= ${min_ios} simulator found; downloading iOS Simulator platform for Xcode ${selected_xcode_ver}..."
+            xcodebuild -downloadPlatform iOS
+            runtimes="$(xcrun simctl list runtimes available)"
+            echo "$runtimes"
+            all_devices="$(xcrun simctl list devices available)"
+            find_simulator "$all_devices"
+          fi
 
           if [ -z "$sim_name" ]; then
             available_ios_runtimes="$(printf '%s\n' "$runtimes" | grep -E '^iOS ' | tr '\n' '; ' | sed 's/; $//')"
