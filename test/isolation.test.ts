@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFailed, test } from "vitest";
 import { definitions, type DataContext } from "../src/actions/definitions";
 import { handleApi, type ApiEnv } from "../src/lib/api/v1";
+import { sha256 } from "../src/lib/auth/crypto";
 import { deletePasskey, listPasskeys, renamePasskey } from "../src/lib/auth/passkeys";
 import { createBearerSession } from "../src/lib/auth/sessions";
 import { OWNER_ID } from "../src/lib/auth/users";
@@ -438,7 +439,17 @@ describe("one user can't reach another's data", () => {
   });
 
   test("the native API", async () => {
-    dirty = "b-auth";
+    dirty = "full";
+    const { token: tokenA } = await createBearerSession(d1.db, OWNER_ID, "email", "A phone");
+    const sessionIdOfA = await sha256(tokenA);
+    const tokenOfA = "ab".repeat(32);
+    await d1.db
+      .prepare(
+        "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, '', '')",
+      )
+      .bind(tokenOfA, sessionIdOfA)
+      .run();
+
     const { token } = await createBearerSession(d1.db, B, "email", null);
     const call = (method: string, path: string, body?: unknown) =>
       handleApi(
@@ -450,7 +461,7 @@ describe("one user can't reach another's data", () => {
         env,
         (id) => dataContext(env, id),
       );
-    for (const path of ["bags", "options", "changes", "auth/passkeys"]) {
+    for (const path of ["bags", "deleted-bags", "options", "changes", "auth/passkeys"]) {
       const res = await call("GET", path);
       expect(res.status, path).toBe(200);
       expectNothingOfA(await res.json());
@@ -459,6 +470,8 @@ describe("one user can't reach another's data", () => {
       ["GET", `bags/${a.bag}`],
       ["PATCH", `bags/${a.bag}`, { name: "x" }],
       ["DELETE", `bags/${a.bag}`],
+      ["POST", `deleted-bags/${a.trashed}/restore`],
+      ["DELETE", `account/sessions/${sessionIdOfA}`],
       ["GET", `bags/${a.bag}/image`],
       ["PUT", `bags/${a.bag}/image`, new Uint8Array([1])],
       ["DELETE", `bags/${a.bag}/image`],
@@ -470,6 +483,16 @@ describe("one user can't reach another's data", () => {
     ] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(404);
     }
+    expect((await call("DELETE", `devices/${tokenOfA}`)).status, "DELETE devices/:token").toBe(204);
+    expect(
+      await d1.db
+        .prepare("SELECT token, session_hash FROM devices WHERE token = ?")
+        .bind(tokenOfA)
+        .first<{ token: string; session_hash: string }>(),
+    ).toEqual({ token: tokenOfA, session_hash: sessionIdOfA });
+    expect(
+      await d1.db.prepare("SELECT id_hash FROM sessions WHERE id_hash = ?").bind(sessionIdOfA).first("id_hash"),
+    ).toBe(sessionIdOfA);
     expect(await ownedByA()).toEqual(before);
   });
 
