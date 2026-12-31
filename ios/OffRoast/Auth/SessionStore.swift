@@ -50,6 +50,7 @@ final class SessionStore {
 
     private let storage: TokenStorage
     private let defaults: UserDefaults
+    private let baseURL: URL?
     private let urlSession: URLSession
     private(set) var token: String?
     /// True when reading the stored token failed (e.g., while the device is locked), so local caches shouldn't be wiped.
@@ -61,11 +62,13 @@ final class SessionStore {
         storage: TokenStorage = .keychain,
         urlSession: URLSession = .shared,
         readsLaunchToken: Bool = true,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        baseURL: URL? = nil
     ) {
         self.storage = storage
         self.urlSession = urlSession
         self.defaults = defaults
+        self.baseURL = baseURL
         if defaults.bool(forKey: Self.pendingDeletionKey) {
             retryPendingDeletion()
         } else {
@@ -85,7 +88,7 @@ final class SessionStore {
     }
 
     var isSignedIn: Bool { token != nil }
-    var client: APIClient { APIClient(baseURL: APIClient.configuredBaseURL, token: token, session: urlSession) }
+    var client: APIClient { APIClient(baseURL: baseURL ?? APIClient.configuredBaseURL, token: token, session: urlSession) }
 
     /// Retries reading the stored token after a transient Keychain error once the app becomes active.
     func reloadTokenIfNeeded() {
