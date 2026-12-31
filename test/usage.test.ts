@@ -399,6 +399,78 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
   }
 });
 
+it("leaves email_limits_watchdog at 2 when alert email fails on failure 3 and retries on the next hourly tick", async () => {
+  let failSend = true;
+  const send = vi.fn(async (_msg: { subject: string; text: string }) => {
+    if (failSend) throw new Error("mail transport down");
+    return {};
+  });
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const fetchMock = vi.fn(async (url: string | URL | Request) => {
+    if (String(url).endsWith("/push")) return Response.json({});
+    if (String(url).includes("/email/sending/limits")) throw new Error("private quota failure");
+    return Response.json({ data: { viewer: { accounts: [account()] } }, errors: null });
+  });
+
+  const baseEnv = {
+    DB: local.db,
+    BARK_URL: "https://api.day.app/test-key",
+    ACCOUNT_ID: "acc",
+    D1_EXPORT_TOKEN: "secret",
+    EMAIL_LIMITS_TOKEN: "limits-secret",
+    EMAIL: { send },
+    OWNER_EMAIL: "owner@example.com",
+    MAIL_FROM: "coffee@example.com",
+    ORIGIN: "https://coffee.example.com",
+  };
+  const readFailures = async () => {
+    const raw = await local.db
+      .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_limits_watchdog'")
+      .first<string>("value");
+    return raw ? (JSON.parse(raw) as { failures: number }).failures : null;
+  };
+
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(2);
+    expect(send).not.toHaveBeenCalled();
+
+    // 3rd failure attempts alert delivery, fails to send email, keeps D1 counter at 2, and still logs usage.
+    logSpy.mockClear();
+    errSpy.mockClear();
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await readFailures()).toBe(2);
+    expect(vi.mocked(logSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "usage", usage: expect.objectContaining({ "Emails sent": 7 }) }),
+    );
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "email_limits_failure_tracking_failed" }),
+    );
+
+    // Next hourly tick retries the alert and persists failures=3 once EMAIL.send succeeds.
+    failSend = false;
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![0].subject).toBe("Off Roast can't check its email quota");
+    expect(send.mock.calls[1]![0].text).toContain("failed 3 times in a row");
+    expect(await readFailures()).toBe(3);
+
+    // Following tick advances to 4 without re-alerting.
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await readFailures()).toBe(4);
+  } finally {
+    vi.unstubAllGlobals();
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+  }
+});
+
 it("recovers cleanly from malformed JSON or wrong-typed state in usage_watchdog", async () => {
   const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
