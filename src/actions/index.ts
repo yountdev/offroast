@@ -1,7 +1,7 @@
 import { deferLogged } from "../lib/defer";
 import { errorFields, log } from "../lib/log";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
+import { ActionError, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
 import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
@@ -40,11 +40,11 @@ import {
   type SessionMethod,
 } from "../lib/auth/sessions";
 import { findUserByEmail, resolveUserForEmail } from "../lib/auth/users";
-import { DbError } from "../lib/db/errors";
 import { openSignupPause, whenEmailWorks } from "../lib/limits";
 import { notifyNewMember } from "../lib/notify";
 import { deviceName } from "../lib/device-name";
 import { account, needsRecentSignIn } from "./account";
+import { defineSafeAction } from "./boundary";
 import { bags, notes, options, pricing, settings, stats } from "./data";
 
 const webauthnResponse = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v);
@@ -62,14 +62,14 @@ async function replaceSession(ctx: ActionAPIContext, session: Session, method: S
 
 export const server = {
   auth: {
-    signInOptions: defineAction({
+    signInOptions: defineSafeAction({
       handler: async (_input, ctx) => {
         await limitSignIn(ctx.request, "passkey");
         return authenticationOptions(env.DB, relyingParty(env, ctx.request));
       },
     }),
 
-    signIn: defineAction({
+    signIn: defineSafeAction({
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -84,7 +84,7 @@ export const server = {
     }),
 
     /** Signs in again with a passkey, for actions that need a recent sign-in. */
-    confirm: defineAction({
+    confirm: defineSafeAction({
       input: z.object({ response: webauthnResponse<AuthenticationResponseJSON>() }),
       handler: async ({ response }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -98,7 +98,7 @@ export const server = {
     }),
 
     /** The same, for people without a passkey at hand. */
-    sendConfirmCode: defineAction({
+    sendConfirmCode: defineSafeAction({
       handler: async (_input, ctx) => {
         await limitSignIn(ctx.request, "email");
         const { email } = await accountOverview(env.DB, ctx.locals.session!);
@@ -127,7 +127,7 @@ export const server = {
       },
     }),
 
-    confirmCode: defineAction({
+    confirmCode: defineSafeAction({
       input: z.object({ code: z.string().trim().max(20) }),
       handler: async ({ code }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -147,7 +147,7 @@ export const server = {
       },
     }),
 
-    requestEmailLink: defineAction({
+    requestEmailLink: defineSafeAction({
       accept: "form",
       input: z.object({
         email: z.string().trim().max(320),
@@ -172,10 +172,7 @@ export const server = {
         // Decided by the form, never the address, so it can't show who has an account.
         const pause = input.signup || input.invite ? await openSignupPause(env.DB) : null;
         if (pause) return { sent: false as const, until: pause.until };
-        await whenEmailWorks(env.DB).catch((err: unknown) => {
-          if (err instanceof DbError) throw new ActionError({ code: err.code, message: err.message });
-          throw err;
-        });
+        await whenEmailWorks(env.DB);
         const browser = setLoginBrowser(ctx.cookies);
         waitUntil(
           emailSignIn(env, relyingParty(env, ctx.request), {
@@ -191,7 +188,7 @@ export const server = {
       },
     }),
 
-    checkEmailLink: defineAction({
+    checkEmailLink: defineSafeAction({
       input: z.object({ token: z.string().min(1).max(200) }),
       handler: async ({ token }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -201,7 +198,7 @@ export const server = {
       },
     }),
 
-    consumeEmailLink: defineAction({
+    consumeEmailLink: defineSafeAction({
       input: z.object({ token: z.string().min(1).max(200), timeZone: z.string().max(60).optional() }),
       handler: async ({ token, timeZone }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -225,7 +222,7 @@ export const server = {
       },
     }),
 
-    redeemEmailCode: defineAction({
+    redeemEmailCode: defineSafeAction({
       input: z.object({ code: z.string().trim().max(20), timeZone: z.string().max(60).optional() }),
       handler: async ({ code, timeZone }, ctx) => {
         await limitSignIn(ctx.request, "verify");
@@ -249,24 +246,24 @@ export const server = {
       },
     }),
 
-    passkeys: defineAction({
+    passkeys: defineSafeAction({
       handler: (_input, ctx) => listPasskeys(env.DB, ctx.locals.session!.userId),
     }),
 
     /** Always the signed-in account, so a page can't rename anyone else's passkeys. */
-    passkeyAccount: defineAction({
+    passkeyAccount: defineSafeAction({
       handler: async (_input, ctx) => ({
         rpId: env.RP_ID,
         ...(await passkeyAccount(env.DB, ctx.locals.session!.userId)),
       }),
     }),
 
-    registerOptions: defineAction({
+    registerOptions: defineSafeAction({
       handler: async (_input, ctx) =>
         registrationOptions(env.DB, needsRecentSignIn(ctx).userId, relyingParty(env, ctx.request)),
     }),
 
-    register: defineAction({
+    register: defineSafeAction({
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
         needsRecentSignIn(ctx);
@@ -287,7 +284,7 @@ export const server = {
       },
     }),
 
-    renamePasskey: defineAction({
+    renamePasskey: defineSafeAction({
       input: z.object({ id: z.string(), name: passkeyName }),
       handler: async ({ id, name }, ctx) => {
         if (!(await renamePasskey(env.DB, ctx.locals.session!.userId, id, name)))
@@ -296,7 +293,7 @@ export const server = {
       },
     }),
 
-    deletePasskey: defineAction({
+    deletePasskey: defineSafeAction({
       input: z.object({ id: z.string() }),
       handler: async ({ id }, ctx) => {
         const session = needsRecentSignIn(ctx);
@@ -310,7 +307,7 @@ export const server = {
       },
     }),
 
-    signOut: defineAction({
+    signOut: defineSafeAction({
       accept: "form",
       handler: async (_input, ctx) => {
         await endSession(env.DB, ctx.cookies, ctx.locals.session);
@@ -318,7 +315,7 @@ export const server = {
       },
     }),
 
-    signOutEverywhere: defineAction({
+    signOutEverywhere: defineSafeAction({
       accept: "form",
       handler: async (_input, ctx) => {
         await endAllSessions(env.DB, ctx.cookies, ctx.locals.session!.userId);

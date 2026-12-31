@@ -409,7 +409,8 @@ test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILA
       message: expect.stringContaining("sent all the emails"),
     });
 
-    // When D1 throws a raw error, it is NOT mapped to ActionError(SERVICE_UNAVAILABLE) leaking err.message.
+    // When D1 throws a raw error, it is logged as server.error and sanitized to INTERNAL_SERVER_ERROR without leaking err.message.
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const rawD1Error = new Error("D1_ERROR: SQLITE_CORRUPT internal table details");
     env.DB = {
       prepare: () => ({
@@ -420,9 +421,21 @@ test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILA
         }),
       }),
     } as unknown as D1Database;
-    const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
-    expect(rawErr).toBe(rawD1Error);
-    expect(rawErr.code).toBeUndefined();
+    try {
+      const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+      expect(rawErr).toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+      });
+      expect(rawErr.message).not.toContain("SQLITE_CORRUPT");
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        event: "server.error",
+        errorName: "Error",
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
   } finally {
     Object.assign(env, saved);
   }
