@@ -194,6 +194,90 @@ struct APIClientTests {
         #expect(!APIError.decoding("bad json").isNotFound)
     }
 
+    @Test func exportSendsQueryHeadersAndParsesFilename() async throws {
+        let payload = Data(#"{"version":1}"#.utf8)
+        let client = makeClient { _ in
+            (200, ["Content-Disposition": #"attachment; filename="offroast-2026-12-28-partial.json""#], payload)
+        }
+        var picked = ExportRequest()
+        picked.parts = [.tags]
+
+        let download = try await client.export(picked)
+
+        let request = try #require(StubProtocol.requests.first)
+        #expect(request.httpMethod == "GET")
+        let url = try #require(request.url)
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.path == "/api/v1/export")
+        #expect(components.queryItems == picked.queryItems)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let date = try #require(request.value(forHTTPHeaderField: "X-Client-Date"))
+        #expect(date.firstMatch(of: /^\d{4}-\d{2}-\d{2}$/) != nil)
+        #expect(download.data == payload)
+        #expect(download.filename == "offroast-2026-12-28-partial.json")
+    }
+
+    @Test func exportMapsServerError() async throws {
+        let body = Data(#"{"error":{"code":"FORBIDDEN","message":"Sign in again to export."}}"#.utf8)
+        let client = makeClient { _ in (403, ["Content-Type": "application/json"], body) }
+
+        do {
+            _ = try await client.export(nil)
+            Issue.record("Expected export to throw.")
+        } catch {
+            guard case .server(let status, let code, let message) = error else {
+                Issue.record("Expected a server error, got \(error)")
+                return
+            }
+            #expect(status == 403)
+            #expect(code == "FORBIDDEN")
+            #expect(message == "Sign in again to export.")
+        }
+    }
+
+    @Test func sendForwardsQueryBodyAndJSONHeaders() async throws {
+        nonisolated struct Payload: Encodable, Sendable { let userName: String }
+        let client = makeClient { _ in (204, [:], Data()) }
+
+        _ = try await client.send(
+            .post,
+            "bags",
+            body: Payload(userName: "matt"),
+            query: [URLQueryItem(name: "since", value: "42")],
+            as: APIClient.Empty.self
+        )
+
+        let request = try #require(StubProtocol.requests.first)
+        #expect(request.httpMethod == "POST")
+        let url = try #require(request.url)
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.path == "/api/v1/bags")
+        #expect(components.queryItems == [URLQueryItem(name: "since", value: "42")])
+        #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
+        #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let date = try #require(request.value(forHTTPHeaderField: "X-Client-Date"))
+        #expect(date.firstMatch(of: /^\d{4}-\d{2}-\d{2}$/) != nil)
+    }
+
+    @Test func sendThrowsDecodingErrorWhenBodyEncodingFails() async throws {
+        nonisolated struct Unencodable: Encodable, Sendable {
+            let value = Double.nan
+        }
+        let client = makeClient { _ in (200, [:], Data()) }
+
+        do {
+            _ = try await client.send(.post, "bags", body: Unencodable(), as: APIClient.Empty.self)
+            Issue.record("Expected send to throw.")
+        } catch {
+            guard case .decoding = error else {
+                Issue.record("Expected a decoding error, got \(error)")
+                return
+            }
+        }
+        #expect(StubProtocol.requests.isEmpty)
+    }
+
     private func makeClient(answering handler: @escaping StubProtocol.Handler) -> APIClient {
         APIClient(baseURL: base, token: "t", session: StubProtocol.install(handler))
     }

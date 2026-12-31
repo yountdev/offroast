@@ -42,40 +42,30 @@ nonisolated struct APIClient: Sendable {
         query: [URLQueryItem] = [],
         as _: Response.Type = Response.self
     ) async throws(APIError) -> Response {
-        var url = baseURL.appending(path: "api/v1/\(path)")
-        if !query.isEmpty { url.append(queryItems: query) }
-        var request = URLRequest(url: url)
-        request.httpMethod = method.rawValue
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(LocalDate.today, forHTTPHeaderField: "X-Client-Date")
-        if let token {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
+        let encoded: Data?
         if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             do {
-                request.httpBody = try Self.encoder.encode(body)
+                encoded = try Self.encoder.encode(body)
             } catch {
                 Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) encode failed: \(String(describing: error), privacy: .private)")
                 throw .decoding(String(describing: error))
             }
+        } else {
+            encoded = nil
         }
 
-        guard !Task.isCancelled else { throw .cancelled }
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            let apiError = Self.transportError(from: error)
-            if !apiError.isCancelled {
-                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) transport failed: \(error.localizedDescription, privacy: .private)")
-            }
-            throw apiError
-        }
+        let (data, response) = try await raw(
+            method,
+            path,
+            body: encoded,
+            query: query,
+            contentType: encoded == nil ? nil : "application/json",
+            headers: ["Accept": "application/json"]
+        )
 
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw error(from: data, status: status, method: method, path: path) }
+        guard (200..<300).contains(response.statusCode) else {
+            throw error(from: data, status: response.statusCode, method: method, path: path)
+        }
         if Response.self == Empty.self, let empty = Empty() as? Response {
             return empty
         }
@@ -279,10 +269,19 @@ nonisolated enum ImageResult: Sendable {
 }
 
 extension APIClient {
-    /// Raw request for endpoints that don't speak JSON in both directions.
+    /// Sends a request to `/api/v1/\(path)` with standard headers and returns the raw response.
     @concurrent
-    func raw(_ method: Method, _ path: String, body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws(APIError) -> (Data, HTTPURLResponse) {
-        var request = URLRequest(url: baseURL.appending(path: "api/v1/\(path)"))
+    func raw(
+        _ method: Method,
+        _ path: String,
+        body: Data? = nil,
+        query: [URLQueryItem] = [],
+        contentType: String? = nil,
+        headers: [String: String] = [:]
+    ) async throws(APIError) -> (Data, HTTPURLResponse) {
+        var url = baseURL.appending(path: "api/v1/\(path)")
+        if !query.isEmpty { url.append(queryItems: query) }
+        var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
         request.setValue(LocalDate.today, forHTTPHeaderField: "X-Client-Date")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
