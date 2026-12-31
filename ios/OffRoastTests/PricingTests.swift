@@ -58,4 +58,12 @@ struct PricingTests {
         """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
+
+    @Test func detectsDecimalBoundarySwitches() {
+        #expect(Money.crossesDecimalBoundary(from: "USD", to: "JPY"))
+        #expect(Money.crossesDecimalBoundary(from: "JPY", to: "USD"))
+        #expect(Money.crossesDecimalBoundary(from: "EUR", to: "KRW"))
+        #expect(!Money.crossesDecimalBoundary(from: "USD", to: "EUR"))
+        #expect(!Money.crossesDecimalBoundary(from: "JPY", to: "KRW"))
+    }
 }

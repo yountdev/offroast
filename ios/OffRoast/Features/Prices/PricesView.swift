@@ -6,6 +6,7 @@ struct PricesView: View {
     @Environment(BagStore.self) private var store
     /// The switch as last tapped or loaded here; until then, the synced setting.
     @State private var currency = Money.currency
+    @State private var pendingCurrency: String?
     @State private var chosen: Bool?
     @State private var error: String?
     @State private var query = ""
@@ -21,6 +22,9 @@ struct PricesView: View {
     private var tracking: Bool? { chosen ?? store.stats?.settings.priceTracking }
     private var orders: [OrderSummary] { store.priceLists?.orders ?? [] }
     private var subscriptions: [Subscription] { store.priceLists?.subscriptions ?? [] }
+    private var hasPricingData: Bool {
+        !orders.isEmpty || !subscriptions.isEmpty || store.bags.contains { $0.itemCents != nil }
+    }
 
     var body: some View {
         List {
@@ -45,6 +49,24 @@ struct PricesView: View {
         }
         .sheet(isPresented: $isAddingOrder, onDismiss: reload) {
             OrderEditor(order: nil, sellers: sellers) { newOrder = $0 }
+        }
+        .confirmationDialog(
+            pendingCurrency.map { "Switch currency to \($0)?" } ?? "",
+            isPresented: Binding(get: { pendingCurrency != nil }, set: { if !$0 { pendingCurrency = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let code = pendingCurrency {
+                Button("Switch to \(code)") { commitCurrency(code) }
+                Button("Cancel", role: .cancel) { pendingCurrency = nil }
+            }
+        } message: {
+            if let code = pendingCurrency {
+                if Money.decimals(code) == 0 {
+                    Text("Existing prices will keep their face value, and fractional cents will round to whole units.")
+                } else {
+                    Text("Existing prices will keep their face value as whole amounts in \(code).")
+                }
+            }
         }
         .navigationDestination(item: $newOrder) { OrderView(id: $0) }
     }
@@ -74,7 +96,7 @@ struct PricesView: View {
             } else if tracking == false {
                 SectionNote("Price tracking is optional and off by default. Turn it on for cost per 100g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered.")
             } else {
-                SectionNote("Cost per 100g on each bag, plus spending in Stats. Shared with the website.")
+                SectionNote("Cost per 100g on each bag, plus spending in Stats. Shared with the website. Changing currency keeps face values; switching to a zero-decimal currency rounds cents to whole units.")
             }
         }
     }
@@ -182,7 +204,18 @@ struct PricesView: View {
     }
 
     private func setCurrency(_ code: String) {
+        guard code != currency else { return }
+        if Money.crossesDecimalBoundary(from: currency, to: code), hasPricingData {
+            pendingCurrency = code
+            return
+        }
+        commitCurrency(code)
+    }
+
+    private func commitCurrency(_ code: String) {
         let previous = currency
+        let crossesBoundary = Money.crossesDecimalBoundary(from: previous, to: code)
+        pendingCurrency = nil
         currency = code
         error = nil
         Task {
@@ -193,6 +226,9 @@ struct PricesView: View {
                 // `settingsChanged` does nothing before the first totals arrive.
                 Money.currency = code
                 await load()
+                if crossesBoundary {
+                    try? await store.sync(using: session.client)
+                }
             } catch {
                 currency = previous
                 self.error = error.localizedDescription
