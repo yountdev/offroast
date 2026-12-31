@@ -87,7 +87,7 @@ nonisolated enum Money {
 
     static func amountProblem(example whole: Int = 6, currency code: String = currency) -> String {
         if decimals(code) == 0 {
-            String(localized: "Amounts need to be whole numbers like \(whole * 100), with no minus sign.")
+            String(localized: "Amounts need to be whole numbers like \(String(whole * 100)), with no minus sign.")
         } else {
             String(localized: "Amounts look like \(whole) or \(whole).50, with no minus sign.")
         }

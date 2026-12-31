@@ -577,7 +577,7 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: Handler?
     nonisolated(unsafe) private static var seen: [URLRequest] = []
-    nonisolated(unsafe) private var task: Task<Void, Never>?
+    nonisolated(unsafe) private var loadTask: Task<Void, Never>?
 
     static func install(_ handler: @escaping Handler) -> URLSession {
         lock.withLock {
@@ -607,7 +607,7 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
             return
         }
         let request = self.request
-        task = Task {
+        loadTask = Task {
             do {
                 let (status, headers, body) = try await current(request)
                 guard !Task.isCancelled else { return }
@@ -623,7 +623,7 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
     }
 
     override func stopLoading() {
-        task?.cancel()
-        task = nil
+        loadTask?.cancel()
+        loadTask = nil
     }
 }

@@ -224,19 +224,10 @@ struct OfflineNoticeSection: View {
         }
     }
 
-<<<<<<< HEAD
-    private func sync(forceRefresh: Bool = false) async {
-        do throws(APIError) {
-            try await store.sync(using: session.client, forceRefresh: forceRefresh)
-        } catch {
-            session.handle(error)
-        }
-=======
     /// Offline, how old the list is.
     private var notice: Text {
         guard let synced = store.lastSynced else { return Text("Offline") }
         return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
->>>>>>> 5a3d644505a05828c4be100b8ed8f2e213c9b23d
     }
 }
 
@@ -376,17 +367,7 @@ struct HistoryView: View {
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-<<<<<<< HEAD
-        .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client, forceRefresh: true)
-            } catch {
-                session.handle(error)
-            }
-        }
-=======
-        .refreshable { await store.sync(in: session) }
->>>>>>> 5a3d644505a05828c4be100b8ed8f2e213c9b23d
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 }
 

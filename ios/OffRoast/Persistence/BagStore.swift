@@ -19,7 +19,7 @@ final class BagStore {
     /// The Queue summary and account settings, from the last sync.
     private(set) var stats: QueueStats?
     /// The account's currency code, observed by price and Rewind views.
-    private(set) var currency: String
+    private(set) var currency = "USD"
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
