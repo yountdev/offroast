@@ -321,19 +321,20 @@ struct RewindView: View {
         do {
             if shouldLoadSpend {
                 // Bags cached by an earlier version lack the dates and prices Rewind reads.
-                async let bags: Void = store.refresh(using: session.client)
+                async let bags = store.refresh(using: session.client)
                 async let report = session.client.spend(year: String(targetYear))
-                try await bags
+                _ = try await bags
                 spendByYear[targetYear] = try await report.spend
             } else {
                 // Bags cached by an earlier version lack the dates and prices Rewind reads.
                 try await store.refresh(using: session.client)
             }
         } catch let error as APIError {
+            if error.isCancelled { return }
             Log.app.error("Loading Rewind failed: \(error)")
             session.handle(error)
         } catch {
-            if error.isCancelled { return }
+            if error is CancellationError || Task.isCancelled { return }
             Log.app.error("Loading Rewind failed: \(error)")
         }
     }
@@ -344,6 +345,7 @@ struct RewindView: View {
         do throws(APIError) {
             spendByYear[targetYear] = try await session.client.spend(year: String(targetYear)).spend
         } catch {
+            if error.isCancelled { return }
             guard !Task.isCancelled else { return }
             Log.app.error("Loading Rewind spend failed: \(error)")
             session.handle(error)
