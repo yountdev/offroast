@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { assertResetCoversSchema, localD1 } from "./helpers/d1";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { assertResetCoversSchema, localD1, resetBindings } from "./helpers/d1";
 
 const EMPTY_AFTER_RESET_TABLES = [
   "auth_challenges",
@@ -189,6 +189,51 @@ describe("d1 helper reset and isolation", () => {
       expect(statTable).toBeNull();
     } finally {
       await isolated.dispose();
+    }
+  });
+
+  test("dirty-tracked R2 resets skip bucket.list when clean and clear objects after put or multipart upload", async () => {
+    // Ensure clean starting state.
+    await d1.reset();
+
+    const listSpy = vi.spyOn(d1.bucket, "list");
+    try {
+      // Clean reset should skip bucket.list completely.
+      await d1.reset();
+      expect(listSpy).not.toHaveBeenCalled();
+
+      // A put write marks R2 dirty; reset lists and clears it, then returns to clean.
+      await d1.bucket.put("images/bags/dirty.jpg", "bytes");
+      await d1.reset();
+      expect(listSpy).toHaveBeenCalledTimes(1);
+
+      // A subsequent reset with no writes skips bucket.list again.
+      listSpy.mockClear();
+      await d1.reset();
+      expect(listSpy).not.toHaveBeenCalled();
+
+      // Confirm the object was actually deleted (read-only list does not mark dirty).
+      expect((await d1.bucket.list()).objects).toEqual([]);
+      listSpy.mockClear();
+      await d1.reset();
+      expect(listSpy).not.toHaveBeenCalled();
+
+      // A multipart upload also marks R2 dirty and is cleared on reset.
+      const upload = await d1.bucket.createMultipartUpload("nightly/multipart.bin");
+      const part = await upload.uploadPart(1, "part-data");
+      await upload.complete([part]);
+
+      listSpy.mockClear();
+      await d1.reset();
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect((await d1.bucket.list()).objects).toEqual([]);
+
+      // Direct resetBindings(db, bucket) (used by e2e) always calls bucket.list even when clean.
+      listSpy.mockClear();
+      await resetBindings(d1.db, d1.bucket);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      listSpy.mockRestore();
     }
   });
 });
