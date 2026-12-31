@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 /// Shows the saved copy of a file at once, then the server's. Offers the website when there's neither.
@@ -39,8 +40,13 @@ private struct HelpLoader<Value, Content: View>: View {
         let library = HelpLibrary()
         failed = false
         if value == nil { value = library.saved(path).flatMap(parse) }
-        if let data = try? await library.fetch(path), let fresh = parse(data) {
-            value = fresh
+        do {
+            let data = try await library.fetch(path)
+            if let fresh = parse(data) {
+                value = fresh
+            }
+        } catch {
+            Log.help.error("Fetching help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
         }
         failed = value == nil
     }
@@ -64,7 +70,12 @@ private struct HelpLinks: ViewModifier {
 struct HelpListView: View {
     var body: some View {
         HelpLoader(path: HelpLibrary.indexPath, webPath: "help") { data in
-            try? JSONDecoder().decode(HelpIndex.self, from: data)
+            do {
+                return try JSONDecoder().decode(HelpIndex.self, from: data)
+            } catch {
+                Log.help.error("Decoding help index failed: \(String(describing: error), privacy: .private)")
+                return nil
+            }
         } content: { index in
             List {
                 ForEach(index.groups, id: \.label) { group in

@@ -73,6 +73,127 @@ struct APIClientTests {
         #expect(urls == [URL(string: "https://a.example/1.jpg")!])
     }
 
+    @Test func cancelledErrorIsDistinctFromOffline() {
+        #expect(APIError.cancelled.isCancelled)
+        #expect(!APIError.cancelled.isOffline)
+        #expect(!APIError.cancelled.isUnauthorized)
+        #expect(APIError.transport("offline").isOffline)
+        #expect(!APIError.transport("offline").isCancelled)
+    }
+
+    @Test func transportErrorClassifiesCancellationAndTransportErrors() {
+        #expect(APIClient.transportError(from: CancellationError()) == .cancelled)
+        #expect(APIClient.transportError(from: URLError(.cancelled)) == .cancelled)
+
+        let offline = APIClient.transportError(from: URLError(.notConnectedToInternet))
+        #expect(offline.isOffline)
+        #expect(!offline.isCancelled)
+    }
+
+    @Test func urlErrorCancelledMapsToCancelledAcrossEndpoints() async {
+        let client = makeClient { _ in throw URLError(.cancelled) }
+
+        do throws(APIError) {
+            _ = try await client.bags()
+            Issue.record("Expected send to throw .cancelled.")
+        } catch {
+            #expect(error == .cancelled)
+        }
+
+        do throws(APIError) {
+            _ = try await client.image(for: 1, etag: nil)
+            Issue.record("Expected raw to throw .cancelled.")
+        } catch {
+            #expect(error == .cancelled)
+        }
+
+        do throws(APIError) {
+            _ = try await client.export(nil)
+            Issue.record("Expected export to throw .cancelled.")
+        } catch {
+            #expect(error == .cancelled)
+        }
+    }
+
+    @Test func cancelledTaskThrowsCancelledAcrossEndpoints() async {
+        let client = makeClient { _ in (200, [:], Data("[]".utf8)) }
+
+        let sendError = await Task { () async -> APIError? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do throws(APIError) {
+                _ = try await client.bags()
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+        #expect(sendError == .cancelled)
+
+        let rawError = await Task { () async -> APIError? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do throws(APIError) {
+                _ = try await client.image(for: 1, etag: nil)
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+        #expect(rawError == .cancelled)
+
+        let exportError = await Task { () async -> APIError? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do throws(APIError) {
+                _ = try await client.export(nil)
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+        #expect(exportError == .cancelled)
+    }
+
+    @Test func offlineTransportErrorRemainsOfflineAcrossEndpoints() async {
+        let client = makeClient { _ in throw URLError(.notConnectedToInternet) }
+
+        do throws(APIError) {
+            _ = try await client.bags()
+            Issue.record("Expected send to throw .transport.")
+        } catch {
+            #expect(error.isOffline)
+            #expect(!error.isCancelled)
+        }
+
+        do throws(APIError) {
+            _ = try await client.image(for: 1, etag: nil)
+            Issue.record("Expected raw to throw .transport.")
+        } catch {
+            #expect(error.isOffline)
+            #expect(!error.isCancelled)
+        }
+
+        do throws(APIError) {
+            _ = try await client.export(nil)
+            Issue.record("Expected export to throw .transport.")
+        } catch {
+            #expect(error.isOffline)
+            #expect(!error.isCancelled)
+        }
+    }
+
+    @Test func uploadImageReturnsNilWhenImageKeyDecodeFails() async throws {
+        let client = makeClient { _ in (200, [:], Data("not json".utf8)) }
+        let key = try await client.uploadImage(Data([0xFF, 0xD8, 0xFF]), for: 1)
+        #expect(key == nil)
+    }
+
+    @Test func isNotFoundMatchesOnlyHTTP404() {
+        #expect(APIError.server(status: 404, code: "NOT_FOUND", message: "Not found.").isNotFound)
+        #expect(!APIError.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again.").isNotFound)
+        #expect(!APIError.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops.").isNotFound)
+        #expect(!APIError.transport("offline").isNotFound)
+        #expect(!APIError.decoding("bad json").isNotFound)
+    }
+
     private func makeClient(answering handler: @escaping StubProtocol.Handler) -> APIClient {
         APIClient(baseURL: base, token: "t", session: StubProtocol.install(handler))
     }
@@ -80,19 +201,32 @@ struct APIClientTests {
 
 /// Answers requests in place of the network and records what was sent.
 nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) -> (status: Int, headers: [String: String], body: Data)
+    typealias Handler = @Sendable (URLRequest) throws -> (status: Int, headers: [String: String], body: Data)
 
+    private static let sessionHeader = "X-Stub-Session"
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var handler: Handler?
+    nonisolated(unsafe) private static var handlers: [String: Handler] = [:]
+    nonisolated(unsafe) private static var fallbackHandler: Handler?
     nonisolated(unsafe) private static var seen: [URLRequest] = []
 
     static func install(_ handler: @escaping Handler) -> URLSession {
         lock.withLock {
-            StubProtocol.handler = handler
+            StubProtocol.fallbackHandler = handler
             StubProtocol.seen = []
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    static func session(_ handler: @escaping Handler) -> URLSession {
+        let id = UUID().uuidString
+        lock.withLock {
+            StubProtocol.handlers[id] = handler
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        configuration.httpAdditionalHeaders = [sessionHeader: id]
         return URLSession(configuration: configuration)
     }
 
@@ -106,18 +240,25 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let current = StubProtocol.lock.withLock { () -> Handler? in
+            if let id = request.value(forHTTPHeaderField: StubProtocol.sessionHeader) {
+                return StubProtocol.handlers[id]
+            }
             StubProtocol.seen.append(request)
-            return StubProtocol.handler
+            return StubProtocol.fallbackHandler
         }
         guard let current, let url = request.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
-        let (status, headers, body) = current(request)
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body)
-        client?.urlProtocolDidFinishLoading(self)
+        do {
+            let (status, headers, body) = try current(request)
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
     }
 
     override func stopLoading() {}

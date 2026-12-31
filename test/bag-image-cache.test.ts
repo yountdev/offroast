@@ -161,10 +161,67 @@ test("returns 403 for accounts pending deletion and 404 when bag has no image", 
 });
 
 test("clears stale image_key in D1 when R2 object is missing", async () => {
-  get.mockResolvedValueOnce(null);
-  const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
-  expect(res?.status).toBe(404);
-  expect(run).toHaveBeenCalledTimes(1);
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    get.mockResolvedValueOnce(null);
+    const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+    expect(res?.status).toBe(404);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(warnSpy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "warn",
+      event: "bag_image.missing_r2_object",
+      bagId: 12,
+      imageKey: "users/7/images/bags/12-uuid.webp",
+      source: "bag_image_cache",
+    });
+  } finally {
+    warnSpy.mockRestore();
+  }
+});
+
+test("logs edge cache match and deferred put failures while still serving image from R2", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    vi.stubGlobal("caches", {
+      default: {
+        match: async () => {
+          throw new Error("edge cache read error");
+        },
+        put: async () => {
+          throw new Error("edge cache write error");
+        },
+      },
+    });
+    const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+    expect(res?.status).toBe(200);
+    expect(await res?.text()).toBe("image-bytes");
+    expect(get).toHaveBeenCalledTimes(1);
+
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "bag_image_cache_lookup_failed",
+        bagId: 12,
+        imageKey: "users/7/images/bags/12-uuid.webp",
+        errorName: "Error",
+        errorMessage: "edge cache read error",
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "bag_image_cache_write_failed",
+        bagId: 12,
+        imageKey: "users/7/images/bags/12-uuid.webp",
+        errorName: "Error",
+        errorMessage: "edge cache write error",
+      }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
 });
 
 test("falls through to Astro for non-matching paths, POST, or missing cookie", async () => {

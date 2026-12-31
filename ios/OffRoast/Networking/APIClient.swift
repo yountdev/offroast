@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Calls `/api/v1`, described in `docs/ios-api.md`.
 nonisolated struct APIClient: Sendable {
@@ -55,26 +56,33 @@ nonisolated struct APIClient: Sendable {
             do {
                 request.httpBody = try Self.encoder.encode(body)
             } catch {
+                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) encode failed: \(String(describing: error), privacy: .private)")
                 throw .decoding(String(describing: error))
             }
         }
 
+        guard !Task.isCancelled else { throw .cancelled }
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw .transport(error.localizedDescription)
+            let apiError = Self.transportError(from: error)
+            if !apiError.isCancelled {
+                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) transport failed: \(error.localizedDescription, privacy: .private)")
+            }
+            throw apiError
         }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw error(from: data, status: status) }
+        guard (200..<300).contains(status) else { throw error(from: data, status: status, method: method, path: path) }
         if Response.self == Empty.self, let empty = Empty() as? Response {
             return empty
         }
         do {
             return try Self.decoder.decode(Response.self, from: data)
         } catch {
+            Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)")
             throw .decoding(String(describing: error))
         }
     }
@@ -285,14 +293,22 @@ extension APIClient {
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = body
+        guard !Task.isCancelled else { throw .cancelled }
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw APIError.transport("No response.") }
+            guard let http = response as? HTTPURLResponse else {
+                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) received non-HTTP response")
+                throw APIError.transport("No response.")
+            }
             return (data, http)
         } catch let error as APIError {
             throw error
         } catch {
-            throw .transport(error.localizedDescription)
+            let apiError = Self.transportError(from: error)
+            if !apiError.isCancelled {
+                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) transport failed: \(error.localizedDescription, privacy: .private)")
+            }
+            throw apiError
         }
     }
 
@@ -302,7 +318,7 @@ extension APIClient {
         case 304: return .notModified
         case 404: return .none
         case 200..<300: return .image(data, etag: response.value(forHTTPHeaderField: "ETag"))
-        default: throw error(from: data, status: response.statusCode)
+        default: throw error(from: data, status: response.statusCode, method: .get, path: "bags/\(id)/image")
         }
     }
 
@@ -312,8 +328,15 @@ extension APIClient {
     /// Uploads JPEG bytes as the bag's photo and returns the new image key.
     func uploadImage(_ jpeg: Data, for id: Bag.ID) async throws(APIError) -> String? {
         let (data, response) = try await raw(.put, "bags/\(id)/image", body: jpeg, contentType: "image/jpeg")
-        guard (200..<300).contains(response.statusCode) else { throw error(from: data, status: response.statusCode) }
-        return try? Self.decoder.decode(ImageKey.self, from: data).imageKey
+        guard (200..<300).contains(response.statusCode) else {
+            throw error(from: data, status: response.statusCode, method: .put, path: "bags/\(id)/image")
+        }
+        do {
+            return try Self.decoder.decode(ImageKey.self, from: data).imageKey
+        } catch {
+            Log.network.error("PUT bags/\(id, privacy: .public)/image ImageKey decode failed: \(String(describing: error), privacy: .private)")
+            return nil
+        }
     }
 
     func removeImage(for id: Bag.ID) async throws(APIError) {
@@ -330,14 +353,34 @@ extension APIClient {
         _ = try await send(.post, "bags/\(id)/image/url", body: Body(imageUrl: url.absoluteString), as: ImageKey.self)
     }
 
-    nonisolated func error(from data: Data, status: Int) -> APIError {
+    nonisolated static func transportError(from error: any Error) -> APIError {
+        if error is CancellationError || Task.isCancelled {
+            return .cancelled
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return .cancelled
+        }
+        return .transport(error.localizedDescription)
+    }
+
+    nonisolated func error(from data: Data, status: Int, method: Method? = nil, path: String? = nil) -> APIError {
+        let operation = if let method, let path { "\(method.rawValue) \(path)" } else { "HTTP request" }
         if status == 401, let token, RetiredTokens.contains(token) {
             return .server(status: status, code: APIError.replacedSession, message: String(localized: "Your sign-in changed. Try again."))
         }
         if let envelope = try? Self.decoder.decode(ErrorEnvelope.self, from: data) {
+            if status >= 500 || !(400..<500).contains(status) {
+                Log.network.error("\(operation, privacy: .public) failed with HTTP \(status, privacy: .public) (\(envelope.error.code, privacy: .public))")
+            }
             return .server(status: status, code: envelope.error.code, message: envelope.error.message)
         }
-        return .server(status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))
+        let code = "HTTP_\(status)"
+        if status >= 500 || !(400..<500).contains(status) {
+            Log.network.error("\(operation, privacy: .public) failed with unexpected HTTP \(status, privacy: .public) (\(code, privacy: .public))")
+        } else {
+            Log.network.warning("\(operation, privacy: .public) returned HTTP \(status, privacy: .public) without error envelope")
+        }
+        return .server(status: status, code: code, message: String(localized: "Something went wrong (\(status))."))
     }
 }
 

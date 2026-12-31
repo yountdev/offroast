@@ -9,7 +9,16 @@ const HEADERS_FILE = readFileSync(new URL("../public/_headers", import.meta.url)
 
 type Listener = (event: Record<string, unknown>) => void;
 
-function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+type SwHarnessOptions = {
+  onCacheOpen?: (name: string) => void;
+  onCacheMatch?: (name: string, key: string) => void;
+  onCachePut?: (name: string, key: string) => void;
+};
+
+function createSwHarness(
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  options: SwHarnessOptions = {},
+) {
   const store = new Map<string, Map<string, Response>>();
   const normalizeKey = (req: RequestInfo | URL) => {
     const raw = typeof req === "string" ? req : req instanceof URL ? req.href : req.url;
@@ -19,6 +28,7 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
 
   const caches = {
     async open(name: string) {
+      options.onCacheOpen?.(name);
       let bucket = store.get(name);
       if (!bucket) {
         bucket = new Map();
@@ -33,10 +43,14 @@ function createSwHarness(fetchImpl: (input: RequestInfo | URL, init?: RequestIni
           }
         },
         async match(req: RequestInfo | URL) {
-          return bucket.get(normalizeKey(req))?.clone();
+          const key = normalizeKey(req);
+          options.onCacheMatch?.(name, key);
+          return bucket.get(key)?.clone();
         },
         async put(req: RequestInfo | URL, res: Response) {
-          bucket.set(normalizeKey(req), res.clone());
+          const key = normalizeKey(req);
+          options.onCachePut?.(name, key);
+          bucket.set(key, res.clone());
         },
       };
     },
@@ -304,6 +318,174 @@ describe("public/sw.js", () => {
     const cachedRootHtml = await cachedRoot?.text();
     expect(cachedRootHtml).toContain('<html data-demo-cached lang="en">');
     expect(cachedRootHtml).not.toMatch(/<script\b/i);
+  });
+
+  it("returns live /demo HTML when Cache Storage rejects with QuotaExceededError or SecurityError", async () => {
+    const quotaHarness = createSwHarness(
+      async () => new Response("LIVE_DEMO_HTML", { status: 200, headers: { "Content-Type": "text/html" } }),
+      {
+        onCachePut() {
+          throw new DOMException("Quota exceeded", "QuotaExceededError");
+        },
+      },
+    );
+
+    const quotaRes = await quotaHarness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    expect(quotaRes?.status).toBe(200);
+    expect(await quotaRes?.text()).toBe("LIVE_DEMO_HTML");
+
+    let cloneSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const securityHarness = createSwHarness(
+      async () => {
+        const res = new Response("LIVE_DEMO_NO_STORAGE", { status: 200, headers: { "Content-Type": "text/html" } });
+        cloneSpy = vi.spyOn(res, "clone");
+        return res;
+      },
+      {
+        onCacheOpen() {
+          throw new DOMException("Storage disabled", "SecurityError");
+        },
+      },
+    );
+
+    const securityRes = await securityHarness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    expect(securityRes?.status).toBe(200);
+    expect(cloneSpy).not.toHaveBeenCalled();
+    expect(await securityRes?.text()).toBe("LIVE_DEMO_NO_STORAGE");
+  });
+
+  it("returns live cacheFirst assets when caches.open, match, or put rejects", async () => {
+    let cloneSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const openFailHarness = createSwHarness(
+      async () => {
+        const res = new Response("ASSET_OPEN_FAIL", { status: 200 });
+        cloneSpy = vi.spyOn(res, "clone");
+        return res;
+      },
+      {
+        onCacheOpen() {
+          throw new DOMException("Storage disabled", "SecurityError");
+        },
+      },
+    );
+
+    const openFailRes = await openFailHarness.dispatchFetch("https://offroast.app/_astro/Demo.abc.js");
+    expect(openFailRes?.status).toBe(200);
+    expect(cloneSpy).not.toHaveBeenCalled();
+    expect(await openFailRes?.text()).toBe("ASSET_OPEN_FAIL");
+
+    const matchFailHarness = createSwHarness(async () => new Response("ASSET_MATCH_FAIL", { status: 200 }), {
+      onCacheMatch() {
+        throw new DOMException("Read denied", "SecurityError");
+      },
+    });
+
+    const matchFailRes = await matchFailHarness.dispatchFetch("https://offroast.app/demo-bags/1.webp");
+    expect(matchFailRes?.status).toBe(200);
+    expect(await matchFailRes?.text()).toBe("ASSET_MATCH_FAIL");
+
+    const putFailHarness = createSwHarness(async () => new Response("ASSET_PUT_FAIL", { status: 200 }), {
+      onCachePut() {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      },
+    });
+
+    const putFailRes = await putFailHarness.dispatchFetch("https://offroast.app/sql-wasm.wasm");
+    expect(putFailRes?.status).toBe(200);
+    expect(await putFailRes?.text()).toBe("ASSET_PUT_FAIL");
+  });
+
+  it("falls back to Response.error() offline when Cache Storage rejects, and degrades gracefully on partial failure", async () => {
+    const openFailHarness = createSwHarness(
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      {
+        onCacheOpen() {
+          throw new DOMException("Storage disabled", "SecurityError");
+        },
+      },
+    );
+
+    const offlineRoot = await openFailHarness.dispatchFetch("https://offroast.app/", { mode: "navigate" });
+    expect(offlineRoot?.type).toBe("error");
+
+    const offlineDemo = await openFailHarness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    expect(offlineDemo?.type).toBe("error");
+
+    const matchFailHarness = createSwHarness(
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      {
+        onCacheMatch() {
+          throw new DOMException("Read denied", "SecurityError");
+        },
+      },
+    );
+
+    const offlineMatchFail = await matchFailHarness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    expect(offlineMatchFail?.type).toBe("error");
+
+    let failDemoCache = false;
+    const partialFailHarness = createSwHarness(
+      async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/offline.html") || url.includes("/brand/")) {
+          return new Response(OFFLINE_HTML, { status: 200, headers: { "Content-Type": "text/html" } });
+        }
+        throw new TypeError("Failed to fetch");
+      },
+      {
+        onCacheOpen(name) {
+          if (failDemoCache && name === "offroast-demo-v1") {
+            throw new DOMException("Demo cache unavailable", "SecurityError");
+          }
+        },
+      },
+    );
+
+    await partialFailHarness.dispatchLifecycle("install");
+    failDemoCache = true;
+
+    const degradedOffline = await partialFailHarness.dispatchFetch("https://offroast.app/demo", { mode: "navigate" });
+    expect(degradedOffline?.status).toBe(200);
+    const degradedHtml = await degradedOffline?.text();
+    expect(degradedHtml).toBe(OFFLINE_HTML);
+    expect(degradedHtml).not.toMatch(/<html\b[^>]*\bdata-demo-cached\b/i);
+  });
+
+  it("completes WARM_DEMO without unhandled rejections when Cache Storage rejects", async () => {
+    const openFailFetch = vi.fn(async () => new Response("warm", { status: 200 }));
+    const openFailHarness = createSwHarness(openFailFetch, {
+      onCacheOpen() {
+        throw new DOMException("Storage disabled", "SecurityError");
+      },
+    });
+
+    await expect(
+      openFailHarness.dispatchMessage({
+        type: "WARM_DEMO",
+        urls: ["/_astro/Demo.abc.js", "/demo-bags/1.webp"],
+      }),
+    ).resolves.toBeUndefined();
+    expect(openFailFetch).not.toHaveBeenCalled();
+
+    const matchAndPutFailHarness = createSwHarness(async () => new Response("warm", { status: 200 }), {
+      onCacheMatch() {
+        throw new DOMException("Read denied", "SecurityError");
+      },
+      onCachePut() {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      },
+    });
+
+    await expect(
+      matchAndPutFailHarness.dispatchMessage({
+        type: "WARM_DEMO",
+        urls: ["/_astro/Demo.abc.js", "/demo-bags/1.webp"],
+      }),
+    ).resolves.toBeUndefined();
   });
 });
 

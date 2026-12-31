@@ -8,6 +8,7 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
     @State private var part = Part.overview
+    @State private var spendRefreshID = 0
 
     private enum Part: Hashable { case overview, coffee, flavors, spending }
 
@@ -29,7 +30,7 @@ struct StatsView: View {
                 case .flavors:
                     StatsSections(stats: stats, part: .flavors, route: $route)
                 case .spending:
-                    SpendSections().warmRows()
+                    SpendSections(refreshID: spendRefreshID).warmRows()
                 }
             }
         }
@@ -45,7 +46,7 @@ struct StatsView: View {
                     Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
                         .brandFont(.subheadline)
                 } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                    Button("Try Again") { Task { await store.sync(with: session) } }
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
@@ -62,11 +63,8 @@ struct StatsView: View {
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client)
-            } catch {
-                session.handle(error)
-            }
+            spendRefreshID += 1
+            await store.sync(with: session)
         }
     }
 

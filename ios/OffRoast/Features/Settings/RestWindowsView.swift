@@ -118,6 +118,7 @@ struct RestWindowsView: View {
             windows = config.windows
             decaf = config.decaf
         } catch {
+            if error.isCancelled { return }
             errorMessage = error.localizedDescription
             session.handle(error)
         }

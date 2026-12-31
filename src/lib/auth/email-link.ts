@@ -230,9 +230,6 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
 /** One of the app's own limits held an email back. */
 export class MailLimitError extends Error {}
 
-/** Replaces email addresses in error messages before writing them to worker logs. */
-export const redactEmail = (value: string) => value.replace(/[^\s<>]+@[^\s<>]+/g, "[address]");
-
 /**
  * Counts every email to members, so a bug or abuse can't run through the quota.
  * `share` is how much of the limits can be used up before this email is refused, or null for all of them.

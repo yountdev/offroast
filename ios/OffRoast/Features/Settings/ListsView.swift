@@ -130,6 +130,7 @@ struct OptionListView: View {
             if list == .roasters { restEnabled = try await session.client.restWindowsEnabled() }
             options = try await session.client.listOptions().options(in: list)
         } catch {
+            if error.isCancelled { return }
             errorMessage = error.localizedDescription
             session.handle(error)
         }

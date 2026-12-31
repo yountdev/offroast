@@ -306,6 +306,7 @@ struct RewindView: View {
             try await store.refresh(using: session.client)
             if tracksPrices { spending = try await session.client.rewindSpendRows() }
         } catch {
+            if error.isCancelled { return }
             Log.app.error("Loading Rewind failed: \(error)")
             session.handle(error)
         }
