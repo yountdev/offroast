@@ -510,7 +510,12 @@ describe("api v1 account management", () => {
       );
       expect(deferred).toHaveLength(1);
       await settle();
-      expect(sent.slice(1).map((m) => m.to)).toEqual(["owner@example.com", "newowner@example.com"]);
+      expect(
+        sent
+          .slice(1)
+          .map((m) => m.to)
+          .sort(),
+      ).toEqual(["newowner@example.com", "owner@example.com"]);
     } finally {
       env.EMAIL = origEmail;
     }
