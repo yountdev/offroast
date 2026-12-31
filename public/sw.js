@@ -39,20 +39,49 @@ const isCacheableResponse = (response) => {
   return true;
 };
 
+async function openCacheSafe(cacheName) {
+  try {
+    return await caches.open(cacheName);
+  } catch {
+    return null;
+  }
+}
+
+async function matchSafe(cache, request) {
+  if (!cache) return undefined;
+  try {
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+async function putSafe(cache, request, response) {
+  if (!cache) return;
+  try {
+    await cache.put(request, response.clone());
+  } catch {
+    // Ignore Cache Storage quota or security errors; live responses still succeed.
+  }
+}
+
 async function cacheFirst(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
+  const cache = await openCacheSafe(STATIC_CACHE);
+  const cached = await matchSafe(cache, request);
   if (cached) return cached;
   const response = await fetch(request);
   if (isCacheableResponse(response)) {
-    await cache.put(request, response.clone());
+    await putSafe(cache, request, response);
   }
   return response;
 }
 
 async function offlineFallback() {
-  const [staticCache, demoCache] = await Promise.all([caches.open(STATIC_CACHE), caches.open(DEMO_CACHE)]);
-  const [offline, cachedDemo] = await Promise.all([staticCache.match(OFFLINE_URL), demoCache.match(DEMO_URL)]);
+  const [staticCache, demoCache] = await Promise.all([openCacheSafe(STATIC_CACHE), openCacheSafe(DEMO_CACHE)]);
+  const [offline, cachedDemo] = await Promise.all([
+    matchSafe(staticCache, OFFLINE_URL),
+    matchSafe(demoCache, DEMO_URL),
+  ]);
   if (!offline) return Response.error();
   // A cached redirect from /offline.html to /offline cannot satisfy a navigation directly.
 
@@ -74,15 +103,16 @@ async function offlineFallback() {
 
 async function networkFirstNavigation(request, pathname) {
   if (isDemoPath(pathname)) {
-    const demoCache = await caches.open(DEMO_CACHE);
     try {
       const response = await fetch(request);
       if (isCacheableResponse(response)) {
-        await demoCache.put(DEMO_URL, response.clone());
+        const demoCache = await openCacheSafe(DEMO_CACHE);
+        await putSafe(demoCache, DEMO_URL, response);
       }
       return response;
     } catch {
-      const cachedDemo = await demoCache.match(DEMO_URL);
+      const demoCache = await openCacheSafe(DEMO_CACHE);
+      const cachedDemo = await matchSafe(demoCache, DEMO_URL);
       if (cachedDemo) return cachedDemo;
       return offlineFallback();
     }
@@ -96,20 +126,20 @@ async function networkFirstNavigation(request, pathname) {
 }
 
 async function warmDemoCaches(urls) {
-  const [demoCache, staticCache] = await Promise.all([caches.open(DEMO_CACHE), caches.open(STATIC_CACHE)]);
+  const [demoCache, staticCache] = await Promise.all([openCacheSafe(DEMO_CACHE), openCacheSafe(STATIC_CACHE)]);
 
-  if (!(await demoCache.match(DEMO_URL))) {
+  if (demoCache && !(await matchSafe(demoCache, DEMO_URL))) {
     try {
       const demoResponse = await fetch(DEMO_URL, { credentials: "same-origin" });
       if (isCacheableResponse(demoResponse)) {
-        await demoCache.put(DEMO_URL, demoResponse.clone());
+        await putSafe(demoCache, DEMO_URL, demoResponse);
       }
     } catch {
       // Ignore offline or transient errors while warming the demo shell.
     }
   }
 
-  if (!Array.isArray(urls)) return;
+  if (!staticCache || !Array.isArray(urls)) return;
   await Promise.all(
     urls.map(async (rawUrl) => {
       if (typeof rawUrl !== "string") return;
@@ -122,11 +152,11 @@ async function warmDemoCaches(urls) {
       if (parsed.origin !== self.location.origin) return;
       if (isExcludedPath(parsed.pathname) || !isCacheFirstAsset(parsed.pathname)) return;
       const target = `${parsed.pathname}${parsed.search}`;
-      if (await staticCache.match(target)) return;
+      if (await matchSafe(staticCache, target)) return;
       try {
         const response = await fetch(target, { credentials: "same-origin" });
         if (isCacheableResponse(response)) {
-          await staticCache.put(target, response.clone());
+          await putSafe(staticCache, target, response);
         }
       } catch {
         // Ignore individual asset failures during opportunistic warming.
