@@ -89,10 +89,6 @@ extension APIClient {
         try await send(.get, "bags/\(id)")
     }
 
-    func account() async throws(APIError) -> Account {
-        try await send(.get, "account")
-    }
-
     func stats() async throws(APIError) -> QueueStats {
         try await send(.get, "stats")
     }
