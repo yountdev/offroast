@@ -36,19 +36,21 @@ it("requires verification, every Vitest project, e2e and coverage before the che
     expect(entry.shard_total).toBeUndefined();
   }
   expect(jobs.coverage.needs).toEqual(["test"]);
-  expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage"]);
+  expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage", "ios-changes", "ios"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
   const env: Record<string, string> = {};
   for (const job of jobs.check.needs) {
-    const key = job.toUpperCase() + "_RESULT";
+    const key = job.toUpperCase().replaceAll("-", "_") + "_RESULT";
     expect(gate.env[key]).toBe("${{ needs." + job + ".result }}");
     env[key] = "success";
   }
   const check = (values: Record<string, string>) => run("bash", ["-e", "-c", gate.run], { env: values });
   await expect(check(env)).resolves.toBeDefined();
+  await expect(check({ ...env, IOS_RESULT: "skipped" })).resolves.toBeDefined();
   for (const key of Object.keys(env)) {
-    for (const status of ["failure", "skipped", "cancelled"]) {
+    const failingStatuses = key === "IOS_RESULT" ? ["failure", "cancelled"] : ["failure", "skipped", "cancelled"];
+    for (const status of failingStatuses) {
       await expect(check({ ...env, [key]: status })).rejects.toThrow();
     }
   }
