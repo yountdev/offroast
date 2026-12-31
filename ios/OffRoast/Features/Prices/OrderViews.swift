@@ -50,7 +50,7 @@ struct OrderView: View {
         }
         .task { await load() }
         .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
-            if let order { OrderEditor(order: order, sellers: sellers) }
+            if let order { OrderEditor(order: order, sellers: sellers, currency: store.currency) }
         }
         .sheet(isPresented: $isAddingBag, onDismiss: { Task { await load() } }) {
             AddBagView(orderID: id)
@@ -82,7 +82,7 @@ struct OrderView: View {
             }
             if order.missing > 0 {
                 LabeledContent {
-                    Text(Money.format(order.missingCents))
+                    Text(Money.format(order.missingCents, currency: store.currency))
                 } label: {
                     Text(order.missing == 1 ? "1 bag not added yet" : "\(order.missing) bags not added yet")
                     Text("Held back so the bags already added don't look expensive.")
@@ -122,12 +122,12 @@ struct OrderView: View {
         Section(titled: "Charges") {
             ForEach(order.lines, id: \.label) { line in
                 LabeledContent(line.label) {
-                    Text(line.cents < 0 ? "−" + Money.format(-line.cents) : Money.format(line.cents))
+                    Text(line.cents < 0 ? "−" + Money.format(-line.cents, currency: store.currency) : Money.format(line.cents, currency: store.currency))
                 }
                 .foregroundStyle(line.muted == true ? Color.inkMuted : Color.primary)
             }
             LabeledContent("Total Charged") {
-                Text(Money.format(order.totalCents))
+                Text(Money.format(order.totalCents, currency: store.currency))
             }
             .bold()
             if let note = order.note, !note.isEmpty {
@@ -171,12 +171,13 @@ struct OrderView: View {
     }
 
     private func cost(_ bag: OrderDetail.PricedBag) -> String {
-        var parts = [Money.grams(bag.amountG), Money.format(bag.costCents)]
+        let currency = store.currency
+        var parts = [Money.grams(bag.amountG), Money.format(bag.costCents, currency: currency)]
         if order?.split == "item price", let item = bag.itemCents {
-            parts.insert(String(localized: "listed at \(Money.format(item))"), at: 1)
+            parts.insert(String(localized: "listed at \(Money.format(item, currency: currency))"), at: 1)
         }
         if let per100 = bag.costPer100GCents, bag.amountG != 100 {
-            parts.append(String(localized: "\(Money.format(per100)) per 100g"))
+            parts.append(String(localized: "\(Money.format(per100, currency: currency)) per 100g"))
         }
         return parts.joined(separator: ", ")
     }
@@ -236,6 +237,7 @@ struct OrderView: View {
 
 struct OrderEditor: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let order: OrderDetail?
     let sellers: [String]
@@ -257,14 +259,14 @@ struct OrderEditor: View {
         var note = ""
     }
 
-    init(order: OrderDetail?, sellers: [String], onCreate: @escaping (Int) -> Void = { _ in }) {
+    init(order: OrderDetail?, sellers: [String], currency: String = Money.currency, onCreate: @escaping (Int) -> Void = { _ in }) {
         self.order = order
         self.sellers = sellers
         self.onCreate = onCreate
-        func optional(_ cents: Int) -> String { Money.input(cents > 0 ? cents : nil) }
+        func optional(_ cents: Int) -> String { Money.input(cents > 0 ? cents : nil, currency: currency) }
         let draft = order.map {
-            Draft(seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now, total: Money.input($0.totalCents),
-                  items: Money.input($0.itemsCents), shipping: optional($0.shippingCents), tax: optional($0.taxCents),
+            Draft(seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now, total: Money.input($0.totalCents, currency: currency),
+                  items: Money.input($0.itemsCents, currency: currency), shipping: optional($0.shippingCents), tax: optional($0.taxCents),
                   discount: optional($0.discountCents), note: $0.note ?? "")
         } ?? Draft()
         initial = draft
@@ -272,9 +274,10 @@ struct OrderEditor: View {
     }
 
     private var problem: String? {
-        if Money.parse(draft.total) == .empty { return String(localized: "Enter what the order cost in total.") }
-        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map { Money.parse($0) }
-        if entries.contains(.invalid) { return String(localized: "Amounts look like 6 or 6.50, with no minus sign.") }
+        let currency = store.currency
+        if Money.parse(draft.total, currency: currency) == .empty { return String(localized: "Enter what the order cost in total.") }
+        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map { Money.parse($0, currency: currency) }
+        if entries.contains(.invalid) { return Money.amountProblem(example: 6, currency: currency) }
         if draft.note.count > 500 { return String(localized: "The note can be at most 500 characters.") }
         return Money.partsProblem(
             total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0, discount: entries[3].value ?? 0
@@ -294,13 +297,13 @@ struct OrderEditor: View {
                         DatePicker(isBox ? "Box Month" : "Order Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
                     }
                     Section {
-                        MoneyRow(title: "Total", text: $draft.total)
+                        MoneyRow(title: "Total", text: $draft.total, currency: store.currency)
                         if order != nil {
-                            MoneyRow(title: "Items", text: $draft.items, prompt: "Optional")
+                            MoneyRow(title: "Items", text: $draft.items, prompt: "Optional", currency: store.currency)
                         }
-                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
-                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
-                        MoneyRow(title: "Discount", text: $draft.discount, prompt: "Optional")
+                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional", currency: store.currency)
+                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional", currency: store.currency)
+                        MoneyRow(title: "Discount", text: $draft.discount, prompt: "Optional", currency: store.currency)
                     } footer: {
                         SectionNote("The total is what your card was charged. Any gap shows as other fees.")
                     }
@@ -343,15 +346,16 @@ struct OrderEditor: View {
     private func save() {
         isSaving = true
         error = nil
+        let currency = store.currency
         let body = OrderBody(
             seller: draft.seller.trimmed.isEmpty ? nil : draft.seller.trimmed,
             keepsSeller: isBox,
             orderedOn: LocalDate.string(from: draft.date),
-            totalCents: Money.parse(draft.total).value ?? 0,
-            itemsCents: Money.parse(draft.items).value,
-            shippingCents: Money.parse(draft.shipping).value ?? 0,
-            taxCents: Money.parse(draft.tax).value ?? 0,
-            discountCents: Money.parse(draft.discount).value ?? 0,
+            totalCents: Money.parse(draft.total, currency: currency).value ?? 0,
+            itemsCents: Money.parse(draft.items, currency: currency).value,
+            shippingCents: Money.parse(draft.shipping, currency: currency).value ?? 0,
+            taxCents: Money.parse(draft.tax, currency: currency).value ?? 0,
+            discountCents: Money.parse(draft.discount, currency: currency).value ?? 0,
             note: draft.note.trimmed
         )
         Task {

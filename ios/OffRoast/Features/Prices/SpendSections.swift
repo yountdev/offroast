@@ -41,11 +41,11 @@ struct SpendSections: View {
                 }
                 LabeledContent("Orders") { Text(spend.orders, format: .number) }
                 if spend.pricedBags > 0 {
-                    LabeledContent("Average per 100g") { Text(Money.format(spend.per100)) }
+                    LabeledContent("Average per 100g") { Text(Money.format(spend.per100, currency: store.currency)) }
                 }
                 if let best = spend.best {
                     LabeledContent("Best Value") {
-                        Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0))")
+                        Text("\(best.name), \(Money.format(best.costPer100GCents ?? 0, currency: store.currency))")
                     }
                 }
                 if spend.months.count(where: { $0.cents > 0 }) >= 3 {
@@ -70,7 +70,7 @@ struct SpendSections: View {
             if !spend.roasters.isEmpty {
                 Section(titled: "Cost per 100g by Roaster") {
                     ForEach(spend.roasters.prefix(8), id: \.name) { roaster in
-                        LabeledContent(roaster.name) { Text(Money.format(roaster.per100)) }
+                        LabeledContent(roaster.name) { Text(Money.format(roaster.per100, currency: store.currency)) }
                     }
                 }
             }
@@ -84,16 +84,18 @@ struct SpendSections: View {
     }
 
     private func chart(_ months: [SpendReport.Spend.Month]) -> some View {
+        let currency = store.currency
+        let factor = Money.factor(currency)
         let peak = months.max { $0.cents < $1.cents }.flatMap { $0.cents > 0 ? $0 : nil }
         // The tapped month, or the peak until one is tapped, as on the website.
         let labeled = months.first { $0.label == selectedMonth } ?? peak
         return Chart(months) { month in
-            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / Double(Money.factor())), width: .ratio(0.6))
+            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / Double(factor)), width: .ratio(0.6))
                 .foregroundStyle(.tint)
-                .accessibilityValue(Text(Money.format(month.cents)))
+                .accessibilityValue(Text(Money.format(month.cents, currency: currency)))
                 .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                     if month.label == labeled?.label {
-                        Text(month.label == selectedMonth ? "\(month.label): \(Money.format(month.cents))" : Money.format(month.cents, whole: true))
+                        Text(month.label == selectedMonth ? "\(month.label): \(Money.format(month.cents, currency: currency))" : Money.format(month.cents, whole: true, currency: currency))
                             .brandFont(.caption, weight: .semibold, monospacedDigits: true)
                             .fixedSize()
                     }
@@ -112,7 +114,7 @@ struct SpendSections: View {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
                 if let dollars = value.as(Double.self) {
-                    AxisValueLabel(Money.format(Int(dollars * Double(Money.factor())), whole: true))
+                    AxisValueLabel(Money.format(Int(dollars * Double(factor)), whole: true, currency: currency))
                 }
             }
         }
@@ -122,7 +124,7 @@ struct SpendSections: View {
 
     private func kind(_ title: LocalizedStringKey, _ kind: SpendReport.Spend.Kind) -> some View {
         LabeledContent {
-            Text("\(Money.format(kind.per100)) per 100g")
+            Text("\(Money.format(kind.per100, currency: store.currency)) per 100g")
         } label: {
             Text(title)
             Text("\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax")
@@ -130,7 +132,9 @@ struct SpendSections: View {
     }
 
     private func whole(_ cents: Int) -> String {
-        Money.format(Int((Double(cents) / Double(Money.factor())).rounded()) * Money.factor(), whole: true)
+        let currency = store.currency
+        let factor = Money.factor(currency)
+        return Money.format(Int((Double(cents) / Double(factor)).rounded()) * factor, whole: true, currency: currency)
     }
 
     private func load() async {

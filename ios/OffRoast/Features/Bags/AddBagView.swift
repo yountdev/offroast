@@ -38,7 +38,7 @@ struct AddBagView: View {
     }
 
     private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) || photo != nil }
-    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil) }
+    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem(currency: store.currency) == nil) }
     private var canSave: Bool { isComplete && !isSaving }
     /// Stays up while saving, so the bar doesn't drop out from under the tap.
     private var showsAddAnother: Bool { isComplete && !typeSize.isAccessibilitySize }
@@ -162,8 +162,9 @@ struct AddBagView: View {
             do throws(APIError) {
                 var new = edit.newBag(state: state)
                 if store.tracksPrices, order.selection != .none {
-                    new.order = order.choice
-                    new.itemCents = order.itemCents
+                    let currency = store.currency
+                    new.order = order.choice(currency: currency)
+                    new.itemCents = order.itemCents(currency: currency)
                 }
                 if photo != nil { new.skipImageScrape = true }
                 let generation = store.generation

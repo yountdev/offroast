@@ -18,6 +18,8 @@ final class BagStore {
     private(set) var isOffline = false
     /// The Queue summary and account settings, from the last sync.
     private(set) var stats: QueueStats?
+    /// The account's currency code, observed by price and Rewind views.
+    private(set) var currency: String
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
@@ -31,6 +33,7 @@ final class BagStore {
     private static let lastSyncedKey = "lastSynced"
     private static let lastHydratedDateKey = "lastHydratedDate"
     private static let statsKey = "stats"
+    private static let currencyKey = "currency"
 
     init(context: ModelContext, defaults: UserDefaults = .standard, today: @escaping () -> String = { LocalDate.today }) {
         self.context = context
@@ -39,6 +42,7 @@ final class BagStore {
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         lastHydratedDate = defaults.string(forKey: Self.lastHydratedDateKey)
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
+        currency = defaults.string(forKey: Self.currencyKey) ?? stats?.settings.currency ?? "USD"
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
         bags = cached.compactMap(\.bag)
         hasLoaded = !bags.isEmpty
@@ -164,14 +168,25 @@ final class BagStore {
         }
     }
 
+    private func setCurrency(_ code: String) {
+        currency = code
+        defaults.set(code, forKey: Self.currencyKey)
+        if defaults === UserDefaults.standard {
+            Money.currency = code
+        }
+    }
+
     private func setStats(_ fresh: QueueStats) {
         stats = fresh
-        Money.currency = fresh.settings.currency ?? "USD"
+        setCurrency(fresh.settings.currency ?? "USD")
         defaults.set(try? APIClient.encoder.encode(fresh), forKey: Self.statsKey)
     }
 
     /// Settings just saved from the Settings tab, so the Queue reflects them before the next sync.
     func settingsChanged(_ settings: AccountSettings) {
+        if let code = settings.currency {
+            setCurrency(code)
+        }
         guard let stats else { return }
         setStats(QueueStats(gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
                             runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
@@ -309,7 +324,7 @@ final class BagStore {
         defaults.removeObject(forKey: Self.lastHydratedDateKey)
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
-        Money.currency = "USD"
+        setCurrency("USD")
         do {
             try context.delete(model: CachedBag.self)
             try context.delete(model: CachedNote.self)
