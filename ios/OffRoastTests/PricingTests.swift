@@ -58,4 +58,17 @@ struct PricingTests {
         """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
+
+    @Test func combinesKnownSellersFromOrdersAndSubscriptions() throws {
+        let orders = try APIClient.decoder.decode([OrderSummary].self, from: Data("""
+        [{"id":1,"seller":"Sey","label":"Sey","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-12-02","bags":1,"open":false},
+         {"id":2,"seller":"April","label":"April","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-11-01","bags":1,"open":false}]
+        """.utf8))
+        let subscriptions = try APIClient.decoder.decode([Subscription].self, from: Data("""
+        [{"id":7,"seller":"Sey","name":null,"bags_per_box":2,"price_cents":3000,"shipping_cents":0,"tax_cents":0,"active":true,"ended":false,"box_cents":3000},
+         {"id":8,"seller":"La Cabra","name":null,"bags_per_box":2,"price_cents":3200,"shipping_cents":0,"tax_cents":0,"active":false,"ended":true,"box_cents":3200}]
+        """.utf8))
+        let choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: nil, today: "2026-12-20")
+        #expect(choices.sellers == ["April", "La Cabra", "Sey"])
+    }
 }
