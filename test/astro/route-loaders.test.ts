@@ -1,126 +1,117 @@
-import svelteRenderer from "@astrojs/svelte/server.js";
-import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { Window } from "happy-dom";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { OWNER_ID } from "../../src/lib/auth/users";
+import { createBag } from "../../src/lib/db/bags";
+import { createOrder } from "../../src/lib/db/pricing";
+import { setRestEnabled } from "../../src/lib/db/rest";
+import { updateSettings } from "../../src/lib/db/stats";
+import { bagCreate, orderCreate } from "../../src/shared/schemas";
+import {
+  cloudflareWorkers,
+  createSvelteContainer,
+  type LocalD1,
+  renderPage as renderD1Page,
+  settleWorkersWork,
+  startD1Workers,
+} from "./d1-container";
+
+vi.mock("cloudflare:workers", async () => (await import("./d1-container")).cloudflareWorkers);
+
+const TODAY = "2026-12-20";
 
 interface StageLog {
   stages: string[][];
 }
 
-interface MockState {
-  settings: { key: string; value: string }[];
-  bags: Record<string, unknown>[];
-  orders: Record<string, unknown>[];
-  user: { id: number; email: string; time_zone: string; webauthn_user_id: Uint8Array | null; created_at: string };
+interface InstrumentedStatement extends D1PreparedStatement {
+  readonly _sql: string;
+  readonly _raw: D1PreparedStatement;
 }
 
-const state: MockState = {
-  settings: [],
-  bags: [],
-  orders: [],
-  user: {
-    id: 1,
-    email: "owner@example.com",
-    time_zone: "UTC",
-    webauthn_user_id: null,
-    created_at: "2026-01-01T00:00:00.000Z",
-  },
-};
-
+let d1: LocalD1;
+let container: Awaited<ReturnType<typeof createSvelteContainer>>;
 let log: StageLog = { stages: [] };
 let inFlight = 0;
 
-function trackStage<T>(sqls: string[], run: () => T): Promise<T> {
+function trackStage<T>(sqls: string[], run: () => Promise<T>): Promise<T> {
   if (inFlight === 0) log.stages.push([]);
   log.stages[log.stages.length - 1].push(...sqls);
   inFlight++;
-  return Promise.resolve()
-    .then(run)
-    .finally(() => {
-      inFlight--;
-    });
+  return run().finally(() => {
+    inFlight--;
+  });
 }
 
-function executeSql(sql: string): { results: unknown[] } {
-  if (sql.includes("service_mode")) return { results: [] };
-  if (sql.includes("MIN(roast_date)")) return { results: [{ first: state.bags[0]?.roast_date ?? null }] };
-  if (sql.includes("FROM settings")) return { results: state.settings };
-  if (sql.includes("FROM orders")) return { results: state.orders };
-  if (sql.includes("FROM bags b") && sql.includes("LEFT JOIN roasters")) return { results: state.bags };
-  if (sql.includes("FROM users WHERE id = ?")) return { results: [state.user] };
-  return { results: [] };
+function wrapStatement(sql: string, raw: D1PreparedStatement): InstrumentedStatement {
+  return {
+    _sql: sql,
+    _raw: raw,
+    bind(...values: unknown[]) {
+      return wrapStatement(sql, raw.bind(...values));
+    },
+    first<T = unknown>(colName?: string) {
+      return trackStage([sql], () =>
+        colName === undefined ? raw.first<T>() : raw.first<T>(colName),
+      ) as Promise<T | null>;
+    },
+    run<T = Record<string, unknown>>() {
+      return trackStage([sql], () => raw.run<T>());
+    },
+    all<T = Record<string, unknown>>() {
+      return trackStage([sql], () => raw.all<T>());
+    },
+    raw<T = unknown[]>(options?: { columnNames?: boolean }) {
+      return trackStage(
+        [sql],
+        () => (options ? raw.raw<T>(options as { columnNames: true }) : raw.raw<T>()) as Promise<unknown>,
+      );
+    },
+  } as unknown as InstrumentedStatement;
 }
 
-interface FakeStatement {
-  sql: string;
-  params: unknown[];
-  bind: (...params: unknown[]) => FakeStatement;
-  first: () => Promise<unknown>;
-  all: () => Promise<{ results: unknown[] }>;
-  run: () => Promise<{ results: unknown[] }>;
+function instrumentDb(realDb: D1Database): D1Database {
+  return {
+    prepare(sql: string) {
+      return wrapStatement(sql, realDb.prepare(sql));
+    },
+    batch<T = unknown>(statements: D1PreparedStatement[]) {
+      const wrapped = statements as InstrumentedStatement[];
+      return trackStage(
+        wrapped.map((s) => s._sql),
+        () => realDb.batch<T>(wrapped.map((s) => s._raw)),
+      );
+    },
+    exec(sql: string) {
+      return trackStage([sql], () => realDb.exec(sql));
+    },
+    withSession: realDb.withSession?.bind(realDb),
+    dump: realDb.dump?.bind(realDb),
+  } as D1Database;
 }
-
-const db = {
-  prepare(sql: string): FakeStatement {
-    const stmt: FakeStatement = {
-      sql,
-      params: [],
-      bind(...params: unknown[]) {
-        stmt.params = params;
-        return stmt;
-      },
-      first() {
-        return trackStage([sql], () => executeSql(sql).results[0] ?? null);
-      },
-      all() {
-        return trackStage([sql], () => executeSql(sql));
-      },
-      run() {
-        return trackStage([sql], () => ({ results: [] }));
-      },
-    };
-    return stmt;
-  },
-  batch(stmts: FakeStatement[]) {
-    return trackStage(
-      stmts.map((s) => s.sql),
-      () => stmts.map((s) => executeSql(s.sql)),
-    );
-  },
-};
-
-vi.mock("cloudflare:workers", () => ({ env: { DB: db } }));
-
-const SESSION = {
-  userId: 1,
-  timeZone: "UTC",
-  createdAt: "2026-12-20T10:00:00.000Z",
-  tokenHash: "hash",
-  device: "Test Browser",
-};
 
 async function renderPage(modulePath: string, url: string, params: Record<string, string> = {}) {
-  const { default: Page } = await import(/* @vite-ignore */ modulePath);
-  const container = await AstroContainer.create();
-  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
-  const response = await container.renderToResponse(Page, {
-    request: new Request(`https://coffee.example.com${url}`),
-    params,
-    locals: { session: SESSION } as never,
-  });
-  return response;
+  return renderD1Page(container, modulePath, { url, params });
 }
 
 const settingsQueries = () =>
   log.stages.flat().filter((sql) => sql.includes("FROM settings") && !sql.includes("service_mode"));
 
-beforeEach(() => {
-  state.settings = [];
-  state.bags = [];
-  state.orders = [];
+beforeAll(async () => {
+  d1 = await startD1Workers();
+  cloudflareWorkers.env.DB = instrumentDb(d1.db);
+  container = await createSvelteContainer();
+}, 60_000);
+
+afterAll(async () => {
+  await settleWorkersWork();
+  await d1?.dispose();
+});
+
+beforeEach(async () => {
+  await d1.reset();
   log = { stages: [] };
   inFlight = 0;
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
 });
 
@@ -130,10 +121,8 @@ afterEach(() => {
 
 describe("route loader parallelization and SettingsShell settings forwarding", () => {
   test("/add gates order queries and queries settings once", async () => {
-    state.settings = [
-      { key: "price_tracking", value: "1" },
-      { key: "rest_enabled", value: "1" },
-    ];
+    await updateSettings(d1.db, OWNER_ID, { price_tracking: true });
+    await setRestEnabled(d1.db, OWNER_ID, true);
     const resOn = await renderPage("../../src/pages/add.astro", "/add");
     expect(resOn.status).toBe(200);
     expect(log.stages).toHaveLength(3);
@@ -142,7 +131,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
 
     log = { stages: [] };
-    state.settings = [{ key: "price_tracking", value: "0" }];
+    await updateSettings(d1.db, OWNER_ID, { price_tracking: false });
     const resOff = await renderPage("../../src/pages/add.astro", "/add");
     expect(log.stages.flat().some((sql) => sql.includes("FROM orders"))).toBe(false);
     expect(resOff.status).toBe(200);
@@ -164,7 +153,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
 
     // Disabled in Settings -> renders disabled state in-route with link to /settings/app#rewind
     log = { stages: [] };
-    state.settings = [{ key: "rewind_enabled", value: "0" }];
+    await updateSettings(d1.db, OWNER_ID, { rewind_enabled: false });
     const disabledRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
     expect(disabledRes.status).toBe(200);
     const disabledHtml = await disabledRes.text();
@@ -175,41 +164,17 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
 
     // With roast history > 1 month old -> loads the report before rendering the layout
     log = { stages: [] };
-    state.settings = [
-      { key: "rewind_enabled", value: "1" },
-      { key: "price_tracking", value: "1" },
-    ];
-    state.bags = [
-      {
-        id: 1,
-        name: "Worka",
-        state: "empty",
-        caffeine: "regular",
-        decaf_method: null,
-        low_caf_reason: null,
-        product_url: null,
-        image_key: null,
-        region: null,
-        producer: null,
-        farm: null,
-        amount_g: 250,
-        roast_date: "2026-02-15",
-        roast_level: null,
-        agtron: null,
-        rest_days: null,
-        opened_on: null,
-        emptied_on: null,
-        order_id: null,
-        item_cents: null,
-        created_at: "2026-02-16 00:00:00",
-        updated_at: "2026-02-16 00:00:00",
-        roaster_id: null,
-        roaster_name: null,
-        roaster_rest_days: null,
-        origin_id: null,
-        origin_name: null,
-      },
-    ];
+    await updateSettings(d1.db, OWNER_ID, { rewind_enabled: true, price_tracking: true });
+    const { today: _today, ...bag } = bagCreate.parse({
+      name: "Worka",
+      roaster: "Sey Coffee",
+      origin: "Ethiopia",
+      state: "empty",
+      roast_date: "2026-02-15",
+      amount_g: 250,
+    });
+    await createBag(d1.db, OWNER_ID, bag, TODAY);
+
     const okRes = await renderPage("../../src/pages/rewind.astro", "/rewind");
     expect(okRes.status).toBe(200);
     expect(log.stages).toHaveLength(3);
@@ -220,7 +185,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
   });
 
   test("/settings/rest reads settings once and omits settingsQuery from loadAppLayout", async () => {
-    state.settings = [{ key: "rest_enabled", value: "1" }];
+    await setRestEnabled(d1.db, OWNER_ID, true);
     const res = await renderPage("../../src/pages/settings/rest.astro", "/settings/rest");
     expect(res.status).toBe(200);
     expect(log.stages).toHaveLength(2);
@@ -230,7 +195,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
   });
 
   test("/settings/[list] reads settings once for roasters and other lists and omits settingsQuery from loadAppLayout", async () => {
-    state.settings = [{ key: "rest_enabled", value: "1" }];
+    await setRestEnabled(d1.db, OWNER_ID, true);
     const roastersRes = await renderPage("../../src/pages/settings/[list].astro", "/settings/roasters", {
       list: "roasters",
     });
@@ -290,24 +255,14 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
   });
 
   test("/settings/prices batches settings and pricing queries in one stage and hides pricing data when price_tracking is off", async () => {
-    state.orders = [
-      {
-        id: 7,
-        seller: "Hidden Roaster",
-        subscription_id: null,
-        bags_per_box: null,
-        subscription_name: null,
-        ordered_on: "2026-12-01",
-        items_cents: 2400,
-        shipping_cents: 0,
-        tax_cents: 0,
-        discount_cents: 0,
-        total_cents: 2400,
-        note: null,
-        bag_count: 1,
-      },
-    ];
-    state.settings = [{ key: "price_tracking", value: "0" }];
+    const order = orderCreate.parse({
+      seller: "Hidden Roaster",
+      ordered_on: "2026-12-01",
+      total_cents: 2400,
+    });
+    await createOrder(d1.db, OWNER_ID, order);
+    await updateSettings(d1.db, OWNER_ID, { price_tracking: false });
+
     const resOff = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
     expect(resOff.status).toBe(200);
     const htmlOff = await resOff.text();
@@ -317,7 +272,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
     expect(settingsQueries()).toHaveLength(1);
 
     log = { stages: [] };
-    state.settings = [{ key: "price_tracking", value: "1" }];
+    await updateSettings(d1.db, OWNER_ID, { price_tracking: true });
     const resOn = await renderPage("../../src/pages/settings/prices.astro", "/settings/prices");
     expect(resOn.status).toBe(200);
     const htmlOn = await resOn.text();
@@ -330,7 +285,7 @@ describe("route loader parallelization and SettingsShell settings forwarding", (
   });
 
   test("/stats forwards ?year= query parameter and /settings/prices forwards ?seller= query parameter", async () => {
-    state.settings = [{ key: "price_tracking", value: "1" }];
+    await updateSettings(d1.db, OWNER_ID, { price_tracking: true });
     const statsRes = await renderPage("../../src/pages/stats.astro", "/stats?year=2024");
     expect(statsRes.status).toBe(200);
     expect(await statsRes.text()).toContain("Spending in 2024");
