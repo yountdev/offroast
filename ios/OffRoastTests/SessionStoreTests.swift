@@ -1,9 +1,8 @@
 import Foundation
 import Testing
+import UIKit
 @testable import OffRoast
 
-// SessionStore reads and writes the real Keychain in its initializer, signIn and sign-out,
-// and its requests go to the network, so only the error rule it relies on is tested here.
 @Suite("Session errors")
 struct SessionStoreTests {
     @Test func unauthorizedResponseIsTheOnlyErrorThatSignsOut() {
@@ -20,8 +19,20 @@ struct SessionStoreTests {
 struct SessionStoreStateTests {
     nonisolated final class Box: @unchecked Sendable { var token: String? }
 
-    private func store(_ box: Box) -> SessionStore {
-        SessionStore(storage: TokenStorage(read: { box.token }, write: { box.token = $0 }), readsLaunchToken: false)
+    private let base = URL(string: "https://api.test/")!
+
+    private func store(_ box: Box, session: URLSession = .shared) -> SessionStore {
+        SessionStore(
+            storage: TokenStorage(read: { box.token }, write: { box.token = $0 }),
+            readsLaunchToken: false,
+            baseURL: base,
+            session: session
+        )
+    }
+
+    private func makeStore(_ box: Box = Box(), _ handler: @escaping StubProtocol.Handler) -> (session: SessionStore, stub: StubSession) {
+        let stub = StubSession(handler)
+        return (store(box, session: stub.session), stub)
     }
 
     @Test func signedOutWithNothingStored() {
@@ -44,7 +55,7 @@ struct SessionStoreStateTests {
     }
 
     @Test func unauthorizedErrorSignsOut() {
-        let box = Box(); box.token = "abc"
+        let box = Box(); box.token = "unauth-\(UUID())"
         let session = store(box)
         session.handle(.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again"))
         #expect(!session.isSignedIn)
@@ -53,23 +64,218 @@ struct SessionStoreStateTests {
 
     @Test func aLateRefusalOfAReplacedTokenKeepsTheNewSession() {
         let session = store(Box())
-        session.signIn(token: "replaced-old")
+        session.signIn(token: "replaced-old-\(UUID())")
         let old = session.client
-        session.signIn(token: "replaced-new")
+        let replacement = "replaced-new-\(UUID())"
+        session.signIn(token: replacement)
 
         session.handle(old.error(from: Data(), status: 401))
-        #expect(session.token == "replaced-new")
+        #expect(session.token == replacement)
 
         session.handle(session.client.error(from: Data(), status: 401))
         #expect(!session.isSignedIn)
     }
 
     @Test func otherErrorsKeepTheSession() {
-        let box = Box(); box.token = "abc"
+        let box = Box(); box.token = "other-\(UUID())"
+        let expected = box.token
         let session = store(box)
         session.handle(.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops"))
         session.handle(.transport("offline"))
         #expect(session.isSignedIn)
-        #expect(box.token == "abc")
+        #expect(box.token == expected)
+    }
+
+    // MARK: - Auth lifecycle methods
+
+    @Test func signUpOptionsFetchesAndDecodesOptions() async throws {
+        let (session, stub) = makeStore { _ in
+            .json(#"{"mode":"invite","paused":true,"paused_until":"2027-01-01T00:00:00Z","site_key":"turnstile-key"}"#)
+        }
+
+        let options = try await session.signUpOptions()
+
+        #expect(stub.requests.first?.method == "GET")
+        #expect(stub.requests.first?.path == "/api/v1/auth/signup")
+        #expect(options == SignUpOptions(mode: .invite, paused: true, pausedUntil: "2027-01-01T00:00:00Z", siteKey: "turnstile-key"))
+    }
+
+    @Test func requestCodeSendsEmailAndSignUpPayload() async throws {
+        let (session, stub) = makeStore { _ in .json(#"{"request":"req-1"}"#) }
+
+        let signInRequest = try await session.requestCode(for: "a@b.example")
+        #expect(signInRequest == "req-1")
+        let first = try #require(stub.requests.first)
+        #expect(first.method == "POST")
+        #expect(first.path == "/api/v1/auth/email")
+        let signInBody = try first.jsonObject()
+        #expect(signInBody["email"] as? String == "a@b.example")
+        #expect(signInBody["signup"] == nil)
+
+        _ = try await session.requestCode(for: "new@b.example", signUp: SignUp(invite: "COFFEE", spamToken: "cf-tok"))
+        let second = try #require(stub.requests.last)
+        let signUpBody = try second.jsonObject()
+        #expect(signUpBody["email"] as? String == "new@b.example")
+        #expect(signUpBody["signup"] as? Bool == true)
+        #expect(signUpBody["invite"] as? String == "COFFEE")
+        #expect(signUpBody["turnstile_token"] as? String == "cf-tok")
+    }
+
+    @Test func verifyStoresReturnedTokenAndRevivesIt() async throws {
+        let box = Box()
+        let issued = "verified-\(UUID())"
+        RetiredTokens.retire(issued)
+        let (session, stub) = makeStore(box) { _ in .json(#"{"token":"\#(issued)"}"#) }
+
+        try await session.verify(request: "req-9", code: "123456")
+
+        let request = try #require(stub.requests.first)
+        #expect(request.method == "POST")
+        #expect(request.path == "/api/v1/auth/email/verify")
+        let body = try request.jsonObject()
+        #expect(body["request"] as? String == "req-9")
+        #expect(body["code"] as? String == "123456")
+        #expect(body["device"] as? String == UIDevice.current.name)
+        #expect(body["time_zone"] as? String == TimeZone.current.identifier)
+        #expect(session.token == issued)
+        #expect(box.token == issued)
+        #expect(!RetiredTokens.contains(issued))
+    }
+
+    @Test func followDeviceTimeZoneSkipsWhenSignedOut() async {
+        let (session, stub) = makeStore { _ in .empty() }
+        await session.followDeviceTimeZone()
+        #expect(stub.requests.isEmpty)
+    }
+
+    @Test func followDeviceTimeZoneSkipsPatchWhenAlreadyMatching() async {
+        let box = Box(); box.token = "tz-match-\(UUID())"
+        let device = TimeZone.current.identifier
+        let (session, stub) = makeStore(box) { _ in
+            .json(#"{"email":"a@b.example","time_zone":"\#(device)","deleting_at":null,"sessions":[],"activity":[]}"#)
+        }
+
+        await session.followDeviceTimeZone()
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["GET /api/v1/account"])
+    }
+
+    @Test func followDeviceTimeZonePatchesWhenDifferent() async throws {
+        let box = Box(); box.token = "tz-diff-\(UUID())"
+        let device = TimeZone.current.identifier
+        let other = device == "UTC" ? "America/New_York" : "UTC"
+        let (session, stub) = makeStore(box) { request in
+            if request.method == "GET" {
+                return .json(#"{"email":"a@b.example","time_zone":"\#(other)","deleting_at":null,"sessions":[],"activity":[]}"#)
+            }
+            return .json(#"{"time_zone":"\#(device)"}"#)
+        }
+
+        await session.followDeviceTimeZone()
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "GET /api/v1/account",
+            "PATCH /api/v1/account",
+        ])
+        #expect(try stub.requests.last?.jsonObject()["time_zone"] as? String == device)
+    }
+
+    @Test func followDeviceTimeZoneSignsOutOnUnauthorized() async {
+        let box = Box(); box.token = "tz-401-\(UUID())"
+        let oldToken = box.token!
+        let (session, _) = makeStore(box) { _ in
+            .json(#"{"error":{"code":"UNAUTHORIZED","message":"Expired"}}"#, status: 401)
+        }
+
+        await session.followDeviceTimeZone()
+
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+        #expect(RetiredTokens.contains(oldToken))
+    }
+
+    @Test func signOutPostsSignOutClearsStorageAndRetiresToken() async {
+        let box = Box(); box.token = "signout-\(UUID())"
+        let oldToken = box.token!
+        let (session, stub) = makeStore(box) { _ in .empty(status: 204) }
+
+        await session.signOut()
+
+        #expect(stub.requests.first?.method == "POST")
+        #expect(stub.requests.first?.path == "/api/v1/auth/signout")
+        #expect(stub.requests.first?.header("Authorization") == "Bearer \(oldToken)")
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+        #expect(RetiredTokens.contains(oldToken))
+    }
+
+    @Test func signOutStillClearsLocalSessionWhenServerFails() async {
+        let box = Box(); box.token = "signout-fail-\(UUID())"
+        let oldToken = box.token!
+        let (session, _) = makeStore(box) { _ in throw URLError(.notConnectedToInternet) }
+
+        await session.signOut()
+
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+        #expect(RetiredTokens.contains(oldToken))
+    }
+
+    @Test func confirmIdentityReplacesTokenAndSignsOutReplacedSession() async throws {
+        let box = Box()
+        let oldToken = "confirm-old-\(UUID())"
+        let newToken = "confirm-new-\(UUID())"
+        box.token = oldToken
+        let (session, stub) = makeStore(box) { request in
+            if request.path == "/api/v1/auth/email/verify" {
+                return .json(#"{"token":"\#(newToken)"}"#)
+            }
+            return .empty(status: 204)
+        }
+
+        try await session.confirmIdentity(request: "req-confirm", code: "654321")
+
+        #expect(session.token == newToken)
+        #expect(box.token == newToken)
+        #expect(RetiredTokens.contains(oldToken))
+        #expect(!RetiredTokens.contains(newToken))
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "POST /api/v1/auth/email/verify",
+            "POST /api/v1/auth/signout",
+        ])
+        #expect(stub.requests.last?.header("Authorization") == "Bearer \(oldToken)")
+    }
+
+    @Test func confirmIdentityDoesNotSignOutWhenVerifyFails() async {
+        let box = Box()
+        let oldToken = "confirm-keep-\(UUID())"
+        box.token = oldToken
+        let (session, stub) = makeStore(box) { _ in
+            .json(#"{"error":{"code":"INVALID_CODE","message":"Wrong code"}}"#, status: 400)
+        }
+
+        do {
+            try await session.confirmIdentity(request: "req-bad", code: "000000")
+            Issue.record("Expected confirmIdentity to throw.")
+        } catch {
+            #expect(session.token == oldToken)
+            #expect(box.token == oldToken)
+            #expect(!RetiredTokens.contains(oldToken))
+            #expect(stub.requests.map(\.path) == ["/api/v1/auth/email/verify"])
+        }
+    }
+
+    @Test func accountDeletedRecordsDateClearsSessionAndRetiresToken() {
+        let box = Box()
+        let oldToken = "deleted-\(UUID())"
+        box.token = oldToken
+        let session = store(box)
+
+        session.accountDeleted(on: "2027-01-30T00:00:00.000Z")
+
+        #expect(session.deletionDate == "2027-01-30T00:00:00.000Z")
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+        #expect(RetiredTokens.contains(oldToken))
     }
 }

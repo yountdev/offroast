@@ -1,31 +1,120 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 @testable import OffRoast
 
 @MainActor
-@Suite("BagStore")
+@Suite("BagStore", .serialized)
 struct BagStoreTests {
     // Swift Testing makes a new suite instance per test, so each test gets its own store.
     // The container has to outlive the store: SwiftData crashes if a context outlives its container.
     private let container: ModelContainer
     private let defaults: UserDefaults
+    private let base = URL(string: "https://api.test/")!
 
     init() throws {
         container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = try #require(UserDefaults(suiteName: "BagStoreTests-\(UUID())"))
     }
 
-    private func makeStore() -> (store: BagStore, container: ModelContainer, defaults: UserDefaults) {
-        (BagStore(context: container.mainContext, defaults: defaults), container, defaults)
+    private func makeStore(imageLoader: BagImageLoader = .shared) -> (store: BagStore, container: ModelContainer, defaults: UserDefaults) {
+        (BagStore(context: container.mainContext, defaults: defaults, imageLoader: imageLoader), container, defaults)
     }
 
-    private func makeBag(id: Int, name: String = "Kamwangi") throws -> Bag {
-        let object: [String: Any] = [
-            "id": id, "name": name, "state": "sealed", "caffeine": "regular", "amount_g": 250,
-            "processing": [], "varietals": [], "tasting_notes": [],
+    private func makeClient(_ handler: @escaping StubProtocol.Handler) -> (client: APIClient, stub: StubSession) {
+        let stub = StubSession(handler)
+        return (APIClient(baseURL: base, token: "t", session: stub.session), stub)
+    }
+
+    private func makeImageLoader() -> (loader: BagImageLoader, directory: URL) {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        return (BagImageLoader(directory: directory), directory)
+    }
+
+    private func tinyJPEG() -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).jpegData(withCompressionQuality: 0.9) { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    private func makeBag(
+        id: Int,
+        name: String = "Kamwangi",
+        state: String = "sealed",
+        openedOn: String? = nil,
+        emptiedOn: String? = nil,
+        imageKey: String? = nil,
+        tastingNotes: [[String: Any]] = [],
+        freezes: [[String: Any]]? = nil
+    ) throws -> Bag {
+        let data = try bagData(
+            id: id,
+            name: name,
+            state: state,
+            openedOn: openedOn,
+            emptiedOn: emptiedOn,
+            imageKey: imageKey,
+            tastingNotes: tastingNotes,
+            freezes: freezes
+        )
+        return try APIClient.decoder.decode(Bag.self, from: data)
+    }
+
+    private func bagData(
+        id: Int,
+        name: String = "Kamwangi",
+        state: String = "sealed",
+        openedOn: String? = nil,
+        emptiedOn: String? = nil,
+        imageKey: String? = nil,
+        tastingNotes: [[String: Any]] = [],
+        freezes: [[String: Any]]? = nil
+    ) throws -> Data {
+        var object: [String: Any] = [
+            "id": id,
+            "name": name,
+            "state": state,
+            "caffeine": "regular",
+            "amount_g": 250,
+            "processing": [],
+            "varietals": [],
+            "tasting_notes": tastingNotes,
         ]
-        return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+        if let openedOn { object["opened_on"] = openedOn }
+        if let emptiedOn { object["emptied_on"] = emptiedOn }
+        if let imageKey { object["image_key"] = imageKey }
+        if let freezes { object["freezes"] = freezes }
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    private func bagJSON(
+        id: Int,
+        name: String = "Kamwangi",
+        state: String = "sealed",
+        openedOn: String? = nil,
+        emptiedOn: String? = nil,
+        imageKey: String? = nil,
+        tastingNotes: [[String: Any]] = [],
+        freezes: [[String: Any]]? = nil
+    ) throws -> String {
+        String(decoding: try bagData(
+            id: id,
+            name: name,
+            state: state,
+            openedOn: openedOn,
+            emptiedOn: emptiedOn,
+            imageKey: imageKey,
+            tastingNotes: tastingNotes,
+            freezes: freezes
+        ), as: UTF8.self)
+    }
+
+    private func statsJSON(currency: String = "USD", weeklyGrams: Int = 250) -> String {
+        """
+        {"grams_on_hand":500,"bags_on_hand":2,"weekly_grams":\(weeklyGrams),"runway_weeks":2.0,"roasters":[],"settings":{"weekly_grams":\(weeklyGrams),"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true,"currency":"\(currency)"}}
+        """
     }
 
     private func decode(_ json: String) throws -> ChangeSet {
@@ -87,6 +176,10 @@ struct BagStoreTests {
     }
 
     @Test func clearEmptiesBagsAndTheSyncCursor() throws {
+        let previousCurrency = Money.currency
+        defer { Money.currency = previousCurrency }
+        Money.currency = "EUR"
+
         let (store, container, defaults) = makeStore()
         defaults.set("abc", forKey: "syncCursor")
         store.insert(try makeBag(id: 1))
@@ -95,6 +188,7 @@ struct BagStoreTests {
         #expect(store.hasLoaded == false)
         #expect(try cachedBagCount(container) == 0)
         #expect(defaults.string(forKey: "syncCursor") == nil)
+        #expect(Money.currency == "USD")
     }
 
     @Test func applyDropsNotesForBagsThatAreNotKnown() throws {
@@ -151,5 +245,523 @@ struct BagStoreTests {
         let (store, _, _) = makeStore()
         store.settingsChanged(AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
+    }
+
+    // MARK: - Async workflows
+
+    @Test func refreshLoadsBagsAndPersistsCache() async throws {
+        let (store, container, _) = makeStore()
+        let bagsPayload = "[\(try bagJSON(id: 1, name: "Worka")),\(try bagJSON(id: 2, name: "Pink Bourbon"))]"
+        let (client, stub) = makeClient { _ in .json(bagsPayload) }
+
+        try await store.refresh(using: client)
+
+        #expect(stub.requests.map(\.path) == ["/api/v1/bags"])
+        #expect(store.bags.map(\.name) == ["Worka", "Pink Bourbon"])
+        #expect(store.hasLoaded)
+        #expect(store.isOffline == false)
+        #expect(store.lastError == nil)
+        #expect(try cachedBagCount(container) == 2)
+    }
+
+    @Test func refreshSetsOfflineOnTransportError() async throws {
+        let (store, _, _) = makeStore()
+        let (client, _) = makeClient { _ in throw URLError(.notConnectedToInternet) }
+
+        do {
+            try await store.refresh(using: client)
+            Issue.record("Expected refresh to throw.")
+        } catch {
+            #expect(error.isOffline)
+            #expect(store.isOffline)
+            #expect(store.hasLoaded)
+            #expect(store.lastError == error)
+        }
+    }
+
+    @Test func syncFetchesChangesBagsAndStatsAndPersistsCursorAndCurrency() async throws {
+        let previousCurrency = Money.currency
+        defer { Money.currency = previousCurrency }
+
+        let (store, _, defaults) = makeStore()
+        let bagsPayload = "[\(try bagJSON(id: 1, name: "Synced"))]"
+        let statsPayload = statsJSON(currency: "GBP", weeklyGrams: 200)
+        let (client, stub) = makeClient { request in
+            switch request.path {
+            case "/api/v1/changes":
+                return .json(#"{"cursor":"c-10","full":true,"changes":{"bag_notes":[{"id":9,"bag_id":1,"body":"Sweet","created_at":"2026-12-27T16:28:00.063Z"}]}}"#)
+            case "/api/v1/bags":
+                return .json(bagsPayload)
+            case "/api/v1/stats":
+                return .json(statsPayload)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        try await store.sync(using: client)
+
+        #expect(stub.requests.map(\.path) == ["/api/v1/changes", "/api/v1/bags", "/api/v1/stats"])
+        #expect(stub.requests.first?.queryItems.isEmpty == true)
+        #expect(store.bags.map(\.name) == ["Synced"])
+        #expect(store.cachedNotes(for: 1).map(\.body) == ["Sweet"])
+        #expect(store.stats?.weeklyGrams == 200)
+        #expect(store.lastSynced != nil)
+        #expect(store.isOffline == false)
+        #expect(store.lastError == nil)
+        #expect(defaults.string(forKey: "syncCursor") == "c-10")
+        #expect(Money.currency == "GBP")
+    }
+
+    @Test func incrementalSyncNotTouchingBagsSkipsBagsFetch() async throws {
+        let previousCurrency = Money.currency
+        defer { Money.currency = previousCurrency }
+
+        let (store, _, defaults) = makeStore()
+        store.insert(try makeBag(id: 1, name: "Cached"))
+        defaults.set("c-10", forKey: "syncCursor")
+        let reloaded = BagStore(context: container.mainContext, defaults: defaults)
+        let statsPayload = statsJSON(currency: "USD")
+
+        let (client, stub) = makeClient { request in
+            switch request.path {
+            case "/api/v1/changes":
+                return .json(#"{"cursor":"c-11","full":false,"changes":{"bag_notes":[{"id":3,"bag_id":1,"body":"Clean","created_at":"2026-12-28T10:00:00.000Z"}]}}"#)
+            case "/api/v1/stats":
+                return .json(statsPayload)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        try await reloaded.sync(using: client)
+
+        #expect(stub.requests.map(\.path) == ["/api/v1/changes", "/api/v1/stats"])
+        #expect(stub.requests.first?.queryValue(for: "since") == "c-10")
+        #expect(reloaded.cachedNotes(for: 1).map(\.body) == ["Clean"])
+        #expect(defaults.string(forKey: "syncCursor") == "c-11")
+    }
+
+    @Test func concurrentSyncCallsCoalesceIntoOneRequest() async throws {
+        let previousCurrency = Money.currency
+        defer { Money.currency = previousCurrency }
+
+        let (store, _, defaults) = makeStore()
+        let gate = AsyncGate()
+        let bagsPayload = "[\(try bagJSON(id: 1, name: "Once"))]"
+        let statsPayload = statsJSON(currency: "USD")
+        let (client, stub) = makeClient { request in
+            switch request.path {
+            case "/api/v1/changes":
+                await gate.enterAndWait()
+                return .json(#"{"cursor":"c-coalesce","full":true,"changes":{}}"#)
+            case "/api/v1/bags":
+                return .json(bagsPayload)
+            case "/api/v1/stats":
+                return .json(statsPayload)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        let first = Task { try await store.sync(using: client) }
+        await gate.waitUntilEntered()
+        let second = Task { try await store.sync(using: client) }
+        await Task.yield()
+        await gate.release()
+
+        try await first.value
+        try await second.value
+
+        #expect(stub.requests.filter { $0.path == "/api/v1/changes" }.count == 1)
+        #expect(defaults.string(forKey: "syncCursor") == "c-coalesce")
+    }
+
+    @Test func coalescedSyncPropagatesFailureToWaiters() async throws {
+        let (store, _, _) = makeStore()
+        let gate = AsyncGate()
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            throw URLError(.notConnectedToInternet)
+        }
+
+        let first = Task { try await store.sync(using: client) }
+        await gate.waitUntilEntered()
+        let second = Task { try await store.sync(using: client) }
+        await Task.yield()
+        await gate.release()
+
+        do {
+            try await first.value
+            Issue.record("Expected first sync to throw.")
+        } catch let error as APIError {
+            #expect(error.isOffline)
+        }
+
+        do {
+            try await second.value
+            Issue.record("Expected coalesced sync to throw.")
+        } catch let error as APIError {
+            #expect(error.isOffline)
+        }
+        #expect(store.isOffline)
+    }
+
+    @Test func performUpdatesBagAndSetsLastChange() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 5, name: "Hambela", state: "sealed")
+        store.insert(before)
+        let openedJSON = try bagJSON(id: 5, name: "Hambela", state: "open", openedOn: "2026-12-28")
+        let (client, stub) = makeClient { _ in .json(openedJSON) }
+
+        try await store.perform(.open, on: before, using: client)
+
+        #expect(stub.requests.first?.method == "PATCH")
+        #expect(stub.requests.first?.path == "/api/v1/bags/5")
+        #expect(store.bags.first?.state == .open)
+        #expect(store.lastChange?.action == .open)
+        #expect(store.lastChange?.before == before)
+    }
+
+    @Test func performDeleteRemovesBagAndSetsLastChange() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 5, name: "Gone")
+        store.insert(before)
+        let (client, stub) = makeClient { _ in .empty(status: 204) }
+
+        try await store.perform(.delete, on: before, using: client)
+
+        #expect(stub.requests.first?.method == "DELETE")
+        #expect(stub.requests.first?.path == "/api/v1/bags/5")
+        #expect(store.bags.isEmpty)
+        #expect(store.lastChange?.action == .delete)
+    }
+
+    @Test func undoDeleteIsANoOp() async throws {
+        let (store, _, _) = makeStore()
+        let bag = try makeBag(id: 1)
+        let change = BagStore.Change(action: .delete, before: bag)
+        let (client, stub) = makeClient { _ in .empty() }
+
+        try await store.undo(change, using: client)
+
+        #expect(stub.requests.isEmpty)
+    }
+
+    @Test func undoFreezeThawsAndDeletesAddedFreeze() async throws {
+        let (store, _, _) = makeStore()
+        let existingFreeze: [String: Any] = ["id": 10, "started_on": "2026-12-01", "ended_on": "2026-12-05"]
+        let before = try makeBag(id: 5, state: "open", freezes: [existingFreeze])
+        store.insert(try makeBag(id: 5, state: "frozen", freezes: [
+            existingFreeze,
+            ["id": 11, "started_on": "2026-12-28"],
+        ]))
+        let thawedJSON = try bagJSON(id: 5, state: "open", freezes: [
+            existingFreeze,
+            ["id": 11, "started_on": "2026-12-28", "ended_on": "2026-12-28"],
+        ])
+        let cleanedJSON = try bagJSON(id: 5, state: "open", freezes: [existingFreeze])
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/v1/bags/5/thaw"):
+                return .json(thawedJSON)
+            case ("DELETE", "/api/v1/freezes/11"):
+                return .json(cleanedJSON)
+            default:
+                Issue.record("Unexpected request: \(request.method ?? "") \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let change = BagStore.Change(action: .freeze, before: before)
+        try await store.undo(change, using: client)
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "POST /api/v1/bags/5/thaw",
+            "DELETE /api/v1/freezes/11",
+        ])
+        #expect(store.bags.first?.freezes?.map(\.id) == [10])
+    }
+
+    @Test func undoFreezeDosesThawsAndDeletesAddedFreeze() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 6, state: "open", freezes: [])
+        store.insert(before)
+        let thawedJSON = try bagJSON(id: 6, state: "open", freezes: [
+            ["id": 22, "started_on": "2026-12-28", "ended_on": "2026-12-28", "mode": "doses"],
+        ])
+        let cleanedJSON = try bagJSON(id: 6, state: "open", freezes: [])
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/v1/bags/6/thaw"):
+                return .json(thawedJSON)
+            case ("DELETE", "/api/v1/freezes/22"):
+                return .json(cleanedJSON)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        try await store.undo(BagStore.Change(action: .freezeDoses, before: before), using: client)
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "POST /api/v1/bags/6/thaw",
+            "DELETE /api/v1/freezes/22",
+        ])
+        #expect(store.bags.first?.freezes?.isEmpty == true)
+    }
+
+    @Test func undoThawAndThawDosesRefreezeWithMatchingMode() async throws {
+        let (store, _, _) = makeStore()
+        let beforeFrozen = try makeBag(id: 7, state: "frozen")
+        store.insert(try makeBag(id: 7, state: "open"))
+        let refrozenJSON = try bagJSON(id: 7, state: "frozen")
+        let (client1, stub1) = makeClient { _ in .json(refrozenJSON) }
+
+        try await store.undo(BagStore.Change(action: .thaw, before: beforeFrozen), using: client1)
+        #expect(stub1.requests.first?.path == "/api/v1/bags/7/freeze")
+        #expect(try stub1.requests.first?.jsonObject().isEmpty == true)
+        #expect(store.bags.first?.state == .frozen)
+
+        let beforeDoses = try makeBag(id: 7, state: "open")
+        let (client2, stub2) = makeClient { _ in .json(refrozenJSON) }
+        try await store.undo(BagStore.Change(action: .thawDoses, before: beforeDoses), using: client2)
+        #expect(stub2.requests.first?.path == "/api/v1/bags/7/freeze")
+        #expect(try stub2.requests.first?.jsonObject()["mode"] as? String == "doses")
+    }
+
+    @Test func undoStateActionRestoresPriorStateAndDatesAndDismissesLastChange() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 8, state: "sealed")
+        store.insert(before)
+        let openedJSON = try bagJSON(id: 8, state: "open", openedOn: "2026-12-28")
+        let restoredJSON = try bagJSON(id: 8, state: "sealed")
+        let (client, stub) = makeClient { request in
+            let body = try request.jsonObject()
+            if body["state"] as? String == "open" {
+                return .json(openedJSON)
+            }
+            return .json(restoredJSON)
+        }
+
+        try await store.perform(.open, on: before, using: client)
+        let change = try #require(store.lastChange)
+        try await store.undo(change, using: client)
+
+        #expect(store.lastChange == nil)
+        #expect(store.bags.first?.state == .sealed)
+        let undoRequest = try #require(stub.requests.last)
+        #expect(undoRequest.method == "PATCH")
+        #expect(undoRequest.path == "/api/v1/bags/8")
+        let json = try undoRequest.jsonObject()
+        #expect(json["state"] as? String == "sealed")
+        #expect(json["opened_on"] is NSNull)
+        #expect(json["emptied_on"] is NSNull)
+    }
+
+    @Test func reloadReplacesTheBagFromTheServer() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 3, name: "Stale"))
+        let freshJSON = try bagJSON(id: 3, name: "Fresh")
+        let (client, stub) = makeClient { _ in .json(freshJSON) }
+
+        try await store.reload(3, using: client)
+
+        #expect(stub.requests.map(\.path) == ["/api/v1/bags/3"])
+        #expect(store.bags.first?.name == "Fresh")
+    }
+
+    @Test func setPhotoUploadsCachesInInjectedLoaderAndReloads() async throws {
+        let (loader, directory) = makeImageLoader()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (store, _, _) = makeStore(imageLoader: loader)
+        store.insert(try makeBag(id: 9, name: "Photo Bag"))
+
+        let key = "users/1/images/bags/9-abc.jpg"
+        let reloadedJSON = try bagJSON(id: 9, name: "Photo Bag", imageKey: key)
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("PUT", "/api/v1/bags/9/image"):
+                return .json(#"{"image_key":"\#(key)"}"#)
+            case ("GET", "/api/v1/bags/9"):
+                return .json(reloadedJSON)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        try await store.setPhoto(tinyJPEG(), for: 9, using: client)
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "PUT /api/v1/bags/9/image",
+            "GET /api/v1/bags/9",
+        ])
+        #expect(await loader.cached(key) != nil)
+        #expect(store.bags.first?.imageKey == key)
+    }
+
+    @Test func setPhotoFromURLPostsURLAndReloads() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 12, name: "URL Bag"))
+        let key = "users/1/images/bags/12-web.jpg"
+        let reloadedJSON = try bagJSON(id: 12, name: "URL Bag", imageKey: key)
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/v1/bags/12/image/url"):
+                return .json(#"{"image_key":"\#(key)"}"#)
+            case ("GET", "/api/v1/bags/12"):
+                return .json(reloadedJSON)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        try await store.setPhoto(from: URL(string: "https://roaster.example/bag.jpg")!, for: 12, using: client)
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "POST /api/v1/bags/12/image/url",
+            "GET /api/v1/bags/12",
+        ])
+        #expect(try stub.requests.first?.jsonObject()["image_url"] as? String == "https://roaster.example/bag.jpg")
+        #expect(store.bags.first?.imageKey == key)
+    }
+
+    @Test func removePhotoDeletesFromServerPrunesInjectedLoaderAndReloads() async throws {
+        let (loader, directory) = makeImageLoader()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let key = "users/1/images/bags/14-old.jpg"
+        await loader.store(tinyJPEG(), for: key, bagID: 14)
+
+        let (store, _, _) = makeStore(imageLoader: loader)
+        store.insert(try makeBag(id: 14, name: "Removed Photo", imageKey: key))
+        let reloadedJSON = try bagJSON(id: 14, name: "Removed Photo", imageKey: nil)
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/v1/bags/14/image"):
+                return .empty(status: 204)
+            case ("GET", "/api/v1/bags/14"):
+                return .json(reloadedJSON)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        try await store.removePhoto(for: 14, using: client)
+
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+            "DELETE /api/v1/bags/14/image",
+            "GET /api/v1/bags/14",
+        ])
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path())
+        #expect(files.filter { $0.hasPrefix("14-") }.isEmpty)
+        #expect(store.bags.first?.imageKey == nil)
+    }
+
+    @Test func setTastingNotesPatchesAndReplacesBag() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 15, name: "Notes Bag"))
+        let updatedJSON = try bagJSON(id: 15, name: "Notes Bag", tastingNotes: [
+            ["id": 1, "name": "Peach", "family": "stone"],
+            ["id": 2, "name": "Jasmine", "family": "pink"],
+        ])
+        let (client, stub) = makeClient { _ in .json(updatedJSON) }
+
+        try await store.setTastingNotes(["Peach", "Jasmine"], for: 15, using: client)
+
+        #expect(stub.requests.first?.method == "PATCH")
+        #expect(stub.requests.first?.path == "/api/v1/bags/15")
+        #expect(try stub.requests.first?.jsonObject()["tasting_notes"] as? [String] == ["Peach", "Jasmine"])
+        #expect(store.bags.first?.tastingNotes.map(\.name) == ["Peach", "Jasmine"])
+    }
+
+    // MARK: - Sign-out generation race guards
+
+    @Test func clearBlocksInFlightRefresh() async throws {
+        let (store, _, _) = makeStore()
+        let gate = AsyncGate()
+        let bagsPayload = "[\(try bagJSON(id: 1, name: "Stale"))]"
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            return .json(bagsPayload)
+        }
+
+        let task = Task { try await store.refresh(using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(store.hasLoaded == false)
+    }
+
+    @Test func clearBlocksInFlightSync() async throws {
+        let (store, _, defaults) = makeStore()
+        let gate = AsyncGate()
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            return .json(#"{"cursor":"stale-cursor","full":true,"changes":{}}"#)
+        }
+
+        let task = Task { try await store.sync(using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(store.lastSynced == nil)
+        #expect(defaults.string(forKey: "syncCursor") == nil)
+    }
+
+    @Test func clearBlocksInFlightPerform() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 20, name: "In Flight")
+        store.insert(before)
+        let gate = AsyncGate()
+        let updatedJSON = try bagJSON(id: 20, name: "In Flight", state: "open")
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            return .json(updatedJSON)
+        }
+
+        let task = Task { try await store.perform(.open, on: before, using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(store.lastChange == nil)
+    }
+
+    @Test func clearBlocksInFlightSetPhotoFromCachingOrReloading() async throws {
+        let (loader, directory) = makeImageLoader()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (store, _, _) = makeStore(imageLoader: loader)
+        store.insert(try makeBag(id: 21, name: "Uploading"))
+
+        let gate = AsyncGate()
+        let key = "users/1/images/bags/21-late.jpg"
+        let (client, stub) = makeClient { request in
+            if request.method == "PUT" {
+                await gate.enterAndWait()
+                return .json(#"{"image_key":"\#(key)"}"#)
+            }
+            return .empty(status: 500)
+        }
+
+        let task = Task { try await store.setPhoto(tinyJPEG(), for: 21, using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        await loader.removeAll()
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(await loader.cached(key) == nil)
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["PUT /api/v1/bags/21/image"])
     }
 }
