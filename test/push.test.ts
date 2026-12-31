@@ -5,6 +5,7 @@ import { sha256 } from "../src/lib/auth/crypto";
 import { createBag, freezeBag, getBag, listBags, loadCollection, updateBagForAction } from "../src/lib/db/bags";
 import { setRestEnabled } from "../src/lib/db/rest";
 import { getSettings } from "../src/lib/db/stats";
+import { LIMITS } from "../src/lib/limits";
 import {
   apnsConfig,
   DEFAULT_APNS_TIMEOUT_MS,
@@ -1338,6 +1339,135 @@ describe("sending rest reminders", () => {
       dtfSpy.mockRestore();
       errSpy.mockRestore();
     }
+  });
+
+  it("defensively caps legacy per-user devices to the most recently seen rows", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await setRestEnabled(db, OWNER_ID, true);
+    const { today: _t, ...input } = bagCreate.parse({
+      name: "Capped Lot",
+      roast_level: "light",
+      rest_days: 10,
+      roast_date: addDays(TODAY, -10),
+    });
+    await createBag(db, OWNER_ID, input, TODAY);
+
+    const session = await createBearerSession(db, OWNER_ID, "passkey", null);
+    const hash = await sha256(session.token);
+    const totalDevices = LIMITS.devicesPerUser + 5;
+    const baseMs = Date.parse("2026-12-14T00:00:00.000Z");
+    const tokens = Array.from({ length: totalDevices }, (_, i) => `c${i.toString(16).padStart(63, "0")}`);
+    await db.batch(
+      tokens.map((tok, i) => {
+        const ts = new Date(baseMs + i * 1000).toISOString();
+        return db
+          .prepare(
+            "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'production', ?, ?, ?)",
+          )
+          .bind(tok, hash, ts, ts);
+      }),
+    );
+
+    const targeted: string[] = [];
+    const fetcher = vi.fn(async (url: string) => {
+      targeted.push(url.slice(url.lastIndexOf("/") + 1));
+      return new Response(null, { status: 200 });
+    });
+
+    const res = await sendRestReminders(db, config, NINE_AM, fetcher as unknown as typeof fetch);
+    expect(res).toEqual({
+      devices: LIMITS.devicesPerUser,
+      reminders: 1,
+      delivered: LIMITS.devicesPerUser,
+      invalidTimeZones: 0,
+      failedUsers: 0,
+      failedDeliveries: 0,
+      unregisteredDevices: 0,
+      persistFailures: 0,
+    });
+    expect(targeted.sort()).toEqual(tokens.slice(totalDevices - LIMITS.devicesPerUser).sort());
+  });
+
+  it("chunks unregistered device deletes over 100 tokens alongside notifications_sent inserts", async () => {
+    const db = d1.db;
+    await d1.reset();
+    await db.prepare("DELETE FROM devices").run();
+    await setRestEnabled(db, OWNER_ID, true);
+    const { today: _t, ...input } = bagCreate.parse({
+      name: "Chunked Cleanup Lot",
+      roast_level: "light",
+      rest_days: 10,
+      roast_date: addDays(TODAY, -10),
+    });
+    const bag = await createBag(db, OWNER_ID, input, TODAY);
+
+    const session = await createBearerSession(db, OWNER_ID, "passkey", null);
+    const hash = await sha256(session.token);
+    const now = new Date().toISOString();
+    const healthyToken = "f".repeat(64);
+    const deadTokens = Array.from({ length: 105 }, (_, i) => (i + 1).toString(16).padStart(64, "0"));
+
+    // Insert 106 devices in batches.
+    const insertStmts = [healthyToken, ...deadTokens].map((tok) =>
+      db
+        .prepare(
+          "INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, 'sandbox', ?, ?, ?)",
+        )
+        .bind(tok, hash, now, now),
+    );
+    await db.batch(insertStmts);
+
+    const deleteSqls: string[] = [];
+    const trackedDb = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            if (sql.startsWith("DELETE FROM devices WHERE token IN (")) deleteSqls.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith(`/${healthyToken}`)
+        ? new Response(null, { status: 200 })
+        : Response.json({ reason: "BadDeviceToken" }, { status: 400 }),
+    );
+
+    const res = await sendRestReminders(trackedDb, config, NINE_AM, fetcher as unknown as typeof fetch, {
+      persistAttempts: 1,
+      persistRetryDelayMs: 0,
+      maxDevicesPerUser: 150,
+    });
+    expect(res).toEqual({
+      devices: 106,
+      reminders: 1,
+      delivered: 1,
+      invalidTimeZones: 0,
+      failedUsers: 0,
+      failedDeliveries: 0,
+      unregisteredDevices: 105,
+      persistFailures: 0,
+    });
+
+    // 105 tokens split into chunks of at most 50 -> 50, 50, 5.
+    const chunkSizes = deleteSqls.map((sql) => (sql.match(/\?/g) ?? []).length);
+    expect(chunkSizes).toEqual([50, 50, 5]);
+
+    const remaining = (await db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map(
+      (r) => r.token,
+    );
+    expect(remaining).toEqual([healthyToken]);
+
+    const sent = (
+      await db.prepare("SELECT bag_id, kind FROM notifications_sent").all<{ bag_id: number; kind: string }>()
+    ).results;
+    expect(sent).toEqual([{ bag_id: bag.id, kind: "ready" }]);
   });
 });
 
