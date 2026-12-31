@@ -58,17 +58,25 @@ extension Rewind {
     }
 
     /// Nil when no bag has a price.
-    static func spend(orders: [Order], subscriptions: [Subscription], bags: [Bag], year: Int, coffeeName: Bool) -> Spend? {
-        let inYear = orders.filter { dateParts($0.orderedOn)?.year == year }.sorted { ($1.orderedOn, $1.id) < ($0.orderedOn, $0.id) }
-        let members = Dictionary(grouping: bags.filter { $0.orderId != nil }.sorted { $0.id < $1.id }) { $0.orderId ?? 0 }
+    static func spend(orders: [Order], subscriptions: [Subscription], bags: [Bag], year: Int, coffeeName: Bool)
+        -> Spend?
+    {
+        let inYear = orders.filter { dateParts($0.orderedOn)?.year == year }.sorted {
+            ($1.orderedOn, $1.id) < ($0.orderedOn, $0.id)
+        }
+        let members = Dictionary(grouping: bags.filter { $0.orderId != nil }.sorted { $0.id < $1.id }) {
+            $0.orderId ?? 0
+        }
         let boxSizes = Dictionary(subscriptions.map { ($0.id, $0.bagsPerBox ?? 0) }) { first, _ in first }
         let priced: [PricedBag] = inYear.flatMap { order -> [PricedBag] in
             let bags = members[order.id] ?? []
             let expected = max(bags.count, order.subscriptionId.flatMap { boxSizes[$0] } ?? 0)
-            let shares = split(total: order.totalCents, bags: bags.map { ($0.amountG, $0.itemCents) }, expected: expected)
+            let shares = split(
+                total: order.totalCents, bags: bags.map { ($0.amountG, $0.itemCents) }, expected: expected)
             return zip(bags, shares).map { bag, cents in
-                PricedBag(bag: bag, name: title(of: bag, coffeeName: coffeeName), cents: cents,
-                          per100: bag.amountG > 0 ? per100(cents, bag.amountG) : nil)
+                PricedBag(
+                    bag: bag, name: title(of: bag, coffeeName: coffeeName), cents: cents,
+                    per100: bag.amountG > 0 ? per100(cents, bag.amountG) : nil)
             }
         }
         guard !priced.isEmpty else { return nil }
@@ -143,12 +151,16 @@ extension Rewind {
             barcode = []
         } else if report.totalBags <= 120 {
             barcode = months.map { month in
-                month.items.map { Bar(key: $0.id, weight: min(4, max(0.4, Double($0.bag.amountG == 0 ? 250 : $0.bag.amountG) / 250))) }
+                month.items.map {
+                    Bar(key: $0.id, weight: min(4, max(0.4, Double($0.bag.amountG == 0 ? 250 : $0.bag.amountG) / 250)))
+                }
             }
         } else {
             var weeks = Array(repeating: 0, count: 53)
             for entry in months.flatMap(\.items) { weeks[min(52, dayOfYear(entry.date) / 7)] += 1 }
-            barcode = [weeks.enumerated().filter { $0.element > 0 }.map { Bar(key: $0.offset, weight: Double($0.element)) }]
+            barcode = [
+                weeks.enumerated().filter { $0.element > 0 }.map { Bar(key: $0.offset, weight: Double($0.element)) }
+            ]
         }
 
         return Receipt(
@@ -204,22 +216,31 @@ extension Rewind {
     }
 
     static func pace(for report: Report, spend: Spend?) -> [Stat] {
-        guard let first = report.firstBag?.date.flatMap(dayNumber), let last = report.latestBag?.date.flatMap(dayNumber),
-              report.totalBags >= 3 else { return [] }
+        guard let first = report.firstBag?.date.flatMap(dayNumber),
+            let last = report.latestBag?.date.flatMap(dayNumber),
+            report.totalBags >= 3
+        else { return [] }
         let days = last - first + 1
         guard days >= 14 else { return [] }
         let cups = Double(report.estimatedCups) / Double(days)
         let every = Double(days) / Double(report.totalBags)
-        let cupsText = cups >= 10 ? "\(rounded(cups))" : String(format: "%.1f", cups).replacingOccurrences(of: ".0", with: "")
+        let cupsText =
+            cups >= 10 ? "\(rounded(cups))" : String(format: "%.1f", cups).replacingOccurrences(of: ".0", with: "")
         var stats = [
             Stat(label: "Cups a day", value: "~\(cupsText)", note: "At 15g a cup"),
-            Stat(label: "A new bag every", value: every < 1.5 ? "Day" : "\(rounded(every)) days",
-                 note: "\(plural(report.totalBags, "bag")) in \(plural(days, "day"))"),
-            Stat(label: "Coffee a week", value: grams(rounded(Double(report.totalGrams) / (Double(days) / 7))), note: "Averaged over the year"),
+            Stat(
+                label: "A new bag every", value: every < 1.5 ? "Day" : "\(rounded(every)) days",
+                note: "\(plural(report.totalBags, "bag")) in \(plural(days, "day"))"),
+            Stat(
+                label: "Coffee a week", value: grams(rounded(Double(report.totalGrams) / (Double(days) / 7))),
+                note: "Averaged over the year"),
         ]
         if let spend, spend.per100 > 0 {
-            stats.append(Stat(label: "Cost per cup", value: money(rounded(Double(spend.per100 * gramsPerCup) / 100)),
-                              note: spend.pricedBags < report.totalBags ? "From \(plural(spend.pricedBags, "priced bag"))" : "From the prices you logged"))
+            stats.append(
+                Stat(
+                    label: "Cost per cup", value: money(rounded(Double(spend.per100 * gramsPerCup) / 100)),
+                    note: spend.pricedBags < report.totalBags
+                        ? "From \(plural(spend.pricedBags, "priced bag"))" : "From the prices you logged"))
         }
         return stats
     }
@@ -234,7 +255,9 @@ extension Rewind {
         if let top = report.topOrigins.first { lines.append("Top origin: \(top.name) (\(plural(top.bags, "bag")))") }
         if let top = report.topProcesses.first { lines.append("Top process: \(top.name)") }
         if let top = report.flavorFamilies.first { lines.append("Top flavor family: \(top.family.label)") }
-        if !report.topNotes.isEmpty { lines.append("Top notes: \(report.topNotes.prefix(5).map(\.name).joined(separator: ", "))") }
+        if !report.topNotes.isEmpty {
+            lines.append("Top notes: \(report.topNotes.prefix(5).map(\.name).joined(separator: ", "))")
+        }
         return lines.joined(separator: "\n")
     }
 }

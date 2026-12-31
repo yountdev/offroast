@@ -57,29 +57,29 @@ nonisolated enum SpamCheckMessage: Equatable {
     static func page(siteKey: String) -> String {
         let key = siteKey.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
         return """
-        <!doctype html>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="color-scheme" content="light dark">
-        <body style="margin:0;background:transparent;text-align:center">
-        <div id="check"></div>
-        <script>
-        const post = (type, value) => window.webkit.messageHandlers.spamCheck.postMessage({ type, value });
-        function ready() {
-          turnstile.render("#check", {
-            sitekey: "\(key)",
-            action: "sign-in",
-            appearance: "interaction-only",
-            callback: (token) => post("token", token),
-            "expired-callback": () => post("expired"),
-            "error-callback": () => post("failed"),
-            "unsupported-callback": () => post("failed"),
-            "before-interactive-callback": () => post("before-interactive"),
-            "after-interactive-callback": () => post("after-interactive"),
-          });
-        }
-        </script>
-        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready" onerror="post('failed')"></script>
-        """
+            <!doctype html>
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="color-scheme" content="light dark">
+            <body style="margin:0;background:transparent;text-align:center">
+            <div id="check"></div>
+            <script>
+            const post = (type, value) => window.webkit.messageHandlers.spamCheck.postMessage({ type, value });
+            function ready() {
+              turnstile.render("#check", {
+                sitekey: "\(key)",
+                action: "sign-in",
+                appearance: "interaction-only",
+                callback: (token) => post("token", token),
+                "expired-callback": () => post("expired"),
+                "error-callback": () => post("failed"),
+                "unsupported-callback": () => post("failed"),
+                "before-interactive-callback": () => post("before-interactive"),
+                "after-interactive-callback": () => post("after-interactive"),
+              });
+            }
+            </script>
+            <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready" onerror="post('failed')"></script>
+            """
     }
 }
 

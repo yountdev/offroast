@@ -41,10 +41,10 @@ struct TastingNotesSection: View {
             }
         } header: {
             SectionTitle(title: "Tasting Notes")
-            // On the header, not the Section: a Section hands its modifiers to every row.
-            .sheet(isPresented: $isEditing) {
-                TastingNotesEditor(bag: bag)
-            }
+                // On the header, not the Section: a Section hands its modifiers to every row.
+                .sheet(isPresented: $isEditing) {
+                    TastingNotesEditor(bag: bag)
+                }
         } footer: {
             if let error {
                 SectionNote(error: error)

@@ -23,7 +23,10 @@ struct CameraPicker: UIViewControllerRepresentable {
         let parent: CameraPicker
         init(_ parent: CameraPicker) { self.parent = parent }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
             if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
                 parent.onCapture(data)
             }

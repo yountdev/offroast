@@ -23,7 +23,7 @@ struct MainTabView: View {
                     }
                     .toolbar { settingsButton }
                 }
-                    .handlesBagActions()
+                .handlesBagActions()
             }
             Tab("Stats", systemImage: "chart.bar", value: .stats) {
                 NavigationStack { StatsView().toolbar { settingsButton } }
@@ -34,7 +34,7 @@ struct MainTabView: View {
                     HistoryView(query: $historyQuery, isSearching: $isSearchingHistory)
                         .toolbar { settingsButton }
                 }
-                    .handlesBagActions()
+                .handlesBagActions()
             }
         }
         .sheet(isPresented: $isShowingSettings, onDismiss: { settingsPath = [] }) {

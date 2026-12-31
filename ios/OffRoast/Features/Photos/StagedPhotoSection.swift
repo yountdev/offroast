@@ -41,7 +41,9 @@ struct StagedPhotoSection: View {
                 Text(problem).foregroundStyle(Color.danger)
             }
         }
-        .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
+        .photosPicker(
+            isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible
+        )
         .fullScreenCover(isPresented: $isShowingCamera) {
             CameraPicker { data in prepare { data } }
                 .ignoresSafeArea()
@@ -65,7 +67,9 @@ struct StagedPhotoSection: View {
             do throws(PhotoPreparer.Failure) {
                 photo = try await PhotoPreparer.jpeg(from: data)
             } catch {
-                problem = error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read.")
+                problem =
+                    error == .tooLarge
+                    ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read.")
             }
         }
     }

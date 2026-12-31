@@ -64,12 +64,13 @@ struct StatsBar: View {
 extension Color {
     /// A light and dark pair of the website's hex colors.
     nonisolated static func web(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { @Sendable traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        })
+        Color(
+            uiColor: UIColor { @Sendable traits in
+                let hex = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(
+                    red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            })
     }
 }
 

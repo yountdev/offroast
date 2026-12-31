@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 /// Expected values follow `src/lib/rewind.ts` and `buildSpend` in `src/lib/db/pricing.ts`.
@@ -75,8 +76,10 @@ struct RewindTests {
 
     @Test func spendNeedsAPricedBag() throws {
         let orders = [Rewind.Order(id: 1, orderedOn: "2026-05-01", totalCents: 2000)]
-        #expect(try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1)], year: 2026, coffeeName: true) == nil)
-        let priced = try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1, extra: ["order_id": 1])], year: 2026, coffeeName: true)
+        #expect(
+            try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1)], year: 2026, coffeeName: true) == nil)
+        let priced = try Rewind.spend(
+            orders: orders, subscriptions: [], bags: [bag(1, extra: ["order_id": 1])], year: 2026, coffeeName: true)
         #expect(priced?.total == 2000)
         #expect(priced?.per100 == 800)
     }
@@ -87,11 +90,14 @@ struct RewindTests {
         #expect(receipt.lead == "Your 2026 so far")
         #expect(receipt.items.map(\.label) == ["Bag logged", "Bag finished"])
         #expect(receipt.totals.map(\.value) == ["250g", "$20"])
-        #expect(Rewind.summary(for: report).hasPrefix("Off Roast Rewind 2026: The Steady Rotation\n1 bag, 250g, ~17 cups"))
+        #expect(
+            Rewind.summary(for: report).hasPrefix("Off Roast Rewind 2026: The Steady Rotation\n1 bag, 250g, ~17 cups"))
     }
 
-    private func bag(_ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
-                     grams: Int = 250, extra: [String: Any] = [:]) throws -> Bag {
+    private func bag(
+        _ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
+        grams: Int = 250, extra: [String: Any] = [:]
+    ) throws -> Bag {
         var json: [String: Any] = [
             "id": id, "name": "Bag \(id)", "state": "sealed", "caffeine": "regular", "amount_g": grams,
             "created_at": created, "processing": [Any](), "varietals": [Any](), "tasting_notes": [Any](),

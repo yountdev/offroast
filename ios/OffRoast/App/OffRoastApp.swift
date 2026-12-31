@@ -15,7 +15,8 @@ struct OffRoastApp: App {
             container = try ModelContainer(for: CachedBag.self, CachedNote.self)
         } catch {
             // The cache can always be rebuilt from the server.
-            container = try! ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            container = try! ModelContainer(
+                for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         }
         _bags = State(initialValue: BagStore(context: container.mainContext))
     }
@@ -43,7 +44,10 @@ extension OffRoastApp {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
         // After launch, so UIKit has set up the app's accent color first.
         Typeface.current.styleSystemControls()
         return true

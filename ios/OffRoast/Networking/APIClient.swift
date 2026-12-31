@@ -2,7 +2,13 @@ import Foundation
 
 /// Calls `/api/v1`, described in `docs/ios-api.md`.
 nonisolated struct APIClient: Sendable {
-    enum Method: String, Sendable { case get = "GET", post = "POST", patch = "PATCH", put = "PUT", delete = "DELETE" }
+    enum Method: String, Sendable {
+        case get = "GET"
+        case post = "POST"
+        case patch = "PATCH"
+        case put = "PUT"
+        case delete = "DELETE"
+    }
 
     /// Decodes an empty or ignored response body.
     struct Empty: Decodable, Sendable {}
@@ -150,10 +156,13 @@ extension APIClient {
         _ = try await send(.patch, "options/tags/\(option)", body: Body(family: family?.rawValue), as: Empty.self)
     }
 
-    func merge(_ option: ListOption.ID, into target: ListOption.ID, in list: OptionList) async throws(APIError) -> MergeUndo {
+    func merge(_ option: ListOption.ID, into target: ListOption.ID, in list: OptionList) async throws(APIError)
+        -> MergeUndo
+    {
         nonisolated struct Body: Encodable, Sendable { let into: Int }
         nonisolated struct Merged: Decodable, Sendable { let undo: MergeUndo }
-        return try await send(.post, "options/\(list.table)/\(option)/merge", body: Body(into: target), as: Merged.self).undo
+        return try await send(.post, "options/\(list.table)/\(option)/merge", body: Body(into: target), as: Merged.self)
+            .undo
     }
 
     func undoMerge(_ undo: MergeUndo) async throws(APIError) {
@@ -170,7 +179,10 @@ extension APIClient {
 
     func saveRestWindows(_ windows: [String: RestConfig.Window], decaf: RestConfig.Decaf) async throws(APIError) {
         // The encoder leaves dictionary keys alone, so roast levels go out as the server names them.
-        nonisolated struct Body: Encodable, Sendable { let windows: [String: RestConfig.Window]; let decaf: RestConfig.Decaf }
+        nonisolated struct Body: Encodable, Sendable {
+            let windows: [String: RestConfig.Window]
+            let decaf: RestConfig.Decaf
+        }
         _ = try await send(.patch, "settings/rest", body: Body(windows: windows, decaf: decaf), as: Empty.self)
     }
 
@@ -235,7 +247,12 @@ extension APIClient {
 
     /// Tasting notes saved on any of the member's bags, for suggestions.
     func savedTastingNotes() async throws(APIError) -> [Tag] {
-        nonisolated struct Option: Decodable, Sendable { let id: Int; let kind: String; let name: String; let family: String? }
+        nonisolated struct Option: Decodable, Sendable {
+            let id: Int
+            let kind: String
+            let name: String
+            let family: String?
+        }
         nonisolated struct Options: Decodable, Sendable { let tags: [Option] }
         return try await send(.get, "options", as: Options.self).tags
             .filter { $0.kind == "tasting_note" }
@@ -247,7 +264,10 @@ extension APIClient {
     }
 
     func editFreeze(_ id: Freeze.ID, startedOn: String, endedOn: String?) async throws(APIError) -> Bag {
-        nonisolated struct Body: Encodable, Sendable { let startedOn: String; let endedOn: String? }
+        nonisolated struct Body: Encodable, Sendable {
+            let startedOn: String
+            let endedOn: String?
+        }
         return try await send(.patch, "freezes/\(id)", body: Body(startedOn: startedOn, endedOn: endedOn))
     }
 
@@ -277,7 +297,9 @@ nonisolated enum ImageResult: Sendable {
 extension APIClient {
     /// Raw request for endpoints that don't speak JSON in both directions.
     @concurrent
-    func raw(_ method: Method, _ path: String, body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws(APIError) -> (Data, HTTPURLResponse) {
+    func raw(
+        _ method: Method, _ path: String, body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:]
+    ) async throws(APIError) -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: baseURL.appending(path: "api/v1/\(path)"))
         request.httpMethod = method.rawValue
         request.setValue(LocalDate.today, forHTTPHeaderField: "X-Client-Date")
@@ -297,7 +319,8 @@ extension APIClient {
     }
 
     func image(for id: Bag.ID, etag: String?) async throws(APIError) -> ImageResult {
-        let (data, response) = try await raw(.get, "bags/\(id)/image", headers: etag.map { ["If-None-Match": $0] } ?? [:])
+        let (data, response) = try await raw(
+            .get, "bags/\(id)/image", headers: etag.map { ["If-None-Match": $0] } ?? [:])
         switch response.statusCode {
         case 304: return .notModified
         case 404: return .none
@@ -332,12 +355,15 @@ extension APIClient {
 
     nonisolated func error(from data: Data, status: Int) -> APIError {
         if status == 401, let token, RetiredTokens.contains(token) {
-            return .server(status: status, code: APIError.replacedSession, message: String(localized: "Your sign-in changed. Try again."))
+            return .server(
+                status: status, code: APIError.replacedSession,
+                message: String(localized: "Your sign-in changed. Try again."))
         }
         if let envelope = try? Self.decoder.decode(ErrorEnvelope.self, from: data) {
             return .server(status: status, code: envelope.error.code, message: envelope.error.message)
         }
-        return .server(status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))
+        return .server(
+            status: status, code: "HTTP_\(status)", message: String(localized: "Something went wrong (\(status))."))
     }
 }
 

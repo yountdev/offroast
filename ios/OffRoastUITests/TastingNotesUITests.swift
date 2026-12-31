@@ -29,7 +29,9 @@ final class TastingNotesUITests: XCTestCase {
         field.tap()
         field.typeText(note + "\n")
         // In edit mode a row reads as "Remove, <note>".
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch.waitForExistence(
+                timeout: 5))
         attach("note added")
 
         app.buttons["Save"].firstMatch.tap()

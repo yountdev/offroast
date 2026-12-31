@@ -49,7 +49,8 @@ struct QueueView: View {
     private var visible: [Bag] { store.bags.filter(filter.includes).sorted(by: RestQueue.compareQueue) }
     /// Searching looks through every bag on hand, whatever the filter.
     private var shown: [Bag] {
-        isSearching ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
+        isSearching
+            ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
     }
 
     /// The website's rule: shown on everything but Open, when the setting is on.
@@ -85,8 +86,12 @@ struct QueueView: View {
             Group {
                 if store.isOffline, !store.bags.isEmpty {
                     Section {
-                        Label { offlineNotice } icon: { Image(systemName: "wifi.slash") }
-                            .foregroundStyle(Color.inkMuted)
+                        Label {
+                            offlineNotice
+                        } icon: {
+                            Image(systemName: "wifi.slash")
+                        }
+                        .foregroundStyle(Color.inkMuted)
                     }
                 }
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
@@ -148,7 +153,10 @@ struct QueueView: View {
                 }
             }
         } label: {
-            Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            Label(
+                "Show",
+                systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
+            )
         }
         .accessibilityIdentifier("filter")
         .accessibilityValue(Text(filter.title))
@@ -165,9 +173,13 @@ struct QueueView: View {
                 ContentUnavailableView {
                     EmptyTitle("None on Hand", systemImage: "magnifyingglass")
                 } description: {
-                    Text(finished == 1 ? "1 finished bag in History matches “\(query)”." : "\(finished) finished bags in History match “\(query)”.")
-                        .foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
+                    Text(
+                        finished == 1
+                            ? "1 finished bag in History matches “\(query)”."
+                            : "\(finished) finished bags in History match “\(query)”."
+                    )
+                    .foregroundStyle(Color.inkMuted)
+                    .brandFont(.subheadline)
                 } actions: {
                     Button("Show in History") { showInHistory(query) }
                 }
@@ -277,7 +289,9 @@ struct HistoryView: View {
                 Button("Clear Filters", systemImage: "xmark") { filter = HistoryFilter() }
             }
         } label: {
-            Label("Filter", systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            Label(
+                "Filter",
+                systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityIdentifier("history-filter")
     }
@@ -288,7 +302,9 @@ struct HistoryView: View {
             FlowLayout(spacing: 8) {
                 ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
                     if let value = filter.selected[kind] {
-                        Button { filter.selected[kind] = nil } label: {
+                        Button {
+                            filter.selected[kind] = nil
+                        } label: {
                             HStack(spacing: 6) {
                                 Text(value)
                                 Image(systemName: "xmark").imageScale(.small)
@@ -437,7 +453,8 @@ struct BagRow: View {
 
     var body: some View {
         // At accessibility sizes the photo goes above the text so names don't break mid-word.
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
@@ -480,7 +497,9 @@ struct BagRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
-        .alignmentGuide(.listRowSeparatorLeading) { [offset = typeSize.isAccessibilitySize ? 0 : thumbnail + 12] in $0[.leading] + offset }
+        .alignmentGuide(.listRowSeparatorLeading) { [offset = typeSize.isAccessibilitySize ? 0 : thumbnail + 12] in
+            $0[.leading] + offset
+        }
     }
 
     private var statusColor: Color {

@@ -27,12 +27,13 @@ struct Tone {
 extension Color {
     fileprivate nonisolated init(light: UInt32, dark: UInt32) {
         // UIKit resolves dynamic colors off the main thread too.
-        self.init(uiColor: UIColor { @Sendable traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        })
+        self.init(
+            uiColor: UIColor { @Sendable traits in
+                let hex = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(
+                    red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            })
     }
 }
 
@@ -119,7 +120,8 @@ extension BagAction {
         case .freeze, .freezeDoses: .purple
         case .thaw, .thawDoses, .putBack, .seal: .blue
         // Finished bags are gray, but a light gray button reads as disabled.
-        case .finish: Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
+        case .finish:
+            Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
         case .delete: .red
         }
     }

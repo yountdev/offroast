@@ -12,7 +12,9 @@ nonisolated enum Keychain {
             kSecReturnData: true,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
+            return nil
+        }
         return String(decoding: data, as: UTF8.self)
     }
 

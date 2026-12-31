@@ -99,18 +99,20 @@ nonisolated enum RestQueue {
             return UpNextReason(text: String(localized: "In peak window"), urgency: nil)
         }
         if stage == .ready {
-            let text = if let left {
-                String(localized: "Ready, peak in \(inDays(left))")
-            } else {
-                String(localized: "Ready")
-            }
+            let text =
+                if let left {
+                    String(localized: "Ready, peak in \(inDays(left))")
+                } else {
+                    String(localized: "Ready")
+                }
             return UpNextReason(text: text, urgency: nil)
         }
-        let text = if let left {
-            String(localized: "Ready in \(inDays(left))")
-        } else {
-            String(localized: "Resting")
-        }
+        let text =
+            if let left {
+                String(localized: "Ready in \(inDays(left))")
+            } else {
+                String(localized: "Resting")
+            }
         return UpNextReason(text: text, urgency: nil)
     }
 

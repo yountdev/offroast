@@ -30,7 +30,11 @@ struct SubscriptionDetailView: View {
                             .brandFont(.body)
                             .foregroundStyle(Color.inkMuted)
                     }
-                    LabeledContent("Status", value: sub.ended ? String(localized: "Ended") : sub.active ? String(localized: "Active") : String(localized: "Paused"))
+                    LabeledContent(
+                        "Status",
+                        value: sub.ended
+                            ? String(localized: "Ended")
+                            : sub.active ? String(localized: "Active") : String(localized: "Paused"))
                 }
 
                 if !boxes.isEmpty {
@@ -59,7 +63,9 @@ struct SubscriptionDetailView: View {
                     if boxes.isEmpty {
                         Button("Remove", role: .destructive) { isConfirmingRemove = true }
                             .foregroundStyle(Color.danger)
-                            .confirmationDialog("Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
+                            .confirmationDialog(
+                                "Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible
+                            ) {
                                 Button("Remove", role: .destructive, action: remove)
                             }
                     }
@@ -143,10 +149,13 @@ struct SubscriptionEditor: View {
     init(subscription: Subscription?, sellers: [String]) {
         self.subscription = subscription
         self.sellers = sellers
-        let draft = subscription.map {
-            Draft(seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents),
-                  shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil), tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil))
-        } ?? Draft()
+        let draft =
+            subscription.map {
+                Draft(
+                    seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents),
+                    shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil),
+                    tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil))
+            } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
@@ -201,7 +210,9 @@ struct SubscriptionEditor: View {
                         if draft != initial { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                    .confirmationDialog(
+                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                    ) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
                     }

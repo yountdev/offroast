@@ -82,13 +82,17 @@ struct BagOrderSection: View {
             } else if draft.selection == .none {
                 SectionNote("A bag's cost is its share of what the order charged.")
             } else {
-                SectionNote("Item price is this bag's line on the receipt. When every bag has one, the total splits by these.")
+                SectionNote(
+                    "Item price is this bag's line on the receipt. When every bag has one, the total splits by these.")
             }
         }
     }
 
     private func picker(_ choices: OrderChoices) -> some View {
-        Picker("Order", selection: Binding(get: { draft.selection }, set: { draft.select($0, from: choices.subscriptions) })) {
+        Picker(
+            "Order",
+            selection: Binding(get: { draft.selection }, set: { draft.select($0, from: choices.subscriptions) })
+        ) {
             Text("None").tag(OrderDraft.Selection.none)
             Text("New Order").tag(OrderDraft.Selection.new)
             if !choices.orders.isEmpty {
@@ -101,7 +105,8 @@ struct BagOrderSection: View {
             if !choices.subscriptions.isEmpty {
                 Section("New Box From a Subscription") {
                     ForEach(choices.subscriptions) { sub in
-                        Text("\(sub.boxTitle), \(Money.format(sub.boxCents, whole: true))").tag(OrderDraft.Selection.subscription(sub.id))
+                        Text("\(sub.boxTitle), \(Money.format(sub.boxCents, whole: true))").tag(
+                            OrderDraft.Selection.subscription(sub.id))
                     }
                 }
             }
@@ -113,7 +118,9 @@ struct BagOrderSection: View {
         if draft.selection == .new {
             NamePickerRow(title: "Seller", options: choices.sellers, selection: $draft.seller)
         }
-        DatePicker(draft.selection == .new ? "Order Date" : "Box Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        DatePicker(
+            draft.selection == .new ? "Order Date" : "Box Date", selection: $draft.date, in: ...Date.now,
+            displayedComponents: .date)
         MoneyRow(title: "Total Charged", text: $draft.total)
         MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
         MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")

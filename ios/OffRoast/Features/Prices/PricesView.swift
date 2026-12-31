@@ -72,7 +72,9 @@ struct PricesView: View {
             if let error {
                 SectionNote(error: error)
             } else if tracking == false {
-                SectionNote("Price tracking is optional and off by default. Turn it on for cost per 100g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered.")
+                SectionNote(
+                    "Price tracking is optional and off by default. Turn it on for cost per 100g on each bag and spending in Stats. Turning it off hides them but keeps every price and order you entered."
+                )
             } else {
                 SectionNote("Cost per 100g on each bag, plus spending in Stats. Shared with the website.")
             }
@@ -114,7 +116,10 @@ struct PricesView: View {
         let query = query.trimmed
         return orders.filter { order in
             (seller.isEmpty || order.seller == seller)
-                && (query.isEmpty || [order.label, order.summary, order.orderedOn, order.seller ?? ""].contains { $0.localizedStandardContains(query) })
+                && (query.isEmpty
+                    || [order.label, order.summary, order.orderedOn, order.seller ?? ""].contains {
+                        $0.localizedStandardContains(query)
+                    })
         }
     }
 
@@ -137,9 +142,13 @@ struct PricesView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(order.label).brandFont(.body, weight: .semibold)
-                        Text(order.bags == 0 ? String(localized: "\(order.summary), still counts as spending") : order.open ? String(localized: "\(order.summary), open") : order.summary)
-                            .brandFont(.footnote)
-                            .foregroundStyle(Color.inkMuted)
+                        Text(
+                            order.bags == 0
+                                ? String(localized: "\(order.summary), still counts as spending")
+                                : order.open ? String(localized: "\(order.summary), open") : order.summary
+                        )
+                        .brandFont(.footnote)
+                        .foregroundStyle(Color.inkMuted)
                     }
                 }
             }
@@ -148,7 +157,9 @@ struct PricesView: View {
                     .foregroundStyle(Color.inkMuted)
             }
             if !isFiltered, matches.count > Self.firstOrders {
-                Button(showsAllOrders ? "Show Fewer" : "Show All (\(matches.count))") { withAnimation { showsAllOrders.toggle() } }
+                Button(showsAllOrders ? "Show Fewer" : "Show All (\(matches.count))") {
+                    withAnimation { showsAllOrders.toggle() }
+                }
             }
         } header: {
             SectionTitle(title: "Orders")

@@ -48,16 +48,19 @@ private struct BagActionHandling: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.bagAction, BagActionHandler(
-                run: { action, bag in
-                    if action == .delete {
-                        pendingDelete = bag
-                    } else {
-                        perform(action, on: bag)
-                    }
-                },
-                undo: undo
-            ))
+            .environment(
+                \.bagAction,
+                BagActionHandler(
+                    run: { action, bag in
+                        if action == .delete {
+                            pendingDelete = bag
+                        } else {
+                            perform(action, on: bag)
+                        }
+                    },
+                    undo: undo
+                )
+            )
             // An alert, not an action sheet: a swipe or menu leaves nothing on screen for a sheet to point at.
             .alert(
                 "Delete \(pendingDelete?.fullTitle ?? "")?",
@@ -138,7 +141,7 @@ private struct UndoBanner: View {
             Spacer(minLength: 0)
             if change.action.canUndo {
                 Button("Undo") { bagAction.undo(change) }
-                .bold()
+                    .bold()
             }
         }
         .padding(.horizontal, 20)

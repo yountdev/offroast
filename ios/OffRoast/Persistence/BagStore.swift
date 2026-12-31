@@ -1,5 +1,5 @@
-import OSLog
 import Foundation
+import OSLog
 import Observation
 import SwiftData
 
@@ -31,7 +31,9 @@ final class BagStore {
         self.context = context
         self.defaults = defaults
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
-        stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
+        stats = defaults.data(forKey: Self.statsKey).flatMap {
+            try? APIClient.decoder.decode(QueueStats.self, from: $0)
+        }
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
         bags = cached.compactMap(\.bag)
         hasLoaded = !bags.isEmpty
@@ -122,7 +124,9 @@ final class BagStore {
             }
             for row in changes.notes {
                 let id = row.id
-                if let existing = try context.fetch(FetchDescriptor<CachedNote>(predicate: #Predicate { $0.id == id })).first {
+                if let existing = try context.fetch(FetchDescriptor<CachedNote>(predicate: #Predicate { $0.id == id }))
+                    .first
+                {
                     existing.bagID = row.bagId
                     existing.body = row.body
                     existing.createdAt = row.createdAt
@@ -152,9 +156,11 @@ final class BagStore {
     /// Settings just saved from the Settings tab, so the Queue reflects them before the next sync.
     func settingsChanged(_ settings: AccountSettings) {
         guard let stats else { return }
-        setStats(QueueStats(gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
-                            runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
-                            roasters: stats.roasters, settings: settings))
+        setStats(
+            QueueStats(
+                gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
+                runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
+                roasters: stats.roasters, settings: settings))
     }
 
     /// Saved notes for a bag, newest first, for showing before the network answers.

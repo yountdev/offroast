@@ -111,7 +111,8 @@ struct ExportDataView: View {
         return count == 0 ? "No bags match." : "Bags to export: \(count)"
     }
 
-    private func exportButton(_ title: LocalizedStringKey, isExporting: Bool, action: @escaping () -> Void) -> some View {
+    private func exportButton(_ title: LocalizedStringKey, isExporting: Bool, action: @escaping () -> Void) -> some View
+    {
         Button(action: action) {
             HStack {
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
@@ -121,7 +122,9 @@ struct ExportDataView: View {
         .disabled(isWorking || email == nil)
     }
 
-    private func membership<Value: Hashable>(_ value: Value, in keyPath: WritableKeyPath<ExportRequest, Set<Value>>) -> Binding<Bool> {
+    private func membership<Value: Hashable>(_ value: Value, in keyPath: WritableKeyPath<ExportRequest, Set<Value>>)
+        -> Binding<Bool>
+    {
         Binding {
             picked[keyPath: keyPath].contains(value)
         } set: { isOn in
@@ -168,13 +171,15 @@ struct ExportDataView: View {
                 isExportingPicked = false
             }
             do throws(APIError) {
-                guard let download = try await recent.run({ () async throws(APIError) in
-                    var client = session.client
-                    // Keeps the file out of the on-disk URL cache.
-                    client.session = URLSession(configuration: .ephemeral)
-                    defer { client.session.finishTasksAndInvalidate() }
-                    return try await client.export(request)
-                }) else { return }
+                guard
+                    let download = try await recent.run({ () async throws(APIError) in
+                        var client = session.client
+                        // Keeps the file out of the on-disk URL cache.
+                        client.session = URLSession(configuration: .ephemeral)
+                        defer { client.session.finishTasksAndInvalidate() }
+                        return try await client.export(request)
+                    })
+                else { return }
                 // Signed out while it downloaded, so nothing of the account goes to disk.
                 guard generation == store.generation, session.isSignedIn else { return }
                 do {

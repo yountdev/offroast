@@ -28,7 +28,8 @@ nonisolated struct ChangeSet: Decodable, Sendable {
 
     /// Whether the cached `/bags` response is out of date.
     var touchesBags: Bool {
-        full || Self.bagTables.contains { counts[$0, default: 0] > 0 } || deleted.contains { Self.bagTables.contains($0.table) }
+        full || Self.bagTables.contains { counts[$0, default: 0] > 0 }
+            || deleted.contains { Self.bagTables.contains($0.table) }
     }
 
     var deletedNoteIDs: [Int] {

@@ -37,8 +37,12 @@ struct AddBagView: View {
         _blank = State(initialValue: blank)
     }
 
-    private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) || photo != nil }
-    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil) }
+    private var hasEdits: Bool {
+        edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) || photo != nil
+    }
+    private var isComplete: Bool {
+        edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil)
+    }
     private var canSave: Bool { isComplete && !isSaving }
     /// Stays up while saving, so the bar doesn't drop out from under the tap.
     private var showsAddAnother: Bool { isComplete && !typeSize.isAccessibilitySize }
@@ -59,7 +63,8 @@ struct AddBagView: View {
                         }
                     }
 
-                    BagFormSections(edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate), showsRequirement: hasEdits)
+                    BagFormSections(
+                        edit: $edit, saved: saved, mode: .add(lastRoastDate: lastRoastDate), showsRequirement: hasEdits)
 
                     StagedPhotoSection(photo: $photo)
 
@@ -113,7 +118,9 @@ struct AddBagView: View {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .tint(.primary)
-                    .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                    .confirmationDialog(
+                        "Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                    ) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
                     }
@@ -128,7 +135,9 @@ struct AddBagView: View {
             .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
-            .alert("Bag Added", isPresented: Binding(get: { photoProblem != nil }, set: { if !$0 { photoProblem = nil } })) {
+            .alert(
+                "Bag Added", isPresented: Binding(get: { photoProblem != nil }, set: { if !$0 { photoProblem = nil } })
+            ) {
                 Button("OK") { dismiss() }
             } message: {
                 Text(photoProblem ?? "")
@@ -139,7 +148,9 @@ struct AddBagView: View {
                     blank = edit
                 }
                 // A bag from the same order was usually roasted with the others.
-                guard let orderID, edit == blank, let last = store.bags.filter({ $0.orderId == orderID }).max(by: { $0.id < $1.id }) else { return }
+                guard let orderID, edit == blank,
+                    let last = store.bags.filter({ $0.orderId == orderID }).max(by: { $0.id < $1.id })
+                else { return }
                 edit.roastDate = last.roastDate.flatMap(LocalDate.parse)
                 blank = edit
             }
@@ -175,7 +186,10 @@ struct AddBagView: View {
                     do throws(APIError) {
                         try await store.setPhoto(jpeg, for: bag.id, using: session.client)
                     } catch {
-                        photoProblem = String(localized: "Added \(bag.fullTitle), but the photo couldn't be uploaded. Add it from the bag's page.")
+                        photoProblem = String(
+                            localized:
+                                "Added \(bag.fullTitle), but the photo couldn't be uploaded. Add it from the bag's page."
+                        )
                         session.handle(error)
                     }
                     photo = nil

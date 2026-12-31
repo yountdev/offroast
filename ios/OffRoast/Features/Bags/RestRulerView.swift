@@ -42,14 +42,17 @@ struct RestRulerView: View {
 
     /// What each band means, in days rested (DESIGN.md's Days Wording Rule).
     private var legend: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 16))
         return layout {
             key(Color("RestReady"), text: Text("Ready day \(ruler.readyDay)"))
-            key(Color("RestPeak"), text: ruler.peakStartDay == ruler.peakEndDay
-                ? Text("Peak day \(ruler.peakStartDay)")
-                : Text("Peak days \(ruler.peakStartDay)–\(ruler.peakEndDay)"))
+            key(
+                Color("RestPeak"),
+                text: ruler.peakStartDay == ruler.peakEndDay
+                    ? Text("Peak day \(ruler.peakStartDay)")
+                    : Text("Peak days \(ruler.peakStartDay)–\(ruler.peakEndDay)"))
         }
         .brandFont(.caption, monospacedDigits: true)
         .foregroundStyle(Color.inkMuted)
@@ -124,7 +127,9 @@ struct RestWindowsInfo: View {
                         stage("Peak", "Expected to taste best.")
                         stage("Fading", "Past peak, starting the day after it ends.")
                     } footer: {
-                        SectionNote("These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count.")
+                        SectionNote(
+                            "These are rough estimates from roast level and roaster guidance, so a bag can taste great before Ready or after Peak. Days in the freezer don't count."
+                        )
                     }
                     Section {
                         NavigationLink("More About Rest Windows") {

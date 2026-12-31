@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+
 @testable import OffRoast
 
 @MainActor
@@ -12,7 +13,8 @@ struct BagStoreTests {
     private let defaults: UserDefaults
 
     init() throws {
-        container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        container = try ModelContainer(
+            for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = try #require(UserDefaults(suiteName: "BagStoreTests-\(UUID())"))
     }
 
@@ -100,7 +102,10 @@ struct BagStoreTests {
     @Test func applyDropsNotesForBagsThatAreNotKnown() throws {
         let (store, _, _) = makeStore()
         store.insert(try makeBag(id: 1))
-        store.apply(try decode(#"{"cursor":"c1","changes":{"bag_notes":[{"id":5,"bag_id":1,"body":"Known","created_at":"2026-12-27T16:28:00.063Z"},{"id":6,"bag_id":2,"body":"Orphan","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
+        store.apply(
+            try decode(
+                #"{"cursor":"c1","changes":{"bag_notes":[{"id":5,"bag_id":1,"body":"Known","created_at":"2026-12-27T16:28:00.063Z"},{"id":6,"bag_id":2,"body":"Orphan","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+            ))
         #expect(store.cachedNotes(for: 1).map(\.body) == ["Known"])
         #expect(store.cachedNotes(for: 2).isEmpty)
     }
@@ -132,12 +137,15 @@ struct BagStoreTests {
 
     @Test func settingsChangedUpdatesTheStats() throws {
         let (_, _, defaults) = makeStore()
-        let stats = QueueStats(gramsOnHand: 500, bagsOnHand: 2, weeklyGrams: 250, runwayWeeks: 2, roasters: [],
-                               settings: AccountSettings(weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
+        let stats = QueueStats(
+            gramsOnHand: 500, bagsOnHand: 2, weeklyGrams: 250, runwayWeeks: 2, roasters: [],
+            settings: AccountSettings(
+                weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
         defaults.set(try APIClient.encoder.encode(stats), forKey: "stats")
         let reloaded = BagStore(context: container.mainContext, defaults: defaults)
 
-        let settings = AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
+        let settings = AccountSettings(
+            weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
         reloaded.settingsChanged(settings)
 
         #expect(reloaded.stats?.settings == settings)
@@ -149,7 +157,8 @@ struct BagStoreTests {
 
     @Test func settingsChangedDoesNothingWithoutStats() throws {
         let (store, _, _) = makeStore()
-        store.settingsChanged(AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
+        store.settingsChanged(
+            AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
     }
 }

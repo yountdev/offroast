@@ -38,12 +38,19 @@ struct ProductPhotosView: View {
 
     @ViewBuilder private var content: some View {
         if let urls, urls.isEmpty {
-            ContentUnavailableView { EmptyTitle("No Photos Found", systemImage: "photo.on.rectangle.angled") } description: { Text("The product page didn't have any photos to use.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
+            ContentUnavailableView {
+                EmptyTitle("No Photos Found", systemImage: "photo.on.rectangle.angled")
+            } description: {
+                Text("The product page didn't have any photos to use.").brandFont(.subheadline).foregroundStyle(
+                    Color.inkMuted)
+            }
         } else if let urls {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(urls.enumerated()), id: \.element) { index, url in
-                        Button { selection = url } label: {
+                        Button {
+                            selection = url
+                        } label: {
                             CandidateTile(url: url, isSelected: selection == url)
                         }
                         .buttonStyle(.plain)

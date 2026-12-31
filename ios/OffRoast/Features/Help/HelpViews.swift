@@ -52,11 +52,16 @@ private struct HelpLinks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.openURL, OpenURLAction { url in
-                guard let linked = HelpPage(link: url, site: APIClient.configuredBaseURL) else { return .systemAction }
-                page = linked
-                return .handled
-            })
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    guard let linked = HelpPage(link: url, site: APIClient.configuredBaseURL) else {
+                        return .systemAction
+                    }
+                    page = linked
+                    return .handled
+                }
+            )
             .navigationDestination(item: $page) { HelpPageView(page: $0) }
     }
 }

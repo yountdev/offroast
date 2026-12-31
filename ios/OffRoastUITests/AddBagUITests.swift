@@ -7,7 +7,8 @@ final class AddBagUITests: XCTestCase {
 
     @MainActor override func setUp() async throws {
         continueAfterFailure = false
-        let token = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
+        let token = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
@@ -31,7 +32,8 @@ final class AddBagUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Add Bag"].waitForNonExistence(timeout: 5))
 
         app.showFilter("Frozen")
-        let title = app.staticTexts.matching(NSPredicate(format: "identifier == 'bag-title' AND label == %@", name)).firstMatch
+        let title = app.staticTexts.matching(NSPredicate(format: "identifier == 'bag-title' AND label == %@", name))
+            .firstMatch
         // Rows below the fold aren't built until they scroll into view.
         for _ in 0..<6 where !title.waitForExistence(timeout: 2) { app.swipeUp() }
         XCTAssertTrue(title.exists)
@@ -57,7 +59,8 @@ final class AddBagUITests: XCTestCase {
         let added = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Added")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5))
         let cleared = (field.value as? String) ?? ""
-        XCTAssertTrue(cleared.isEmpty || cleared == "Optional", "Name should reset after Add Another, got \"\(cleared)\"")
+        XCTAssertTrue(
+            cleared.isEmpty || cleared == "Optional", "Name should reset after Add Another, got \"\(cleared)\"")
         attach("added, sheet still open")
 
         field.tap()

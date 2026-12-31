@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("Bag decoding and status")
@@ -56,7 +57,8 @@ struct BagTests {
     }
 
     @Test func ignoresFieldsItDoesNotKnow() throws {
-        var object = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(fixture())) as? [String: Any])
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(fixture())) as? [String: Any])
         object["brand_new_field"] = ["nested": true]
         let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(bag.id == 1)
@@ -89,7 +91,9 @@ struct BagTests {
         edit.roaster = "  "
         edit.caffeine = .regular
         edit.decafMethod = "Swiss Water"
-        let json = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed))) as? [String: Any])
+        let json = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed)))
+                as? [String: Any])
         #expect(json["roaster"] == nil)
         #expect(json["decaf_method"] == nil)
         #expect(json["roast_date"] == nil)
@@ -110,16 +114,19 @@ struct BagTests {
 
     @Test func localDateUsesTheGivenTimeZone() throws {
         let instant = try #require(ISO8601DateFormatter().date(from: "2026-12-28T03:00:00Z"))
-        #expect(LocalDate.string(from: instant, timeZone: try #require(TimeZone(identifier: "America/New_York"))) == "2026-12-27")
+        #expect(
+            LocalDate.string(from: instant, timeZone: try #require(TimeZone(identifier: "America/New_York")))
+                == "2026-12-27")
         #expect(LocalDate.string(from: instant, timeZone: .gmt) == "2026-12-28")
     }
 }
 
 private final class BundleToken {}
 
-private extension Bag {
-    func with(name: String? = nil, state: BagState? = nil, days: Int? = nil) throws -> Bag {
-        var object = try #require(try JSONSerialization.jsonObject(with: APIClient.encoder.encode(self)) as? [String: Any])
+extension Bag {
+    fileprivate func with(name: String? = nil, state: BagState? = nil, days: Int? = nil) throws -> Bag {
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(self)) as? [String: Any])
         if let name { object["name"] = name }
         if let state { object["state"] = state.rawValue }
         if let days {

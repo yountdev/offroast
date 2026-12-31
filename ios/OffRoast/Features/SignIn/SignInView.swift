@@ -135,7 +135,9 @@ struct SignInView: View {
 
     private var pausedMessage: some View {
         Group {
-            if let date = options?.pausedUntil.flatMap({ try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }) {
+            if let date = options?.pausedUntil.flatMap({
+                try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true))
+            }) {
                 Text("Sign-ups are paused. Try again after \(date, format: .dateTime.month().day().hour().minute()).")
             } else {
                 Text("Sign-ups are paused for now. Try again later.")
@@ -166,31 +168,38 @@ struct SignInView: View {
         }
         errorMessage
         if isCreating { terms }
-        PrimaryButton(title: isCreating ? "Continue with Email" : "Email Me a Code", isWorking: isWorking, action: sendCode)
-            .disabled(!canSend)
+        PrimaryButton(
+            title: isCreating ? "Continue with Email" : "Email Me a Code", isWorking: isWorking, action: sendCode
+        )
+        .disabled(!canSend)
     }
 
     private var terms: some View {
         let site = APIClient.configuredBaseURL
-        return Text("By continuing, you agree to the [terms](\(site.appending(path: "terms").absoluteString)). Here’s how your [data is handled](\(site.appending(path: "privacy").absoluteString)).")
-            .brandFont(.footnote)
-            .foregroundStyle(Color.inkMuted)
-            .multilineTextAlignment(.center)
-            .environment(\.openURL, OpenURLAction { url in
+        return Text(
+            "By continuing, you agree to the [terms](\(site.appending(path: "terms").absoluteString)). Here’s how your [data is handled](\(site.appending(path: "privacy").absoluteString))."
+        )
+        .brandFont(.footnote)
+        .foregroundStyle(Color.inkMuted)
+        .multilineTextAlignment(.center)
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
                 guard HelpPage(link: url, site: site) == .privacy else { return .systemAction }
                 isShowingPrivacy = true
                 return .handled
-            })
-            .sheet(isPresented: $isShowingPrivacy) {
-                NavigationStack {
-                    HelpPageView(page: .privacy)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(role: .close) { isShowingPrivacy = false }
-                            }
-                        }
-                }
             }
+        )
+        .sheet(isPresented: $isShowingPrivacy) {
+            NavigationStack {
+                HelpPageView(page: .privacy)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .close) { isShowingPrivacy = false }
+                        }
+                    }
+            }
+        }
     }
 
     private var waitingForSpamCheck: Bool {
@@ -265,7 +274,8 @@ struct SignInView: View {
         errorMessage
         PrimaryButton(title: isCreating ? "Create Account" : "Sign In", isWorking: isWorking) { verify(request) }
             .disabled(code.count < Self.codeLength || isWorking)
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 20))
+        let layout =
+            typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 20))
         layout {
             Button(action: sendCode) {
                 Text("Resend Code").frame(minHeight: 44).contentShape(.rect)

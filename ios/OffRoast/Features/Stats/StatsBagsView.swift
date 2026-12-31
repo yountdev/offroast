@@ -18,7 +18,8 @@ struct StatsBagsView: View {
         let bags = bags
         List {
             ForEach([BagState.open, .sealed, .frozen, .empty], id: \.self) { state in
-                let group = state == .empty
+                let group =
+                    state == .empty
                     ? bags.filter { $0.state == state }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
                     : bags.filter { $0.state == state }.sorted(by: RestQueue.compareQueue)
                 if !group.isEmpty {

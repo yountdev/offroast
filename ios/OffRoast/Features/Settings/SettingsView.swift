@@ -80,7 +80,9 @@ struct SettingsView: View {
                     Button("Sign Out", role: .destructive) { isConfirmingSignOut = true }
                         .foregroundStyle(Color.danger)
                         .frame(maxWidth: .infinity)
-                        .confirmationDialog("Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+                        .confirmationDialog(
+                            "Sign out of Off Roast?", isPresented: $isConfirmingSignOut, titleVisibility: .visible
+                        ) {
                             Button("Sign Out", role: .destructive) {
                                 Task { await session.signOut() }
                             }
@@ -114,7 +116,6 @@ struct SettingsView: View {
         return "\(short) (\(build))"
     }
 }
-
 
 private struct DataSettingsView: View {
     var body: some View {
@@ -266,37 +267,38 @@ private struct SharedSettingsView: View {
 
     @ViewBuilder private func bagSections(_ settings: AccountSettings) -> some View {
         Section(titled: "Bag Details") {
-                Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
-                    Text("Coffee Name")
-                    Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
-                }
-                Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
-                    Text("Roast Level")
-                    Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
-                }
-                Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
-                    Text("Agtron")
-                    Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
-                }
+            Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
+                Text("Coffee Name")
+                Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
+            }
+            Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
+                Text("Roast Level")
+                Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
+            }
+            Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
+                Text("Agtron")
+                Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
+            }
         }
         Section {
-                Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
-                    Text("Up Next")
-                    Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
+            Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
+                Text("Up Next")
+                Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
+            }
+            let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
+            let label = LabeledContent("Grams per Week") {
+                Text("\(settings.weeklyGrams, format: .number)g")
+                    .foregroundStyle(Color.inkMuted)
+            }
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    label
+                    Stepper("Grams per Week", value: grams, in: AccountSettings.weeklyGramsRange, step: 10)
+                        .labelsHidden()
                 }
-                let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
-                let label = LabeledContent("Grams per Week") {
-                    Text("\(settings.weeklyGrams, format: .number)g")
-                        .foregroundStyle(Color.inkMuted)
-                }
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 8) {
-                        label
-                        Stepper("Grams per Week", value: grams, in: AccountSettings.weeklyGramsRange, step: 10).labelsHidden()
-                    }
-                } else {
-                    Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
-                }
+            } else {
+                Stepper(value: grams, in: AccountSettings.weeklyGramsRange, step: 10) { label }
+            }
         } header: {
             SectionTitle(title: "Queue")
         } footer: {
@@ -317,7 +319,8 @@ private struct SharedSettingsView: View {
             let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
             Stepper(value: cutoff, in: 0...100) {
                 Text("Roasters Chart Cutoff")
-                Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(Color.inkMuted)
+                Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(
+                    Color.inkMuted)
             }
         } header: {
             SectionTitle(title: "Charts")
@@ -408,7 +411,8 @@ private struct AccentPicker: View {
     @Binding var selection: AccentChoice
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 52), spacing: 4)], alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 52), spacing: 4)], alignment: .leading, spacing: 8)
+        {
             ForEach(AccentChoice.allCases) { choice in
                 Button {
                     selection = choice

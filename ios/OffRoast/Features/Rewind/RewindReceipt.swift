@@ -20,13 +20,16 @@ nonisolated extension Rewind.Family {
 
     var barColor: Color {
         let hex = barHex
-        return Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
+        return Color(
+            uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
     }
 }
 
 extension UIColor {
     nonisolated convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        self.init(
+            red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 }
 
@@ -248,7 +251,8 @@ struct ReceiptPaper: View {
     /// One bar per bag, widths following weight, with a wider gap between months.
     private var barcode: some View {
         Canvas { context, size in
-            let gap = 1.0, groupGap = 6.0
+            let gap = 1.0
+            let groupGap = 6.0
             let bars = receipt.barcode.flatMap(\.self)
             let gaps = Double(bars.count - receipt.barcode.count) * gap + Double(receipt.barcode.count - 1) * groupGap
             let total = bars.reduce(0) { $0 + $1.weight }
@@ -258,7 +262,9 @@ struct ReceiptPaper: View {
                 if index > 0 { x += groupGap - gap }
                 for bar in group {
                     let width = max(0.5, bar.weight * scale)
-                    context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(Color(uiColor: Paper.ink)))
+                    context.fill(
+                        Path(CGRect(x: x, y: 0, width: width, height: size.height)),
+                        with: .color(Color(uiColor: Paper.ink)))
                     x += width + gap
                 }
             }
@@ -317,11 +323,13 @@ struct KeepsakeCard: View {
             let past = report.year < report.currentYear
             Text(past ? "That was \(String(report.year))" : "See you in \(String(report.year + 1))")
                 .brandFont(.headline)
-            Text(past
-                ? "Save the receipt or share it. Your \(String(report.year)) ledger is archived here whenever you want to look back."
-                : "Save the receipt or share it. Your next one starts with the first bag you log in January.")
-                .brandFont(.subheadline)
-                .foregroundStyle(Color.inkMuted)
+            Text(
+                past
+                    ? "Save the receipt or share it. Your \(String(report.year)) ledger is archived here whenever you want to look back."
+                    : "Save the receipt or share it. Your next one starts with the first bag you log in January."
+            )
+            .brandFont(.subheadline)
+            .foregroundStyle(Color.inkMuted)
         }
 
         buttons
@@ -350,9 +358,13 @@ struct KeepsakeCard: View {
 
     private var buttons: some View {
         VStack(spacing: 10) {
-            Button { isSharing = true } label: {
-                label(shared == nil && failure == nil ? "Preparing image…" : "Share receipt", icon: "square.and.arrow.up")
-                    .foregroundStyle(.onAccent)
+            Button {
+                isSharing = true
+            } label: {
+                label(
+                    shared == nil && failure == nil ? "Preparing image…" : "Share receipt", icon: "square.and.arrow.up"
+                )
+                .foregroundStyle(.onAccent)
             }
             .buttonStyle(.borderedProminent)
             .accentFillTint()

@@ -49,10 +49,10 @@ struct OrderView: View {
             }
         }
         .task { await load() }
-        .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
+        .sheet(isPresented: $isEditing, onDismiss: reloadOnDismiss) {
             if let order { OrderEditor(order: order, sellers: sellers) }
         }
-        .sheet(isPresented: $isAddingBag, onDismiss: { Task { await load() } }) {
+        .sheet(isPresented: $isAddingBag, onDismiss: reloadOnDismiss) {
             AddBagView(orderID: id)
         }
     }
@@ -63,9 +63,11 @@ struct OrderView: View {
                 Text(order.title)
                     .brandFont(.title2, weight: .bold)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(order.box ? String(localized: "Subscription box") : String(localized: "One-off order")), \(Money.date(order.orderedOn))")
-                    .brandFont(.body)
-                    .foregroundStyle(Color.inkMuted)
+                Text(
+                    "\(order.box ? String(localized: "Subscription box") : String(localized: "One-off order")), \(Money.date(order.orderedOn))"
+                )
+                .brandFont(.body)
+                .foregroundStyle(Color.inkMuted)
             }
         }
 
@@ -102,7 +104,9 @@ struct OrderView: View {
                                 setOrder(.existing(id), bag: bag.id)
                             } label: {
                                 Text(bag.title)
-                                Text([bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)].compactMap(\.self).joined(separator: ", "))
+                                Text(
+                                    [bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)]
+                                        .compactMap(\.self).joined(separator: ", "))
                             }
                         }
                     }
@@ -190,6 +194,10 @@ struct OrderView: View {
         return unlinked.sorted { (distance($0), -$0.id) < (distance($1), -$1.id) }
     }
 
+    private func reloadOnDismiss() {
+        Task { await load() }
+    }
+
     private func load() async {
         do throws(APIError) {
             order = try await session.client.order(id)
@@ -262,11 +270,14 @@ struct OrderEditor: View {
         self.sellers = sellers
         self.onCreate = onCreate
         func optional(_ cents: Int) -> String { Money.input(cents > 0 ? cents : nil) }
-        let draft = order.map {
-            Draft(seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now, total: Money.input($0.totalCents),
-                  items: Money.input($0.itemsCents), shipping: optional($0.shippingCents), tax: optional($0.taxCents),
-                  discount: optional($0.discountCents), note: $0.note ?? "")
-        } ?? Draft()
+        let draft =
+            order.map {
+                Draft(
+                    seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now,
+                    total: Money.input($0.totalCents),
+                    items: Money.input($0.itemsCents), shipping: optional($0.shippingCents), tax: optional($0.taxCents),
+                    discount: optional($0.discountCents), note: $0.note ?? "")
+            } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
@@ -277,7 +288,8 @@ struct OrderEditor: View {
         if entries.contains(.invalid) { return String(localized: "Amounts look like 6 or 6.50, with no minus sign.") }
         if draft.note.count > 500 { return String(localized: "The note can be at most 500 characters.") }
         return Money.partsProblem(
-            total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0, discount: entries[3].value ?? 0
+            total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0,
+            discount: entries[3].value ?? 0
         )
     }
 
@@ -291,7 +303,9 @@ struct OrderEditor: View {
                         if !isBox {
                             NamePickerRow(title: "Seller", options: sellers, selection: $draft.seller)
                         }
-                        DatePicker(isBox ? "Box Month" : "Order Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+                        DatePicker(
+                            isBox ? "Box Month" : "Order Date", selection: $draft.date, in: ...Date.now,
+                            displayedComponents: .date)
                     }
                     Section {
                         MoneyRow(title: "Total", text: $draft.total)
@@ -325,7 +339,9 @@ struct OrderEditor: View {
                         if draft != initial { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                    .confirmationDialog(
+                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                    ) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
                     }

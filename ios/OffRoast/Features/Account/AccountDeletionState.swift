@@ -17,7 +17,9 @@ private struct AccountDeletionState: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, closing != nil { Task { await check() } }
             }
-            .fullScreenCover(isPresented: Binding(get: { closing != nil && session.isSignedIn }, set: { if !$0 { closing = nil } })) {
+            .fullScreenCover(
+                isPresented: Binding(get: { closing != nil && session.isSignedIn }, set: { if !$0 { closing = nil } })
+            ) {
                 if let closing {
                     AccountClosingView(account: closing) {
                         self.closing = nil
@@ -27,11 +29,14 @@ private struct AccountDeletionState: ViewModifier {
             }
             .alert(
                 "Account Set to Be Deleted",
-                isPresented: Binding(get: { session.deletionDate != nil }, set: { if !$0 { session.deletionDate = nil } })
+                isPresented: Binding(
+                    get: { session.deletionDate != nil }, set: { if !$0 { session.deletionDate = nil } })
             ) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Your account and its contents will be deleted on \(session.deletionDate ?? ""). You’ve been signed out everywhere. Changed your mind? Sign in before that date and choose Keep my account.")
+                Text(
+                    "Your account and its contents will be deleted on \(session.deletionDate ?? ""). You’ve been signed out everywhere. Changed your mind? Sign in before that date and choose Keep my account."
+                )
             }
     }
 
@@ -68,7 +73,9 @@ private struct AccountClosingView: View {
                 if isOver {
                     Text("It can’t be kept anymore.")
                 } else {
-                    Text("Everything in it goes on \(account.formatted(account.deletingAt ?? "", date: .long)). Until then, you can still keep it.")
+                    Text(
+                        "Everything in it goes on \(account.formatted(account.deletingAt ?? "", date: .long)). Until then, you can still keep it."
+                    )
                 }
                 if let error {
                     Text(error).foregroundStyle(Color.danger)

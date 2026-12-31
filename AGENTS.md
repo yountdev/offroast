@@ -17,10 +17,11 @@ If `AGENTS.local.md` exists in the repo root, read it too. It holds private note
     - **Add:** something new they can do ("Restore deleted bags"), a change to how something they use works ("Finished bags are now in History"), a change to their data or privacy ("Location details are removed from photos"), or a fix for a problem they probably ran into ("Tasting notes stay in order").
     - **Skip:** sign-up limits, search indexing, visual polish ("The logo is sharper"), spam hints, legal page formatting and anything behind the scenes. Label a skipped `feat` PR `no-changelog`, or CI fails.
     - **When adding:** use the same PR, with one entry per date (extend today's if there is one) and at most 3 highlights. Say what got better in one short, general line, not how it works. Run `/humanizer` on the text before committing.
-- **Verification:** run all blocking CI checks locally before pushing using Node 26 (`.nvmrc`) with dependencies installed via `npm ci` and `npm ci --prefix workers/backup`. Lefthook installs local `pre-commit` (Biome on staged files) and `commit-msg` (Conventional Commits) hooks via `npm install` (`prepare`).
+- **Verification:** run all blocking CI checks locally before pushing using Node 26 (`.nvmrc`) with dependencies installed via `npm ci` and `npm ci --prefix workers/backup`. Lefthook installs local `pre-commit` (Biome on staged web files and `swift format` on staged `ios/**/*.swift` files) and `commit-msg` (Conventional Commits) hooks via `npm install` (`prepare`).
     - `node scripts/check-commits.mjs origin/main..HEAD` — checks Conventional Commits (requires an explicit `<base>..<head>` range).
     - `npm run lint` — runs Biome lint (`.ts`, `.js`, `.mjs`, `.json`, and `.css`, including `workers/backup/`). Lint warnings fail CI.
     - `npm run format:check` — checks Biome formatting (`npm run format` to auto-format).
+    - `ios/scripts/lint.sh` — checks iOS Swift formatting and strict `swift format` lint rules against `.swift-format` (`ios/scripts/format.sh` to auto-format). Requires the Swift 6 toolchain.
     - `npm run lint:unused` — checks for unused files, exports, and dependencies (`knip --strict`).
     - `npm run check` — generates Cloudflare Worker types and runs `tsc` with the Astro and Svelte content mappers (type-checks `.astro` and `.svelte` templates).
     - `npm run build` — builds the production bundle (run without `PREVIEW_PR` set).

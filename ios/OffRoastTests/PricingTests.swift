@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("Pricing")
@@ -39,23 +40,33 @@ struct PricingTests {
     }
 
     @Test func offersRecentOrdersAndSkipsAStartedBox() throws {
-        let orders = try APIClient.decoder.decode([OrderSummary].self, from: Data("""
-        [{"id":1,"seller":"A","label":"A box","summary":"","box":true,"subscription_id":7,"ordered_on":"2026-12-02","bags":1,"open":true},
-         {"id":2,"seller":"B","label":"B order","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-08-01","bags":1,"open":false}]
-        """.utf8))
-        let subscriptions = try APIClient.decoder.decode([Subscription].self, from: Data("""
-        [{"id":7,"seller":"A","name":null,"bags_per_box":2,"price_cents":3000,"shipping_cents":0,"tax_cents":0,"active":true,"ended":false,"box_cents":3000}]
-        """.utf8))
+        let orders = try APIClient.decoder.decode(
+            [OrderSummary].self,
+            from: Data(
+                """
+                [{"id":1,"seller":"A","label":"A box","summary":"","box":true,"subscription_id":7,"ordered_on":"2026-12-02","bags":1,"open":true},
+                 {"id":2,"seller":"B","label":"B order","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-08-01","bags":1,"open":false}]
+                """.utf8))
+        let subscriptions = try APIClient.decoder.decode(
+            [Subscription].self,
+            from: Data(
+                """
+                [{"id":7,"seller":"A","name":null,"bags_per_box":2,"price_cents":3000,"shipping_cents":0,"tax_cents":0,"active":true,"ended":false,"box_cents":3000}]
+                """.utf8))
         let choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: nil, today: "2026-12-20")
         #expect(choices.orders.map(\.id) == [1])
         #expect(choices.subscriptions.isEmpty)
-        #expect(OrderChoices(orders: orders, subscriptions: [], current: 2, today: "2026-12-20").orders.map(\.id) == [1, 2])
+        #expect(
+            OrderChoices(orders: orders, subscriptions: [], current: 2, today: "2026-12-20").orders.map(\.id) == [1, 2])
     }
 
     @Test func readsCostPerHundredGrams() throws {
-        let bag = try APIClient.decoder.decode(OrderDetail.PricedBag.self, from: Data("""
-        {"id":1,"name":"K","amount_g":250,"roaster":null,"item_cents":null,"cost_cents":2000,"cost_per_100g_cents":800}
-        """.utf8))
+        let bag = try APIClient.decoder.decode(
+            OrderDetail.PricedBag.self,
+            from: Data(
+                """
+                {"id":1,"name":"K","amount_g":250,"roaster":null,"item_cents":null,"cost_cents":2000,"cost_per_100g_cents":800}
+                """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
 }

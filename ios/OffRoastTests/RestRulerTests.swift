@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("Rest ruler lines, fractions and sources")
@@ -94,33 +95,49 @@ struct RestRulerTests {
     }
 
     @Test func sourceForRoasterWithRestDays() throws {
-        let ruler = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "roaster"), roasterRestDays: 14)))
+        let ruler = try #require(
+            RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "roaster"), roasterRestDays: 14)))
         #expect(ruler.source == "From Sey’s 14-day rest")
     }
 
     @Test func sourceForRoasterWithoutRestDays() throws {
-        let ruler = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "roaster"), roasterRestDays: nil)))
+        let ruler = try #require(
+            RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "roaster"), roasterRestDays: nil)))
         #expect(ruler.source == "From Sey’s minimum rest")
     }
 
     @Test func sourceForRoasterNameEndingInS() throws {
-        let ruler = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "roaster"), roasterName: "Olympus", roasterRestDays: nil)))
+        let ruler = try #require(
+            RestRuler(
+                bag: try bag(
+                    "sealed", days: 12, rest: rest("peak", source: "roaster"), roasterName: "Olympus",
+                    roasterRestDays: nil)))
         #expect(ruler.source == "From Olympus’ minimum rest")
     }
 
     @Test func sourceForLevelWindowWithAndWithoutLevel() throws {
-        let shown = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "level"), roasterRestDays: nil, roastLevel: "medium_light")))
+        let shown = try #require(
+            RestRuler(
+                bag: try bag(
+                    "sealed", days: 12, rest: rest("peak", source: "level"), roasterRestDays: nil,
+                    roastLevel: "medium_light")))
         #expect(shown.source == "From the medium-light window")
-        let hidden = try #require(RestRuler(bag: try bag("sealed", days: 12, rest: rest("peak", source: "level"), roasterRestDays: nil, roastLevel: "medium_light"), showLevel: false))
+        let hidden = try #require(
+            RestRuler(
+                bag: try bag(
+                    "sealed", days: 12, rest: rest("peak", source: "level"), roasterRestDays: nil,
+                    roastLevel: "medium_light"), showLevel: false))
         #expect(hidden.source == "From your rest window settings")
     }
 
     @Test func sourceNotesAgtronAndDecafAdjustments() throws {
-        let ruler = try #require(RestRuler(bag: try bag(
-            "sealed", days: 12,
-            rest: rest("peak", source: "level", agtron: 72, decaf: true),
-            roasterRestDays: nil, roastLevel: "medium"
-        )))
+        let ruler = try #require(
+            RestRuler(
+                bag: try bag(
+                    "sealed", days: 12,
+                    rest: rest("peak", source: "level", agtron: 72, decaf: true),
+                    roasterRestDays: nil, roastLevel: "medium"
+                )))
         #expect(ruler.source == "From the medium window, adjusted for Agtron 72, shortened for decaf")
     }
 

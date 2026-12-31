@@ -85,8 +85,12 @@ struct RoomyLabelStyle: LabelStyle {
         if typeSize.isAccessibilitySize {
             configuration.title
         } else {
-            Label { configuration.title } icon: { configuration.icon }
-                .labelStyle(.automatic)
+            Label {
+                configuration.title
+            } icon: {
+                configuration.icon
+            }
+            .labelStyle(.automatic)
         }
     }
 }

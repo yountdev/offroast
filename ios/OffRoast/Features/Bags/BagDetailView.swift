@@ -18,7 +18,9 @@ struct BagDetailView: View {
     private var isDeleted: Bool { store.lastChange?.action == .delete && store.lastChange?.before.id == initial.id }
     private var actions: [BagAction] { BagAction.available(for: bag) }
     /// A finished bag has no next step to push, so reopening it stays in the menu.
-    private var primary: BagAction? { bag.state == .empty ? nil : actions.first.flatMap { $0.isDestructive ? nil : $0 } }
+    private var primary: BagAction? {
+        bag.state == .empty ? nil : actions.first.flatMap { $0.isDestructive ? nil : $0 }
+    }
 
     var body: some View {
         List {
@@ -85,7 +87,9 @@ struct BagDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Actions", systemImage: "ellipsis") {
-                    ForEach(actions.filter { $0 != primary }) { BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive) }
+                    ForEach(actions.filter { $0 != primary }) {
+                        BagActionButton(action: $0, bag: bag).menuItemTint(destructive: $0.isDestructive)
+                    }
                 }
             }
         }
@@ -107,7 +111,8 @@ struct BagDetailView: View {
 
     /// The bag's next step, with thawing its frozen doses beside it. The bag stays open, so Finish leads.
     @ViewBuilder private var nextSteps: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 10))
             : AnyLayout(HStackLayout(spacing: 10))
         if let primary {
@@ -144,7 +149,8 @@ struct BagDetailView: View {
     }
 
     private var header: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         return layout {
@@ -168,7 +174,8 @@ struct BagDetailView: View {
 
     /// The bag's timing, or weight, in equal columns so no one number shouts.
     @ViewBuilder private var facts: some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         layout {
@@ -222,9 +229,13 @@ struct BagDetailView: View {
 
     /// The facts, grouped by what they're about: where it's from, what the coffee is, and this bag of it.
     @ViewBuilder private var details: some View {
-        let level = store.stats?.settings.showRoastLevel ?? true ? bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title) : nil
+        let level =
+            store.stats?.settings.showRoastLevel ?? true
+            ? bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title) : nil
         let agtron = store.stats?.settings.agtronEnabled == true ? bag.agtron.map { $0.formatted() } : nil
-        let caffeine = bag.caffeine == .regular ? nil : [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", ")
+        let caffeine =
+            bag.caffeine == .regular
+            ? nil : [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", ")
 
         if [bag.origin?.name, bag.region, bag.producer, bag.farm].contains(where: { $0?.isEmpty == false }) {
             Section(titled: "Origin") {
@@ -319,7 +330,10 @@ struct FlowLayout: Layout {
 
     private func arrange(width: CGFloat, subviews: Subviews) -> (points: [CGPoint], width: CGFloat, height: CGFloat) {
         var points: [CGPoint] = []
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxX: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
             if x > 0, x + size.width > width {

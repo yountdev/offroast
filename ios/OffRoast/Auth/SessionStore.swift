@@ -78,7 +78,8 @@ final class SessionStore {
     func verify(request: String, code: String) async throws(APIError) {
         nonisolated struct Body: Encodable { let request, code, device, timeZone: String }
         nonisolated struct Response: Decodable { let token: String }
-        let body = Body(request: request, code: code, device: UIDevice.current.name, timeZone: TimeZone.current.identifier)
+        let body = Body(
+            request: request, code: code, device: UIDevice.current.name, timeZone: TimeZone.current.identifier)
         let response = try await client.send(.post, "auth/email/verify", body: body, as: Response.self)
         signIn(token: response.token)
     }

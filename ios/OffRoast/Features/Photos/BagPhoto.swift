@@ -14,11 +14,11 @@ struct BagPhoto: View {
 
     var body: some View {
         filled
-        .animation(.easeOut(duration: 0.2), value: image)
-        .accessibilityElement()
-        .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
-        .accessibilityAddTraits(.isImage)
-        .task(id: bag.imageKey) { await load() }
+            .animation(.easeOut(duration: 0.2), value: image)
+            .accessibilityElement()
+            .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
+            .accessibilityAddTraits(.isImage)
+            .task(id: bag.imageKey) { await load() }
     }
 
     private var filled: some View {

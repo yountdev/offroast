@@ -208,8 +208,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  swift-lint:
+    runs-on: ubuntu-latest
+    container: swift:6.3-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check Swift formatting and lint
+        run: ios/scripts/lint.sh
+
   check:
-    needs: [verify, test, e2e, coverage]
+    needs: [verify, swift-lint, test, e2e, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -217,11 +226,12 @@ jobs:
       - name: Verify all required jobs succeeded
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
+          SWIFT_LINT_RESULT: ${{ needs.swift-lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
         run: |
-          if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ]; then
-            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
+          if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$SWIFT_LINT_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ]; then
+            echo "CI failed: verify=$VERIFY_RESULT, swift-lint=$SWIFT_LINT_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
             exit 1
           fi

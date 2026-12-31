@@ -7,7 +7,8 @@ final class BagActionsUITests: XCTestCase {
 
     @MainActor override func setUp() async throws {
         continueAfterFailure = false
-        let token = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
+        let token = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
@@ -30,7 +31,9 @@ final class BagActionsUITests: XCTestCase {
 
         app.buttons["Undo"].tap()
         app.showFilter("Sealed")
-        XCTAssertTrue(app.staticTexts.matching(identifier: "bag-title").matching(NSPredicate(format: "label == %@", title)).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(identifier: "bag-title").matching(NSPredicate(format: "label == %@", title))
+                .firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor

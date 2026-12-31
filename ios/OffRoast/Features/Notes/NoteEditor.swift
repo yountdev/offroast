@@ -72,7 +72,9 @@ struct NoteEditor: View {
                             if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                         }
                         .tint(.primary)
-                        .confirmationDialog("Discard this note?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                        .confirmationDialog(
+                            "Discard this note?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                        ) {
                             Button("Discard Changes", role: .destructive) { dismiss() }
                             Button("Keep Editing", role: .cancel) {}
                         }

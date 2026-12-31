@@ -35,11 +35,17 @@ nonisolated struct AccountDetails: Decodable, Sendable {
     }
 
     /// A server timestamp written out in the account's time zone, as the website does.
-    func formatted(_ timestamp: String, date: Date.FormatStyle.DateStyle = .abbreviated, time: Date.FormatStyle.TimeStyle = .omitted) -> String {
+    func formatted(
+        _ timestamp: String, date: Date.FormatStyle.DateStyle = .abbreviated,
+        time: Date.FormatStyle.TimeStyle = .omitted
+    ) -> String {
         Self.formatted(timestamp, timeZone: timeZone, date: date, time: time)
     }
 
-    static func formatted(_ timestamp: String, timeZone: String, date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle = .omitted) -> String {
+    static func formatted(
+        _ timestamp: String, timeZone: String, date: Date.FormatStyle.DateStyle,
+        time: Date.FormatStyle.TimeStyle = .omitted
+    ) -> String {
         guard let value = parse(timestamp) else { return timestamp }
         var style = Date.FormatStyle(date: date, time: time)
         style.timeZone = TimeZone(identifier: timeZone) ?? .current

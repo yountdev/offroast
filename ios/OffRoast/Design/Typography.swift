@@ -67,7 +67,10 @@ enum Typeface: String, CaseIterable, Identifiable {
         let appearance = UITabBarAppearance()
         if self == .brand {
             let font = Self.fixedFont(10, weight: .medium)
-            for items in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            for items in [
+                appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
+                appearance.compactInlineLayoutAppearance,
+            ] {
                 items.normal.titleTextAttributes = [.font: font]
                 items.selected.titleTextAttributes = [.font: font]
             }
@@ -97,14 +100,20 @@ enum Typeface: String, CaseIterable, Identifiable {
 
     /// For tab, segment and bar button labels, which iOS keeps one size whatever the text size.
     private static func fixedFont(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {
-        let descriptor = UIFontDescriptor(fontAttributes: [.family: "Schibsted Grotesk", .traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .family: "Schibsted Grotesk", .traits: [UIFontDescriptor.TraitKey.weight: weight],
+        ])
         return UIFont(descriptor: descriptor, size: size)
     }
 
     private static func uiFont(_ style: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
-        let base = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
+        let base = UIFontDescriptor.preferredFontDescriptor(
+            withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
         let size = (base * (style == .largeTitle ? 0.926 : 0.97)).rounded(.toNearestOrEven)
-        let descriptor = UIFontDescriptor(fontAttributes: [.family: "Schibsted Grotesk", .traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .family: "Schibsted Grotesk", .traits: [UIFontDescriptor.TraitKey.weight: weight],
+        ])
         return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
     }
 }

@@ -8,7 +8,8 @@ final class EditBagUITests: XCTestCase {
 
     @MainActor override func setUp() async throws {
         continueAfterFailure = false
-        let token = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
+        let token = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
@@ -83,7 +84,9 @@ final class EditBagUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
 
-        let updatedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Roaster", "Zz Test Roaster")).firstMatch
+        let updatedRow = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Roaster", "Zz Test Roaster")
+        ).firstMatch
         XCTAssertTrue(updatedRow.waitForExistence(timeout: 5))
         attach("roaster added")
 

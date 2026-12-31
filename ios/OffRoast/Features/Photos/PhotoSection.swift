@@ -28,43 +28,62 @@ struct PhotoButton: View {
             .buttonStyle(.borderless)
             .disabled(isWorking)
             .accessibilityIdentifier("photo-menu")
-            .fullScreenCover(isPresented: $isViewing, onDismiss: {
-                pending?()
-                pending = nil
-            }) {
+            .fullScreenCover(
+                isPresented: $isViewing,
+                onDismiss: {
+                    pending?()
+                    pending = nil
+                }
+            ) {
                 PhotoViewer(bag: bag) { actions }
                     .navigationTransition(.zoom(sourceID: bag.id, in: zoom))
             }
-            .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
+            .photosPicker(
+                isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible
+            )
             .fullScreenCover(isPresented: $isShowingCamera) {
                 CameraPicker { data in upload(data) }
                     .ignoresSafeArea()
             }
             .sheet(isPresented: $isShowingProductPhotos) {
                 ProductPhotosView(bag: bag) { url in
-                    await run { () async throws(APIError) in try await store.setPhoto(from: url, for: bag.id, using: session.client) }
+                    await run { () async throws(APIError) in
+                        try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                    }
                 }
             }
             .confirmationDialog("Remove this photo?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
                 Button("Remove Photo", role: .destructive) {
-                    Task { await run { () async throws(APIError) in try await store.removePhoto(for: bag.id, using: session.client) } }
+                    Task {
+                        await run { () async throws(APIError) in
+                            try await store.removePhoto(for: bag.id, using: session.client)
+                        }
+                    }
                 }
             }
-        .onChange(of: pickedItem) { _, item in
-            guard let item else { return }
-            pickedItem = nil
-            upload(item)
-        }
+            .onChange(of: pickedItem) { _, item in
+                guard let item else { return }
+                pickedItem = nil
+                upload(item)
+            }
     }
 
     @ViewBuilder private var control: some View {
         if hasPhoto {
-            Button { isViewing = true } label: { thumbnail }
-                .matchedTransitionSource(id: bag.id, in: zoom)
-                .accessibilityLabel("View Photo")
+            Button {
+                isViewing = true
+            } label: {
+                thumbnail
+            }
+            .matchedTransitionSource(id: bag.id, in: zoom)
+            .accessibilityLabel("View Photo")
         } else {
-            Menu { actions } label: { thumbnail }
-                .accessibilityLabel("Add Photo")
+            Menu {
+                actions
+            } label: {
+                thumbnail
+            }
+            .accessibilityLabel("Add Photo")
         }
     }
 
@@ -99,8 +118,10 @@ struct PhotoButton: View {
             }
             if hasPhoto {
                 Divider()
-                Button("Remove Photo", systemImage: "trash", role: .destructive) { choose { isConfirmingRemoval = true } }
-                    .menuItemTint(destructive: true)
+                Button("Remove Photo", systemImage: "trash", role: .destructive) {
+                    choose { isConfirmingRemoval = true }
+                }
+                .menuItemTint(destructive: true)
             }
         }
         .menuItemTint()
@@ -135,10 +156,15 @@ struct PhotoButton: View {
             do throws(PhotoPreparer.Failure) {
                 jpeg = try await PhotoPreparer.jpeg(from: data)
             } catch {
-                show(error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read."))
+                show(
+                    error == .tooLarge
+                        ? String(localized: "That photo is too large.")
+                        : String(localized: "That photo couldn't be read."))
                 return
             }
-            await perform { () async throws(APIError) in try await store.setPhoto(jpeg, for: bag.id, using: session.client) }
+            await perform { () async throws(APIError) in
+                try await store.setPhoto(jpeg, for: bag.id, using: session.client)
+            }
         }
     }
 

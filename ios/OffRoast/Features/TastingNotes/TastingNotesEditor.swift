@@ -27,7 +27,8 @@ struct TastingNotesEditor: View {
     /// Saved notes that match what's typed and aren't on the bag yet.
     private var suggestions: [Tag] {
         let taken = Set(names.map { $0.lowercased() })
-        return saved
+        return
+            saved
             .filter { !taken.contains($0.name.lowercased()) }
             .filter { trimmed.isEmpty || $0.name.localizedStandardContains(trimmed) }
             .prefix(trimmed.isEmpty ? 8 : 20)
@@ -63,8 +64,10 @@ struct TastingNotesEditor: View {
                             .focused($isAdding)
                             .onSubmit { add(trimmed) }
                             .accessibilityIdentifier("new-note")
-                        if !trimmed.isEmpty, !names.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }),
-                           !suggestions.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                        if !trimmed.isEmpty,
+                            !names.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }),
+                            !suggestions.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame })
+                        {
                             Button("Add “\(trimmed)”", systemImage: "plus") { add(trimmed) }
                         }
                     } footer: {
@@ -103,7 +106,9 @@ struct TastingNotesEditor: View {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                    .confirmationDialog(
+                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                    ) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
                     }

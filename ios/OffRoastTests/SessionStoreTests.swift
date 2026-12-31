@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 // SessionStore reads and writes the real Keychain in its initializer, signIn and sign-out,
@@ -29,7 +30,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func readsAStoredToken() {
-        let box = Box(); box.token = "abc"
+        let box = Box()
+        box.token = "abc"
         let session = store(box)
         #expect(session.isSignedIn)
         #expect(session.token == "abc")
@@ -44,7 +46,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func unauthorizedErrorSignsOut() {
-        let box = Box(); box.token = "abc"
+        let box = Box()
+        box.token = "abc"
         let session = store(box)
         session.handle(.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again"))
         #expect(!session.isSignedIn)
@@ -65,7 +68,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func otherErrorsKeepTheSession() {
-        let box = Box(); box.token = "abc"
+        let box = Box()
+        box.token = "abc"
         let session = store(box)
         session.handle(.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops"))
         session.handle(.transport("offline"))
