@@ -86,17 +86,21 @@ struct RootView: View {
             case .background:
                 wasInBackground = true
                 if session.isSignedIn { Task { await BackgroundRefresh.schedule() } }
-            case .active where wasInBackground:
-                wasInBackground = false
-                sync()
-                Task { await session.followDeviceTimeZone() }
+            case .active:
+                session.reloadTokenIfNeeded()
+                if wasInBackground {
+                    wasInBackground = false
+                    sync()
+                    Task { await session.followDeviceTimeZone() }
+                }
             default:
                 break
             }
         }
         // Also at launch: a restored phone brings the cache but not the sign-in.
-        .onChange(of: session.isSignedIn, initial: true) { _, signedIn in
-            if !signedIn {
+        // Skip wiping caches if reading the Keychain failed transiently (e.g., locked-device wake).
+        .onChange(of: !session.isSignedIn && !session.hasUnreadableSession, initial: true) { _, shouldClearCaches in
+            if shouldClearCaches {
                 bags.clear()
                 URLCache.shared.removeAllCachedResponses()
                 ExportFile.removeAll()

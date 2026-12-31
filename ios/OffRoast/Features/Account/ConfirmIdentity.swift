@@ -120,7 +120,7 @@ private struct ConfirmIdentityView: View {
     }
 
     private func send(isResend: Bool) {
-        perform { () async throws(APIError) in
+        perform {
             request = try await session.requestCode(for: email)
             code = ""
             status = isResend ? "Sent a new code." : nil
@@ -129,18 +129,18 @@ private struct ConfirmIdentityView: View {
     }
 
     private func verify(_ request: String) {
-        perform { () async throws(APIError) in
+        perform {
             try await session.confirmIdentity(request: request, code: code)
             confirmed()
         }
     }
 
-    private func perform(_ work: @escaping () async throws(APIError) -> Void) {
+    private func perform(_ work: @escaping () async throws -> Void) {
         isWorking = true
         error = nil
         Task {
             defer { isWorking = false }
-            do throws(APIError) {
+            do {
                 try await work()
             } catch {
                 // A wrong code answers 401 too, so this never signs out.
