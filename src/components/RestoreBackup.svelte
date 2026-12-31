@@ -3,6 +3,7 @@
   import { NETWORK_ERROR } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
+  import { restoreFocus } from "../lib/focus";
   import { plural } from "../lib/ui";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import { inspectBackupText, MAX_BACKUP_BYTES } from "../shared/backup-preview";
@@ -105,6 +106,7 @@
     if (file.size > MAX_BACKUP_BYTES) {
       error = "This backup file is too large (maximum 5 MB).";
       input.value = "";
+      if (open) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -114,6 +116,7 @@
     } catch {
       error = "Couldn't read the selected file.";
       input.value = "";
+      if (open) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -121,6 +124,7 @@
     if (!result.ok) {
       error = result.error;
       input.value = "";
+      if (open) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -192,13 +196,13 @@
     } else {
       review = null;
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
+      if (open) await restoreFocus(() => chooseButton, () => toggleBtn);
     }
   }
 
   async function leaveReview() {
     resetSelection();
-    await tick();
-    chooseButton?.focus();
+    await restoreFocus(() => chooseButton, () => toggleBtn);
   }
 
   function finish(summary: RestoreSummary) {
@@ -254,7 +258,8 @@
       bind:this={fileInput}
       type="file"
       accept=".json,application/json"
-      class="sr-only"
+      hidden
+      disabled={busy}
       aria-label="Backup JSON file"
       onchange={handleFileChange}
     />
@@ -266,7 +271,7 @@
           <span>{doneMessage}</span>
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          <button class="btn btn-quiet btn-small" type="button" onclick={() => fileInput?.click()}>Restore another</button>
+          <button class="btn btn-quiet btn-small" type="button" disabled={busy} onclick={() => fileInput?.click()}>Restore another</button>
           <a bind:this={viewLink} class="btn btn-small" href="/">View your bags</a>
         </div>
       </div>
