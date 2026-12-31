@@ -70,7 +70,7 @@ describe("coverage-summary script", () => {
       expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     }
     expect(ci).toContain("permissions:\n  contents: read");
-    expect(ci).toContain("needs: [verify, test, e2e]");
+    expect(ci).toContain("needs: [changes, verify, test, e2e]");
     const { jobs } = parse(ci);
     expect(jobs.coverage).toBeUndefined();
     const checkSteps: Array<{ run?: string }> = jobs.check.steps;

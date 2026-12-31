@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -13,12 +13,17 @@ interface WorkflowStep {
   id?: string;
   if?: string;
   uses?: string;
-  with?: Record<string, string>;
+  with?: Record<string, string | number>;
+  env?: Record<string, string>;
   run?: string;
 }
 
 const ci = parse(await readFile(".github/workflows/ci.yml", "utf8"));
+const audit = parse(await readFile(".github/workflows/audit.yml", "utf8"));
+const changesSteps: WorkflowStep[] = ci.jobs.changes.steps;
+const verifySteps: WorkflowStep[] = ci.jobs.verify.steps;
 const e2eSteps: WorkflowStep[] = ci.jobs.e2e.steps;
+const checkStep: WorkflowStep = ci.jobs.check.steps[0];
 
 function getInstallDepsStep(): WorkflowStep {
   const step = e2eSteps.find((s) => s.name === "Install Chromium system dependencies");
@@ -130,5 +135,188 @@ describe("ci workflow e2e job", () => {
   ])("runs playwright install-deps on %s", async (_label, options) => {
     const { npxCalls } = await runInstallDepsStep(options);
     expect(npxCalls).toBe("playwright install-deps chromium");
+  });
+});
+
+function getDetectChangesStep(): WorkflowStep {
+  const step = changesSteps.find((s) => s.id === "detect");
+  if (!step?.run) throw new Error("Could not find detect step in ci.yml changes job");
+  return step;
+}
+
+async function runDetectChangesStep(options: {
+  files?: string[];
+  rename?: { from: string; to: string };
+  eventName?: string;
+  baseOverride?: string;
+  emptyDiff?: boolean;
+}) {
+  const dir = await mkdtemp(join(tmpdir(), "ci-changes-"));
+  try {
+    const gitEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    };
+    const git = (...args: string[]) => run("git", args, { cwd: dir, env: gitEnv });
+
+    await git("init", "-b", "main");
+    await writeFile(join(dir, "README.md"), "# offroast\n");
+    if (options.rename) {
+      await mkdir(dirname(join(dir, options.rename.from)), { recursive: true });
+      await writeFile(join(dir, options.rename.from), "export const x = 1;\n");
+    }
+    await git("add", ".");
+    await git("commit", "-m", "chore: initial");
+    const baseSha = (await git("rev-parse", "HEAD")).stdout.trim();
+
+    if (options.rename) {
+      await mkdir(dirname(join(dir, options.rename.to)), { recursive: true });
+      await git("mv", options.rename.from, options.rename.to);
+      await git("commit", "-m", "docs: move file");
+    } else if (!options.emptyDiff && options.files?.length) {
+      for (const file of options.files) {
+        const fullPath = join(dir, file);
+        await mkdir(dirname(fullPath), { recursive: true });
+        await writeFile(fullPath, `updated ${file}\n`);
+      }
+      await git("add", ".");
+      await git("commit", "-m", "chore: change files");
+    }
+    const headSha = (await git("rev-parse", "HEAD")).stdout.trim();
+
+    const outputFile = join(dir, "github-output.txt");
+    await writeFile(outputFile, "");
+
+    const step = getDetectChangesStep();
+    await run("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run ?? ""], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: outputFile,
+        EVENT_NAME: options.eventName ?? "pull_request",
+        BASE: options.baseOverride !== undefined ? options.baseOverride : baseSha,
+        HEAD: headSha,
+      },
+    });
+
+    const output = (await readFile(outputFile, "utf8")).trim();
+    const match = /^web=(true|false)$/m.exec(output);
+    return match?.[1];
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe("ci workflow changes and check gating", () => {
+  it("keeps ci.yml unfiltered at workflow level and gates web jobs on changes", () => {
+    expect(ci.on.pull_request).toBeNull();
+    expect(ci.on.push).toBeUndefined();
+    expect(ci.on.workflow_call).toBeNull();
+
+    const checkoutStep = changesSteps.find((s) => s.uses?.startsWith("actions/checkout@"));
+    expect(checkoutStep?.with?.["fetch-depth"]).toBe(0);
+    expect(ci.jobs.changes.outputs?.web).toBe("$" + "{{ steps.detect.outputs.web }}");
+
+    const commitCheckInChanges = changesSteps.find((s) => s.run?.includes("scripts/check-commits.mjs"));
+    expect(commitCheckInChanges).toBeDefined();
+    expect(verifySteps.some((s) => s.run?.includes("scripts/check-commits.mjs"))).toBe(false);
+
+    for (const jobName of ["verify", "test", "e2e"] as const) {
+      const job = ci.jobs[jobName];
+      expect(job.needs, `${jobName}.needs`).toContain("changes");
+      expect(job.if, `${jobName}.if`).toBe("needs.changes.outputs.web == 'true'");
+    }
+    expect(ci.jobs.coverage).toBeUndefined();
+
+    expect(ci.jobs.check).toBeDefined();
+    expect(ci.jobs.check.if).toBe("always()");
+    expect(ci.jobs.check.needs).toEqual(["changes", "verify", "test", "e2e"]);
+  });
+
+  it.each([
+    ["iOS-only diff", { files: ["ios/OffRoast/App.swift", "ios/OffRoastTests/BagTests.swift"] }],
+    ["docs-only diff", { files: ["docs/architecture.md", "docs/nested/diagram.txt"] }],
+    ["root markdown diff", { files: ["README.md", "AGENTS.md", "DESIGN.md"] }],
+    ["combined iOS, docs, and root markdown diff", { files: ["ios/OffRoast/App.swift", "docs/guide.md", "README.md"] }],
+  ])("outputs web=false for %s", async (_label, options) => {
+    await expect(runDetectChangesStep(options)).resolves.toBe("false");
+  });
+
+  it.each([
+    ["mixed iOS and web diff", { files: ["ios/OffRoast/App.swift", "src/pages/index.astro"] }],
+    ["nested markdown outside docs/", { files: ["src/content/help.md"] }],
+    ["workflow file diff", { files: [".github/workflows/ci.yml"] }],
+    ["backup worker diff", { files: ["workers/backup/src/index.ts"] }],
+    ["renamed web file moved into docs/", { rename: { from: "src/helper.ts", to: "docs/helper.md" } }],
+    ["workflow_call on iOS-only diff", { files: ["ios/OffRoast/App.swift"], eventName: "workflow_call" }],
+    ["missing base SHA", { files: ["ios/OffRoast/App.swift"], baseOverride: "" }],
+    [
+      "all-zeros base SHA",
+      { files: ["ios/OffRoast/App.swift"], baseOverride: "0000000000000000000000000000000000000000" },
+    ],
+    [
+      "unreachable base SHA",
+      { files: ["ios/OffRoast/App.swift"], baseOverride: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" },
+    ],
+    ["empty diff", { emptyDiff: true }],
+  ])("outputs web=true for %s", async (_label, options) => {
+    await expect(runDetectChangesStep(options)).resolves.toBe("true");
+  });
+
+  it("enforces changes success and accepts skipped web jobs only when web=false", async () => {
+    const runCheck = (env: Record<string, string>) =>
+      run("bash", ["-e", "-c", checkStep.run ?? ""], {
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          ...env,
+        },
+      });
+
+    const skippedWeb = {
+      CHANGES_RESULT: "success",
+      WEB_CHANGED: "false",
+      VERIFY_RESULT: "skipped",
+      TEST_RESULT: "skipped",
+      E2E_RESULT: "skipped",
+    };
+    await expect(runCheck(skippedWeb)).resolves.toBeDefined();
+
+    const succeededWeb = {
+      CHANGES_RESULT: "success",
+      WEB_CHANGED: "true",
+      VERIFY_RESULT: "success",
+      TEST_RESULT: "success",
+      E2E_RESULT: "success",
+    };
+    await expect(runCheck(succeededWeb)).resolves.toBeDefined();
+
+    for (const key of ["VERIFY_RESULT", "TEST_RESULT", "E2E_RESULT"] as const) {
+      await expect(runCheck({ ...succeededWeb, [key]: "skipped" })).rejects.toThrow();
+      await expect(runCheck({ ...succeededWeb, WEB_CHANGED: "", [key]: "skipped" })).rejects.toThrow();
+      await expect(runCheck({ ...skippedWeb, [key]: "failure" })).rejects.toThrow();
+      await expect(runCheck({ ...skippedWeb, [key]: "cancelled" })).rejects.toThrow();
+    }
+
+    for (const status of ["failure", "skipped", "cancelled"] as const) {
+      await expect(runCheck({ ...skippedWeb, CHANGES_RESULT: status })).rejects.toThrow();
+    }
+  });
+});
+
+describe("audit workflow path filtering", () => {
+  it("filters pull_request triggers to dependency manifests, lockfiles, and audit.yml", () => {
+    expect(audit.on.pull_request?.paths).toEqual([
+      "package.json",
+      "package-lock.json",
+      "workers/backup/package.json",
+      "workers/backup/package-lock.json",
+      ".github/workflows/audit.yml",
+    ]);
+    expect(Array.isArray(audit.on.schedule)).toBe(true);
+    expect(audit.on.schedule.length).toBeGreaterThan(0);
+    expect("workflow_dispatch" in audit.on).toBe(true);
   });
 });

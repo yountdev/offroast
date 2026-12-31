@@ -36,10 +36,11 @@ it("requires verification, every Vitest project, e2e and coverage before the che
     expect(entry.shard_total).toBeUndefined();
   }
   expect(jobs.coverage).toBeUndefined();
-  expect(jobs.check.needs).toEqual(["verify", "test", "e2e"]);
+  expect(jobs.check.needs).toEqual(["changes", "verify", "test", "e2e"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
-  const env: Record<string, string> = {};
+  expect(gate.env.WEB_CHANGED).toBe("$" + "{{ needs.changes.outputs.web }}");
+  const env: Record<string, string> = { WEB_CHANGED: "true" };
   for (const job of jobs.check.needs) {
     const key = job.toUpperCase() + "_RESULT";
     expect(gate.env[key]).toBe("${{ needs." + job + ".result }}");
@@ -47,7 +48,8 @@ it("requires verification, every Vitest project, e2e and coverage before the che
   }
   const check = (values: Record<string, string>) => run("bash", ["-e", "-c", gate.run], { env: values });
   await expect(check(env)).resolves.toBeDefined();
-  for (const key of Object.keys(env)) {
+  for (const job of jobs.check.needs) {
+    const key = job.toUpperCase() + "_RESULT";
     for (const status of ["failure", "skipped", "cancelled"]) {
       await expect(check({ ...env, [key]: status })).rejects.toThrow();
     }
@@ -73,18 +75,23 @@ it("requires verification, every Vitest project, e2e and coverage before the che
   expect(cacheStep?.with?.key).toContain("package-lock.json");
 
   const installStep = checkSteps.find((step) => step.run === "npm ci");
-  expect(installStep?.if).toBe("steps.node-modules-cache.outputs.cache-hit != 'true'");
+  expect(installStep?.if).toBe(
+    "needs.changes.outputs.web == 'true' && steps.node-modules-cache.outputs.cache-hit != 'true'",
+  );
 
   const downloadStep = checkSteps.find((step) => step.uses?.startsWith("actions/download-artifact@"));
+  expect(downloadStep?.if).toBe("needs.changes.outputs.web == 'true'");
   expect(downloadStep?.with?.pattern).toBe("coverage-blob-*");
   expect(downloadStep?.with?.path).toBe(".vitest-reports");
   expect(downloadStep?.with?.["merge-multiple"]).toBe(true);
 
   const mergeStep = checkSteps.find((step) => step.run === "npx vitest run --merge-reports=.vitest-reports --coverage");
-  expect(mergeStep).toBeDefined();
+  expect(mergeStep?.if).toBe("needs.changes.outputs.web == 'true'");
 
   const summaryStep = checkSteps.find((step) => step.run === "node scripts/coverage-summary.mjs");
-  expect(summaryStep?.if).toBe("always() && hashFiles('coverage/coverage-summary.json') != ''");
+  expect(summaryStep?.if).toBe(
+    "always() && needs.changes.outputs.web == 'true' && hashFiles('coverage/coverage-summary.json') != ''",
+  );
 });
 
 it("audits every npm directory tracked by Dependabot", async () => {
