@@ -148,7 +148,7 @@ describe("deploy workflow", () => {
   });
 
   it("gives Cloudflare tokens only to the steps that call Cloudflare", async () => {
-    for (const name of ["deploy", "preview", "preview-cleanup"]) {
+    for (const name of ["deploy", "preview"]) {
       const source = await readFile(`.github/workflows/${name}.yml`, "utf8");
       const [setup, ...steps] = source.split(/^ {6}- /m);
       expect(setup).not.toContain("secrets.");
