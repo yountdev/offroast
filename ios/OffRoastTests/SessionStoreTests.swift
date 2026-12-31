@@ -13,6 +13,7 @@ struct SessionStoreTests {
         #expect(!APIError.server(status: 500, code: "internal", message: "Oops.").isUnauthorized)
         #expect(!APIError.transport("offline").isUnauthorized)
         #expect(!APIError.decoding("bad json").isUnauthorized)
+        #expect(!APIError.cancelled.isUnauthorized)
     }
 
     @Test func keychainErrorProvidesLocalizedDescriptions() {
@@ -112,6 +113,7 @@ struct SessionStoreStateTests {
         let session = store(box)
         session.handle(.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops"))
         session.handle(.transport("offline"))
+        session.handle(.cancelled)
         #expect(session.isSignedIn)
         #expect(box.token == "abc")
     }

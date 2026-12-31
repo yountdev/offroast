@@ -153,6 +153,7 @@ struct ExportDataView: View {
             email = try await session.client.accountDetails().email
             hasOrders = try await session.client.hasOrders()
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

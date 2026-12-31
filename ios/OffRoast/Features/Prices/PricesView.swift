@@ -176,6 +176,7 @@ struct PricesView: View {
             }
             error = nil
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

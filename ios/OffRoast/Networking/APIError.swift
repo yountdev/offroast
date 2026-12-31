@@ -5,12 +5,14 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
     case server(status: Int, code: String, message: String)
     case transport(String)
     case decoding(String)
+    case cancelled
 
     var errorDescription: String? {
         switch self {
         case .server(_, _, let message): message
         case .transport(let message): message
         case .decoding: String(localized: "The server sent something this version of the app can't read.")
+        case .cancelled: nil
         }
     }
 
@@ -25,6 +27,11 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
     /// The request never reached the server, so cached data is still the best there is.
     var isOffline: Bool {
         if case .transport = self { true } else { false }
+    }
+
+    /// The request was cancelled, usually because the view went away or a newer load replaced it.
+    var isCancelled: Bool {
+        if case .cancelled = self { true } else { false }
     }
 }
 

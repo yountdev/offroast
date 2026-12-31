@@ -137,6 +137,7 @@ struct SpendSections: View {
         do throws(APIError) {
             report = try await session.client.spend(year: year)
         } catch {
+            if error.isCancelled { return }
             // An older server has no `/spend`; offline, what's already shown stays.
             if report == nil { isUnavailable = true }
             session.handle(error)

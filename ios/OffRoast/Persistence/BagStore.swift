@@ -49,6 +49,7 @@ final class BagStore {
             save(fresh)
         } catch {
             guard generation == self.generation else { return }
+            if error.isCancelled { throw error }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
@@ -89,6 +90,7 @@ final class BagStore {
             changes = try await client.changes(since: cursor)
         } catch {
             guard generation == self.generation else { return }
+            if error.isCancelled { throw error }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline

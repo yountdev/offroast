@@ -152,4 +152,79 @@ struct BagStoreTests {
         store.settingsChanged(AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
     }
+
+    @Test func cancelledRefreshLeavesStateUnchanged() async {
+        let (store, _, _) = makeStore()
+        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: StubProtocol.session { _ in
+            throw URLError(.cancelled)
+        })
+
+        do throws(APIError) {
+            try await store.refresh(using: client)
+            Issue.record("Expected refresh to throw .cancelled.")
+        } catch {
+            #expect(error == .cancelled)
+        }
+        #expect(store.isOffline == false)
+        #expect(store.lastError == nil)
+        #expect(store.hasLoaded == false)
+    }
+
+    @Test func cancelledTaskRefreshKeepsCachedBagsAndOnlineState() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 1, name: "Cached"))
+        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: StubProtocol.session { _ in
+            (200, [:], Data("[]".utf8))
+        })
+
+        let caught = await Task { () async -> APIError? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do throws(APIError) {
+                try await store.refresh(using: client)
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+
+        #expect(caught == .cancelled)
+        #expect(store.isOffline == false)
+        #expect(store.lastError == nil)
+        #expect(store.hasLoaded == true)
+        #expect(store.bags.map(\.name) == ["Cached"])
+    }
+
+    @Test func offlineRefreshSetsOfflineAndLastError() async {
+        let (store, _, _) = makeStore()
+        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: StubProtocol.session { _ in
+            throw URLError(.notConnectedToInternet)
+        })
+
+        do throws(APIError) {
+            try await store.refresh(using: client)
+            Issue.record("Expected refresh to throw .transport.")
+        } catch {
+            #expect(error.isOffline)
+        }
+        #expect(store.isOffline == true)
+        #expect(store.lastError?.isOffline == true)
+        #expect(store.hasLoaded == true)
+    }
+
+    @Test func cancelledSyncLeavesStateUnchanged() async {
+        let (store, _, _) = makeStore()
+        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: StubProtocol.session { _ in
+            throw URLError(.cancelled)
+        })
+
+        do throws(APIError) {
+            try await store.sync(using: client)
+            Issue.record("Expected sync to throw .cancelled.")
+        } catch {
+            #expect(error == .cancelled)
+        }
+        #expect(store.isOffline == false)
+        #expect(store.lastError == nil)
+        #expect(store.hasLoaded == false)
+    }
 }
