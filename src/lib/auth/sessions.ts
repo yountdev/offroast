@@ -1,6 +1,9 @@
 import type { AstroCookies } from "astro";
+import { errorFields, log } from "../log";
 import { randomToken, sha256 } from "./crypto";
 import { DAY, iso } from "./time";
+
+type Defer = (work: Promise<unknown>) => void;
 
 export const SESSION_COOKIE = "__Host-coffee_session";
 const SESSION_TTL = 30 * DAY;
@@ -56,7 +59,7 @@ async function insertSession(
 }
 
 /** Looks up a live session by its raw id, sliding its expiry forward once a day. */
-async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number) {
+async function lookupSession(db: D1Database, id: string, kind: SessionKind, now: number, defer?: Defer) {
   const idHash = await sha256(id);
   const row = await db
     .prepare(
@@ -69,7 +72,24 @@ async function lookupSession(db: D1Database, id: string, kind: SessionKind, now:
   let refreshed = false;
   if (Date.parse(row.expires_at) - now < ttl(kind) - REFRESH_AFTER) {
     expiresAt = iso(now + ttl(kind));
-    await db.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(expiresAt, idHash).run();
+    const persist = () =>
+      db
+        .prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ? AND expires_at < ?")
+        .bind(expiresAt, idHash, expiresAt)
+        .run();
+    if (defer) {
+      defer(
+        (async () => {
+          try {
+            await persist();
+          } catch (err) {
+            log.warn("auth.session_refresh_failed", { kind, ...errorFields(err) });
+          }
+        })(),
+      );
+    } else {
+      await persist();
+    }
     refreshed = true;
   }
   return {
@@ -107,10 +127,11 @@ export async function readSession(
   cookies: AstroCookies,
   keepCookie = false,
   now = Date.now(),
+  defer?: Defer,
 ): Promise<Session | null> {
   const id = cookies.get(SESSION_COOKIE)?.value;
   if (!id) return null;
-  const found = await lookupSession(db, id, "cookie", now);
+  const found = await lookupSession(db, id, "cookie", now, defer);
   if (!found) {
     if (!keepCookie) clearSessionCookie(cookies);
     return null;
@@ -136,10 +157,15 @@ export function bearerToken(request: Request): string | null {
   return match ? match[1] : null;
 }
 
-export async function readBearerSession(db: D1Database, request: Request, now = Date.now()): Promise<Session | null> {
+export async function readBearerSession(
+  db: D1Database,
+  request: Request,
+  now = Date.now(),
+  defer?: Defer,
+): Promise<Session | null> {
   const token = bearerToken(request);
   if (!token) return null;
-  return (await lookupSession(db, token, "bearer", now))?.session ?? null;
+  return (await lookupSession(db, token, "bearer", now, defer))?.session ?? null;
 }
 
 export async function endSessionByHash(db: D1Database, idHash: string) {

@@ -14,7 +14,7 @@ const { getActionContext, prepare } = vi.hoisted(() => ({
 }));
 vi.mock("astro:actions", () => ({ getActionContext }));
 vi.mock("astro:middleware", () => import("astro/middleware"));
-vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare }, RP_ID: "offroast.example" } }));
+vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare }, RP_ID: "offroast.example" }, waitUntil: vi.fn() }));
 
 const { onRequest } = await import("../src/middleware");
 
