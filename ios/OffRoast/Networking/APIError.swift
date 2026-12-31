@@ -33,6 +33,11 @@ nonisolated enum APIError: Error, LocalizedError, Equatable, Sendable {
     var isCancelled: Bool {
         if case .cancelled = self { true } else { false }
     }
+
+    /// The endpoint or resource does not exist on this server.
+    var isNotFound: Bool {
+        if case .server(404, _, _) = self { true } else { false }
+    }
 }
 
 nonisolated struct ErrorEnvelope: Decodable, Sendable {

@@ -8,6 +8,7 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
     @State private var part = Part.overview
+    @State private var spendRefreshID = 0
 
     private enum Part: Hashable { case overview, coffee, flavors, spending }
 
@@ -29,7 +30,7 @@ struct StatsView: View {
                 case .flavors:
                     StatsSections(stats: stats, part: .flavors, route: $route)
                 case .spending:
-                    SpendSections().warmRows()
+                    SpendSections(refreshID: spendRefreshID).warmRows()
                 }
             }
         }
@@ -61,7 +62,10 @@ struct StatsView: View {
         .navigationDestination(for: StatsRoute.self) { destination($0) }
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable { await store.sync(with: session) }
+        .refreshable {
+            spendRefreshID += 1
+            await store.sync(with: session)
+        }
     }
 
     /// Turning price tracking off takes the Spending part with it.

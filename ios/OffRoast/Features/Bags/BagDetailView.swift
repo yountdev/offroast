@@ -47,14 +47,8 @@ struct BagDetailView: View {
                     }
                     .sheet(isPresented: $isShowingProductPhotos) {
                         ProductPhotosView(bag: bag) { url in
-                            do throws(APIError) {
-                                try await store.setPhoto(from: url, for: bag.id, using: session.client)
-                                return true
-                            } catch {
-                                photoError = error.localizedDescription
-                                session.handle(error)
-                                return false
-                            }
+                            try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                            photoError = nil
                         }
                     }
                 }

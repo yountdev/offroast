@@ -1,3 +1,4 @@
+import OSLog
 import PhotosUI
 import SwiftUI
 
@@ -49,7 +50,14 @@ struct StagedPhotoSection: View {
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
             pickedItem = nil
-            prepare { try? await item.loadTransferable(type: Data.self) }
+            prepare {
+                do {
+                    return try await item.loadTransferable(type: Data.self)
+                } catch {
+                    Log.photos.error("Loading staged photo failed: \(error.localizedDescription, privacy: .private)")
+                    return nil
+                }
+            }
         }
     }
 
