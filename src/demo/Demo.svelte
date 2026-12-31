@@ -41,6 +41,7 @@
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
+  import { safeRemoveByPrefix, safeRemoveItem } from "../lib/storage";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
   import { daysBetween, localToday } from "../shared/dates";
@@ -300,7 +301,8 @@
       const after = sidebarTop();
       if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) root.removeAttribute("data-side-motion");
     });
-    void t.finished.finally(() => root.removeAttribute("data-side-motion"));
+    void t.ready?.catch(() => {});
+    void t.finished.finally(() => root.removeAttribute("data-side-motion")).catch(() => {});
     await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
@@ -390,8 +392,8 @@
       if (store) await store.restart();
       else await reset();
       dismissToasts();
-      localStorage.removeItem("demo:notes-by-family");
-      for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
+      safeRemoveItem("demo:notes-by-family", "local");
+      safeRemoveByPrefix("demo:", "session");
       history.replaceState(null, "", "/demo");
       if (!store) location.reload();
       else await render(true);

@@ -39,6 +39,22 @@ export function safeRemoveItem(key: string, kind: StorageKind = "session"): bool
   }
 }
 
+export function safeRemoveByPrefix(prefix: string, kind: StorageKind = "session"): boolean {
+  try {
+    const storage = getStorage(kind);
+    if (!storage) return false;
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function safeGetJson<T>(key: string, kind: StorageKind = "session"): T | null {
   const raw = safeGetItem(key, kind);
   if (raw === null) return null;
