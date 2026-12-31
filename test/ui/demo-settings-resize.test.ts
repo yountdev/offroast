@@ -90,17 +90,11 @@ describe("Demo.svelte viewport widening on #/settings", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [],
       load: loadMock,
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
-    vi.doMock("../../src/demo/preload", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
-      return { ...actual, scheduleDemoPreload: () => () => {} };
-    });
 
     const [{ render, screen }, { default: Demo }] = await Promise.all([
       import("@testing-library/svelte"),
@@ -150,17 +144,11 @@ describe("Demo.svelte viewport widening on #/settings", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [],
       load: loadMock,
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
-    vi.doMock("../../src/demo/preload", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
-      return { ...actual, scheduleDemoPreload: () => () => {} };
-    });
 
     const [{ render, screen }, { default: Demo }] = await Promise.all([
       import("@testing-library/svelte"),

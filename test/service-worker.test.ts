@@ -141,10 +141,10 @@ function createSwHarness(
     return res;
   }
 
-  async function dispatchMessage(data: unknown) {
+  async function dispatchMessage(data: unknown, source?: { postMessage: (msg: unknown) => void }) {
     const waits: Promise<unknown>[] = [];
     for (const fn of listeners.get("message") ?? []) {
-      fn({ data, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+      fn({ data, source, waitUntil: (p: Promise<unknown>) => waits.push(p) });
     }
     await Promise.all(waits);
   }
@@ -370,6 +370,46 @@ describe("public/sw.js", () => {
     expect(mediaCache?.has("/_actions/bags.list")).toBe(false);
     expect(mediaCache?.has("/api/v1/bags")).toBe(false);
     expect(mediaCache?.has("/settings")).toBe(false);
+  });
+
+  it("deduplicates in-flight warming, bounds concurrency, and notifies the client on completion", async () => {
+    let activeFetches = 0;
+    let maxActiveFetches = 0;
+    const fetchedUrls: string[] = [];
+    const harness = createSwHarness(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      fetchedUrls.push(url);
+      activeFetches++;
+      maxActiveFetches = Math.max(maxActiveFetches, activeFetches);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      activeFetches--;
+      return new Response(`warm:${url}`, { status: 200 });
+    });
+
+    const urls = Array.from({ length: 12 }, (_, i) => `/_astro/chunk-${i}.js`);
+    const postMessage1 = vi.fn();
+    const postMessage2 = vi.fn();
+
+    await Promise.all([
+      harness.dispatchMessage(
+        { type: "WARM_DEMO", id: "manifest", urls: [...urls, urls[0]] },
+        { postMessage: postMessage1 },
+      ),
+      harness.dispatchMessage(
+        { type: "WARM_DEMO", id: "second", urls: urls.slice(0, 4) },
+        { postMessage: postMessage2 },
+      ),
+    ]);
+
+    expect(maxActiveFetches).toBeLessThanOrEqual(6);
+    // /demo plus 12 unique chunks fetched once each despite overlap and duplicate in batch.
+    expect(fetchedUrls.filter((u) => u === "/demo")).toHaveLength(1);
+    for (const url of urls) {
+      expect(fetchedUrls.filter((u) => u === url)).toHaveLength(1);
+      expect(harness.store.get("offroast-build-dev")?.has(url)).toBe(true);
+    }
+    expect(postMessage1).toHaveBeenCalledWith({ type: "DEMO_WARMED", id: "manifest" });
+    expect(postMessage2).toHaveBeenCalledWith({ type: "DEMO_WARMED", id: "second" });
   });
 
   it("injects data-demo-cached into offline.html only when /demo is cached in offroast-demo-dev", async () => {
