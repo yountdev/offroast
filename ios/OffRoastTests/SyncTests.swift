@@ -39,8 +39,19 @@ struct SyncTests {
         #expect(changes.deletedNoteIDs == [7])
     }
 
-    @Test func noteAndSettingsChangesDoNotTouchBags() throws {
-        #expect(try decode(examplePayload).touchesBags == false)
+    @Test func noteAndUnrelatedTableChangesDoNotTouchBags() throws {
+        let payload = #"{"cursor":"c","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}],"sellers":[{"id":1}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
+        #expect(try decode(payload).touchesBags == false)
+    }
+
+    @Test func settingsChangesTouchBags() throws {
+        #expect(try decode(examplePayload).touchesBags)
+
+        let settingsOnly = try decode(#"{"cursor":"c","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]}}"#)
+        #expect(settingsOnly.touchesBags)
+
+        let deletedSetting = try decode(#"{"cursor":"c","full":false,"changes":{},"deleted":[{"table":"settings","key":"decaf_offset","deleted_at":"x"}]}"#)
+        #expect(deletedSetting.touchesBags)
     }
 
     @Test func bagTableChangesTouchBags() throws {
