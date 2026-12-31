@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import OffRoast
 
@@ -8,13 +9,90 @@ struct CurrencyTests {
         #expect(Money.format(650, currency: "USD") == "$6.50")
         #expect(Money.format(650, currency: "EUR") == "€6.50")
         #expect(Money.format(1250, currency: "JPY") == "¥1,250")
+        #expect(Money.format(1250, currency: "KRW") == "₩1,250")
     }
 
     @Test func readsAmountsWithoutDecimalsForYen() {
         #expect(Money.parse("¥1,250", currency: "JPY") == .cents(1250))
         #expect(Money.parse("12.5", currency: "JPY") == .invalid)
+        #expect(Money.parse("₩1,250", currency: "KRW") == .cents(1250))
+        #expect(Money.parse("12.5", currency: "KRW") == .invalid)
         #expect(Money.parse("€6,50", currency: "EUR") == .cents(650))
         #expect(Money.input(1250, currency: "JPY") == "1250")
+    }
+
+    @Test func formatsAboveAverageDifferenceForZeroAndTwoDecimalCurrencies() {
+        #expect(Rewind.aboveAverage(40, currency: "USD") == nil)
+        #expect(Rewind.aboveAverage(50, currency: "USD") == "$1 above average")
+        #expect(Rewind.aboveAverage(540, currency: "USD") == "$5 above average")
+        #expect(Rewind.aboveAverage(550, currency: "USD") == "$6 above average")
+
+        #expect(Rewind.aboveAverage(40, currency: "JPY") == "¥40 above average")
+        #expect(Rewind.aboveAverage(135, currency: "JPY") == "¥135 above average")
+        #expect(Rewind.aboveAverage(0.4, currency: "JPY") == nil)
+
+        #expect(Rewind.aboveAverage(40, currency: "KRW") == "₩40 above average")
+        #expect(Rewind.aboveAverage(1350, currency: "KRW") == "₩1,350 above average")
+        #expect(Rewind.aboveAverage(0, currency: "KRW") == nil)
+    }
+
+    @Test func validationCopyMatchesCurrencyDecimals() {
+        #expect(Money.itemPriceProblem(currency: "USD").contains("22.50"))
+        #expect(Money.itemPriceProblem(currency: "JPY").contains("2200"))
+        #expect(!Money.itemPriceProblem(currency: "JPY").contains("22.50"))
+        #expect(Money.itemPriceProblem(currency: "KRW").contains("2200"))
+
+        #expect(Money.amountProblem(example: 6, currency: "USD").contains("6.50"))
+        #expect(Money.amountProblem(example: 6, currency: "JPY").contains("600"))
+        #expect(!Money.amountProblem(example: 6, currency: "JPY").contains("6.50"))
+        #expect(Money.amountProblem(example: 32, currency: "USD").contains("32.50"))
+        #expect(Money.amountProblem(example: 32, currency: "KRW").contains("3200"))
+        #expect(!Money.amountProblem(example: 32, currency: "KRW").contains("32.50"))
+
+        var draft = OrderDraft()
+        draft.selection = .existing(1)
+        draft.itemPrice = "22.50"
+        #expect(draft.problem(currency: "USD") == nil)
+        #expect(draft.problem(currency: "JPY") == Money.itemPriceProblem(currency: "JPY"))
+
+        var newOrder = OrderDraft()
+        newOrder.selection = .new
+        newOrder.seller = "Kurasu"
+        newOrder.total = "6.50"
+        #expect(newOrder.problem(currency: "USD") == nil)
+        #expect(newOrder.problem(currency: "JPY") == Money.amountProblem(example: 6, currency: "JPY"))
+    }
+}
+
+@MainActor
+@Suite("BagStore currency")
+struct BagStoreCurrencyTests {
+    @Test func settingsChangedUpdatesCurrencyWhenStatsIsNil() throws {
+        let container = try ModelContainer(
+            for: CachedBag.self, CachedNote.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let defaults = try #require(UserDefaults(suiteName: "CurrencyAndRewindTests-\(UUID())"))
+        let store = BagStore(context: container.mainContext, defaults: defaults)
+
+        #expect(store.stats == nil)
+        #expect(store.currency == "USD")
+
+        let settings = AccountSettings(
+            weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true, currency: "JPY"
+        )
+        store.settingsChanged(settings)
+
+        #expect(store.stats == nil)
+        #expect(store.currency == "JPY")
+        #expect(defaults.string(forKey: "currency") == "JPY")
+
+        let reloaded = BagStore(context: container.mainContext, defaults: defaults)
+        #expect(reloaded.currency == "JPY")
+
+        store.clear()
+        #expect(store.currency == "USD")
+        #expect(defaults.string(forKey: "currency") == "USD")
     }
 }
 

@@ -114,14 +114,23 @@ nonisolated enum Rewind {
         return withYear ? "\(day), \(parts.year)" : day
     }
 
-    static func money(_ cents: Int, whole: Bool = false) -> String {
-        Money.format(cents, whole: whole)
+    static func money(_ cents: Int, whole: Bool = false, currency code: String = Money.currency) -> String {
+        Money.format(cents, whole: whole, currency: code)
     }
 
     /// Money to the nearest whole unit of the currency.
-    static func dollars(_ cents: Int) -> String {
-        let factor = Money.factor()
-        return money(rounded(Double(cents) / Double(factor)) * factor, whole: true)
+    static func dollars(_ cents: Int, currency code: String = Money.currency) -> String {
+        let factor = Money.factor(code)
+        return money(rounded(Double(cents) / Double(factor)) * factor, whole: true, currency: code)
+    }
+
+    /// Whole-unit difference above average, or nil when it rounds to zero.
+    static func aboveAverage(_ cents: Double, currency code: String = Money.currency) -> String? {
+        guard cents > 0 else { return nil }
+        let factor = Money.factor(code)
+        let units = rounded(cents / Double(factor))
+        guard units > 0 else { return nil }
+        return "\(money(units * factor, whole: true, currency: code)) above average"
     }
 
     /// `Math.round`, so halves go up as on the website.

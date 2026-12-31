@@ -26,7 +26,7 @@ struct SettingsView: View {
                     NavigationLink {
                         PricesView()
                     } label: {
-                        SettingsLabel("Prices", systemImage: "dollarsign.circle")
+                        SettingsLabel("Prices", systemImage: "tag")
                     }
                     NavigationLink {
                         CoffeeListsView()

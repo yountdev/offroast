@@ -3,6 +3,7 @@ import SwiftUI
 /// One subscription: what it bills, its recent boxes, and pause, end or remove.
 struct SubscriptionDetailView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let id: Int
     @State private var sub: Subscription
@@ -26,7 +27,7 @@ struct SubscriptionDetailView: View {
                         Text(sub.title)
                             .brandFont(.title2, weight: .bold)
                             .accessibilityAddTraits(.isHeader)
-                        Text(sub.billing)
+                        Text(sub.billing(currency: store.currency))
                             .brandFont(.body)
                             .foregroundStyle(Color.inkMuted)
                     }
@@ -79,7 +80,7 @@ struct SubscriptionDetailView: View {
             Button("Edit") { isEditing = true }
         }
         .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
-            SubscriptionEditor(subscription: sub, sellers: [sub.seller])
+            SubscriptionEditor(subscription: sub, sellers: [sub.seller], currency: store.currency)
         }
         .task { await load() }
     }
@@ -122,6 +123,7 @@ struct SubscriptionDetailView: View {
 
 struct SubscriptionEditor: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let subscription: Subscription?
     let sellers: [String]
@@ -140,23 +142,25 @@ struct SubscriptionEditor: View {
         var tax = ""
     }
 
-    init(subscription: Subscription?, sellers: [String]) {
+    init(subscription: Subscription?, sellers: [String], currency: String = Money.currency) {
         self.subscription = subscription
         self.sellers = sellers
         let draft = subscription.map {
-            Draft(seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents),
-                  shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil), tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil))
+            Draft(seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents, currency: currency),
+                  shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil, currency: currency),
+                  tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil, currency: currency))
         } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
 
     private var problem: String? {
+        let currency = store.currency
         if draft.seller.trimmed.isEmpty { return String(localized: "Name the seller you subscribe to.") }
         if draft.name.trimmed.count > 40 { return String(localized: "The name can be at most 40 characters.") }
-        if Money.parse(draft.price) == .empty { return String(localized: "Enter the price of one box.") }
-        if [draft.price, draft.shipping, draft.tax].map { Money.parse($0) }.contains(.invalid) {
-            return String(localized: "Amounts look like 32 or 32.50, with no minus sign.")
+        if Money.parse(draft.price, currency: currency) == .empty { return String(localized: "Enter the price of one box.") }
+        if [draft.price, draft.shipping, draft.tax].map({ Money.parse($0, currency: currency) }).contains(.invalid) {
+            return Money.amountProblem(example: 32, currency: currency)
         }
         return nil
     }
@@ -177,9 +181,9 @@ struct SubscriptionEditor: View {
                         }
                     }
                     Section {
-                        MoneyRow(title: "Box Price", text: $draft.price)
-                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
-                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
+                        MoneyRow(title: "Box Price", text: $draft.price, currency: store.currency)
+                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional", currency: store.currency)
+                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional", currency: store.currency)
                     } footer: {
                         SectionNote("Leave shipping and tax empty if the box price is all-in.")
                     }
@@ -219,10 +223,12 @@ struct SubscriptionEditor: View {
     private func save() {
         isSaving = true
         error = nil
+        let currency = store.currency
         let body = SubscriptionBody(
             seller: draft.seller.trimmed, name: draft.name.trimmed, bagsPerBox: draft.bags,
-            priceCents: Money.parse(draft.price).value,
-            shippingCents: Money.parse(draft.shipping).value ?? 0, taxCents: Money.parse(draft.tax).value ?? 0
+            priceCents: Money.parse(draft.price, currency: currency).value,
+            shippingCents: Money.parse(draft.shipping, currency: currency).value ?? 0,
+            taxCents: Money.parse(draft.tax, currency: currency).value ?? 0
         )
         Task {
             defer { isSaving = false }
@@ -241,18 +247,23 @@ struct SubscriptionEditor: View {
     }
 }
 
-/// A dollar amount in a form row.
+/// A money amount in a form row.
 struct MoneyRow: View {
     let title: LocalizedStringKey
     @Binding var text: String
     var prompt: LocalizedStringKey = "Required"
+    var currency: String = Money.currency
 
     var body: some View {
         LabeledContent(title) {
-            TextField(title, text: $text, prompt: Text(prompt))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Color.primary)
+            HStack(spacing: 4) {
+                Text(Money.symbol(currency))
+                    .foregroundStyle(Color.inkMuted)
+                TextField(title, text: $text, prompt: Text(prompt))
+                    .keyboardType(Money.decimals(currency) == 0 ? .numberPad : .decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(Color.primary)
+            }
         }
     }
 }

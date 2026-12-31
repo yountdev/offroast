@@ -268,6 +268,7 @@ struct ReceiptPaper: View {
 
 /// The last card: the receipt, what the year paced out to, and ways to keep it. Laid out as on the website.
 struct KeepsakeCard: View {
+    @Environment(BagStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     let report: Rewind.Report
     let spend: Rewind.Spend?
@@ -280,7 +281,7 @@ struct KeepsakeCard: View {
     @State private var successes = 0
 
     private var receipt: Rewind.Receipt {
-        Rewind.receipt(for: report, spendCents: spend?.total)
+        Rewind.receipt(for: report, spendCents: spend?.total, currency: store.currency)
     }
 
     var body: some View {
@@ -288,7 +289,7 @@ struct KeepsakeCard: View {
 
         mat
 
-        let pace = Rewind.pace(for: report, spend: spend)
+        let pace = Rewind.pace(for: report, spend: spend, currency: store.currency)
         if !pace.isEmpty {
             VStack(spacing: 0) {
                 Divider()
@@ -373,7 +374,7 @@ struct KeepsakeCard: View {
             .disabled(shared == nil || isSaving)
 
             Button {
-                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total)
+                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total, currency: store.currency)
                 succeed("Summary copied to clipboard.")
             } label: {
                 label("Copy summary", icon: "doc.on.doc")
