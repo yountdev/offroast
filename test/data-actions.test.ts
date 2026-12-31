@@ -92,7 +92,8 @@ describe("src/actions/data.ts run() wrapper", () => {
     expect(await callAction(stats.get, undefined, ctx)).toBeDefined();
   });
 
-  it("re-throws unexpected non-DbError failures unchanged", async () => {
+  it("logs server.error and throws a sanitized INTERNAL_SERVER_ERROR on unexpected non-DbError failures", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const savedDb = env.DB;
     env.DB = {
       prepare: () => {
@@ -105,17 +106,47 @@ describe("src/actions/data.ts run() wrapper", () => {
     try {
       const { ctx } = makeActionContext();
       const err = await callAction(bags.deleted, undefined, ctx).catch((e) => e);
-      expect(err).not.toBeInstanceOf(MockActionError);
-      expect(err).toBeInstanceOf(Error);
-      expect((err as Error).message).toBe("boom");
+      expect(err).toBeInstanceOf(MockActionError);
+      expect(err).toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+      });
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      const entry = JSON.parse(String(errSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(entry).toMatchObject({
+        level: "error",
+        event: "server.error",
+        method: "POST",
+        path: "/_actions/test",
+        errorName: "Error",
+      });
+      expect(String(errSpy.mock.calls[0]?.[0])).not.toContain("boom");
     } finally {
+      errSpy.mockRestore();
       env.DB = savedDb;
     }
   });
 
-  it("defaults userId to 0 when session is null and rejects via dataContext", async () => {
-    const { ctx } = makeActionContext({ session: null });
-    await expect(callAction(bags.list, {}, ctx)).rejects.toThrow("A data context needs a user.");
+  it("defaults userId to 0 when session is null and sanitizes the dataContext error with userHash anon", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { ctx } = makeActionContext({ session: null });
+      const err = await callAction(bags.list, {}, ctx).catch((e) => e);
+      expect(err).toBeInstanceOf(MockActionError);
+      expect(err).toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+      });
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      const entry = JSON.parse(String(errSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(entry).toMatchObject({
+        event: "server.error",
+        userHash: "anon",
+        errorName: "Error",
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });
 
