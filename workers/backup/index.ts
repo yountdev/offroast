@@ -3,7 +3,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { render } from "../../src/lib/email/layout";
 import { operatorEmail } from "../../src/lib/email/messages";
 import { saveEmailLimits } from "../../src/lib/email-quota";
-import { errorFields, log, withLogContext } from "../../src/lib/log";
+import { errorFields, log, runLoggedJob, withLogContext } from "../../src/lib/log";
 import { inMaintenance } from "../../src/lib/maintenance";
 import { notifyOperator } from "../../src/lib/notify";
 import { dumpKeys, saveDump } from "./dump";
@@ -109,7 +109,11 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
       let failed: { error: unknown } | undefined;
       try {
-        const saved = await step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys));
+        const saved = await runLoggedJob(
+          "backup.dump_failed",
+          () => step.do("Save the dump", RETRIES, () => saveDump(config, env.DUMPS, keys)),
+          { fields: { keys }, extraSecrets: [env.D1_EXPORT_TOKEN] },
+        );
         log.info("backup.dumps_written", { keys: saved, count: saved.length });
       } catch (error) {
         failed = { error };
@@ -141,9 +145,12 @@ export class BackupWorkflow extends WorkflowEntrypoint<BackupEnv> {
 
       // Maintenance skips the dump, so there may be nothing to copy.
       if (inMaintenance(env)) return;
+      const day = new Date(event.timestamp).toISOString().slice(0, 10);
       try {
-        const day = new Date(event.timestamp).toISOString().slice(0, 10);
-        const result = await copyOffsite(env, step, keys[0]!, day);
+        const result = await runLoggedJob("backup.offsite_copy_failed", () => copyOffsite(env, step, keys[0]!, day), {
+          fields: { dumpKey: keys[0]!, day },
+          extraSecrets: [env.B2_UPLOAD_KEY],
+        });
         log.info("backup.offsite_copy", { result, dumpKey: keys[0]!, day });
       } catch (error) {
         await step.do("Email the owner about the off-site copy", async () => {
@@ -168,20 +175,26 @@ export default {
       // A dump made partway through a restore could bring deleted accounts back later.
       if (inMaintenance(env)) return log.info("skipped_for_maintenance", { cron: controller.cron });
       if (controller.cron !== USAGE_CRON) {
-        await env.BACKUP.create();
+        await runLoggedJob("backup.workflow_create_failed", () => env.BACKUP.create(), {
+          fields: { cron: controller.cron },
+        });
         return;
       }
       const [emailResult, usageResult] = await Promise.allSettled([
         checkEmailLimits(env),
-        watchUsage(
-          env.DB,
-          () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
-          (subject, text) => emailOwner(env, subject, text, "usage"),
+        runLoggedJob(
+          "usage.check_failed",
+          () =>
+            watchUsage(
+              env.DB,
+              () => readUsage({ accountId: env.ACCOUNT_ID, token: env.D1_EXPORT_TOKEN }, controller.scheduledTime),
+              (subject, text) => emailOwner(env, subject, text, "usage"),
+            ),
+          { fields: { cron: controller.cron }, extraSecrets: [env.D1_EXPORT_TOKEN] },
         ),
       ]);
       if (emailResult.status === "rejected") {
-        const reason = emailResult.reason instanceof Error ? emailResult.reason.message : String(emailResult.reason);
-        log.error("email_limits_check_failed", { reason });
+        log.error("email_limits_check_failed", errorFields(emailResult.reason, [env.EMAIL_LIMITS_TOKEN]));
         try {
           const saved = await env.DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
             .bind(EMAIL_LIMITS_STATE_KEY)
