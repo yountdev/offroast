@@ -23,6 +23,7 @@ interface PricesData {
   sellers: string[];
   hasMoreOrders: boolean;
   nextOrdersCursor: OrdersCursor | null;
+  hasPricedBags: boolean;
 }
 
 export function emptyPrices(): PricesData {
@@ -33,6 +34,7 @@ export function emptyPrices(): PricesData {
     sellers: [],
     hasMoreOrders: false,
     nextOrdersCursor: null,
+    hasPricedBags: false,
   };
 }
 
@@ -42,14 +44,20 @@ const PRICES_RECENT_BOXES = 6;
 const sellerNamesStatement = (db: D1Database, userId: number) =>
   db.prepare("SELECT name FROM sellers WHERE user_id = ? ORDER BY name COLLATE NOCASE").bind(userId);
 
+const hasPricedBagsStatement = (db: D1Database, userId: number) =>
+  db.prepare("SELECT EXISTS(SELECT 1 FROM bags WHERE user_id = ? AND item_cents IS NOT NULL) AS priced").bind(userId);
+
 const parseSellerNames = (result: D1Result) => (result.results as unknown as { name: string }[]).map((r) => r.name);
+
+const parseHasPricedBags = (result: D1Result) =>
+  Boolean((result.results[0] as unknown as { priced?: number } | undefined)?.priced);
 
 async function sellerNames(db: D1Database, userId: number) {
   return parseSellerNames(await sellerNamesStatement(db, userId).all());
 }
 
 function buildPricesData(
-  [ordersRes, subRes, boxRes, sellersRes]: [D1Result, D1Result, D1Result, D1Result],
+  [ordersRes, subRes, boxRes, sellersRes, pricedBagsRes]: [D1Result, D1Result, D1Result, D1Result, D1Result],
   orderLimit: number,
   currency: string = DEFAULT_CURRENCY,
 ): PricesData {
@@ -65,6 +73,7 @@ function buildPricesData(
     sellers,
     hasMoreOrders: ordersPage.hasMore,
     nextOrdersCursor: ordersPage.nextCursor,
+    hasPricedBags: parseHasPricedBags(pricedBagsRes),
   };
 }
 
@@ -75,13 +84,14 @@ export async function loadPrices(
 ): Promise<PricesData> {
   const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
-  const [ordersRes, subRes, boxRes, sellersRes] = await db.batch([
+  const [ordersRes, subRes, boxRes, sellersRes, pricedBagsRes] = await db.batch([
     ordersStmt,
     subStmt,
     boxStmt,
     sellerNamesStatement(db, userId),
+    hasPricedBagsStatement(db, userId),
   ]);
-  return buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit, currency);
+  return buildPricesData([ordersRes, subRes, boxRes, sellersRes, pricedBagsRes], limit, currency);
 }
 
 export async function loadPricesPage(
@@ -90,16 +100,17 @@ export async function loadPricesPage(
 ): Promise<{ settings: Settings; rest: RestConfig; data: PricesData }> {
   const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
-  const [settingsRes, ordersRes, subRes, boxRes, sellersRes] = await db.batch([
+  const [settingsRes, ordersRes, subRes, boxRes, sellersRes, pricedBagsRes] = await db.batch([
     settingsQuery(db, userId),
     ordersStmt,
     subStmt,
     boxStmt,
     sellerNamesStatement(db, userId),
+    hasPricedBagsStatement(db, userId),
   ]);
   const { settings, rest } = parseSettingsAndRest(settingsRes.results as unknown as { key: string; value: string }[]);
   const data = settings.price_tracking
-    ? buildPricesData([ordersRes, subRes, boxRes, sellersRes], limit, settings.currency)
+    ? buildPricesData([ordersRes, subRes, boxRes, sellersRes, pricedBagsRes], limit, settings.currency)
     : emptyPrices();
   return { settings, rest, data };
 }

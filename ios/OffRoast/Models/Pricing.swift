@@ -19,6 +19,10 @@ nonisolated enum Money {
 
     static func decimals(_ code: String = currency) -> Int { ["JPY", "KRW"].contains(code) ? 0 : 2 }
 
+    static func crossesDecimalBoundary(from previous: String, to next: String) -> Bool {
+        decimals(previous) != decimals(next)
+    }
+
     /// Smallest units in one of the currency: 100 cents to the dollar, 1 yen to the yen.
     static func factor(_ code: String = currency) -> Int { decimals(code) == 0 ? 1 : 100 }
 

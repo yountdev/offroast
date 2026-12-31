@@ -131,4 +131,12 @@ struct PricingTests {
         #expect(state.loadError == nil)
         #expect(!state.isUnavailable(for: 0))
     }
+
+    @Test func detectsDecimalBoundarySwitches() {
+        #expect(Money.crossesDecimalBoundary(from: "USD", to: "JPY"))
+        #expect(Money.crossesDecimalBoundary(from: "JPY", to: "USD"))
+        #expect(Money.crossesDecimalBoundary(from: "EUR", to: "KRW"))
+        #expect(!Money.crossesDecimalBoundary(from: "USD", to: "EUR"))
+        #expect(!Money.crossesDecimalBoundary(from: "JPY", to: "KRW"))
+    }
 }
