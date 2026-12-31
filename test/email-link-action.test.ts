@@ -71,6 +71,7 @@ beforeEach(async () => {
     [
       "DELETE FROM login_tokens",
       "DELETE FROM passkeys",
+      "DELETE FROM security_events",
       "DELETE FROM sessions",
       "DELETE FROM settings WHERE user_id = 0",
       "DELETE FROM users WHERE id > 1",
@@ -232,6 +233,13 @@ test("the no-JavaScript form post sends a returning member to the queue", async 
 
   const response = "response" in result ? result.response : undefined;
   expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
+  expect(astro.jar.has(LOGIN_COOKIE)).toBe(false);
+  expect(astro.jar.size).toBe(1);
+  const event = await d1.db
+    .prepare("SELECT user_id, kind FROM security_events WHERE user_id = ? AND kind = ?")
+    .bind(1, "signin_email")
+    .first<{ user_id: number; kind: string }>();
+  expect(event).toEqual({ user_id: 1, kind: "signin_email" });
 });
 
 test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async () => {

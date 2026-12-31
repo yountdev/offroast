@@ -1,9 +1,9 @@
 <script lang="ts">
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, untrack } from "svelte";
+  import { AUTH_CHANNEL, maybeQueuePasskeyToast } from "../lib/auth-client";
   import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
-  import { queueToast } from "../lib/toast";
   import { mountTurnstile } from "../lib/turnstile";
   import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
@@ -53,7 +53,7 @@
     if (!sent) return;
     let channel: BroadcastChannel | undefined;
     try {
-      channel = new BroadcastChannel("offroast-auth");
+      channel = new BroadcastChannel(AUTH_CHANNEL);
       channel.onmessage = () => window.location.assign(signup ? "/welcome" : "/");
     } catch {
       // BroadcastChannel may be unavailable in restricted contexts.
@@ -149,15 +149,7 @@
         codeError = result.error.message;
         return;
       }
-      if (result.data.suggestPasskey && browserSupportsWebAuthn()) {
-        queueToast({
-          id: "suggest-passkey",
-          message: "Signed in",
-          description: "Skip the email next time.",
-          tone: "default",
-          link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
-        });
-      }
+      maybeQueuePasskeyToast(result.data.suggestPasskey);
       window.location.assign(result.data.isNew ? "/welcome" : "/");
     } finally {
       busy = null;
