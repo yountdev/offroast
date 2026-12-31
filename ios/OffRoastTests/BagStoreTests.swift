@@ -162,6 +162,10 @@ struct BagStoreTests {
         """
     }
 
+    private func makeBagData(id: Int, name: String = "Kamwangi", state: String = "sealed", freezes: [[String: Any]]? = nil) throws -> Data {
+        try bagData(id: id, name: name, state: state, freezes: freezes)
+    }
+
     private func decode(_ json: String) throws -> ChangeSet {
         try APIClient.decoder.decode(ChangeSet.self, from: Data(json.utf8))
     }
@@ -1242,6 +1246,248 @@ struct BagStoreTests {
         #expect(BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
         #expect(store.bags.map(\.name) == ["Manual"])
     }
+
+    @Test func performTracksPendingActionIgnoresDuplicatesAndClearsOnCompletion() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let started = AsyncGate()
+        let release = AsyncGate()
+        let client = makeClient { _ in
+            await started.open()
+            await release.wait()
+            return (200, [:], openedData)
+        }
+
+        let first = Task { try await store.perform(.open, on: sealed, using: client) }
+        await started.wait()
+
+        #expect(store.pendingActions[1] == .open)
+        // A duplicate call for the same bag ID while in flight is ignored without issuing a second request.
+        try await store.perform(.finish, on: sealed, using: client)
+        #expect(BagStoreStubProtocol.requests.count == 1)
+        #expect(store.pendingActions[1] == .open)
+
+        await release.open()
+        try await first.value
+
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.bags.first?.state == .open)
+        #expect(store.lastChange?.action == .open)
+    }
+
+    @Test func performClearsPendingActionOnError() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        store.insert(sealed)
+
+        let body = Data(#"{"error":{"code":"SERVER_ERROR","message":"Try again."}}"#.utf8)
+        let client = makeClient { _ in (500, ["Content-Type": "application/json"], body) }
+
+        await #expect(throws: APIError.self) {
+            try await store.perform(.open, on: sealed, using: client)
+        }
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.lastChange == nil)
+    }
+
+    @Test func undoKeepsLastChangeOnFailureAndClearsUndoingState() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let change = try #require(store.lastChange)
+
+        let started = AsyncGate()
+        let release = AsyncGate()
+        let errorBody = Data(#"{"error":{"code":"OFFLINE","message":"Couldn't reach server."}}"#.utf8)
+        let failingClient = makeClient { _ in
+            await started.open()
+            await release.wait()
+            return (503, ["Content-Type": "application/json"], errorBody)
+        }
+
+        let undoTask = Task { try await store.undo(change, using: failingClient) }
+        await started.wait()
+        #expect(store.undoingChangeID == change.id)
+        #expect(store.lastChange == change)
+
+        await release.open()
+        await #expect(throws: APIError.self) {
+            try await undoTask.value
+        }
+
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == change)
+    }
+
+    @Test func undoClearsLastChangeAndUndoingStateOnSuccess() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let sealedData = try makeBagData(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let change = try #require(store.lastChange)
+
+        let started = AsyncGate()
+        let release = AsyncGate()
+        let undoClient = makeClient { _ in
+            await started.open()
+            await release.wait()
+            return (200, [:], sealedData)
+        }
+
+        let undoTask = Task { try await store.undo(change, using: undoClient) }
+        await started.wait()
+        #expect(store.undoingChangeID == change.id)
+        #expect(store.lastChange == change)
+
+        await release.open()
+        try await undoTask.value
+
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+        #expect(store.bags.first?.state == .sealed)
+    }
+
+    @Test func freezeUndoKeepsLastChangeWhenDeleteFreezeFailsAndClearsOnRetry() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed", freezes: [])
+        let frozenData = try makeBagData(
+            id: 1,
+            state: "frozen",
+            freezes: [["id": 99, "started_on": "2026-12-30", "state_before": "sealed"]]
+        )
+        let thawedWithFreezeData = try makeBagData(
+            id: 1,
+            state: "sealed",
+            freezes: [["id": 99, "started_on": "2026-12-30", "ended_on": "2026-12-30", "state_before": "sealed"]]
+        )
+        let cleanedData = try makeBagData(id: 1, state: "sealed", freezes: [])
+        store.insert(sealed)
+
+        let freezeClient = makeClient { _ in (200, [:], frozenData) }
+        try await store.perform(.freeze, on: sealed, using: freezeClient)
+        let change = try #require(store.lastChange)
+
+        let errorBody = Data(#"{"error":{"code":"SERVER_ERROR","message":"Delete failed."}}"#.utf8)
+        let partialFailClient = makeClient { request in
+            if request.httpMethod == "DELETE" {
+                return (500, ["Content-Type": "application/json"], errorBody)
+            }
+            return (200, [:], thawedWithFreezeData)
+        }
+
+        await #expect(throws: APIError.self) {
+            try await store.undo(change, using: partialFailClient)
+        }
+        #expect(store.lastChange == change)
+        #expect(store.undoingChangeID == nil)
+
+        let retryClient = makeClient { request in
+            if request.httpMethod == "DELETE" {
+                return (200, [:], cleanedData)
+            }
+            return (200, [:], thawedWithFreezeData)
+        }
+        try await store.undo(change, using: retryClient)
+        #expect(store.lastChange == nil)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.bags.first?.freezes?.isEmpty == true)
+    }
+
+    @Test func clearResetsPendingAndUndoingStateAndIgnoresStaleResponses() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        let sealedData = try makeBagData(id: 1, state: "sealed")
+        store.insert(sealed)
+
+        // 1. In-flight perform interrupted by clear()
+        let performStarted = AsyncGate()
+        let performRelease = AsyncGate()
+        let performClient = makeClient { _ in
+            await performStarted.open()
+            await performRelease.wait()
+            return (200, [:], openedData)
+        }
+
+        let performTask = Task { try await store.perform(.open, on: sealed, using: performClient) }
+        await performStarted.wait()
+        #expect(store.pendingActions[1] == .open)
+
+        store.clear()
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+
+        await performRelease.open()
+        try await performTask.value
+        #expect(store.bags.isEmpty)
+        #expect(store.lastChange == nil)
+        #expect(store.pendingActions.isEmpty)
+
+        // 2. In-flight undo interrupted by clear() must not dismiss a newer banner or restore stale bags
+        store.insert(sealed)
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let staleChange = try #require(store.lastChange)
+
+        let undoStarted = AsyncGate()
+        let undoRelease = AsyncGate()
+        let undoClient = makeClient { _ in
+            await undoStarted.open()
+            await undoRelease.wait()
+            return (200, [:], sealedData)
+        }
+
+        let undoTask = Task { try await store.undo(staleChange, using: undoClient) }
+        await undoStarted.wait()
+        #expect(store.undoingChangeID == staleChange.id)
+
+        store.clear()
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+
+        let newerBag = try makeBag(id: 2, name: "Newer", state: "sealed")
+        let newerOpenedData = try makeBagData(id: 2, name: "Newer", state: "open")
+        store.insert(newerBag)
+        let newerClient = makeClient { _ in (200, [:], newerOpenedData) }
+        try await store.perform(.open, on: newerBag, using: newerClient)
+        let newerChange = try #require(store.lastChange)
+
+        await undoRelease.open()
+        try await undoTask.value
+
+        #expect(store.lastChange == newerChange)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.bags.map(\.id) == [2])
+    }
+}
+
+private actor AsyncGate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        let current = waiters
+        waiters.removeAll()
+        for waiter in current { waiter.resume() }
+    }
 }
 
 private nonisolated struct SaveFailure: Error {}
@@ -1251,11 +1497,12 @@ private nonisolated final class TokenBox: @unchecked Sendable {
 }
 
 private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) throws -> (status: Int, headers: [String: String], body: Data)
+    typealias Handler = @Sendable (URLRequest) async throws -> (status: Int, headers: [String: String], body: Data)
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: Handler?
     nonisolated(unsafe) private static var seen: [URLRequest] = []
+    nonisolated(unsafe) private var task: Task<Void, Never>?
 
     static func install(_ handler: @escaping Handler) -> URLSession {
         lock.withLock {
@@ -1284,16 +1531,24 @@ private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Se
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
-        do {
-            let (status, headers, body) = try current(request)
-            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
-        } catch {
-            client?.urlProtocol(self, didFailWithError: error)
+        let request = self.request
+        task = Task {
+            do {
+                let (status, headers, body) = try await current(request)
+                guard !Task.isCancelled else { return }
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocol(self, didLoad: body)
+                self.client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.client?.urlProtocol(self, didFailWithError: error)
+            }
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        task?.cancel()
+        task = nil
+    }
 }
