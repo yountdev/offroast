@@ -2,9 +2,7 @@ name: iOS CI
 
 on:
   pull_request:
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios.yml"
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
     paths:
@@ -12,16 +10,26 @@ on:
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
-concurrency:
-  # A new push to a pull request replaces its running checks. Runs on main are never cut off.
-  group: ios-ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
 
 jobs:
   test:
+    # Opt in on pull requests with the ios (or iOS) label; push to main and manual runs are unaffected.
+    if: >-
+      github.event_name != 'pull_request' || (
+        (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'iOS')) &&
+        (
+          github.event.action == 'opened' ||
+          github.event.action == 'synchronize' ||
+          github.event.action == 'reopened' ||
+          (github.event.action == 'labeled' && (github.event.label.name == 'ios' || github.event.label.name == 'iOS'))
+        )
+      )
+    concurrency:
+      # A new push to a pull request replaces its running checks. Runs on main are never cut off.
+      group: ios-ci-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
