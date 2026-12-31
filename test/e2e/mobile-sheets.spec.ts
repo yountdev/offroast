@@ -193,12 +193,14 @@ test.describe("native modal dialog sheets", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
-    expect(
-      await page.evaluate(() => {
-        const el = document.getElementById("help-menu");
-        return { role: el?.getAttribute("role"), labelledBy: el?.getAttribute("aria-labelledby") };
-      }),
-    ).toEqual({ role: "generic", labelledBy: null });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const el = document.getElementById("help-menu");
+          return { role: el?.getAttribute("role"), labelledBy: el?.getAttribute("aria-labelledby") };
+        }),
+      )
+      .toEqual({ role: "generic", labelledBy: null });
 
     // Widening past 64rem closes open sheet and renders inline grid sidebar.
     await trigger.click();

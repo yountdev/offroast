@@ -21,6 +21,7 @@ final class BagStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let persistsCursor: Bool
     @ObservationIgnored private let saveContext: () throws -> Void
+    @ObservationIgnored private let imageLoader: BagImageLoader
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
@@ -33,12 +34,14 @@ final class BagStore {
         context: ModelContext,
         defaults: UserDefaults = .standard,
         persistsCursor: Bool = true,
-        saveContext: (() throws -> Void)? = nil
+        saveContext: (() throws -> Void)? = nil,
+        imageLoader: BagImageLoader = .shared
     ) {
         self.context = context
         self.defaults = defaults
         self.persistsCursor = persistsCursor
         self.saveContext = saveContext ?? { try context.save() }
+        self.imageLoader = imageLoader
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
@@ -274,10 +277,13 @@ final class BagStore {
     /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
     func setPhoto(_ jpeg: Data, for id: Bag.ID, using client: APIClient) async throws(APIError) {
         // Read before the upload, so signing out meanwhile keeps the photo off the phone.
-        let cache = await BagImageLoader.shared.generation
+        let generation = generation
+        let cache = await imageLoader.generation
         if let key = try await client.uploadImage(jpeg, for: id) {
-            await BagImageLoader.shared.store(jpeg, for: key, bagID: id, generation: cache)
+            guard generation == self.generation else { return }
+            await imageLoader.store(jpeg, for: key, bagID: id, generation: cache)
         }
+        guard generation == self.generation else { return }
         try await reload(id, using: client)
     }
 
@@ -292,7 +298,7 @@ final class BagStore {
 
     func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
         try await client.removeImage(for: id)
-        await BagImageLoader.shared.remove(bagID: id)
+        await imageLoader.remove(bagID: id)
         try await reload(id, using: client)
     }
 
