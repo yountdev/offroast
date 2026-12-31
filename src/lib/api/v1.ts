@@ -41,7 +41,7 @@ import { changesSince } from "../db/changes";
 import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
-import { beforeWrite, openSignupPause, whenEmailWorks } from "../limits";
+import { beforeWrite, LIMITS, openSignupPause, whenEmailWorks } from "../limits";
 import { notifyNewMember, notifyOperator } from "../notify";
 import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
@@ -440,13 +440,27 @@ on("POST", "devices", async ({ request, env, session }) => {
     }),
     await bodyInput(request),
   );
+  await beforeWrite(env.DB, session!.userId);
+  const normalizedToken = token.toLowerCase();
   const now = iso(Date.now());
-  await env.DB.prepare(
-    `INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (token) DO UPDATE SET environment = excluded.environment, session_hash = excluded.session_hash, last_seen_at = excluded.last_seen_at`,
-  )
-    .bind(token.toLowerCase(), environment, session!.idHash, now, now)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM devices WHERE session_hash = ? AND token != ?").bind(session!.idHash, normalizedToken),
+    env.DB.prepare(
+      `INSERT INTO devices (token, environment, session_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (token) DO UPDATE SET environment = excluded.environment, session_hash = excluded.session_hash, last_seen_at = excluded.last_seen_at`,
+    ).bind(normalizedToken, environment, session!.idHash, now, now),
+    env.DB.prepare(
+      `DELETE FROM devices
+       WHERE token IN (
+         SELECT d.token
+         FROM devices d
+         JOIN sessions s ON s.id_hash = d.session_hash
+         WHERE s.user_id = ? AND d.token != ?
+         ORDER BY d.last_seen_at DESC, d.token DESC
+         LIMIT -1 OFFSET ?
+       )`,
+    ).bind(session!.userId, normalizedToken, LIMITS.devicesPerUser - 1),
+  ]);
   return new NoContent();
 });
 

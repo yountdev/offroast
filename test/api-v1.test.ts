@@ -869,6 +869,126 @@ describe("api v1 devices", () => {
     await api("/auth/signout", { method: "POST" });
     expect((await d1.db.prepare("SELECT COUNT(*) AS n FROM devices").first<{ n: number }>())!.n).toBe(0);
   });
+
+  it("enforces beforeWrite (read-only mode and hourly write quota) on POST /devices", async () => {
+    await withFakeDate(Date.now(), async () => {
+      const hourKey = `write:${OWNER_ID}:${new Date().toISOString().slice(0, 13)}`;
+      await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+
+      // Invalid payload fails validation before consuming write quota.
+      expect((await api("/devices", { method: "POST", json: { token: "bad", environment: "sandbox" } })).status).toBe(
+        400,
+      );
+      expect(
+        await d1.db.prepare("SELECT value FROM usage_counters WHERE key = ?").bind(hourKey).first<{ value: number }>(),
+      ).toBeNull();
+
+      // Valid registration increments write counter.
+      const tok1 = "1".repeat(64);
+      expect((await api("/devices", { method: "POST", json: { token: tok1, environment: "sandbox" } })).status).toBe(
+        204,
+      );
+      expect(
+        (await d1.db.prepare("SELECT value FROM usage_counters WHERE key = ?").bind(hourKey).first<{ value: number }>())
+          ?.value,
+      ).toBe(1);
+
+      // Read-only service mode rejects device registration with 503.
+      await d1.db
+        .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (?, 'service_mode', 'read_only')")
+        .bind(SYSTEM_ID)
+        .run();
+      const tok2 = "2".repeat(64);
+      expect((await api("/devices", { method: "POST", json: { token: tok2, environment: "sandbox" } })).status).toBe(
+        503,
+      );
+      expect(
+        (await d1.db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token),
+      ).toEqual([tok1]);
+
+      await d1.db.prepare("DELETE FROM settings WHERE user_id = ? AND key = 'service_mode'").bind(SYSTEM_ID).run();
+
+      // Reaching hourly write quota rejects device registration with 429.
+      await d1.db
+        .prepare("INSERT OR REPLACE INTO usage_counters (key, value) VALUES (?, ?)")
+        .bind(hourKey, LIMITS.writesPerHour)
+        .run();
+      expect((await api("/devices", { method: "POST", json: { token: tok2, environment: "sandbox" } })).status).toBe(
+        429,
+      );
+      expect(
+        (await d1.db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map((r) => r.token),
+      ).toEqual([tok1]);
+    });
+  });
+
+  it("replaces prior token on the same session and caps total devices per user", async () => {
+    const start = Date.parse("2026-12-14T12:00:00.000Z");
+    await withFakeDate(start, async () => {
+      const hourKey = `write:${OWNER_ID}:${new Date(start).toISOString().slice(0, 13)}`;
+      await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+
+      // Registering multiple tokens from one bearer session keeps only the latest token and counts writes.
+      let lastSessionToken = "";
+      for (let i = 1; i <= 5; i++) {
+        lastSessionToken = i.toString(16).padStart(64, "0");
+        const res = await api("/devices", {
+          method: "POST",
+          json: { token: lastSessionToken, environment: "sandbox" },
+        });
+        expect(res.status).toBe(204);
+      }
+      const afterSameSession = (await d1.db.prepare("SELECT token FROM devices").all<{ token: string }>()).results.map(
+        (r) => r.token,
+      );
+      expect(afterSameSession).toEqual([lastSessionToken]);
+      expect(
+        (await d1.db.prepare("SELECT value FROM usage_counters WHERE key = ?").bind(hourKey).first<{ value: number }>())
+          ?.value,
+      ).toBe(5);
+
+      // Registering across separate sessions caps total devices at LIMITS.devicesPerUser by evicting oldest last_seen_at.
+      await d1.db.prepare("DELETE FROM devices").run();
+      await d1.db.prepare("DELETE FROM usage_counters WHERE key = ?").bind(hourKey).run();
+
+      const totalSessions = LIMITS.devicesPerUser + 3;
+      const sessionTokens: string[] = [];
+      const deviceTokens: string[] = [];
+      for (let i = 0; i < totalSessions; i++) {
+        vi.setSystemTime(start + i * 1000);
+        const bearer = (await createBearerSession(d1.db, OWNER_ID, "passkey", `Device ${i}`)).token;
+        const devTok = `a${i.toString(16).padStart(63, "0")}`;
+        sessionTokens.push(bearer);
+        deviceTokens.push(devTok);
+        const res = await api("/devices", {
+          method: "POST",
+          auth: bearer,
+          json: { token: devTok, environment: "production" },
+        });
+        expect(res.status).toBe(204);
+      }
+
+      const expectedKept = deviceTokens.slice(totalSessions - LIMITS.devicesPerUser);
+      const keptRows = (
+        await d1.db.prepare("SELECT token FROM devices ORDER BY last_seen_at ASC").all<{ token: string }>()
+      ).results.map((r) => r.token);
+      expect(keptRows).toEqual(expectedKept);
+
+      // Re-registering an existing token at the cap stays idempotent and does not evict any other device.
+      vi.setSystemTime(start + totalSessions * 1000);
+      const existingIdx = totalSessions - LIMITS.devicesPerUser;
+      const refreshRes = await api("/devices", {
+        method: "POST",
+        auth: sessionTokens[existingIdx],
+        json: { token: deviceTokens[existingIdx], environment: "sandbox" },
+      });
+      expect(refreshRes.status).toBe(204);
+      const afterRefresh = (
+        await d1.db.prepare("SELECT token FROM devices ORDER BY token ASC").all<{ token: string }>()
+      ).results.map((r) => r.token);
+      expect(afterRefresh).toEqual([...expectedKept].sort());
+    });
+  });
 });
 
 describe("api v1 notes", () => {
