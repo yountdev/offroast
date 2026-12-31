@@ -226,13 +226,11 @@ struct BagStoreTests {
     }
 
     @Test func clearEmptiesBagsAndTheSyncCursor() throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-        Money.currency = "EUR"
-
         defaults.set("abc", forKey: "syncCursor")
         defaults.set("2026-12-30", forKey: "lastHydratedDate")
+        defaults.set("EUR", forKey: "currency")
         let (store, container, defaults) = makeStore()
+        #expect(store.currency == "EUR")
         store.insert(try makeBag(id: 1))
         store.clear()
         #expect(store.bags.isEmpty)
@@ -241,7 +239,8 @@ struct BagStoreTests {
         #expect(try cachedBagCount(container) == 0)
         #expect(defaults.string(forKey: "syncCursor") == nil)
         #expect(defaults.string(forKey: "lastHydratedDate") == nil)
-        #expect(Money.currency == "USD")
+        #expect(store.currency == "USD")
+        #expect(defaults.string(forKey: "currency") == "USD")
     }
 
     @Test func applyDropsNotesForBagsThatAreNotKnown() throws {
@@ -613,9 +612,6 @@ struct BagStoreTests {
     }
 
     @Test func syncFetchesChangesBagsAndStatsAndPersistsCursorAndCurrency() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         let bagsPayload = "[\(try bagJSON(id: 1, name: "Synced"))]"
         let statsPayload = statsJSON(currency: "GBP", weeklyGrams: 200)
@@ -644,13 +640,11 @@ struct BagStoreTests {
         #expect(store.isOffline == false)
         #expect(store.lastError == nil)
         #expect(defaults.string(forKey: "syncCursor") == "c-10")
-        #expect(Money.currency == "GBP")
+        #expect(store.currency == "GBP")
+        #expect(defaults.string(forKey: "currency") == "GBP")
     }
 
     @Test func incrementalSyncNotTouchingBagsSkipsBagsFetch() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         store.insert(try makeBag(id: 1, name: "Cached"))
         defaults.set("c-10", forKey: "syncCursor")
@@ -679,9 +673,6 @@ struct BagStoreTests {
     }
 
     @Test func concurrentSyncCallsCoalesceIntoOneRequest() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         let gate = AsyncGate()
         let bagsPayload = "[\(try bagJSON(id: 1, name: "Once"))]"
