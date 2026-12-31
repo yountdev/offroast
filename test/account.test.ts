@@ -799,3 +799,34 @@ test("purgeAccount queries D1 photos and scans R2 prefix in parallel while keepi
   expect(await d1.bucket.head("images/bags/legacy.jpg")).toBeNull();
   expect(await count("SELECT count(*) AS n FROM users WHERE id = ?", OTHER)).toBe(0);
 });
+
+test("notifyPasskeyChange catches account lookup failures and logs account.notice_failed without rejecting", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const failingEnv = {
+      ...env,
+      DB: {
+        prepare: () => ({
+          bind: () => ({
+            first: async () => {
+              throw new Error("D1 read timeout for owner@example.com");
+            },
+          }),
+        }),
+      },
+    } as unknown as ApiEnv;
+
+    await expect(notifyPasskeyChange(failingEnv, OWNER_ID, "passkey_added")).resolves.toBeUndefined();
+    expect(errSpy).toHaveBeenCalledOnce();
+    const entry = JSON.parse(String(errSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(entry).toMatchObject({
+      level: "error",
+      event: "account.notice_failed",
+      errorName: "Error",
+      errorMessage: "D1 read timeout for [address]",
+    });
+    expect(JSON.stringify(entry)).not.toContain("owner@example.com");
+  } finally {
+    errSpy.mockRestore();
+  }
+});

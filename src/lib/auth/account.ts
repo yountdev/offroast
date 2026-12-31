@@ -97,9 +97,13 @@ const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemo
 
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
-  const account = await accountOf(env.DB, userId);
-  if (account)
-    await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
+  try {
+    const account = await accountOf(env.DB, userId);
+    if (account)
+      await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
+  } catch (err) {
+    log.error("account.notice_failed", errorFields(err));
+  }
 }
 
 /** Each kind has its own count, so repeating a harmless change can't hide a serious one. */

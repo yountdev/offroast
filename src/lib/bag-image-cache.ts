@@ -1,6 +1,8 @@
 import { sha256 } from "./auth/crypto";
 import { SESSION_COOKIE } from "./auth/sessions";
 import { iso } from "./auth/time";
+import { deferLogged } from "./defer";
+import { errorFields, log } from "./log";
 import { isPreview } from "./preview";
 
 const BAG_IMAGE_PATH = /^\/api\/bags\/(\d+)\/image$/;
@@ -122,7 +124,10 @@ export async function serveBagImageFast(
   if (cache) {
     const cached = await Promise.resolve()
       .then(() => cache.match(cacheKey))
-      .catch(() => undefined);
+      .catch((err) => {
+        log.error("bag_image_cache_lookup_failed", { bagId: id, imageKey: row.image_key, ...errorFields(err) });
+        return undefined;
+      });
     if (cached) {
       const etag = cached.headers.get("ETag");
       const headers = securityHeaders({
@@ -141,6 +146,11 @@ export async function serveBagImageFast(
 
   const obj = await env.BACKUPS.get(row.image_key);
   if (!obj) {
+    log.warn("bag_image.missing_r2_object", {
+      bagId: id,
+      imageKey: row.image_key,
+      source: "bag_image_cache",
+    });
     await env.DB.prepare(
       "UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?",
     )
@@ -173,11 +183,15 @@ export async function serveBagImageFast(
       ETag: obj.httpEtag,
     });
     const copy = new Response(response.clone().body, { status: 200, headers: cacheHeaders });
-    try {
-      ctx.waitUntil(Promise.resolve(cache.put(cacheKey, copy)).catch(() => {}));
-    } catch {
-      // Ignore cache write failures.
-    }
+    deferLogged(
+      (work) => ctx.waitUntil(work),
+      "bag_image_cache_write_failed",
+      () => cache.put(cacheKey, copy),
+      {
+        bagId: id,
+        imageKey: row.image_key,
+      },
+    );
   }
   return response;
 }
