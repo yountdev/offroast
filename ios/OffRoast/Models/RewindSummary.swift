@@ -177,7 +177,7 @@ extension Rewind {
     /// The most-tasted notes, preferring a new family among equals.
     private static func receiptNotes(_ notes: [Ranked], limit: Int) -> [Ranked] {
         var picked: [Ranked] = []
-        var families: Set<Family?> = []
+        var families: Set<NoteFamily?> = []
         var index = 0
         while picked.count < limit, index < notes.count {
             let count = notes[index].bags

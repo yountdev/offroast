@@ -61,47 +61,17 @@ struct StatsBar: View {
     }
 }
 
-extension Color {
-    /// A light and dark pair of the website's hex colors.
-    nonisolated static func web(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { @Sendable traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        })
-    }
-}
-
 extension RoastLevel {
     /// The website's roast scale (`--color-roast-*`), lightest to darkest.
     var chartColor: Color {
         switch self {
-        case .ultralight: .web(0xD4C3A9, 0xF6E5CA)
-        case .extralight: .web(0xBCA17C, 0xE2C59F)
-        case .light: .web(0xA58259, 0xCDA87E)
-        case .mediumLight: .web(0x8D673E, 0xB88F65)
-        case .medium: .web(0x754E2C, 0xA27855)
-        case .mediumDark: .web(0x593820, 0x88644B)
-        case .dark: .web(0x382215, 0x6E4D38)
-        }
-    }
-}
-
-extension NoteFamily {
-    /// The website's bar color for the family (`--tone-bar`).
-    var barColor: Color {
-        switch self {
-        case .pink: .web(0xC94FA6, 0xD968BB)
-        case .red: .web(0xD6453D, 0xE46057)
-        case .yellow: .web(0xE36A25, 0xEA8048)
-        case .stone: .web(0xC97512, 0xF0AB52)
-        case .tropical: .web(0xA88500, 0xE0BA34)
-        case .greenFruit: .web(0x759624, 0x98BC40)
-        case .green: .web(0x3C9A62, 0x52B378)
-        case .purple: .web(0x8B60CC, 0x9F78DB)
-        case .brown: .web(0x8F5C3E, 0xA97657)
-        case .sweet: .web(0x7D8A96, 0xB0BCC8)
+        case .ultralight: Color(light: 0xD4C3A9, dark: 0xF6E5CA)
+        case .extralight: Color(light: 0xBCA17C, dark: 0xE2C59F)
+        case .light: Color(light: 0xA58259, dark: 0xCDA87E)
+        case .mediumLight: Color(light: 0x8D673E, dark: 0xB88F65)
+        case .medium: Color(light: 0x754E2C, dark: 0xA27855)
+        case .mediumDark: Color(light: 0x593820, dark: 0x88644B)
+        case .dark: Color(light: 0x382215, dark: 0x6E4D38)
         }
     }
 }
