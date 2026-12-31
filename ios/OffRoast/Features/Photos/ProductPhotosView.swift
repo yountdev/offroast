@@ -45,8 +45,8 @@ struct ProductPhotosView: View {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(urls.enumerated()), id: \.element) { index, url in
                         Button {
+                            if selection != url { saveError = nil }
                             selection = url
-                            saveError = nil
                         } label: {
                             CandidateTile(url: url, isSelected: selection == url)
                         }
@@ -81,6 +81,7 @@ struct ProductPhotosView: View {
 
     private func load() async {
         error = nil
+        saveError = nil
         do throws(APIError) {
             urls = try await session.client.imageCandidates(for: bag.id)
         } catch {
@@ -91,7 +92,7 @@ struct ProductPhotosView: View {
     }
 
     private func choose() {
-        guard let selection else { return }
+        guard let selection, !isSaving else { return }
         isSaving = true
         saveError = nil
         Task {
