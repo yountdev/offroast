@@ -375,6 +375,31 @@
                 </button>
               </div>
             </div>
+          {:else}
+            <div
+              data-photo-upload
+              class="photo-upload flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-4 py-2.5 font-ui lg:px-5 lg:py-3"
+            >
+              <div class="min-w-0 flex-1">
+                {#if recoveryError}
+                  <p class="note note-error m-0 text-label" role="alert">{recoveryError}</p>
+                {:else}
+                  <p class="m-0 text-label text-muted">No photo yet.</p>
+                {/if}
+              </div>
+              <label
+                class={`btn btn-small btn-quiet shrink-0 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${recoveryBusy ? "opacity-60" : ""}`}
+              >
+                {recoveryAction === "upload" ? "Uploading…" : "Add photo"}
+                <input
+                  type="file"
+                  accept={PHOTO_ACCEPT}
+                  class="sr-only"
+                  disabled={recoveryBusy}
+                  onchange={uploadPhotoInline}
+                />
+              </label>
+            </div>
           {/if}
           <RestTimeline {bag} showLevel={roastLevel} />
           {#if needsRoastLevelHint}<p class="muted m-0 border-t border-line px-5 py-3 text-label">
