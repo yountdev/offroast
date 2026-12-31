@@ -1,0 +1,165 @@
+name: iOS CI
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  # A new push to a pull request replaces its running checks. Runs on main are never cut off.
+  group: ios-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select compatible Xcode and iOS Simulator runtime
+        run: |
+          set -euo pipefail
+
+          ver_ge() {
+            local a="${1%%[^0-9.]*}" b="${2%%[^0-9.]*}"
+            local a1 a2 a3 b1 b2 b3
+            IFS=. read -r a1 a2 a3 <<< "$a"
+            IFS=. read -r b1 b2 b3 <<< "$b"
+            a1="${a1:-0}"; a2="${a2:-0}"; a3="${a3:-0}"
+            b1="${b1:-0}"; b2="${b2:-0}"; b3="${b3:-0}"
+            if [ "$a1" -ne "$b1" ]; then [ "$a1" -gt "$b1" ]; return; fi
+            if [ "$a2" -ne "$b2" ]; then [ "$a2" -gt "$b2" ]; return; fi
+            [ "$a3" -ge "$b3" ]
+          }
+
+          find_simulator() {
+            local devices="$1"
+            selected_runtime_ver=""
+            sim_name=""
+            while IFS= read -r rt_ver; do
+              [ -n "$rt_ver" ] || continue
+              ver_ge "$rt_ver" "$min_ios" || continue
+              local section candidate
+              section="$(printf '%s\n' "$devices" | awk -v target="-- iOS ${rt_ver} --" '$0 == target {flag=1; next} /^-- /{flag=0} flag')"
+              candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone [0-9]+ Pro \(' | sed 's/ *($//' || true)"
+              if [ -z "$candidate" ]; then
+                candidate="$(printf '%s\n' "$section" | grep -m1 -oE 'iPhone[^(]*\(' | sed 's/ *($//' || true)"
+              fi
+              if [ -n "$candidate" ]; then
+                if [ -z "$selected_runtime_ver" ] || ver_ge "$rt_ver" "$selected_runtime_ver"; then
+                  selected_runtime_ver="$rt_ver"
+                  sim_name="$candidate"
+                fi
+              fi
+            done < <(printf '%s\n' "$devices" | sed -nE 's/^-- iOS ([0-9]+(\.[0-9]+)*) --$/\1/p')
+          }
+
+          min_ios="$(awk '/^[[:space:]]*iOS:[[:space:]]*/ { gsub(/["'\'']/, "", $2); print $2; exit }' ios/project.yml)"
+          min_ios="${min_ios:-27.3}"
+
+          xcode_dev_dir=""
+          selected_xcode_ver=""
+          installed_xcodes=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app/Contents/Developer" ] || continue
+            ver="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null || true)"
+            [ -n "$ver" ] || continue
+            if [ -n "$installed_xcodes" ]; then
+              installed_xcodes="${installed_xcodes}, ${app} (${ver})"
+            else
+              installed_xcodes="${app} (${ver})"
+            fi
+            if ver_ge "$ver" "$min_ios"; then
+              if [ -z "$selected_xcode_ver" ] || ver_ge "$ver" "$selected_xcode_ver"; then
+                selected_xcode_ver="$ver"
+                xcode_dev_dir="$app/Contents/Developer"
+              fi
+            fi
+          done
+
+          if [ -z "$xcode_dev_dir" ]; then
+            echo "::error::Xcode >= ${min_ios} is not installed on this runner (${ImageOS:-macos}). Installed Xcode versions: ${installed_xcodes:-none found under /Applications/Xcode*.app}"
+            exit 1
+          fi
+
+          export DEVELOPER_DIR="$xcode_dev_dir"
+          echo "DEVELOPER_DIR=$xcode_dev_dir" >> "$GITHUB_ENV"
+          echo "Selected DEVELOPER_DIR=$xcode_dev_dir (Xcode ${selected_xcode_ver})"
+          xcodebuild -version
+
+          runtimes="$(xcrun simctl list runtimes available)"
+          echo "$runtimes"
+
+          all_devices="$(xcrun simctl list devices available)"
+          find_simulator "$all_devices"
+
+          if [ -z "$sim_name" ]; then
+            echo "No iOS >= ${min_ios} simulator found; downloading iOS Simulator platform for Xcode ${selected_xcode_ver}..."
+            xcodebuild -downloadPlatform iOS
+            runtimes="$(xcrun simctl list runtimes available)"
+            echo "$runtimes"
+            all_devices="$(xcrun simctl list devices available)"
+            find_simulator "$all_devices"
+          fi
+
+          if [ -z "$sim_name" ]; then
+            available_ios_runtimes="$(printf '%s\n' "$runtimes" | grep -E '^iOS ' | tr '\n' '; ' | sed 's/; $//')"
+            echo "::error::No available iPhone simulator found for iOS >= ${min_ios} under ${xcode_dev_dir}. Available iOS runtimes: ${available_ios_runtimes:-none}"
+            echo "$all_devices"
+            exit 1
+          fi
+
+          echo "SIMULATOR_NAME=$sim_name" >> "$GITHUB_ENV"
+          echo "Selected iOS ${selected_runtime_ver} simulator: $sim_name"
+
+      - name: Cache Homebrew downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: ios-homebrew-${{ runner.os }}-${{ runner.arch }}-xcodegen
+          restore-keys: |
+            ios-homebrew-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Cache Xcode build and SwiftPM artifacts
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ios/build
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: ios-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ios/project.yml') }}-${{ hashFiles('ios/**/*.swift') }}
+          restore-keys: |
+            ios-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ios/project.yml') }}-
+            ios-build-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run iOS unit tests
+        run: ios/scripts/test.sh
+
+      - name: Upload test logs and results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-results
+          path: |
+            ios/build/test.log
+            ios/build/test.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

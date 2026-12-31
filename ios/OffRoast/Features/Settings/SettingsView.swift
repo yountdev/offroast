@@ -138,7 +138,7 @@ private struct DataSettingsView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Data")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -161,7 +161,7 @@ private struct CoffeeListsView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Coffee Lists")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -239,7 +239,7 @@ private struct SharedSettingsView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle(page == .bags ? "Bags" : "App Preferences")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
@@ -373,6 +373,7 @@ private struct SharedSettingsView: View {
         do throws(APIError) {
             settings = try await session.client.settings()
         } catch {
+            if error.isCancelled { return }
             loadError = error.localizedDescription
             session.handle(error)
         }

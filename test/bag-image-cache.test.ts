@@ -1,6 +1,10 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SESSION_COOKIE } from "../src/lib/auth/sessions";
+import type { AstroCookies } from "astro";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { createBearerSession, createSession, SESSION_COOKIE } from "../src/lib/auth/sessions";
+import { DAY } from "../src/lib/auth/time";
+import { OWNER_ID } from "../src/lib/auth/users";
 import { etagMatches, serveBagImageFast } from "../src/lib/bag-image-cache";
+import { localD1 } from "./helpers/d1";
 
 const store = new Map<string, { body: ArrayBuffer; status: number; headers: Headers }>();
 let dbRow: { user_id: number; deleting_at: string | null; image_key: string | null } | null = null;
@@ -340,10 +344,67 @@ test("returns 403 for accounts pending deletion and 404 when bag has no image", 
 });
 
 test("clears stale image_key in D1 when R2 object is missing", async () => {
-  get.mockResolvedValueOnce(null);
-  const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
-  expect(res?.status).toBe(404);
-  expect(run).toHaveBeenCalledTimes(1);
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    get.mockResolvedValueOnce(null);
+    const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+    expect(res?.status).toBe(404);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(warnSpy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "warn",
+      event: "bag_image.missing_r2_object",
+      bagId: 12,
+      imageKey: "users/7/images/bags/12-uuid.webp",
+      source: "bag_image_cache",
+    });
+  } finally {
+    warnSpy.mockRestore();
+  }
+});
+
+test("logs edge cache match and deferred put failures while still serving image from R2", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    vi.stubGlobal("caches", {
+      default: {
+        match: async () => {
+          throw new Error("edge cache read error");
+        },
+        put: async () => {
+          throw new Error("edge cache write error");
+        },
+      },
+    });
+    const res = await call("/api/bags/12/image", { headers: { Cookie: cookie } });
+    expect(res?.status).toBe(200);
+    expect(await res?.text()).toBe("image-bytes");
+    expect(get).toHaveBeenCalledTimes(1);
+
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "bag_image_cache_lookup_failed",
+        bagId: 12,
+        imageKey: "users/7/images/bags/12-uuid.webp",
+        errorName: "Error",
+        errorMessage: "edge cache read error",
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "bag_image_cache_write_failed",
+        bagId: 12,
+        imageKey: "users/7/images/bags/12-uuid.webp",
+        errorName: "Error",
+        errorMessage: "edge cache write error",
+      }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
 });
 
 test("falls through to Astro for non-matching paths, non-read methods, or missing web cookie", async () => {
@@ -364,4 +425,298 @@ test("etagMatches compares strong, weak, comma-separated and wildcard tags", () 
   expect(etagMatches("*", '"abc"')).toBe(true);
   expect(etagMatches('"other"', '"abc"')).toBe(false);
   expect(etagMatches(null, '"abc"')).toBe(false);
+});
+
+describe("serveBagImageFast with real D1 and R2", () => {
+  const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
+  let d1: Awaited<ReturnType<typeof localD1>>;
+
+  beforeAll(async () => {
+    d1 = await localD1();
+  });
+
+  afterAll(() => d1.dispose());
+
+  beforeEach(async () => {
+    await d1.reset();
+  });
+
+  async function issueCookie(userId: number, now = NOW): Promise<string> {
+    let token = "";
+    const cookies = {
+      set(name: string, value: string) {
+        if (name === SESSION_COOKIE) token = value;
+      },
+    } as unknown as AstroCookies;
+    await createSession(d1.db, cookies, userId, "email", null, now);
+    return `${SESSION_COOKIE}=${token}`;
+  }
+
+  async function seedBag(
+    userId: number,
+    options?: { key?: string | null; bytes?: Uint8Array; contentType?: string },
+  ): Promise<{ id: number; key: string | null }> {
+    const key = options && "key" in options ? (options.key ?? null) : `users/${userId}/images/bags/photo.webp`;
+    const bytes = options?.bytes ?? new TextEncoder().encode("real-r2-image-bytes");
+    const contentType = options?.contentType ?? "image/webp";
+    const inserted = await d1.db
+      .prepare("INSERT INTO bags (user_id, name, state, image_key, image_bytes) VALUES (?, ?, 'sealed', ?, ?)")
+      .bind(userId, "Ethiopia", key, key ? bytes.byteLength : 0)
+      .run();
+    const id = Number(inserted.meta.last_row_id);
+    if (key) {
+      await d1.bucket.put(key, bytes, { httpMetadata: { contentType } });
+    }
+    return { id, key };
+  }
+
+  async function callReal(
+    urlOrPath: string,
+    options?: {
+      init?: RequestInit;
+      envOverride?: Partial<Env>;
+      now?: number;
+      waitUntil?: (p: Promise<unknown>) => void;
+    },
+  ) {
+    const url = urlOrPath.startsWith("http") ? urlOrPath : `https://coffee.example.com${urlOrPath}`;
+    const waits: Promise<unknown>[] = [];
+    const realEnv = {
+      DB: d1.db,
+      BACKUPS: d1.bucket,
+      RP_ID: "coffee.example.com",
+      ...options?.envOverride,
+    } as unknown as Env;
+    const res = await serveBagImageFast(
+      new Request(url, options?.init),
+      realEnv,
+      { waitUntil: options?.waitUntil ?? ((p) => void waits.push(p)) },
+      options?.now ?? NOW,
+    );
+    await Promise.all(waits);
+    return res;
+  }
+
+  test("serves 200 with real R2 bytes for a valid cookie session and populates edge cache", async () => {
+    const sessionCookie = await issueCookie(OWNER_ID);
+    const payload = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01, 0x02, 0x03, 0x04]);
+    const bag = await seedBag(OWNER_ID, { bytes: payload, contentType: "image/webp" });
+
+    let r2Reads = 0;
+    const countedBucket = new Proxy(d1.bucket, {
+      get(target, prop, receiver) {
+        if (prop === "get") {
+          return (...args: Parameters<R2Bucket["get"]>) => {
+            r2Reads++;
+            return target.get(...args);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const firstRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+      envOverride: { BACKUPS: countedBucket },
+    });
+    expect(firstRes?.status).toBe(200);
+    expect(new Uint8Array(await firstRes!.arrayBuffer())).toEqual(payload);
+    expect(firstRes?.headers.get("Content-Type")).toBe("image/webp");
+    expect(firstRes?.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
+    expect(firstRes?.headers.get("ETag")).toBeTruthy();
+    expect(r2Reads).toBe(1);
+    expect(store.size).toBe(1);
+
+    const secondRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+      envOverride: { BACKUPS: countedBucket },
+    });
+    expect(secondRes?.status).toBe(200);
+    expect(new Uint8Array(await secondRes!.arrayBuffer())).toEqual(payload);
+    expect(r2Reads).toBe(1);
+  });
+
+  test("rejects bearer token in SESSION_COOKIE with 401 because s.kind must be cookie", async () => {
+    const { token } = await createBearerSession(d1.db, OWNER_ID, "email", "iOS", NOW);
+    const bag = await seedBag(OWNER_ID);
+
+    const res = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: `${SESSION_COOKIE}=${token}` } },
+    });
+    expect(res?.status).toBe(401);
+    expect(res?.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  test("rejects expired cookie session with 401 and deleting account with 403", async () => {
+    const expiredCookie = await issueCookie(OWNER_ID, NOW - 31 * DAY);
+    const bag = await seedBag(OWNER_ID);
+
+    const expiredRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: expiredCookie } },
+      now: NOW,
+    });
+    expect(expiredRes?.status).toBe(401);
+
+    await d1.db
+      .prepare(
+        "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at, deleting_at) VALUES (2, 'bye@example.com', X'02', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-12-27T00:00:00.000Z')",
+      )
+      .run();
+    const deletingCookie = await issueCookie(2);
+    const deletingBag = await seedBag(2);
+
+    const deletingRes = await callReal(`/api/bags/${deletingBag.id}/image`, {
+      init: { headers: { Cookie: deletingCookie } },
+    });
+    expect(deletingRes?.status).toBe(403);
+  });
+
+  test("returns 404 for /api/bags/0/image with a valid cookie via validId = false", async () => {
+    const sessionCookie = await issueCookie(OWNER_ID);
+    await seedBag(OWNER_ID);
+
+    const res = await callReal("/api/bags/0/image", {
+      init: { headers: { Cookie: sessionCookie } },
+    });
+    expect(res?.status).toBe(404);
+  });
+
+  test("clears image_key and image_bytes in D1 when R2 object is missing", async () => {
+    const sessionCookie = await issueCookie(OWNER_ID);
+    const bag = await seedBag(OWNER_ID);
+    await d1.bucket.delete(bag.key!);
+
+    const res = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+    });
+    expect(res?.status).toBe(404);
+
+    const row = await d1.db
+      .prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?")
+      .bind(bag.id)
+      .first<{ image_key: string | null; image_bytes: number }>();
+    expect(row).toEqual({ image_key: null, image_bytes: 0 });
+  });
+
+  test("conditional cleanup UPDATE does not clobber a newer image_key written before cleanup runs", async () => {
+    const sessionCookie = await issueCookie(OWNER_ID);
+    const bag = await seedBag(OWNER_ID, { key: "users/1/images/bags/old.webp" });
+    await d1.bucket.delete(bag.key!);
+
+    const newKey = "users/1/images/bags/new.webp";
+    const racingBucket = new Proxy(d1.bucket, {
+      get(target, prop, receiver) {
+        if (prop === "get") {
+          return async (key: string) => {
+            await d1.db
+              .prepare("UPDATE bags SET image_key = ?, image_bytes = 999 WHERE id = ?")
+              .bind(newKey, bag.id)
+              .run();
+            return target.get(key);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const res = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+      envOverride: { BACKUPS: racingBucket },
+    });
+    expect(res?.status).toBe(404);
+
+    const row = await d1.db
+      .prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?")
+      .bind(bag.id)
+      .first<{ image_key: string | null; image_bytes: number }>();
+    expect(row).toEqual({ image_key: newKey, image_bytes: 999 });
+  });
+
+  test("bypasses fast path in preview mode when __DEMO_PREVIEW__ is set and env has PREVIEW=1 without bindings", async () => {
+    vi.stubGlobal("__DEMO_PREVIEW__", { pr: "7", sha: "abc1234" });
+
+    const previewEnv = { PREVIEW: "1" } as unknown as Env;
+    const res = await serveBagImageFast(
+      new Request("https://preview.example.com/api/bags/1/image", {
+        headers: { Cookie: `${SESSION_COOKIE}=anything` },
+      }),
+      previewEnv,
+      { waitUntil: () => {} },
+      NOW,
+    );
+    expect(res).toBeNull();
+  });
+
+  test("DEV_BYPASS_AUTH returns null only on localhost/127.0.0.1 with RP_ID=localhost, and 401 on other hosts", async () => {
+    const devEnv = {
+      RP_ID: "localhost",
+      DEV_BYPASS_AUTH: "1",
+    } as Partial<Env>;
+    const invalidCookie = `${SESSION_COOKIE}=not-a-real-session`;
+
+    expect(
+      await callReal("http://localhost:4321/api/bags/1/image", {
+        init: { headers: { Cookie: invalidCookie } },
+        envOverride: devEnv,
+      }),
+    ).toBeNull();
+
+    expect(
+      await callReal("http://127.0.0.1:4321/api/bags/1/image", {
+        init: { headers: { Cookie: invalidCookie } },
+        envOverride: devEnv,
+      }),
+    ).toBeNull();
+
+    const remoteRes = await callReal("https://coffee.example.com/api/bags/1/image", {
+      init: { headers: { Cookie: invalidCookie } },
+      envOverride: devEnv,
+    });
+    expect(remoteRes?.status).toBe(401);
+  });
+
+  test("serves 200 from R2 when caches.default getter, match, or put fails", async () => {
+    const sessionCookie = await issueCookie(OWNER_ID);
+    const bag = await seedBag(OWNER_ID);
+
+    // 1. defaultCache() throws when accessing caches.default
+    vi.stubGlobal("caches", {
+      get default() {
+        throw new Error("caches unavailable");
+      },
+    });
+    const noCacheRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+    });
+    expect(noCacheRes?.status).toBe(200);
+    expect(await noCacheRes?.text()).toBe("real-r2-image-bytes");
+
+    // 2. cache.match rejects and cache.put rejects asynchronously
+    vi.stubGlobal("caches", {
+      default: {
+        match: () => Promise.reject(new Error("match failed")),
+        put: () => Promise.reject(new Error("put failed")),
+      },
+    });
+    const asyncFailRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+    });
+    expect(asyncFailRes?.status).toBe(200);
+    expect(await asyncFailRes?.text()).toBe("real-r2-image-bytes");
+
+    // 3. cache.put throws synchronously
+    vi.stubGlobal("caches", {
+      default: {
+        match: async () => undefined,
+        put: () => {
+          throw new Error("put sync throw");
+        },
+      },
+    });
+    const syncThrowRes = await callReal(`/api/bags/${bag.id}/image`, {
+      init: { headers: { Cookie: sessionCookie } },
+    });
+    expect(syncThrowRes?.status).toBe(200);
+    expect(await syncThrowRes?.text()).toBe("real-r2-image-bytes");
+  });
 });

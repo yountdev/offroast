@@ -176,7 +176,7 @@ describe("Demo.svelte offline recovery and lazy boot", () => {
     expect(container.textContent).not.toContain("browser storage");
 
     // Simulate navigating to #/all while offline and failing to fetch chunk
-    location.hash = "#/all";
+    history.replaceState(null, "", "/demo#/all");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
 
     await vi.waitFor(() => {
@@ -256,5 +256,152 @@ describe("Demo.svelte offline recovery and lazy boot", () => {
     });
     expect(screen.getByRole("button", { name: "Refresh page" })).toBeTruthy();
     consoleError.mockRestore();
+  });
+
+  it("clears data-side-motion with no unhandled rejection when startViewTransition aborts", async () => {
+    const loadMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ...mockScreen(), path: "/settings/bags" })
+      .mockResolvedValueOnce({ ...mockScreen(), path: "/settings/app" });
+
+    vi.doMock("../../src/demo/database", () => ({
+      open: vi.fn().mockResolvedValue({ db: {}, seededToday: null, image: vi.fn(), restart: vi.fn() }),
+      reset: vi.fn(),
+    }));
+    vi.doMock("../../src/demo/load", () => ({
+      DEMO_LOADERS: [],
+      load: loadMock,
+    }));
+    vi.doMock("../../src/demo/actions", () => ({
+      connect: vi.fn(),
+      loadActionDefinitions: () => Promise.resolve(),
+    }));
+    vi.doMock("../../src/demo/preload", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
+      return { ...actual, scheduleDemoPreload: () => () => {} };
+    });
+
+    let rejectReady!: (err: unknown) => void;
+    let rejectFinished!: (err: unknown) => void;
+    const ready = new Promise<void>((_resolve, reject) => {
+      rejectReady = reject;
+    });
+    const finished = new Promise<void>((_resolve, reject) => {
+      rejectFinished = reject;
+    });
+    const startViewTransition = vi.fn((cb: () => Promise<void> | void) => ({
+      ready,
+      finished,
+      updateCallbackDone: Promise.resolve().then(cb),
+      skipTransition: vi.fn(),
+    }));
+    const origStartViewTransition = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: startViewTransition,
+    });
+
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const [{ render }, { default: Demo }] = await Promise.all([
+        import("@testing-library/svelte"),
+        import("../../src/demo/Demo.svelte"),
+      ]);
+      render(Demo);
+
+      await vi.waitFor(() => {
+        expect(loadMock).toHaveBeenCalledTimes(1);
+      });
+
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+      await vi.waitFor(() => {
+        expect(startViewTransition).toHaveBeenCalledOnce();
+      });
+      expect(document.documentElement.hasAttribute("data-side-motion")).toBe(true);
+
+      const abortErr = new DOMException("Transition was skipped", "AbortError");
+      rejectReady(abortErr);
+      rejectFinished(abortErr);
+
+      await vi.waitFor(() => {
+        expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+      document.documentElement.removeAttribute("data-side-motion");
+      if (origStartViewTransition) Object.defineProperty(document, "startViewTransition", origStartViewTransition);
+      else Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
+
+  it("completes demo reset cleanly when localStorage and sessionStorage throw SecurityError", async () => {
+    const restartMock = vi.fn().mockResolvedValue(undefined);
+    const loadMock = vi.fn().mockResolvedValue(mockScreen());
+
+    vi.doMock("../../src/demo/database", () => ({
+      open: vi.fn().mockResolvedValue({ db: {}, seededToday: null, image: vi.fn(), restart: restartMock }),
+      reset: vi.fn(),
+    }));
+    vi.doMock("../../src/demo/load", () => ({
+      DEMO_LOADERS: [],
+      load: loadMock,
+    }));
+    vi.doMock("../../src/demo/actions", () => ({
+      connect: vi.fn(),
+      loadActionDefinitions: () => Promise.resolve(),
+    }));
+    vi.doMock("../../src/demo/preload", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
+      return { ...actual, scheduleDemoPreload: () => () => {} };
+    });
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true),
+    );
+
+    const [{ render }, { default: Demo }] = await Promise.all([
+      import("@testing-library/svelte"),
+      import("../../src/demo/Demo.svelte"),
+    ]);
+    const { container } = render(Demo);
+
+    await vi.waitFor(() => {
+      expect(loadMock).toHaveBeenCalledTimes(1);
+    });
+
+    history.replaceState(null, "", "/demo#/all");
+    expect(location.hash).toBe("#/all");
+    loadMock.mockClear();
+
+    const localDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const sessionDesc = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    const throwSecurity = {
+      configurable: true,
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    };
+    Object.defineProperty(globalThis, "localStorage", throwSecurity);
+    Object.defineProperty(globalThis, "sessionStorage", throwSecurity);
+
+    try {
+      resetBtn.click();
+
+      await vi.waitFor(() => {
+        expect(restartMock).toHaveBeenCalledOnce();
+        expect(loadMock).toHaveBeenCalled();
+      });
+      expect(location.pathname).toBe("/demo");
+      expect(location.hash).toBe("");
+      expect(container.querySelector("main [role='alert']")?.textContent?.trim() ?? "").toBe("");
+    } finally {
+      if (localDesc) Object.defineProperty(globalThis, "localStorage", localDesc);
+      if (sessionDesc) Object.defineProperty(globalThis, "sessionStorage", sessionDesc);
+      vi.unstubAllGlobals();
+    }
   });
 });

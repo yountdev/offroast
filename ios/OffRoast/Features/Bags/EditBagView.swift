@@ -10,7 +10,6 @@ struct EditBagView: View {
     @State private var edit: BagEdit
     @State private var saved = SavedNames.empty
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
     @State private var order: OrderDraft
     private let original: BagEdit
@@ -48,26 +47,13 @@ struct EditBagView: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle("Edit Bag")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm, action: save)
-                        .confirmButtonStyle()
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("edit-save")
-                }
-            }
-            .interactiveDismissDisabled(hasEdits || isSaving)
+            .editorToolbar(
+                hasEdits: hasEdits,
+                canSave: canSave,
+                isSaving: isSaving,
+                saveAccessibilityID: "edit-save",
+                onSave: save
+            )
             .task { await loadNames() }
         }
     }

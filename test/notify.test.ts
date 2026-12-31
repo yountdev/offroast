@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { resolveUserForEmail } from "../src/lib/auth/users";
-import { notifyNewMember, notifyOperator, notifyOperatorOnce } from "../src/lib/notify";
+import {
+  notifyDeletionCancelled,
+  notifyDeletionScheduled,
+  notifyNewMember,
+  notifyOperator,
+  notifyOperatorOnce,
+} from "../src/lib/notify";
 import { localD1 } from "./helpers/d1";
 
 const DEVICE_KEY = "bark_secret_test_key";
@@ -128,6 +134,44 @@ describe("Bark operator alerts", () => {
       url: `${ORIGIN}/`,
     });
     expect(body).not.toContain("secret@example.com");
+  });
+
+  test("notifyDeletionScheduled sends the 7-day deletion alert payload and skips when unconfigured", async () => {
+    const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+    expect(await notifyDeletionScheduled({ ORIGIN }, fetcher)).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    expect(await notifyDeletionScheduled({ BARK_URL, ORIGIN }, fetcher)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+    expect(JSON.parse(body)).toEqual({
+      device_key: DEVICE_KEY,
+      title: "Account deletion scheduled",
+      body: "An account entered the 7-day deletion grace period.",
+      group: "accounts",
+      level: "active",
+      icon: "https://offroast.app/brand/touch-icon.png",
+      url: `${ORIGIN}/`,
+    });
+  });
+
+  test("notifyDeletionCancelled sends the cancellation alert payload and skips when unconfigured", async () => {
+    const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+    expect(await notifyDeletionCancelled({ ORIGIN }, fetcher)).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    expect(await notifyDeletionCancelled({ BARK_URL, ORIGIN }, fetcher)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+    expect(JSON.parse(body)).toEqual({
+      device_key: DEVICE_KEY,
+      title: "Account deletion cancelled",
+      body: "A member chose to keep their account.",
+      group: "accounts",
+      level: "active",
+      icon: "https://offroast.app/brand/touch-icon.png",
+      url: `${ORIGIN}/`,
+    });
   });
 
   test("handles icon: null and comma-separated or non-HTTPS ORIGIN and url", async () => {

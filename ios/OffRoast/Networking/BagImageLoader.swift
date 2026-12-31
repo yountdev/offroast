@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import ImageIO
+import OSLog
 import UIKit
 
 /// Loads bag photos, which need the bearer token, and keeps them in memory and on disk.
@@ -30,7 +31,11 @@ actor BagImageLoader {
     ) {
         self.directory = directory
         self.listDirectory = listDirectory
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            Log.images.error("Creating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+        }
         memory.countLimit = 200
         memory.totalCostLimit = memoryCostLimit
     }
@@ -42,7 +47,7 @@ actor BagImageLoader {
         let cacheKey = Self.cacheKey(for: key, bucket: bucket)
         if let image = memory.object(forKey: cacheKey as NSString) { return image }
         let startGeneration = generation
-        guard let data = try? Data(contentsOf: file(for: key)) else { return nil }
+        guard let data = readData(at: file(for: key), label: "cached image") else { return nil }
         guard let image = await Self.decode(data, maxPixelSize: bucket),
               startGeneration == generation, !Task.isCancelled else { return nil }
         insert(image, forKey: cacheKey)
@@ -93,8 +98,18 @@ actor BagImageLoader {
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
         memory.removeAllObjects()
-        try? FileManager.default.removeItem(at: directory)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Directory already absent.
+        } catch {
+            Log.images.error("Removing bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            Log.images.error("Recreating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+        }
         filesByBag = [:]
     }
 
@@ -106,9 +121,13 @@ actor BagImageLoader {
         client: APIClient,
         generation: Int
     ) async -> UIImage? {
-        let onDisk = try? Data(contentsOf: file(for: key))
-        let etag = try? String(contentsOf: etagFile(for: key), encoding: .utf8)
-        guard let result = try? await client.image(for: bagID, etag: onDisk == nil ? nil : etag) else {
+        let onDisk = readData(at: file(for: key), label: "cached image")
+        let etag = readETag(at: etagFile(for: key))
+        let result: ImageResult
+        do throws(APIError) {
+            result = try await client.image(for: bagID, etag: onDisk == nil ? nil : etag)
+        } catch {
+            Log.images.error("Fetching image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
             guard let onDisk, generation == self.generation, !Task.isCancelled else { return nil }
             guard let image = await Self.decode(onDisk, maxPixelSize: bucket),
                   generation == self.generation, !Task.isCancelled else { return nil }
@@ -207,13 +226,19 @@ actor BagImageLoader {
     private func write(_ data: Data, etag: String?, key: String, bagID: Int) {
         _ = loadFileIndexIfNeeded()
         let baseName = Self.name(for: key)
-        if (try? data.write(to: directory.appending(path: baseName), options: .atomic)) != nil {
+        do {
+            try data.write(to: directory.appending(path: baseName), options: .atomic)
             filesByBag?[bagID, default: []].insert(baseName)
+        } catch {
+            Log.images.error("Writing cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
         }
         if let etag {
             let etagName = baseName + ".etag"
-            if (try? etag.write(to: directory.appending(path: etagName), atomically: true, encoding: .utf8)) != nil {
+            do {
+                try etag.write(to: directory.appending(path: etagName), atomically: true, encoding: .utf8)
                 filesByBag?[bagID, default: []].insert(etagName)
+            } catch {
+                Log.images.error("Writing cached ETag for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
             }
         }
         prune(bagID: bagID, keeping: key)
@@ -224,8 +249,14 @@ actor BagImageLoader {
         guard var names = index[bagID], !names.isEmpty else { return }
         let kept = key.map(Self.name(for:))
         for name in names where !(kept.map(name.hasPrefix) ?? false) {
-            try? FileManager.default.removeItem(at: directory.appending(path: name))
-            names.remove(name)
+            do {
+                try FileManager.default.removeItem(at: directory.appending(path: name))
+                names.remove(name)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                names.remove(name)
+            } catch {
+                Log.images.error("Removing stale cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            }
         }
         if names.isEmpty {
             index.removeValue(forKey: bagID)
@@ -233,6 +264,28 @@ actor BagImageLoader {
             index[bagID] = names
         }
         filesByBag = index
+    }
+
+    private func readData(at url: URL, label: String) -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        } catch {
+            Log.images.error("Reading \(label, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            return nil
+        }
+    }
+
+    private func readETag(at url: URL) -> String? {
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        } catch {
+            Log.images.error("Reading cached ETag failed: \(error.localizedDescription, privacy: .private)")
+            return nil
+        }
     }
 
     private func file(for key: String) -> URL {

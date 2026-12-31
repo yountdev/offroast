@@ -141,7 +141,7 @@ struct RewindView: View {
         }
         .canvasBackground()
         .navigationTitle("Off Roast Rewind")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -333,6 +333,7 @@ struct RewindView: View {
             Log.app.error("Loading Rewind failed: \(error)")
             session.handle(error)
         } catch {
+            if error.isCancelled { return }
             Log.app.error("Loading Rewind failed: \(error)")
         }
     }

@@ -62,14 +62,14 @@ struct SyncTests {
 
     @Test func applyInsertsNote() async throws {
         let (store, _, _) = makeStore()
-        store.apply(try decode(examplePayload))
+        await store.apply(try decode(examplePayload))
         #expect(await store.cachedNotes(for: 1).map(\.body) == ["Floral"])
     }
 
     @Test func applyUpdatesExistingNoteInsteadOfDuplicating() async throws {
         let (store, container, _) = makeStore()
-        store.apply(try decode(examplePayload))
-        store.apply(try decode(#"{"cursor":"c2","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Fruity","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
+        await store.apply(try decode(examplePayload))
+        await store.apply(try decode(#"{"cursor":"c2","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Fruity","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
         await store.waitForPersistence()
         let all = try ModelContext(container).fetch(FetchDescriptor<CachedNote>())
         #expect(all.count == 1)
@@ -78,15 +78,15 @@ struct SyncTests {
 
     @Test func deletedNoteIsRemoved() async throws {
         let (store, _, _) = makeStore()
-        store.apply(try decode(examplePayload))
-        store.apply(try decode(#"{"cursor":"c2","changes":{},"deleted":[{"table":"bag_notes","key":"1","deleted_at":"x"}]}"#))
+        await store.apply(try decode(examplePayload))
+        await store.apply(try decode(#"{"cursor":"c2","changes":{},"deleted":[{"table":"bag_notes","key":"1","deleted_at":"x"}]}"#))
         #expect(await store.cachedNotes(for: 1).isEmpty)
     }
 
     @Test func fullChangeSetReplacesEveryNote() async throws {
         let (store, container, _) = makeStore()
-        store.apply(try decode(examplePayload))
-        store.apply(try decode(#"{"cursor":"c3","full":true,"changes":{"bag_notes":[{"id":2,"bag_id":1,"body":"Citrus","created_at":"2026-12-27T16:29:00.000Z"}]}}"#))
+        await store.apply(try decode(examplePayload))
+        await store.apply(try decode(#"{"cursor":"c3","full":true,"changes":{"bag_notes":[{"id":2,"bag_id":1,"body":"Citrus","created_at":"2026-12-27T16:29:00.000Z"}]}}"#))
         await store.waitForPersistence()
         let all = try ModelContext(container).fetch(FetchDescriptor<CachedNote>())
         #expect(all.map(\.id) == [2])
@@ -105,7 +105,7 @@ struct SyncTests {
     @Test func clearRemovesNotesAndCursor() async throws {
         let (store, _, defaults) = makeStore()
         defaults.set("abc", forKey: "syncCursor")
-        store.apply(try decode(examplePayload))
+        await store.apply(try decode(examplePayload))
         store.clear()
         #expect(await store.cachedNotes(for: 1).isEmpty)
         #expect(defaults.string(forKey: "syncCursor") == nil)
@@ -136,7 +136,7 @@ struct SyncTests {
 
         await store.resetCacheMetrics()
         let fullStart = ContinuousClock.now
-        store.apply(fullChanges)
+        await store.apply(fullChanges)
         await store.waitForPersistence()
         let fullElapsed = ContinuousClock.now - fullStart
 
@@ -153,7 +153,7 @@ struct SyncTests {
 
         await store.resetCacheMetrics()
         let incStart = ContinuousClock.now
-        store.apply(incrementalChanges)
+        await store.apply(incrementalChanges)
         await store.waitForPersistence()
         let incElapsed = ContinuousClock.now - incStart
 

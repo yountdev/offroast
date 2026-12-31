@@ -73,7 +73,7 @@ struct SubscriptionDetailView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle(sub.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
             Button("Edit") { isEditing = true }
@@ -128,7 +128,6 @@ struct SubscriptionEditor: View {
     private let initial: Draft
     @State private var draft: Draft
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
 
     private struct Draft: Equatable {
@@ -194,25 +193,12 @@ struct SubscriptionEditor: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle(subscription == nil ? "Add Subscription" : "Edit Subscription")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if draft != initial { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm, action: save)
-                        .confirmButtonStyle()
-                        .disabled(draft == initial || problem != nil || isSaving)
-                }
-            }
-            .interactiveDismissDisabled(draft != initial || isSaving)
+            .editorToolbar(
+                hasEdits: draft != initial,
+                canSave: draft != initial && problem == nil && !isSaving,
+                isSaving: isSaving,
+                onSave: save
+            )
         }
     }
 

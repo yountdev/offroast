@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// A help topic or the privacy policy.
 nonisolated enum HelpPage: Hashable, Identifiable, Sendable {
@@ -60,7 +61,14 @@ nonisolated struct HelpLibrary: Sendable {
     static let indexPath = "help/topics.json"
 
     func saved(_ path: String) -> Data? {
-        try? Data(contentsOf: file(path))
+        do {
+            return try Data(contentsOf: file(path))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        } catch {
+            Log.help.error("Reading cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            return nil
+        }
     }
 
     @concurrent
@@ -71,8 +79,12 @@ nonisolated struct HelpLibrary: Sendable {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType != "text/html" else {
             throw URLError(.badServerResponse)
         }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: file(path), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file(path), options: .atomic)
+        } catch {
+            Log.help.error("Saving cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+        }
         return data
     }
 

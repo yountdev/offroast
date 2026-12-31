@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 
 @Observable
@@ -20,6 +21,8 @@ final class BagStore {
 
     @ObservationIgnored let cache: BagCacheActor
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let persistsCursor: Bool
+    @ObservationIgnored private let imageLoader: BagImageLoader
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var hydrationTask: Task<Void, Never>?
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
@@ -69,13 +72,31 @@ final class BagStore {
     private static let lastSyncedKey = "lastSynced"
     private static let statsKey = "stats"
 
-    convenience init(container: ModelContainer, defaults: UserDefaults = .standard) {
-        self.init(cache: BagCacheActor(modelContainer: container), defaults: defaults)
+    convenience init(
+        container: ModelContainer,
+        defaults: UserDefaults = .standard,
+        persistsCursor: Bool = true,
+        saveContext: (@Sendable () throws -> Void)? = nil,
+        imageLoader: BagImageLoader = .shared
+    ) {
+        self.init(
+            cache: BagCacheActor(modelContainer: container, saveContext: saveContext),
+            defaults: defaults,
+            persistsCursor: persistsCursor,
+            imageLoader: imageLoader
+        )
     }
 
-    init(cache: BagCacheActor, defaults: UserDefaults = .standard) {
+    init(
+        cache: BagCacheActor,
+        defaults: UserDefaults = .standard,
+        persistsCursor: Bool = true,
+        imageLoader: BagImageLoader = .shared
+    ) {
         self.cache = cache
         self.defaults = defaults
+        self.persistsCursor = persistsCursor
+        self.imageLoader = imageLoader
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         let initialGeneration = generation
@@ -92,23 +113,39 @@ final class BagStore {
         hasLoaded = !cached.isEmpty
     }
 
-    func refresh(using client: APIClient) async throws(APIError) {
+    @discardableResult
+    func refresh(using client: APIClient) async throws(APIError) -> Bool {
         let generation = generation
         do {
             let fresh = try await client.bags()
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return false }
             bags = fresh
-            lastError = nil
             hasLoaded = true
             hasMutatedBags = true
             isOffline = false
-            enqueuePersistence { await $0.syncBags(fresh, generation: generation) }
+            let saved = await enqueuePersistenceReturning { await $0.syncBags(fresh, generation: generation) }
+            guard generation == self.generation else { return false }
+            if saved { lastError = nil }
+            return saved
         } catch {
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return false }
+            if error.isCancelled { throw error }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
             throw error
+        }
+    }
+
+    /// Syncs when signed in, logging failures and signing out if the server rejects the session.
+    func sync(with session: SessionStore) async {
+        guard session.isSignedIn else { return }
+        do throws(APIError) {
+            try await sync(using: session.client)
+        } catch {
+            if error.isCancelled { return }
+            Log.app.error("Sync failed: \(error)")
+            session.handle(error)
         }
     }
 
@@ -141,41 +178,64 @@ final class BagStore {
         let generation = generation
         await hydrationTask?.value
         guard generation == self.generation else { return }
-        let cursor = defaults.string(forKey: Self.cursorKey)
+        let cursor = persistsCursor ? defaults.string(forKey: Self.cursorKey) : nil
         let changes: ChangeSet
         do {
             changes = try await client.changes(since: cursor)
         } catch {
             guard generation == self.generation else { return }
+            if error.isCancelled { throw error }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
             throw error
         }
         guard generation == self.generation else { return }
+        var persisted = true
         if changes.touchesBags || !hasLoaded || bags.isEmpty {
-            try await refresh(using: client)
+            persisted = try await refresh(using: client)
         }
         guard generation == self.generation else { return }
-        apply(changes)
+        let applied = await apply(changes)
+        persisted = persisted && applied
         // Totals and settings are cheap, and any change can move them.
-        let fresh = try? await client.stats()
+        do throws(APIError) {
+            let fresh = try await client.stats()
+            guard generation == self.generation else { return }
+            setStats(fresh)
+        } catch {
+            guard generation == self.generation else { return }
+            if error.isUnauthorized {
+                lastError = error
+                hasLoaded = true
+                isOffline = error.isOffline
+                throw error
+            }
+            Log.app.error("Loading stats during sync failed: \(error)")
+        }
         guard generation == self.generation else { return }
-        if let fresh { setStats(fresh) }
         await waitForPersistence()
         guard generation == self.generation else { return }
-        defaults.set(changes.cursor, forKey: Self.cursorKey)
-        let now = Date.now
-        defaults.set(now, forKey: Self.lastSyncedKey)
-        lastSynced = now
-        lastError = nil
+        if persisted {
+            if persistsCursor {
+                defaults.set(changes.cursor, forKey: Self.cursorKey)
+            }
+            let now = Date.now
+            defaults.set(now, forKey: Self.lastSyncedKey)
+            lastSynced = now
+            lastError = nil
+        }
         isOffline = false
     }
 
-    func apply(_ changes: ChangeSet) {
+    @discardableResult
+    func apply(_ changes: ChangeSet) async -> Bool {
         let generation = generation
         let knownBagIDs = Set(bags.map(\.id))
-        enqueuePersistence { await $0.apply(changes, knownBagIDs: knownBagIDs, generation: generation) }
+        let pruneOrphans = hasLoaded || !bags.isEmpty
+        return await enqueuePersistenceReturning {
+            await $0.apply(changes, knownBagIDs: knownBagIDs, pruneOrphans: pruneOrphans, generation: generation)
+        }
     }
 
     private func setStats(_ fresh: QueueStats) {
@@ -255,10 +315,13 @@ final class BagStore {
     /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
     func setPhoto(_ jpeg: Data, for id: Bag.ID, using client: APIClient) async throws(APIError) {
         // Read before the upload, so signing out meanwhile keeps the photo off the phone.
-        let cache = await BagImageLoader.shared.generation
+        let generation = generation
+        let cache = await imageLoader.generation
         if let key = try await client.uploadImage(jpeg, for: id) {
-            await BagImageLoader.shared.store(jpeg, for: key, bagID: id, generation: cache)
+            guard generation == self.generation else { return }
+            await imageLoader.store(jpeg, for: key, bagID: id, generation: cache)
         }
+        guard generation == self.generation else { return }
         try await reload(id, using: client)
     }
 
@@ -273,7 +336,7 @@ final class BagStore {
 
     func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
         try await client.removeImage(for: id)
-        await BagImageLoader.shared.remove(bagID: id)
+        await imageLoader.remove(bagID: id)
         try await reload(id, using: client)
     }
 
@@ -359,5 +422,20 @@ final class BagStore {
             await previous?.value
             await operation(cache)
         }
+    }
+
+    private func enqueuePersistenceReturning<T: Sendable>(
+        _ operation: @escaping @Sendable (BagCacheActor) async -> T
+    ) async -> T {
+        let previous = persistenceTask
+        let cache = cache
+        let task = Task.detached { () -> T in
+            await previous?.value
+            return await operation(cache)
+        }
+        persistenceTask = Task.detached {
+            _ = await task.value
+        }
+        return await task.value
     }
 }

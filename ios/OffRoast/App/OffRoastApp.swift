@@ -1,3 +1,5 @@
+import Foundation
+import OSLog
 import SwiftData
 import SwiftUI
 import UIKit
@@ -11,13 +13,25 @@ struct OffRoastApp: App {
     @State private var connectivity = Connectivity()
 
     init() {
+        let defaults: UserDefaults
+        let persistsCursor: Bool
         do {
             container = try ModelContainer(for: CachedBag.self, CachedNote.self)
+            defaults = .standard
+            persistsCursor = true
         } catch {
-            // The cache can always be rebuilt from the server.
-            container = try! ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            Log.app.error("Opening persistent ModelContainer failed: \(error)")
+            // The cache can always be rebuilt from the server; keep this session's defaults ephemeral so it doesn't advance the persistent sync cursor.
+            do {
+                container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            } catch {
+                Log.app.error("Opening in-memory ModelContainer failed: \(error)")
+                fatalError("Unable to create in-memory ModelContainer: \(error)")
+            }
+            defaults = UserDefaults(suiteName: "app.offroast.ios.ephemeral.\(UUID().uuidString)") ?? .standard
+            persistsCursor = false
         }
-        _bags = State(initialValue: BagStore(container: container))
+        _bags = State(initialValue: BagStore(container: container, defaults: defaults, persistsCursor: persistsCursor))
     }
 
     var body: some Scene {
@@ -37,8 +51,7 @@ struct OffRoastApp: App {
 extension OffRoastApp {
     private func backgroundSync() async {
         await BackgroundRefresh.schedule()
-        guard session.isSignedIn else { return }
-        try? await bags.sync(using: session.client)
+        await bags.sync(with: session)
     }
 }
 
@@ -86,17 +99,21 @@ struct RootView: View {
             case .background:
                 wasInBackground = true
                 if session.isSignedIn { Task { await BackgroundRefresh.schedule() } }
-            case .active where wasInBackground:
-                wasInBackground = false
-                sync()
-                Task { await session.followDeviceTimeZone() }
+            case .active:
+                session.reloadTokenIfNeeded()
+                if wasInBackground {
+                    wasInBackground = false
+                    sync()
+                    Task { await session.followDeviceTimeZone() }
+                }
             default:
                 break
             }
         }
         // Also at launch: a restored phone brings the cache but not the sign-in.
-        .onChange(of: session.isSignedIn, initial: true) { _, signedIn in
-            if !signedIn {
+        // Skip wiping caches if reading the Keychain failed transiently (e.g., locked-device wake).
+        .onChange(of: !session.isSignedIn && !session.hasUnreadableSession, initial: true) { _, shouldClearCaches in
+            if shouldClearCaches {
                 bags.clear()
                 URLCache.shared.removeAllCachedResponses()
                 ExportFile.removeAll()
@@ -110,12 +127,6 @@ struct RootView: View {
 extension RootView {
     private func sync() {
         guard session.isSignedIn else { return }
-        Task {
-            do throws(APIError) {
-                try await bags.sync(using: session.client)
-            } catch {
-                session.handle(error)
-            }
-        }
+        Task { await bags.sync(with: session) }
     }
 }

@@ -21,7 +21,7 @@ private struct AccountDeletionState: ViewModifier {
                 if let closing {
                     AccountClosingView(account: closing) {
                         self.closing = nil
-                        Task { try? await store.sync(using: session.client) }
+                        Task { await store.sync(with: session) }
                     }
                 }
             }

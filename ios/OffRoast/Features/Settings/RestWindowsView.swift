@@ -78,7 +78,7 @@ struct RestWindowsView: View {
         .warmBackground()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -118,6 +118,7 @@ struct RestWindowsView: View {
             windows = config.windows
             decaf = config.decaf
         } catch {
+            if error.isCancelled { return }
             errorMessage = error.localizedDescription
             session.handle(error)
         }

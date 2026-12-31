@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AddBag from "../../src/components/bags/AddBag.svelte";
@@ -10,6 +10,12 @@ import type { OrderChoices } from "../../src/lib/db/pricing";
 import { dismissToasts, flushQueuedToast, initToastHost } from "../../src/lib/toast";
 import { canLeaveDemo } from "../../src/lib/unsaved";
 import { actions as rawActions } from "../helpers/astro-actions";
+
+const { shrinkPhoto } = vi.hoisted(() => ({
+  shrinkPhoto: vi.fn(async (file: File) => file),
+}));
+
+vi.mock("../../src/lib/shrink-photo", () => ({ shrinkPhoto }));
 
 const TODAY = "2026-12-10";
 
@@ -89,6 +95,7 @@ beforeEach(() => {
   rawActions.bags = {};
   rawActions.options = {};
   rawActions.pricing = {};
+  shrinkPhoto.mockReset().mockImplementation(async (file: File) => file);
 });
 
 afterEach(() => {
@@ -741,5 +748,223 @@ describe("AddBag staged photo upload", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("preserves focus with aria-disabled and blocks duplicate actions while preparing a photo", async () => {
+    let urlCounter = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:pending-${++urlCounter}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const firstFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "first.jpg", { type: "image/jpeg" });
+    await user.upload(fileInput, firstFile);
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy();
+    });
+
+    let resolveShrink!: (file: File) => void;
+    shrinkPhoto.mockImplementationOnce(
+      () =>
+        new Promise<File>((resolve) => {
+          resolveShrink = resolve;
+        }),
+    );
+
+    const secondFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "second.jpg", { type: "image/jpeg" });
+    fileInput.focus();
+    expect(document.activeElement).toBe(fileInput);
+
+    // Trigger file change directly so focus remains on the file input while shrinkPhoto is pending.
+    fireEvent.change(fileInput, { target: { files: [secondFile] } });
+
+    const removeBtn = screen.getByRole("button", { name: "Remove image" });
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-disabled")).toBe("true");
+      expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
+    });
+    expect(fileInput.disabled).toBe(false);
+    expect((removeBtn as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(fileInput);
+
+    // Clicking the file input while preparing is prevented so a duplicate file picker cannot open.
+    const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+    fileInput.dispatchEvent(clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+
+    // Duplicate change events and Remove clicks are ignored while preparing.
+    const thirdFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "third.jpg", { type: "image/jpeg" });
+    fireEvent.change(fileInput, { target: { files: [thirdFile] } });
+    expect(shrinkPhoto).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(removeBtn);
+    expect(screen.getByRole("img", { name: "Selected bag preview" }).getAttribute("src")).toBe("blob:pending-1");
+
+    resolveShrink(secondFile);
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-disabled")).toBeNull();
+      expect(removeBtn.getAttribute("aria-disabled")).toBeNull();
+      expect(screen.getByRole("img", { name: "Selected bag preview" }).getAttribute("src")).toBe("blob:pending-2");
+    });
+    expect(document.activeElement).toBe(fileInput);
+  });
+
+  it("restores focus on success and error when focus dropped to body, without stealing focus moved elsewhere", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:focus-1");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
+
+    // 1. Focus dropped to document.body while preparing -> restored to fileInput on success.
+    let resolveFirst!: (file: File) => void;
+    shrinkPhoto.mockImplementationOnce(
+      () =>
+        new Promise<File>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const validFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+    fileInput.focus();
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    fileInput.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    resolveFirst(validFile);
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy();
+      expect(document.activeElement).toBe(fileInput);
+    });
+
+    // 2. Focus dropped to document.body while preparing -> restored to fileInput on error.
+    let rejectSecond!: (err: Error) => void;
+    shrinkPhoto.mockImplementationOnce(
+      () =>
+        new Promise<File>((_resolve, reject) => {
+          rejectSecond = reject;
+        }),
+    );
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    fileInput.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    rejectSecond(new Error("decode failed"));
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(fileInput);
+    });
+
+    // 3. User deliberately tabs to another control while preparing -> focus is NOT stolen.
+    let resolveThird!: (file: File) => void;
+    shrinkPhoto.mockImplementationOnce(
+      () =>
+        new Promise<File>((resolve) => {
+          resolveThird = resolve;
+        }),
+    );
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    nameInput.focus();
+    expect(document.activeElement).toBe(nameInput);
+
+    resolveThird(validFile);
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-disabled")).toBeNull();
+    });
+    expect(document.activeElement).toBe(nameInput);
+  });
+
+  it("mounts persistent live regions, announces photo status changes, and binds aria-invalid and aria-describedby", async () => {
+    let urlCounter = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:live-${++urlCounter}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup({ applyAccept: false });
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const photoSection = fileInput.closest("section") ?? container;
+    const alertRegion = within(photoSection).getByRole("alert");
+    const statusRegion = within(photoSection).getByRole("status");
+
+    // Persistent live regions are mounted before any interaction.
+    expect(alertRegion.textContent).toBe("");
+    expect(statusRegion.textContent).toBe("");
+    expect(alertRegion.id).toBeTruthy();
+
+    // Initially, input is valid and described by the helper text.
+    expect(fileInput.getAttribute("aria-invalid")).toBeNull();
+    const hintId = fileInput.getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    expect(hintId).not.toBe(alertRegion.id);
+    expect(document.getElementById(hintId!)?.textContent).toContain("Upload a bag photo to save with this bag");
+
+    // Validation error sets aria-invalid, switches aria-describedby to alertRegion, and populates alert.
+    const invalidFile = new File(["not an image"], "notes.txt", { type: "text/plain" });
+    await user.upload(fileInput, invalidFile);
+
+    await vi.waitFor(() => {
+      expect(alertRegion.textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+    });
+    expect(fileInput.getAttribute("aria-invalid")).toBe("true");
+    expect(fileInput.getAttribute("aria-describedby")).toBe(alertRegion.id);
+    expect(statusRegion.textContent).toBe("");
+
+    // Staging a valid photo clears the error, restores helper aria-describedby, and announces "Photo ready.".
+    const firstFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "first.jpg", { type: "image/jpeg" });
+    await user.upload(fileInput, firstFile);
+
+    await vi.waitFor(() => {
+      expect(statusRegion.textContent).toBe("Photo ready.");
+    });
+    expect(alertRegion.textContent).toBe("");
+    expect(fileInput.getAttribute("aria-invalid")).toBeNull();
+    expect(fileInput.getAttribute("aria-describedby")).toBe(hintId);
+
+    // Replacing the staged photo clears status at start and announces "Photo replaced.".
+    let resolveReplace!: (file: File) => void;
+    shrinkPhoto.mockImplementationOnce(
+      () =>
+        new Promise<File>((resolve) => {
+          resolveReplace = resolve;
+        }),
+    );
+    const secondFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "second.jpg", { type: "image/jpeg" });
+    fireEvent.change(fileInput, { target: { files: [secondFile] } });
+
+    await vi.waitFor(() => {
+      expect(statusRegion.textContent).toBe("");
+    });
+    resolveReplace(secondFile);
+    await vi.waitFor(() => {
+      expect(statusRegion.textContent).toBe("Photo replaced.");
+    });
+
+    // Removing the photo announces "Photo removed." and restores focus to the file input.
+    await user.click(screen.getByRole("button", { name: "Remove image" }));
+    await vi.waitFor(() => {
+      expect(statusRegion.textContent).toBe("Photo removed.");
+      expect(document.activeElement).toBe(fileInput);
+    });
   });
 });

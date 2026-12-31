@@ -1,5 +1,7 @@
+import { NETWORK_ERROR } from "../lib/client";
 import { pageMotion } from "../lib/motion";
 import { installBagImagePreload, preloadBagImage } from "../lib/preload-bag-image";
+import { clearSavedScroll, flushQueuedToast, showToast } from "../lib/toast";
 
 installBagImagePreload();
 
@@ -38,6 +40,28 @@ function clearMotion() {
   document.documentElement.removeAttribute("data-side-motion");
 }
 
+function isDemoPath(pathname: string) {
+  return pathname.replace(/\/+$/, "") === "/demo";
+}
+
+function holdUntilAborted(signal: AbortSignal) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+}
+
+function handleLoadFailure(to: URL): boolean {
+  clearSavedScroll();
+  if (document.querySelector("[data-toast-host]") && !isDemoPath(to.pathname)) {
+    flushQueuedToast();
+    showToast(NETWORK_ERROR, { id: "nav-offline", error: true });
+    return true;
+  }
+  location.assign(to.href);
+  return false;
+}
+
 document.addEventListener("astro:before-preparation", (event) => {
   instant = false;
   sidebarTop = undefined;
@@ -63,9 +87,13 @@ document.addEventListener("astro:before-preparation", (event) => {
     try {
       await load();
     } catch {
+      clear();
       clearMotion();
       sidebarTop = undefined;
       event.preventDefault();
+      if (!event.signal.aborted && handleLoadFailure(event.to)) {
+        await holdUntilAborted(event.signal);
+      }
       return;
     } finally {
       clear();
@@ -73,6 +101,11 @@ document.addEventListener("astro:before-preparation", (event) => {
     if (event.signal.aborted || event.defaultPrevented || !event.newDocument) {
       clearMotion();
       sidebarTop = undefined;
+      // Astro sets event.newDocument to the fetched HTML before calling preventDefault() for pages without ClientRouter.
+      const loadedNonRouterPage = Boolean(event.newDocument && event.newDocument !== document);
+      if (!event.signal.aborted && !loadedNonRouterPage && handleLoadFailure(event.to)) {
+        await holdUntilAborted(event.signal);
+      }
       return;
     }
     const motion = pageMotion(event.from, event.to);

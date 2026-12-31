@@ -69,7 +69,6 @@ export default defineConfig({
           name: "server",
           include: ["test/*.test.ts"],
           environment: "node",
-          globalSetup: ["./test/helpers/d1-global-setup.ts"],
         },
       },
       {

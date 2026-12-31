@@ -48,7 +48,7 @@ struct DeleteAccountView: View {
             }
             .warmBackground()
             .navigationTitle("Delete Account")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }

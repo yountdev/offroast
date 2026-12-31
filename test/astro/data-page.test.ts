@@ -1,85 +1,99 @@
 import { readFileSync } from "node:fs";
-import svelteRenderer from "@astrojs/svelte/server.js";
-import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  cloudflareWorkers,
+  createSvelteContainer,
+  type LocalD1,
+  makeSession,
+  settleWorkersWork,
+  startD1Workers,
+} from "./d1-container";
+
+vi.mock("cloudflare:workers", async () => (await import("./d1-container")).cloudflareWorkers);
+
+interface RecordedStatement extends D1PreparedStatement {
+  readonly _sql: string;
+  readonly _raw: D1PreparedStatement;
+}
 
 const executedSql: string[] = [];
+let d1: LocalD1;
+let container: Awaited<ReturnType<typeof createSvelteContainer>>;
 
-interface FakeStatement {
-  sql: string;
-  params: unknown[];
-  bind: (...params: unknown[]) => FakeStatement;
-  first: <T = unknown>(col?: string) => Promise<T | null>;
-  all: () => Promise<{ results: unknown[] }>;
-  run: () => Promise<{ results: unknown[] }>;
+function wrapStatement(sql: string, raw: D1PreparedStatement): RecordedStatement {
+  return {
+    _sql: sql,
+    _raw: raw,
+    bind(...values: unknown[]) {
+      return wrapStatement(sql, raw.bind(...values));
+    },
+    first<T = unknown>(colName?: string) {
+      executedSql.push(sql);
+      return (colName === undefined ? raw.first<T>() : raw.first<T>(colName)) as Promise<T | null>;
+    },
+    run<T = Record<string, unknown>>() {
+      executedSql.push(sql);
+      return raw.run<T>();
+    },
+    all<T = Record<string, unknown>>() {
+      executedSql.push(sql);
+      return raw.all<T>();
+    },
+    raw<T = unknown[]>(options?: { columnNames?: boolean }) {
+      executedSql.push(sql);
+      return options ? raw.raw<T>(options as { columnNames: true }) : raw.raw<T>();
+    },
+  } as unknown as RecordedStatement;
 }
 
-function answerFor(sql: string): unknown[] {
-  if (sql.includes("FROM users")) {
-    return [
-      { email: "owner@example.com", time_zone: "America/New_York", webauthn_user_id: new Uint8Array([1, 2, 3, 4]) },
-    ];
-  }
-  return [];
+function recordDb(realDb: D1Database): D1Database {
+  return {
+    prepare(sql: string) {
+      return wrapStatement(sql, realDb.prepare(sql));
+    },
+    batch<T = unknown>(statements: D1PreparedStatement[]) {
+      const wrapped = statements as RecordedStatement[];
+      for (const s of wrapped) executedSql.push(s._sql);
+      return realDb.batch<T>(wrapped.map((s) => s._raw));
+    },
+    exec(sql: string) {
+      executedSql.push(sql);
+      return realDb.exec(sql);
+    },
+    withSession: realDb.withSession?.bind(realDb),
+    dump: realDb.dump?.bind(realDb),
+  } as D1Database;
 }
 
-const db = {
-  prepare(sql: string): FakeStatement {
-    const stmt: FakeStatement = {
-      sql,
-      params: [],
-      bind(...params: unknown[]) {
-        stmt.params = params;
-        return stmt;
-      },
-      async first<T = unknown>(col?: string): Promise<T | null> {
-        executedSql.push(sql);
-        const row = answerFor(sql)[0] as Record<string, unknown> | undefined;
-        if (!row) return null;
-        return (col ? row[col] : row) as T;
-      },
-      async all() {
-        executedSql.push(sql);
-        return { results: answerFor(sql) };
-      },
-      async run() {
-        executedSql.push(sql);
-        return { results: [] };
-      },
-    };
-    return stmt;
-  },
-  async batch(stmts: FakeStatement[]) {
-    return stmts.map((s) => {
-      executedSql.push(s.sql);
-      return { results: answerFor(s.sql) };
-    });
-  },
-};
+beforeAll(async () => {
+  d1 = await startD1Workers();
+  cloudflareWorkers.env.DB = recordDb(d1.db);
+  container = await createSvelteContainer();
+  container.addClientRenderer({ name: "@astrojs/svelte", entrypoint: "@astrojs/svelte/client.js" });
+}, 60_000);
 
-vi.mock("cloudflare:workers", () => ({ env: { DB: db } }));
+afterAll(async () => {
+  await settleWorkersWork();
+  await d1?.dispose();
+});
 
-beforeEach(() => {
+beforeEach(async () => {
+  await d1.reset();
   executedSql.length = 0;
 });
 
 async function renderDataPage() {
   const path = "../../src/pages/settings/data.astro";
   const { default: DataPage } = await import(/* @vite-ignore */ path);
-  const container = await AstroContainer.create();
-  container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
-  container.addClientRenderer({ name: "@astrojs/svelte", entrypoint: "@astrojs/svelte/client.js" });
   return container.renderToString(DataPage, {
     request: new Request("https://coffee.example.com/settings/data"),
     locals: {
-      session: {
+      session: makeSession({
         idHash: "sess-1",
-        userId: 1,
         timeZone: "America/New_York",
-        method: "passkey",
         createdAt: "2026-12-20T10:00:00.000Z",
         expiresAt: "2027-01-20T10:00:00.000Z",
-      },
+      }),
     } as never,
   });
 }

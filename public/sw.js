@@ -43,20 +43,46 @@ const isCacheableResponse = (response) => {
   return true;
 };
 
+async function openCacheSafe(cacheName) {
+  try {
+    return await caches.open(cacheName);
+  } catch {
+    return null;
+  }
+}
+
+async function matchSafe(cache, request) {
+  if (!cache) return undefined;
+  try {
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+async function putSafe(cache, request, response) {
+  if (!cache) return;
+  try {
+    await cache.put(request, response.clone());
+  } catch {
+    // Ignore Cache Storage quota or security errors; live responses still succeed.
+  }
+}
+
 async function cacheFirst(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cache = await openCacheSafe(cacheName);
+  const cached = await matchSafe(cache, request);
   if (cached) return cached;
   const response = await fetch(request);
   if (isCacheableResponse(response)) {
-    await cache.put(request, response.clone());
+    await putSafe(cache, request, response);
   }
   return response;
 }
 
 async function offlineFallback() {
-  const [buildCache, demoCache] = await Promise.all([caches.open(BUILD_CACHE), caches.open(DEMO_CACHE)]);
-  const [offline, cachedDemo] = await Promise.all([buildCache.match(OFFLINE_URL), demoCache.match(DEMO_URL)]);
+  const [buildCache, demoCache] = await Promise.all([openCacheSafe(BUILD_CACHE), openCacheSafe(DEMO_CACHE)]);
+  const [offline, cachedDemo] = await Promise.all([matchSafe(buildCache, OFFLINE_URL), matchSafe(demoCache, DEMO_URL)]);
   if (!offline) return Response.error();
   // A cached redirect from /offline.html to /offline cannot satisfy a navigation directly.
 
@@ -83,10 +109,10 @@ async function networkFirstNavigation(request, pathname, event) {
     const response = preloaded ?? (await fetch(request));
     if (demo && isCacheableResponse(response)) {
       const copy = response.clone();
-      const cacheWrite = caches
-        .open(DEMO_CACHE)
-        .then((demoCache) => demoCache.put(DEMO_URL, copy))
-        .catch(() => {});
+      const cacheWrite = openCacheSafe(DEMO_CACHE).then((demoCache) => {
+        if (!demoCache) return;
+        return demoCache.put(DEMO_URL, copy).catch(() => {});
+      });
       if (typeof event?.waitUntil === "function") {
         event.waitUntil(cacheWrite);
       }
@@ -94,8 +120,8 @@ async function networkFirstNavigation(request, pathname, event) {
     return response;
   } catch {
     if (demo) {
-      const demoCache = await caches.open(DEMO_CACHE);
-      const cachedDemo = await demoCache.match(DEMO_URL);
+      const demoCache = await openCacheSafe(DEMO_CACHE);
+      const cachedDemo = await matchSafe(demoCache, DEMO_URL);
       if (cachedDemo) return cachedDemo;
     }
     return offlineFallback();
@@ -119,18 +145,18 @@ function runOnceInFlight(key, task) {
 
 async function warmDemoCaches(urls) {
   const [demoCache, buildCache, mediaCache] = await Promise.all([
-    caches.open(DEMO_CACHE),
-    caches.open(BUILD_CACHE),
-    caches.open(MEDIA_CACHE),
+    openCacheSafe(DEMO_CACHE),
+    openCacheSafe(BUILD_CACHE),
+    openCacheSafe(MEDIA_CACHE),
   ]);
 
-  if (!(await demoCache.match(DEMO_URL))) {
+  if (demoCache && !(await matchSafe(demoCache, DEMO_URL))) {
     await runOnceInFlight(DEMO_URL, async () => {
-      if (await demoCache.match(DEMO_URL)) return;
+      if (await matchSafe(demoCache, DEMO_URL)) return;
       try {
         const demoResponse = await fetch(DEMO_URL, { credentials: "same-origin" });
         if (isCacheableResponse(demoResponse)) {
-          await demoCache.put(DEMO_URL, demoResponse.clone());
+          await putSafe(demoCache, DEMO_URL, demoResponse);
         }
       } catch {
         // Ignore offline or transient errors while warming the demo shell.
@@ -153,10 +179,12 @@ async function warmDemoCaches(urls) {
     if (isExcludedPath(parsed.pathname)) continue;
     const cacheName = cacheNameForAsset(parsed.pathname);
     if (!cacheName) continue;
+    const targetCache = cacheName === MEDIA_CACHE ? mediaCache : buildCache;
+    if (!targetCache) continue;
     const target = `${parsed.pathname}${parsed.search}`;
     if (seen.has(target)) continue;
     seen.add(target);
-    targets.push({ target, targetCache: cacheName === MEDIA_CACHE ? mediaCache : buildCache });
+    targets.push({ target, targetCache });
   }
 
   let cursor = 0;
@@ -165,13 +193,13 @@ async function warmDemoCaches(urls) {
     Array.from({ length: workerCount }, async () => {
       while (cursor < targets.length) {
         const { target, targetCache } = targets[cursor++];
-        if (await targetCache.match(target)) continue;
+        if (await matchSafe(targetCache, target)) continue;
         await runOnceInFlight(target, async () => {
-          if (await targetCache.match(target)) return;
+          if (await matchSafe(targetCache, target)) return;
           try {
             const response = await fetch(target, { credentials: "same-origin" });
             if (isCacheableResponse(response)) {
-              await targetCache.put(target, response.clone());
+              await putSafe(targetCache, target, response);
             }
           } catch {
             // Ignore individual asset failures during opportunistic warming.

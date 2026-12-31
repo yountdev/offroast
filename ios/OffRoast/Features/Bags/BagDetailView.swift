@@ -46,15 +46,9 @@ struct BagDetailView: View {
                         SectionNote("\(reason) You can also tap the photo box to add your own.")
                     }
                     .sheet(isPresented: $isShowingProductPhotos) {
-                        ProductPhotosView(bag: bag) { url in
-                            do throws(APIError) {
-                                try await store.setPhoto(from: url, for: bag.id, using: session.client)
-                                return true
-                            } catch {
-                                photoError = error.localizedDescription
-                                session.handle(error)
-                                return false
-                            }
+                        ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
+                            try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                            photoError = nil
                         }
                     }
                 }
@@ -75,7 +69,7 @@ struct BagDetailView: View {
         .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
         .toolbar {
