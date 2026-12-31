@@ -19,6 +19,8 @@ final class BagStore {
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let persistsCursor: Bool
+    @ObservationIgnored private let saveContext: () throws -> Void
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
@@ -27,9 +29,16 @@ final class BagStore {
     private static let lastSyncedKey = "lastSynced"
     private static let statsKey = "stats"
 
-    init(context: ModelContext, defaults: UserDefaults = .standard) {
+    init(
+        context: ModelContext,
+        defaults: UserDefaults = .standard,
+        persistsCursor: Bool = true,
+        saveContext: (() throws -> Void)? = nil
+    ) {
         self.context = context
         self.defaults = defaults
+        self.persistsCursor = persistsCursor
+        self.saveContext = saveContext ?? { try context.save() }
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
@@ -37,22 +46,35 @@ final class BagStore {
         hasLoaded = !bags.isEmpty
     }
 
-    func refresh(using client: APIClient) async throws(APIError) {
+    @discardableResult
+    func refresh(using client: APIClient) async throws(APIError) -> Bool {
         let generation = generation
         do {
             let fresh = try await client.bags()
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return false }
             bags = fresh
-            lastError = nil
             hasLoaded = true
             isOffline = false
-            save(fresh)
+            let saved = save(fresh)
+            if saved { lastError = nil }
+            return saved
         } catch {
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return false }
             lastError = error
             hasLoaded = true
             isOffline = error.isOffline
             throw error
+        }
+    }
+
+    /// Syncs when signed in, logging failures and signing out if the server rejects the session.
+    func sync(with session: SessionStore) async {
+        guard session.isSignedIn else { return }
+        do throws(APIError) {
+            try await sync(using: session.client)
+        } catch {
+            Log.app.error("Sync failed: \(error)")
+            session.handle(error)
         }
     }
 
@@ -83,7 +105,7 @@ final class BagStore {
 
     private func performSync(using client: APIClient) async throws(APIError) {
         let generation = generation
-        let cursor = defaults.string(forKey: Self.cursorKey)
+        let cursor = persistsCursor ? defaults.string(forKey: Self.cursorKey) : nil
         let changes: ChangeSet
         do {
             changes = try await client.changes(since: cursor)
@@ -95,24 +117,43 @@ final class BagStore {
             throw error
         }
         guard generation == self.generation else { return }
+        var persisted = true
         if changes.touchesBags || !hasLoaded || bags.isEmpty {
-            try await refresh(using: client)
+            persisted = try await refresh(using: client)
         }
         guard generation == self.generation else { return }
-        apply(changes)
+        let applied = apply(changes)
+        persisted = persisted && applied
         // Totals and settings are cheap, and any change can move them.
-        let fresh = try? await client.stats()
+        do throws(APIError) {
+            let fresh = try await client.stats()
+            guard generation == self.generation else { return }
+            setStats(fresh)
+        } catch {
+            guard generation == self.generation else { return }
+            if error.isUnauthorized {
+                lastError = error
+                hasLoaded = true
+                isOffline = error.isOffline
+                throw error
+            }
+            Log.app.error("Loading stats during sync failed: \(error)")
+        }
         guard generation == self.generation else { return }
-        if let fresh { setStats(fresh) }
-        defaults.set(changes.cursor, forKey: Self.cursorKey)
-        let now = Date.now
-        defaults.set(now, forKey: Self.lastSyncedKey)
-        lastSynced = now
-        lastError = nil
+        if persisted {
+            if persistsCursor {
+                defaults.set(changes.cursor, forKey: Self.cursorKey)
+            }
+            let now = Date.now
+            defaults.set(now, forKey: Self.lastSyncedKey)
+            lastSynced = now
+            lastError = nil
+        }
         isOffline = false
     }
 
-    func apply(_ changes: ChangeSet) {
+    @discardableResult
+    func apply(_ changes: ChangeSet) -> Bool {
         do {
             if changes.full {
                 try context.delete(model: CachedNote.self)
@@ -131,15 +172,17 @@ final class BagStore {
                 }
             }
             // A deleted bag's notes go with it.
-            let known = Set(bags.map(\.id))
-            if !known.isEmpty {
+            if hasLoaded || !bags.isEmpty {
+                let known = Set(bags.map(\.id))
                 for note in try context.fetch(FetchDescriptor<CachedNote>()) where !known.contains(note.bagID) {
                     context.delete(note)
                 }
             }
-            try context.save()
+            try saveContext()
+            return true
         } catch {
             Log.app.error("Applying changes failed: \(error)")
+            return false
         }
     }
 
@@ -295,15 +338,18 @@ final class BagStore {
         }
     }
 
-    private func save(_ bags: [Bag]) {
+    @discardableResult
+    private func save(_ bags: [Bag]) -> Bool {
         do {
             try context.delete(model: CachedBag.self)
             for (position, bag) in bags.enumerated() {
                 context.insert(CachedBag(id: bag.id, position: position, payload: try APIClient.encoder.encode(bag)))
             }
-            try context.save()
+            try saveContext()
+            return true
         } catch {
             Log.app.error("Saving the bag cache failed: \(error)")
+            return false
         }
     }
 }

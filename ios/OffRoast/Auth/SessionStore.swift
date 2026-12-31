@@ -45,12 +45,14 @@ nonisolated struct CodeRequest: Encodable, Sendable {
 @Observable
 final class SessionStore {
     private let storage: TokenStorage
+    private let urlSession: URLSession
     private(set) var token: String?
     /// When a just-deleted account goes for good, shown once after signing out.
     var deletionDate: String?
 
-    init(storage: TokenStorage = .keychain, readsLaunchToken: Bool = true) {
+    init(storage: TokenStorage = .keychain, urlSession: URLSession = .shared, readsLaunchToken: Bool = true) {
         self.storage = storage
+        self.urlSession = urlSession
         token = storage.read()
         guard readsLaunchToken else { return }
         #if DEBUG
@@ -62,7 +64,7 @@ final class SessionStore {
     }
 
     var isSignedIn: Bool { token != nil }
-    var client: APIClient { APIClient(baseURL: APIClient.configuredBaseURL, token: token) }
+    var client: APIClient { APIClient(baseURL: APIClient.configuredBaseURL, token: token, session: urlSession) }
 
     func signUpOptions() async throws(APIError) -> SignUpOptions {
         try await client.send(.get, "auth/signup")
