@@ -1,6 +1,6 @@
 import { z } from "astro/zod";
 import { hasBagIdentity } from "./bag-title";
-import { CURRENCY_CODES, orderPartsError } from "./cost";
+import { CURRENCY_CODES, MAX_MONEY_UNITS, orderPartsError } from "./cost";
 import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_KINDS } from "./enums";
 import { MAX_NOTE } from "./note";
@@ -64,7 +64,7 @@ const tagList = z
   .max(200)
   .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i));
 
-const cents = z.number().int().min(0).max(10_000_000);
+const cents = z.number().int().min(0).max(MAX_MONEY_UNITS);
 const sellerName = z.string().trim().min(1).max(120);
 
 /** Which order a bag belongs to: none, one that exists, or a new one created with the bag. */

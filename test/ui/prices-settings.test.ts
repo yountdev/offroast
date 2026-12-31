@@ -985,6 +985,77 @@ describe("PricesSettings currency selector", () => {
     });
   });
 
+  it("enforces shared currency copy and max minor-unit cap on order and subscription forms", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: ["La Cabra"],
+      tracking: true,
+      currency: "USD",
+      today: "2026-12-10",
+    });
+
+    // Order form: shared decimal copy and max cap.
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    const orderTotal = screen.getByLabelText("Total ($)");
+    await user.type(orderTotal, "abc");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("Total needs to be an amount like 64 or 64.50, with no minus sign.");
+    expect(pricing.createOrder).not.toHaveBeenCalled();
+
+    await user.clear(orderTotal);
+    await user.type(orderTotal, "100000.01");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("Total can be at most $100,000.");
+    expect(pricing.createOrder).not.toHaveBeenCalled();
+
+    // Subscription form: max cap and zero-decimal validation.
+    cleanup();
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: ["Glitch"],
+      tracking: true,
+      currency: "JPY",
+      today: "2026-12-10",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+    await user.type(screen.getByRole("combobox", { name: "Seller" }), "Glitch{Enter}");
+    const boxPrice = screen.getByLabelText("Box price (¥)");
+    expect(boxPrice.getAttribute("inputmode")).toBe("numeric");
+
+    await user.type(boxPrice, "3200.5");
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("Box price needs to be a whole amount like 3200, with no minus sign.");
+    expect(document.activeElement).toBe(boxPrice);
+    expect(pricing.createSubscription).not.toHaveBeenCalled();
+
+    await user.clear(boxPrice);
+    await user.type(boxPrice, "10000001");
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+    expect(
+      activeAlerts()
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toContain("Box price can be at most ¥10,000,000.");
+    expect(document.activeElement).toBe(boxPrice);
+    expect(pricing.createSubscription).not.toHaveBeenCalled();
+  });
+
   it("overlays FieldStatus inside the trailing edge of #currency-select on mobile while preserving save announcements", async () => {
     const user = userEvent.setup();
     let resolveUpdate!: (value: { data: { currency: string } }) => void;
