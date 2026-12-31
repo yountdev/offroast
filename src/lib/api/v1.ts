@@ -7,9 +7,10 @@ import { deferLogged } from "../defer";
 
 import {
   accountOverview,
+  addPasskey,
   confirmEmailChange,
   keepAccount,
-  notifyPasskeyChange,
+  PASSKEY_SAVE_ERROR,
   requestEmailChange,
   scheduleDeletion,
   setTimeZone,
@@ -19,13 +20,7 @@ import { randomToken } from "../auth/crypto";
 import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../auth/abuse";
 import { emailSignIn, redeemLoginCode } from "../auth/email-link";
 import { recordEvent } from "../auth/events";
-import {
-  authenticationOptions,
-  listPasskeys,
-  registerPasskey,
-  registrationOptions,
-  verifyPasskey,
-} from "../auth/passkeys";
+import { authenticationOptions, listPasskeys, registrationOptions, verifyPasskey } from "../auth/passkeys";
 import { signedInRecently } from "../auth/step-up";
 import {
   createBearerSession,
@@ -43,7 +38,7 @@ import { exportOptionsFrom, exportResponse } from "../db/export";
 import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
 import { beforeWrite, LIMITS, openSignupPause, whenEmailWorks } from "../limits";
-import { notifyNewMember, notifyOperator } from "../notify";
+import { notifyDeletionCancelled, notifyDeletionScheduled, notifyNewMember } from "../notify";
 import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -367,30 +362,13 @@ on("DELETE", "account", async (call) => {
   const session = needsRecentSignIn(call);
   const { email } = parse(z.object({ email: z.string().trim().max(320) }), await bodyInput(call.request));
   const { deletingAt, notice } = await scheduleDeletion(call.env, session, email);
-  call.defer(
-    Promise.allSettled([
-      notice(),
-      notifyOperator(call.env, {
-        title: "Account deletion scheduled",
-        body: "An account entered the 7-day deletion grace period.",
-        group: "accounts",
-        url: call.env.ORIGIN,
-      }),
-    ]),
-  );
+  call.defer(Promise.allSettled([notice(), notifyDeletionScheduled(call.env)]));
   return { deleting_at: deletingAt };
 });
 on("POST", "account/keep", async (call) => {
   if (!(await keepAccount(call.env.DB, call.session!.userId)))
     throw new ApiError("NOT_FOUND", "This account isn't being deleted, or it's too late to keep it.");
-  call.defer(
-    notifyOperator(call.env, {
-      title: "Account deletion cancelled",
-      body: "A member chose to keep their account.",
-      group: "accounts",
-      url: call.env.ORIGIN,
-    }),
-  );
+  call.defer(notifyDeletionCancelled(call.env));
   return new NoContent();
 });
 on("POST", "account/email", async (call) => {
@@ -420,19 +398,16 @@ on("POST", "auth/passkeys", async (call) => {
     z.object({ name: z.string().trim().min(1).max(60), response: webauthn<RegistrationResponseJSON>() }),
     await bodyInput(call.request),
   );
-  const passkey = await registerPasskey(
-    call.env.DB,
+  const added = await addPasskey(
+    call.env,
     relyingParty(call.env as Env, call.request),
     response,
     name,
     call.session!.userId,
   );
-  if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
-  await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
-  deferLogged(call.defer, "account.notice_failed", () =>
-    notifyPasskeyChange(call.env, call.session!.userId, "passkey_added"),
-  );
-  return new Created(passkey);
+  if (!added) throw new ApiError("BAD_REQUEST", PASSKEY_SAVE_ERROR);
+  deferLogged(call.defer, "account.notice_failed", added.notice);
+  return new Created(added.passkey);
 });
 
 on("POST", "devices", async ({ request, env, session }) => {

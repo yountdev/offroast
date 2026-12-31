@@ -4,7 +4,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { ActionError, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
-import { accountOverview, notifyPasskeyChange } from "../lib/auth/account";
+import { accountOverview, addPasskey, notifyPasskeyChange, PASSKEY_SAVE_ERROR } from "../lib/auth/account";
 import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
 import {
@@ -26,7 +26,6 @@ import {
   deletePasskey,
   listPasskeys,
   passkeyAccount,
-  registerPasskey,
   registrationOptions,
   renamePasskey,
   verifyPasskey,
@@ -260,20 +259,10 @@ export const server = {
       input: z.object({ name: passkeyName, response: webauthnResponse<RegistrationResponseJSON>() }),
       handler: async ({ name, response }, ctx) => {
         needsRecentSignIn(ctx);
-        const passkey = await registerPasskey(
-          env.DB,
-          relyingParty(env, ctx.request),
-          response,
-          name,
-          ctx.locals.session!.userId,
-        );
-        if (!passkey)
-          throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
-        await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
-        deferLogged(waitUntil, "account.notice_failed", () =>
-          notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"),
-        );
-        return passkey;
+        const added = await addPasskey(env, relyingParty(env, ctx.request), response, name, ctx.locals.session!.userId);
+        if (!added) throw new ActionError({ code: "BAD_REQUEST", message: PASSKEY_SAVE_ERROR });
+        deferLogged(waitUntil, "account.notice_failed", added.notice);
+        return added.passkey;
       },
     }),
 
