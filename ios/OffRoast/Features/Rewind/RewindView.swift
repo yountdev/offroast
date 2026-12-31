@@ -75,9 +75,11 @@ struct RewindView: View {
         let spend = spend
         let slides = RewindSlide.deck(for: report, spend: spend)
         let index = slides.firstIndex(of: slide) ?? 0
+        let lock = store.hasLoaded ? RewindLock(bags: store.bags) : nil
+        let isLocked = lock?.isLocked == true
 
         Group {
-            if store.hasLoaded, let lock = RewindLock(bags: store.bags), lock.isLocked {
+            if let lock, lock.isLocked {
                 locked(lock)
             } else if slides.isEmpty {
                 empty(report)
@@ -142,7 +144,7 @@ struct RewindView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close) { dismiss() }
             }
-            if !slides.isEmpty {
+            if !isLocked && !slides.isEmpty {
                 ToolbarItem(placement: .primaryAction) { options(report) }
             }
         }
@@ -314,7 +316,7 @@ struct RewindView: View {
 
 /// The order rows from a full `GET /changes`, the one route that lists every order's price.
 /// Rewind waits for a month of roasts, as the website's does (`src/lib/rewind-dates.ts`).
-nonisolated struct RewindLock {
+nonisolated struct RewindLock: Equatable, Sendable {
     static let minimumDays = 30
     /// Nil when no bag has a roast date yet.
     let daysRemaining: Int?
