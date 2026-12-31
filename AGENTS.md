@@ -3,9 +3,9 @@
 If `AGENTS.local.md` exists in the repo root, read it too. It holds private notes and is never committed.
 
 - **Price tracking:** behind the `price_tracking` setting and off by default. It must stay entirely optional.
-- **Cloudflare:** prod is the `offroast` Worker with D1 `offroast` and R2 `offroast-backups`, deployed by the manual Deploy workflow in GitHub Actions. Use only the `cf` CLI. The Workers are configured in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts` (its own package: `npm ci --prefix workers/backup`).
-    - Merging to `main` only runs CI. Start a deploy only when the user asks ("ship it"): list the unreleased commits since the last successful Deploy run, point out any new files in `migrations/`, then run `gh workflow run deploy.yml --ref main`. The user approves it. It releases the commit `main` was at when it started, so later merges wait for the next one.
-    - Only one deploy runs at a time, and one waiting for approval blocks the next. Check for a waiting run first, and ask the user to approve or reject it.
+- **Cloudflare:** prod is the `offroast` Worker with D1 `offroast` and R2 `offroast-backups`, deployed automatically by the Deploy workflow in GitHub Actions on push to `main` (ignoring `ios/**`, `docs/**`, `.claude/**`, `*.md`, and `scripts/bag-art/CREDITS.md`). Use only the `cf` CLI. The Workers are configured in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts` (its own package: `npm ci --prefix workers/backup`).
+    - Merging to `main` runs CI and deploys automatically. Manual runs (`gh workflow run deploy.yml --ref main`) are still available when needed (for example, to pass `-f force=true`).
+    - Only one deploy runs at a time (`concurrency: deploy-production`, `cancel-in-progress: false`).
     - A deploy stops before migrations if a Worker's settings were changed in the dashboard or a gradual rollout is active. Route and domain changes may not be caught. Show the user what differs. The difference it prints can be only a reordered cron and a missing `database_name`, which don't matter. Use `-f force=true` only when they say to overwrite it.
     - Look commands up with `cf cli search` and `--help`, and run them with `--dry-run` first.
     - `cf d1` commands take a database ID and act on the remote database unless given `--local`. The production ID is in `cloudflare.config.ts`, so pass `--local` for anything that isn't meant for prod. A migration once went to prod D1 by mistake.
