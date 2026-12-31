@@ -346,7 +346,7 @@ struct APIClientTests {
             case ("GET", "/api/v1/bags/1"):
                 return .json(bagJSON)
             case ("GET", "/api/v1/account"):
-                return .json(#"{"email":"a@b.example","time_zone":"America/New_York"}"#)
+                return .json(#"{"email":"a@b.example","time_zone":"America/New_York","sessions":[],"activity":[]}"#)
             case ("GET", "/api/v1/stats"):
                 return .json(#"{"grams_on_hand":500,"bags_on_hand":2,"weekly_grams":250,"runway_weeks":2.0,"roasters":[],"settings":{"weekly_grams":250,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true}}"#)
             case ("GET", "/api/v1/settings"):
@@ -359,7 +359,7 @@ struct APIClientTests {
         }
 
         let bag = try await client.bag(1)
-        let account = try await client.account()
+        let account = try await client.accountDetails()
         let stats = try await client.stats()
         let settings = try await client.settings()
         let updated = try await client.updateSettings(AccountSettingsChange(weeklyGrams: 180, priceTracking: true))

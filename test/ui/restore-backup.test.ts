@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RestoreBackup from "../../src/components/RestoreBackup.svelte";
+import RestoreReview from "../../src/components/RestoreReview.svelte";
+import { NETWORK_ERROR } from "../../src/lib/client";
 import { registerConfirm } from "../../src/lib/confirm-identity.svelte";
 import { focusableElements } from "../../src/lib/focus-element";
 import { MAX_BACKUP_BYTES } from "../../src/shared/backup-preview";
