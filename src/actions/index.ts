@@ -1,3 +1,4 @@
+import { deferLogged } from "../lib/defer";
 import { log } from "../lib/log";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
@@ -282,7 +283,9 @@ export const server = {
         if (!passkey)
           throw new ActionError({ code: "BAD_REQUEST", message: "That passkey couldn't be saved. Try again." });
         await recordEvent(env.DB, ctx.locals.session!.userId, "passkey_added", name);
-        waitUntil(notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"));
+        deferLogged(waitUntil, "account.notice_failed", () =>
+          notifyPasskeyChange(env, ctx.locals.session!.userId, "passkey_added"),
+        );
         return passkey;
       },
     }),
@@ -303,7 +306,9 @@ export const server = {
         const name = await deletePasskey(env.DB, session.userId, id, session.idHash);
         if (name === null) throw new ActionError({ code: "NOT_FOUND" });
         await recordEvent(env.DB, session.userId, "passkey_removed", name);
-        waitUntil(notifyPasskeyChange(env, session.userId, "passkey_removed"));
+        deferLogged(waitUntil, "account.notice_failed", () =>
+          notifyPasskeyChange(env, session.userId, "passkey_removed"),
+        );
         return { ok: true };
       },
     }),

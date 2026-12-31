@@ -3,6 +3,7 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { z, ZodError } from "astro/zod";
 import { definitions, type ActionDef, type DataContext, type QueryDef } from "../../actions/definitions";
+import { deferLogged } from "../defer";
 
 import {
   accountOverview,
@@ -428,7 +429,9 @@ on("POST", "auth/passkeys", async (call) => {
   );
   if (!passkey) throw new ApiError("BAD_REQUEST", "That passkey couldn't be saved. Try again.");
   await recordEvent(call.env.DB, call.session!.userId, "passkey_added", name);
-  call.defer(notifyPasskeyChange(call.env, call.session!.userId, "passkey_added"));
+  deferLogged(call.defer, "account.notice_failed", () =>
+    notifyPasskeyChange(call.env, call.session!.userId, "passkey_added"),
+  );
   return new Created(passkey);
 });
 

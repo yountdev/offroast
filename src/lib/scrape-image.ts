@@ -604,10 +604,16 @@ export async function readBagImage(
     .first<{ image_key: string | null }>();
   if (!row?.image_key) return null;
   const obj = onlyIf ? await bucket.get(row.image_key, { onlyIf }) : await bucket.get(row.image_key);
-  if (!obj)
+  if (!obj) {
+    log.warn("bag_image.missing_r2_object", {
+      bagId,
+      imageKey: row.image_key,
+      source: "read_bag_image",
+    });
     await db
       .prepare("UPDATE bags SET image_key = NULL, image_bytes = 0 WHERE user_id = ? AND id = ? AND image_key = ?")
       .bind(userId, bagId, row.image_key)
       .run();
+  }
   return obj;
 }
