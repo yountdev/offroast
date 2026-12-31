@@ -338,9 +338,9 @@ nonisolated struct SpendReport: Decodable, Sendable {
             var id: String { key }
         }
         nonisolated struct Seller: Decodable, Sendable { let name: String; let cents: Int }
-        nonisolated struct Roaster: Decodable, Sendable { let name: String; let per100: Int; let bags: Int }
+        nonisolated struct Roaster: Decodable, Sendable { let name: String; let cents: Int; let per100: Int; let bags: Int }
         nonisolated struct Kind: Decodable, Sendable { let orders: Int; let bags: Int; let per100: Int; let extrasShare: Double }
-        nonisolated struct Best: Decodable, Sendable { let id: Int; let name: String; let costPer100GCents: Int? }
+        nonisolated struct Best: Decodable, Sendable { let id: Int; let name: String; let costCents: Int; let costPer100GCents: Int? }
 
         let year: String
         let total: Int
@@ -349,10 +349,12 @@ nonisolated struct SpendReport: Decodable, Sendable {
         let per100: Int
         let months: [Month]
         let sellers: [Seller]
+        let roasterSpend: [Roaster]
         let roasters: [Roaster]
         let box: Kind
         let oneOff: Kind
         let best: Best?
+        let priciest: Best?
     }
 
     let years: [String]

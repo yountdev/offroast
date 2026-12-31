@@ -81,6 +81,59 @@ struct RewindTests {
         #expect(priced?.per100 == 800)
     }
 
+    @Test func mapsServerSpendReportToRewindSpend() throws {
+        let bags = try [
+            bag(1, grams: 250, extra: ["order_id": 1, "item_cents": 1800, "roaster": ["id": 1, "name": "Alpha"]]),
+            bag(2, grams: 200, extra: ["order_id": 1, "item_cents": 3200, "roaster": ["id": 2, "name": "Beta"]]),
+        ]
+        let emptyReport = try APIClient.decoder.decode(SpendReport.self, from: Data("""
+        {
+          "years": [],
+          "spend": {
+            "year": "2026", "total": 0, "orders": 0, "pricedBags": 0, "per100": 0,
+            "months": [], "sellers": [], "roasterSpend": [], "roasters": [],
+            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+            "oneOff": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+            "best": null, "priciest": null
+          }
+        }
+        """.utf8))
+        #expect(Rewind.spend(from: emptyReport.spend, bags: bags) == nil)
+
+        let report = try APIClient.decoder.decode(SpendReport.self, from: Data("""
+        {
+          "years": ["2026"],
+          "spend": {
+            "year": "2026", "total": 5000, "orders": 1, "pricedBags": 2, "per100": 1111,
+            "months": [], "sellers": [],
+            "roasterSpend": [
+              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+            ],
+            "roasters": [],
+            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+            "oneOff": {"orders": 1, "bags": 2, "per100": 1111, "extrasShare": 0},
+            "best": {"id": 1, "name": "Bag 1", "cost_cents": 1800, "cost_per_100g_cents": 720},
+            "priciest": {"id": 2, "name": "Bag 2", "cost_cents": 3200, "cost_per_100g_cents": 1600}
+          }
+        }
+        """.utf8))
+        let mapped = Rewind.spend(from: report.spend, bags: bags)
+        let local = Rewind.spend(
+            orders: [Rewind.Order(id: 1, orderedOn: "2026-05-01", totalCents: 5000)],
+            subscriptions: [],
+            bags: bags,
+            year: 2026,
+            coffeeName: true
+        )
+        #expect(mapped == local)
+        #expect(mapped?.best?.bag.id == 1)
+        #expect(mapped?.priciest?.bag.id == 2)
+        #expect(mapped?.topRoaster == "Beta")
+        #expect(mapped?.topRoasterCents == 3200)
+        #expect(mapped?.aboveAverageCents == 700)
+    }
+
     @Test func receiptAndSummaryWording() throws {
         let report = try Rewind.report(bags: [bag(1, extra: ["state": "empty"])], year: 2026, currentYear: 2026)
         let receipt = Rewind.receipt(for: report, spendCents: 2049)

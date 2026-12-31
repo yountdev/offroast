@@ -150,8 +150,9 @@ struct ExportDataView: View {
 
     private func load() async {
         do throws(APIError) {
-            email = try await session.client.accountDetails().email
-            hasOrders = try await session.client.hasOrders()
+            let account = try await session.client.accountDetails()
+            email = account.email
+            hasOrders = account.hasOrders
         } catch {
             self.error = error.localizedDescription
             session.handle(error)

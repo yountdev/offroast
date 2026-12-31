@@ -58,4 +58,37 @@ struct PricingTests {
         """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
+
+    @Test func decodesSpendReportWithRewindFields() throws {
+        let report = try APIClient.decoder.decode(SpendReport.self, from: Data("""
+        {
+          "years": ["2026"],
+          "spend": {
+            "year": "2026",
+            "total": 5000,
+            "orders": 1,
+            "pricedBags": 2,
+            "per100": 1111,
+            "months": [],
+            "sellers": [{"name": "Shoebox", "cents": 5000}],
+            "roasterSpend": [
+              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+            ],
+            "roasters": [
+              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+            ],
+            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+            "oneOff": {"orders": 1, "bags": 2, "per100": 1111, "extrasShare": 0},
+            "best": {"id": 1, "name": "Value Lot", "cost_cents": 1800, "cost_per_100g_cents": 720},
+            "priciest": {"id": 2, "name": "Reserve Lot", "cost_cents": 3200, "cost_per_100g_cents": 1600}
+          }
+        }
+        """.utf8))
+        #expect(report.spend.best?.costCents == 1800)
+        #expect(report.spend.priciest?.id == 2)
+        #expect(report.spend.priciest?.costCents == 3200)
+        #expect(report.spend.roasterSpend.map(\.cents) == [3200, 1800])
+    }
 }

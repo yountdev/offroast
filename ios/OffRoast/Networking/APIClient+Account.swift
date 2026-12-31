@@ -42,11 +42,6 @@ extension APIClient {
         _ = try await send(.post, "account/keep", as: Empty.self)
     }
 
-    func hasOrders() async throws(APIError) -> Bool {
-        nonisolated struct Order: Decodable, Sendable {}
-        return try await !send(.get, "orders", as: [Order].self).isEmpty
-    }
-
     /// The export file and the name the server gave it. No request means everything.
     @concurrent
     func export(_ picked: ExportRequest?) async throws(APIError) -> (data: Data, filename: String) {

@@ -985,6 +985,120 @@ describe("api v1 orders", () => {
     expect(bad.status).toBe(400);
     expect((await api("/spend", { auth: null })).status).toBe(401);
   });
+
+  it("reports has_orders on GET /account when the user has orders and false otherwise", async () => {
+    expect(await (await api("/account")).json()).toMatchObject({ has_orders: false });
+
+    const made = await api("/orders", {
+      method: "POST",
+      json: { seller: "Shoebox", ordered_on: "2025-03-04", total_cents: 4200 },
+    });
+    expect(made.status).toBe(201);
+    const { id } = (await made.json()) as { id: number };
+    expect(await (await api("/account")).json()).toMatchObject({ has_orders: true });
+
+    expect((await api(`/orders/${id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await (await api("/account")).json()).toMatchObject({ has_orders: false });
+  });
+
+  it("returns priciest, roasterSpend, and cost_cents from /spend with a much smaller payload than full /changes", async () => {
+    const order2025 = (await (
+      await api("/orders", {
+        method: "POST",
+        json: { seller: "Shoebox", ordered_on: "2025-04-10", total_cents: 5000 },
+      })
+    ).json()) as { id: number };
+    const order2024 = (await (
+      await api("/orders", {
+        method: "POST",
+        json: { seller: "Other Shop", ordered_on: "2024-06-15", total_cents: 2400 },
+      })
+    ).json()) as { id: number };
+
+    const cheap = (await (
+      await api("/bags", {
+        method: "POST",
+        json: {
+          name: "Value Lot",
+          roaster: "Alpha Roasters",
+          origin: "Colombia",
+          amount_g: 250,
+          roast_date: "2025-04-08",
+          processing: ["Washed"],
+          varietals: ["Pink Bourbon"],
+          tasting_notes: ["Peach", "Jasmine", "Honey"],
+          order: { kind: "existing", id: order2025.id },
+          item_cents: 1800,
+        },
+      })
+    ).json()) as { id: number };
+    const pricey = (await (
+      await api("/bags", {
+        method: "POST",
+        json: {
+          name: "Reserve Lot",
+          roaster: "Beta Roasters",
+          origin: "Panama",
+          amount_g: 200,
+          roast_date: "2025-04-09",
+          processing: ["Natural"],
+          varietals: ["Gesha"],
+          tasting_notes: ["Bergamot", "Nectarine", "White Tea"],
+          order: { kind: "existing", id: order2025.id },
+          item_cents: 3200,
+        },
+      })
+    ).json()) as { id: number };
+
+    for (let i = 0; i < 6; i++) {
+      const bag = (await (
+        await api("/bags", {
+          method: "POST",
+          json: {
+            name: `Archive Bag ${i + 1}`,
+            roaster: "Gamma Roasters",
+            origin: "Ethiopia",
+            amount_g: 250,
+            roast_date: `2024-06-0${i + 1}`,
+            processing: ["Washed"],
+            varietals: ["Heirloom"],
+            tasting_notes: ["Blueberry", "Lemon", "Floral"],
+            ...(i === 0 ? { order: { kind: "existing", id: order2024.id }, item_cents: 2400 } : {}),
+          },
+        })
+      ).json()) as { id: number };
+      await api(`/bags/${bag.id}/notes`, {
+        method: "POST",
+        json: { body: `Dial-in tasting note ${i + 1}: bright acidity, clean finish, juicy stone fruit.` },
+      });
+    }
+
+    const spendText = await (await api("/spend?year=2025", { headers: { "X-Client-Date": "2025-12-20" } })).text();
+    const changesText = await (await api("/changes")).text();
+
+    const spendBody = JSON.parse(spendText) as {
+      spend: {
+        year: string;
+        total: number;
+        pricedBags: number;
+        best: { id: number; cost_cents: number; cost_per_100g_cents: number } | null;
+        priciest: { id: number; cost_cents: number; cost_per_100g_cents: number } | null;
+        roasterSpend: { name: string; cents: number; per100: number; bags: number }[];
+      };
+    };
+    expect(spendBody.spend).toMatchObject({
+      year: "2025",
+      total: 5000,
+      pricedBags: 2,
+      best: { id: cheap.id, cost_cents: 1800, cost_per_100g_cents: 720 },
+      priciest: { id: pricey.id, cost_cents: 3200, cost_per_100g_cents: 1600 },
+      roasterSpend: [
+        { name: "Beta Roasters", cents: 3200, bags: 1 },
+        { name: "Alpha Roasters", cents: 1800, bags: 1 },
+      ],
+    });
+    expect(Buffer.byteLength(spendText, "utf8")).toBeLessThan(Buffer.byteLength(changesText, "utf8") / 3);
+  });
 });
 
 it("returns 503 on R2 write outages across v1 image upload, url, and refresh endpoints while keeping 400 and 415 for client errors", async () => {
