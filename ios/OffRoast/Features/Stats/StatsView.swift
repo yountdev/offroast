@@ -14,7 +14,6 @@ struct StatsView: View {
     private var onHand: [Bag] { store.bags.filter(\.isOnHand) }
 
     var body: some View {
-        let stats = BagStats(bags: store.bags)
         List {
             // Zeros before the first load would read as an empty pantry.
             if store.hasLoaded, !store.bags.isEmpty {
@@ -23,11 +22,11 @@ struct StatsView: View {
                 case .overview:
                     RewindPrompt().warmRows()
                     summary
-                    StatsSections(stats: stats, part: .overview, route: $route)
+                    StatsSections(stats: store.bagStats, part: .overview, route: $route)
                 case .coffee:
-                    StatsSections(stats: stats, part: .coffee, route: $route)
+                    StatsSections(stats: store.bagStats, part: .coffee, route: $route)
                 case .flavors:
-                    StatsSections(stats: stats, part: .flavors, route: $route)
+                    StatsSections(stats: store.bagStats, part: .flavors, route: $route)
                 case .spending:
                     SpendSections().warmRows()
                 }
