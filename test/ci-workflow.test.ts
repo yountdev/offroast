@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { previewBuildProblems } from "../scripts/check-preview-build.mjs";
+import { BUILD_OUTPUT, CLIENT_DIR, SERVER_DIR } from "../src/integrations/build-output.mjs";
 
 const run = promisify(execFile);
 
@@ -18,6 +20,7 @@ interface WorkflowStep {
 }
 
 const ci = parse(await readFile(".github/workflows/ci.yml", "utf8"));
+const verifySteps: WorkflowStep[] = ci.jobs.verify.steps;
 const e2eSteps: WorkflowStep[] = ci.jobs.e2e.steps;
 
 function getInstallDepsStep(): WorkflowStep {
@@ -130,5 +133,93 @@ describe("ci workflow e2e job", () => {
   ])("runs playwright install-deps on %s", async (_label, options) => {
     const { npxCalls } = await runInstallDepsStep(options);
     expect(npxCalls).toBe("playwright install-deps chromium");
+  });
+});
+
+describe("ci workflow verify job", () => {
+  it("checks the live build and then builds and checks the preview bundle", () => {
+    const runCommands = verifySteps.map((s) => s.run).filter((r): r is string => typeof r === "string");
+    const liveBuildIndex = runCommands.indexOf("npm run build");
+    const liveCheckIndex = runCommands.indexOf("node scripts/check-live-build.mjs");
+    const previewBuildIndex = runCommands.findIndex((cmd) => /\bPREVIEW_PR=\S+.*\bnpm run build\b/.test(cmd));
+    const previewCheckIndex = runCommands.indexOf("node scripts/check-preview-build.mjs");
+
+    expect(liveBuildIndex).toBeGreaterThanOrEqual(0);
+    expect(liveCheckIndex).toBeGreaterThan(liveBuildIndex);
+    expect(previewBuildIndex).toBeGreaterThan(liveCheckIndex);
+    expect(previewCheckIndex).toBeGreaterThan(previewBuildIndex);
+  });
+});
+
+describe("check-preview-build script", () => {
+  async function withFakePreviewOutput(
+    setup: (dirs: { root: string; buildOutput: string; clientDir: string; serverDir: string }) => Promise<void>,
+    testFn: (dirs: { root: string; buildOutput: string; clientDir: string; serverDir: string }) => Promise<void>,
+  ) {
+    const root = await mkdtemp(join(tmpdir(), "check-preview-build-"));
+    const buildOutput = join(root, BUILD_OUTPUT);
+    const clientDir = join(root, CLIENT_DIR);
+    const serverDir = join(root, SERVER_DIR);
+    try {
+      await mkdir(join(serverDir, "_astro"), { recursive: true });
+      await mkdir(clientDir, { recursive: true });
+      await setup({ root, buildOutput, clientDir, serverDir });
+      await testFn({ root, buildOutput, clientDir, serverDir });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  it("passes when declared wasm modules exist under bundle/ and _headers blocks indexing", async () => {
+    await withFakePreviewOutput(
+      async ({ buildOutput, clientDir, serverDir }) => {
+        await writeFile(
+          join(buildOutput, "worker.config.json"),
+          JSON.stringify({ manifest: { modules: { "_astro/sql-wasm-browser.abc.wasm": { type: "wasm" } } } }),
+        );
+        await writeFile(join(serverDir, "_astro/sql-wasm-browser.abc.wasm"), new Uint8Array([0, 97, 115, 109]));
+        await writeFile(join(clientDir, "_headers"), "\n/*\n  X-Robots-Tag: noindex, nofollow\n");
+      },
+      async ({ buildOutput, clientDir, serverDir }) => {
+        expect(previewBuildProblems({ buildOutput, clientDir, serverDir })).toEqual([]);
+      },
+    );
+  });
+
+  it("fails when a module declared in worker.config.json is missing from bundle/", async () => {
+    await withFakePreviewOutput(
+      async ({ buildOutput, clientDir }) => {
+        await writeFile(
+          join(buildOutput, "worker.config.json"),
+          JSON.stringify({ manifest: { modules: { "_astro/sql-wasm.missing.wasm": { type: "wasm" } } } }),
+        );
+        await writeFile(join(clientDir, "_headers"), "\n/*\n  X-Robots-Tag: noindex, nofollow\n");
+      },
+      async ({ root, buildOutput, clientDir, serverDir }) => {
+        const problems = previewBuildProblems({ buildOutput, clientDir, serverDir });
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toContain("_astro/sql-wasm.missing.wasm");
+
+        const scriptPath = resolve("scripts/check-preview-build.mjs");
+        await expect(run(process.execPath, [scriptPath], { cwd: root })).rejects.toThrow(
+          /_astro\/sql-wasm\.missing\.wasm/,
+        );
+      },
+    );
+  });
+
+  it("fails when worker.config.json declares no wasm module or _headers lacks noindex", async () => {
+    await withFakePreviewOutput(
+      async ({ buildOutput, clientDir }) => {
+        await writeFile(join(buildOutput, "worker.config.json"), JSON.stringify({ manifest: { modules: {} } }));
+        await writeFile(join(clientDir, "_headers"), "/_astro/*\n  Cache-Control: public, max-age=31536000\n");
+      },
+      async ({ buildOutput, clientDir, serverDir }) => {
+        const problems = previewBuildProblems({ buildOutput, clientDir, serverDir });
+        expect(problems).toHaveLength(2);
+        expect(problems[0]).toContain("wasm");
+        expect(problems[1]).toContain("X-Robots-Tag: noindex, nofollow");
+      },
+    );
   });
 });

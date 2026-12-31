@@ -18,6 +18,8 @@ export function missedPhotosMessage(missed: number): string {
  * load never holds up the account UI. Returns null on timeout or error.
  */
 export async function loadAddedBags(timeoutMs = 10_000): Promise<AddedBags | null> {
+  // Keep browser-only sql.js WASM (?url) out of the Cloudflare Worker SSR graph.
+  if (import.meta.env.SSR && import.meta.env.MODE !== "test") return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const read = import("../demo/added").then((demo) => demo.readAddedBags()).catch(() => null);
   const limit = new Promise<null>((resolve) => {
