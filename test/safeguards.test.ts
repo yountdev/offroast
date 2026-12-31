@@ -35,8 +35,8 @@ it("requires verification, every Vitest project, e2e and coverage before the che
     expect(entry.shard).toBeUndefined();
     expect(entry.shard_total).toBeUndefined();
   }
-  expect(jobs.coverage.needs).toEqual(["test"]);
-  expect(jobs.check.needs).toEqual(["verify", "test", "e2e", "coverage"]);
+  expect(jobs.coverage).toBeUndefined();
+  expect(jobs.check.needs).toEqual(["verify", "test", "e2e"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
   const env: Record<string, string> = {};
@@ -52,6 +52,39 @@ it("requires verification, every Vitest project, e2e and coverage before the che
       await expect(check({ ...env, [key]: status })).rejects.toThrow();
     }
   }
+
+  const checkSteps: Array<{
+    id?: string;
+    if?: string;
+    uses?: string;
+    with?: Record<string, unknown>;
+    run?: string;
+  }> = jobs.check.steps;
+  const setupNode = checkSteps.find((step) => step.uses?.startsWith("actions/setup-node@"));
+  expect(setupNode?.with?.["node-version-file"]).toBe(".nvmrc");
+  expect(setupNode?.with?.cache).toBeUndefined();
+
+  const cacheStep = checkSteps.find((step) => step.id === "node-modules-cache");
+  expect(cacheStep?.uses).toMatch(/^actions\/cache@[0-9a-f]{40}$/);
+  expect(cacheStep?.with?.path).toBe("node_modules");
+  expect(cacheStep?.with?.key).toContain("runner.os");
+  expect(cacheStep?.with?.key).toContain("runner.arch");
+  expect(cacheStep?.with?.key).toContain(".nvmrc");
+  expect(cacheStep?.with?.key).toContain("package-lock.json");
+
+  const installStep = checkSteps.find((step) => step.run === "npm ci");
+  expect(installStep?.if).toBe("steps.node-modules-cache.outputs.cache-hit != 'true'");
+
+  const downloadStep = checkSteps.find((step) => step.uses?.startsWith("actions/download-artifact@"));
+  expect(downloadStep?.with?.pattern).toBe("coverage-blob-*");
+  expect(downloadStep?.with?.path).toBe(".vitest-reports");
+  expect(downloadStep?.with?.["merge-multiple"]).toBe(true);
+
+  const mergeStep = checkSteps.find((step) => step.run === "npx vitest run --merge-reports=.vitest-reports --coverage");
+  expect(mergeStep).toBeDefined();
+
+  const summaryStep = checkSteps.find((step) => step.run === "node scripts/coverage-summary.mjs");
+  expect(summaryStep?.if).toBe("always() && hashFiles('coverage/coverage-summary.json') != ''");
 });
 
 it("audits every npm directory tracked by Dependabot", async () => {
