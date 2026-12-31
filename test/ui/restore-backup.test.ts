@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RestoreBackup from "../../src/components/RestoreBackup.svelte";
 import { registerConfirm } from "../../src/lib/confirm-identity.svelte";
+import { focusableElements } from "../../src/lib/focus-element";
 
 const VALID_BACKUP = {
   format: "offroast",
@@ -152,5 +153,225 @@ describe("RestoreBackup.svelte", () => {
     } finally {
       unregister();
     }
+  });
+
+  it("keeps the file input hidden from tab order across drawer states and disables it while busy", async () => {
+    const summary = {
+      updated: 0,
+      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
+      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+    };
+    let resolvePreview!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          return new Promise<Response>((resolve) => {
+            resolvePreview = resolve;
+          });
+        }
+        return Promise.resolve(Response.json({ ok: true, summary }));
+      }),
+    );
+
+    const { container } = render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+
+    const drawer = container.querySelector<HTMLElement>("#restore-drawer");
+    expect(drawer).not.toBeNull();
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+    expect(input.hidden).toBe(true);
+    expect(focusableElements(drawer)).not.toContain(input);
+
+    // Start preview so busy=true disables both input and trigger button.
+    const changePromise = fireEvent.change(input, {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() => expect(input.disabled).toBe(true));
+    expect((screen.getByRole("button", { name: "Reading…" }) as HTMLButtonElement).disabled).toBe(true);
+
+    resolvePreview(Response.json({ ok: true, plan: PLAN, reviewed: "abc" }));
+    await changePromise;
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    expect(input.hidden).toBe(true);
+    expect(input.disabled).toBe(false);
+    expect(focusableElements(drawer)).not.toContain(input);
+
+    // Complete merge and verify completion state also excludes the hidden file input.
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    await screen.findByRole("button", { name: "Restore another" });
+    expect(input.hidden).toBe(true);
+    expect(focusableElements(drawer)).not.toContain(input);
+  });
+
+  it("restores focus to Choose JSON file after Restore another errors and failed previews", async () => {
+    const summary = {
+      updated: 0,
+      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
+      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+    };
+    let previewCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          previewCalls += 1;
+          if (previewCalls === 1) return Response.json({ ok: true, plan: PLAN, reviewed: "abc" });
+          return Response.json({ error: "Preview failed" }, { status: 500 });
+        }
+        return Response.json({ ok: true, summary });
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+
+    // Complete an initial restore to enter the "Restore another" completion state.
+    await fireEvent.change(input, {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    const restoreAnother = await screen.findByRole("button", { name: "Restore another" });
+    restoreAnother.focus();
+
+    // Selecting an invalid file from "Restore another" unmounts that button and restores focus to Choose JSON file.
+    await fireEvent.change(input, { target: { files: [makeFile("broken.json", "{not-json")] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't read this file as JSON."));
+    const chooseButton = screen.getByRole("button", { name: "Choose JSON file" });
+    await waitFor(() => expect(document.activeElement).toBe(chooseButton));
+
+    // A failed preview request disables Choose JSON file while loading and restores focus back to it on failure.
+    await fireEvent.change(input, {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Preview failed"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose JSON file" })));
+  });
+
+  it("does not steal focus when the drawer is closed during a failed preview", async () => {
+    let resolvePreview!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePreview = resolve;
+          }),
+      ),
+    );
+
+    render(RestoreBackup);
+    const outsideButton = document.createElement("button");
+    outsideButton.textContent = "Outside";
+    document.body.appendChild(outsideButton);
+    try {
+      await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+      const changePromise = fireEvent.change(input, {
+        target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+      });
+      await waitFor(() => expect(input.disabled).toBe(true));
+
+      // Close the drawer and move focus elsewhere before the preview fails.
+      await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      outsideButton.focus();
+
+      resolvePreview(Response.json({ error: "Preview failed" }, { status: 500 }));
+      await changePromise;
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Preview failed"));
+      expect(document.activeElement).toBe(outsideButton);
+    } finally {
+      outsideButton.remove();
+    }
+  });
+
+  it("does not steal focus when focus moves outside an open drawer during a failed preview", async () => {
+    let resolvePreview!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePreview = resolve;
+          }),
+      ),
+    );
+
+    render(RestoreBackup);
+    const outsideButton = document.createElement("button");
+    outsideButton.textContent = "Outside";
+    document.body.appendChild(outsideButton);
+    try {
+      await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+      const changePromise = fireEvent.change(input, {
+        target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+      });
+      await waitFor(() => expect(input.disabled).toBe(true));
+
+      // Tab outside the open drawer before the preview fails.
+      outsideButton.focus();
+
+      resolvePreview(Response.json({ error: "Preview failed" }, { status: 500 }));
+      await changePromise;
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Preview failed"));
+      expect(document.activeElement).toBe(outsideButton);
+    } finally {
+      outsideButton.remove();
+    }
+  });
+
+  it("keeps focus on the refreshed summary heading after REVIEW_STALE and returns focus to Merge on standard merge errors", async () => {
+    const refreshedPlan = {
+      ...PLAN,
+      orders: { new: [], same: 1 },
+    };
+    let previewCalls = 0;
+    let mergeCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          previewCalls += 1;
+          return Response.json(
+            previewCalls === 1
+              ? { ok: true, plan: PLAN, reviewed: "rev-1" }
+              : { ok: true, plan: refreshedPlan, reviewed: "rev-2" },
+          );
+        }
+        mergeCalls += 1;
+        if (mergeCalls === 1) {
+          return Response.json(
+            { code: "REVIEW_STALE", error: "Your account changed while you were reviewing. Check the updated list." },
+            { status: 409 },
+          );
+        }
+        return Response.json({ error: "Couldn't save your restore." }, { status: 500 });
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+    // REVIEW_STALE reloads the review and keeps focus on the refreshed summary heading.
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    const refreshedHeading = await screen.findByRole("heading", { name: "Merging will add 1 bag." });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Your account changed"));
+    await waitFor(() => expect(document.activeElement).toBe(refreshedHeading));
+
+    // A standard merge error after a busy transition returns focus to the Merge button.
+    const mergeButton = screen.getByRole("button", { name: "Merge 1 change" });
+    await fireEvent.click(mergeButton);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't save your restore."));
+    await waitFor(() => expect(document.activeElement).toBe(mergeButton));
   });
 });
