@@ -37,7 +37,7 @@ struct PhotoViewer<Actions: View>: View {
         .environment(\.colorScheme, .dark)
         .task(id: bag.imageKey) {
             guard let key = bag.imageKey else { return }
-            image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client)
+            image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client, maxPixelSize: nil)
         }
     }
 }
