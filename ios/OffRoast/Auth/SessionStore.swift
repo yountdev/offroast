@@ -1,13 +1,14 @@
 import Foundation
 import Observation
+import OSLog
 import UIKit
 
 /// Where the sign-in token is kept. The Keychain in the app; tests pass their own.
 nonisolated struct TokenStorage: Sendable {
-    var read: @Sendable () -> String?
-    var write: @Sendable (String?) -> Void
+    var read: @Sendable () throws -> String?
+    var write: @Sendable (String?) throws -> Void
 
-    static let keychain = TokenStorage(read: { Keychain.read("token") }, write: { Keychain.write($0, for: "token") })
+    static let keychain = TokenStorage(read: { try Keychain.read("token") }, write: { try Keychain.write($0, for: "token") })
 }
 
 /// How to show sign-up, from `GET auth/signup`.
@@ -44,25 +45,45 @@ nonisolated struct CodeRequest: Encodable, Sendable {
 
 @Observable
 final class SessionStore {
+    private static let pendingDeletionKey = "pendingTokenDeletion"
+
     private let storage: TokenStorage
+    private let defaults: UserDefaults
     private(set) var token: String?
+    /// True when reading the stored token failed (e.g., while the device is locked), so local caches shouldn't be wiped.
+    private(set) var hasUnreadableSession = false
     /// When a just-deleted account goes for good, shown once after signing out.
     var deletionDate: String?
 
-    init(storage: TokenStorage = .keychain, readsLaunchToken: Bool = true) {
+    init(storage: TokenStorage = .keychain, readsLaunchToken: Bool = true, defaults: UserDefaults = .standard) {
         self.storage = storage
-        token = storage.read()
+        self.defaults = defaults
+        if defaults.bool(forKey: Self.pendingDeletionKey) {
+            retryPendingDeletion()
+        } else {
+            readStoredToken()
+        }
         guard readsLaunchToken else { return }
         #if DEBUG
         // `simctl launch <udid> app.offroast.ios -devToken <token>` signs in against a local server.
         if let dev = UserDefaults.standard.string(forKey: "devToken"), !dev.isEmpty {
-            signIn(token: dev)
+            do {
+                try signIn(token: dev)
+            } catch {
+                Log.app.error("Saving dev token failed: \(error)")
+            }
         }
         #endif
     }
 
     var isSignedIn: Bool { token != nil }
     var client: APIClient { APIClient(baseURL: APIClient.configuredBaseURL, token: token) }
+
+    /// Retries reading the stored token after a transient Keychain error once the app becomes active.
+    func reloadTokenIfNeeded() {
+        guard hasUnreadableSession else { return }
+        readStoredToken()
+    }
 
     func signUpOptions() async throws(APIError) -> SignUpOptions {
         try await client.send(.get, "auth/signup")
@@ -75,12 +96,12 @@ final class SessionStore {
         return response.request
     }
 
-    func verify(request: String, code: String) async throws(APIError) {
+    func verify(request: String, code: String) async throws {
         nonisolated struct Body: Encodable { let request, code, device, timeZone: String }
         nonisolated struct Response: Decodable { let token: String }
         let body = Body(request: request, code: code, device: UIDevice.current.name, timeZone: TimeZone.current.identifier)
         let response = try await client.send(.post, "auth/email/verify", body: body, as: Response.self)
-        signIn(token: response.token)
+        try signIn(token: response.token)
     }
 
     /// Keeps the account's time zone on the phone's, for reminders and the website. A failure waits for the next launch.
@@ -95,11 +116,13 @@ final class SessionStore {
         }
     }
 
-    func signIn(token: String) {
+    func signIn(token: String) throws {
+        try storage.write(token)
         if let replaced = self.token, replaced != token { RetiredTokens.retire(replaced) }
         RetiredTokens.revive(token)
-        storage.write(token)
         self.token = token
+        hasUnreadableSession = false
+        defaults.removeObject(forKey: Self.pendingDeletionKey)
     }
 
     func signOut() async {
@@ -108,7 +131,7 @@ final class SessionStore {
     }
 
     /// Signs in again for an action that needs a recent sign-in, then ends the session it replaces.
-    func confirmIdentity(request: String, code: String) async throws(APIError) {
+    func confirmIdentity(request: String, code: String) async throws {
         let replaced = client
         try await verify(request: request, code: code)
         #if DEBUG
@@ -129,9 +152,36 @@ final class SessionStore {
         if error.isUnauthorized { forget() }
     }
 
+    private func readStoredToken() {
+        do {
+            token = try storage.read()
+            hasUnreadableSession = false
+        } catch {
+            token = nil
+            hasUnreadableSession = true
+            Log.app.error("Reading stored token failed: \(error)")
+        }
+    }
+
+    private func retryPendingDeletion() {
+        do {
+            try storage.write(nil)
+            defaults.removeObject(forKey: Self.pendingDeletionKey)
+        } catch {
+            Log.app.error("Retrying stored token deletion failed: \(error)")
+        }
+    }
+
     private func forget() {
         if let token { RetiredTokens.retire(token) }
-        storage.write(nil)
         token = nil
+        hasUnreadableSession = false
+        do {
+            try storage.write(nil)
+            defaults.removeObject(forKey: Self.pendingDeletionKey)
+        } catch {
+            defaults.set(true, forKey: Self.pendingDeletionKey)
+            Log.app.error("Deleting stored token failed: \(error)")
+        }
     }
 }
