@@ -1,8 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RestoreBackup from "../../src/components/RestoreBackup.svelte";
+import RestoreReview from "../../src/components/RestoreReview.svelte";
+import { NETWORK_ERROR } from "../../src/lib/client";
 import { registerConfirm } from "../../src/lib/confirm-identity.svelte";
+import { MAX_BACKUP_BYTES } from "../../src/shared/backup-preview";
+import type { RestoreChoices, RestorePlan } from "../../src/shared/restore-plan";
 
 const VALID_BACKUP = {
   format: "offroast",
@@ -152,5 +156,497 @@ describe("RestoreBackup.svelte", () => {
     } finally {
       unregister();
     }
+  });
+
+  it("refreshes the review and shows the server message on 409 REVIEW_STALE", async () => {
+    const refreshedPlan: RestorePlan = {
+      ...PLAN,
+      bags: {
+        ...PLAN.bags,
+        new: [
+          { id: 1, title: "Worka", detail: "Sey, 250g" },
+          { id: 3, title: "Gatta", detail: "Sey, 250g" },
+        ],
+      },
+    };
+    const summary = {
+      updated: 0,
+      added: { bags: 2, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
+      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+    };
+    let previewCalls = 0;
+    let mergeCalls = 0;
+    const mergeBodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          previewCalls += 1;
+          return Response.json(
+            previewCalls === 1
+              ? { ok: true, plan: PLAN, reviewed: "rev-1" }
+              : { ok: true, plan: refreshedPlan, reviewed: "rev-2" },
+          );
+        }
+        mergeCalls += 1;
+        mergeBodies.push(body);
+        if (mergeCalls === 1) {
+          return Response.json(
+            { code: "REVIEW_STALE", error: "Your account changed while you were reviewing this backup." },
+            { status: 409 },
+          );
+        }
+        return Response.json({ ok: true, summary });
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    await screen.findByRole("heading", { name: "Merging will add 2 bags and 1 order." });
+    expect(previewCalls).toBe(2);
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("Your account changed while you were reviewing"),
+    );
+    expect(
+      screen.getByText("Your account changed while you were reviewing this backup.", { selector: ".note-error" }),
+    ).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 3 changes" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Restored 2 bags and 1 order."));
+    expect(mergeBodies.map((b) => b.reviewed)).toEqual(["rev-1", "rev-2"]);
+  });
+
+  it("clears review state and returns focus to the choose-file button when leaving review", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ok: true, plan: PLAN, reviewed: "abc" })),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    const chooseButton = await screen.findByRole("button", { name: "Choose JSON file" });
+    await waitFor(() => expect(document.activeElement).toBe(chooseButton));
+    expect(screen.queryByRole("heading", { name: /Merging will/ })).toBeNull();
+  });
+
+  it("rejects files over MAX_BACKUP_BYTES and surfaces file.text() read failures without calling fetch", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+
+    const oversized = makeFile("huge.json", "{}");
+    Object.defineProperty(oversized, "size", { value: MAX_BACKUP_BYTES + 1 });
+    await fireEvent.change(input, { target: { files: [oversized] } });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("This backup file is too large (maximum 5 MB)."),
+    );
+
+    const unreadable = new File(["{}"], "unreadable.json", { type: "application/json" });
+    Object.defineProperty(unreadable, "text", {
+      value: async () => {
+        throw new Error("disk read failed");
+      },
+    });
+    await fireEvent.change(input, { target: { files: [unreadable] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't read the selected file."));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("maps 400, 413, 429, 500, malformed JSON, and network errors from postRestore()", async () => {
+    const responses: Array<() => Promise<Response>> = [
+      async () => Response.json({ error: "Backup is missing bags." }, { status: 400 }),
+      async () => new Response("", { status: 400 }),
+      async () => new Response("", { status: 413 }),
+      async () =>
+        Response.json(
+          { code: "TOO_MANY_REQUESTS", error: "That's a lot of changes at once. Try again in an hour." },
+          { status: 429 },
+        ),
+      async () => new Response("Internal error", { status: 500 }),
+      async () => Response.json({ ok: true }, { status: 200 }),
+      async () => new Response("not-json", { status: 200 }),
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ];
+    let idx = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => responses[idx++]()),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+    const upload = () =>
+      fireEvent.change(input, {
+        target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+      });
+
+    const expectedMessages = [
+      "Backup is missing bags.",
+      "This backup file couldn't be restored.",
+      "This backup file is too large (maximum 5 MB).",
+      "That's a lot of changes at once. Try again in an hour.",
+      "Couldn't restore your backup right now. Try again in a moment.",
+      "Couldn't restore your backup right now. Try again in a moment.",
+      "Couldn't restore your backup right now. Try again in a moment.",
+      NETWORK_ERROR,
+    ];
+
+    for (const expected of expectedMessages) {
+      await upload();
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(expected));
+    }
+  });
+
+  it("formats zero-change completion messages for skippedTotal > 0 and skippedTotal === 0", async () => {
+    const emptyCounts = { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 0 };
+    const zeroSkipped = { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 };
+    const summaries = [
+      { updated: 0, added: emptyCounts, skipped: { ...zeroSkipped, bags: 2 } },
+      { updated: 0, added: emptyCounts, skipped: zeroSkipped },
+    ];
+    let applyCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) return Response.json({ ok: true, plan: PLAN, reviewed: "abc" });
+        return Response.json({ ok: true, summary: summaries[applyCount++] });
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+
+    await fireEvent.change(input, {
+      target: { files: [makeFile("first.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Everything in this backup is already in your account. Nothing new was added.",
+      ),
+    );
+    const viewLink = screen.getByRole("link", { name: "View your bags" });
+    await waitFor(() => expect(document.activeElement).toBe(viewLink));
+
+    await fireEvent.change(input, {
+      target: { files: [makeFile("second.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Backup restored."));
+  });
+});
+
+function makeEmptyPlan(overrides: Partial<RestorePlan> = {}): RestorePlan {
+  return {
+    bags: { new: [], changed: [], notes: [], same: 0 },
+    orders: { new: [], same: 0 },
+    subscriptions: { new: [], same: 0 },
+    settings: [],
+    lists: [],
+    problems: [],
+    ...overrides,
+  };
+}
+
+describe("RestoreReview.svelte", () => {
+  it("supports setAll() group checkboxes, indeterminate state, and skip serialization for all four item kinds", async () => {
+    const plan = makeEmptyPlan({
+      bags: {
+        new: [
+          { id: 11, title: "Worka", detail: "Sey, 250g" },
+          { id: 12, title: "Bensa", detail: "Sey, 250g" },
+        ],
+        changed: [],
+        notes: [
+          { id: 21, title: "Kamwangi", detail: "250g", notes: ["Blackcurrant"] },
+          { id: 22, title: "Karimikui", detail: "250g", notes: ["Grapefruit"] },
+        ],
+        same: 0,
+      },
+      orders: {
+        new: [
+          { id: 31, title: "Sey", detail: "Dec 1, 2026, $24.00" },
+          { id: 32, title: "La Cabra", detail: "Dec 5, 2026, $28.00" },
+        ],
+        same: 0,
+      },
+      subscriptions: {
+        new: [
+          { id: 41, title: "Sey Monthly", detail: "2 bags" },
+          { id: 42, title: "Fellow Drops", detail: "1 bag" },
+        ],
+        same: 0,
+      },
+    });
+    const onMerge = vi.fn<(choices: RestoreChoices) => void>();
+
+    render(RestoreReview, {
+      props: { plan, busy: false, error: "", onMerge, onBack: vi.fn() },
+    });
+
+    const groups = [
+      { label: /New bags/, showName: "Show new bags", firstItem: /Worka/, secondItem: /Bensa/ },
+      {
+        label: /Notes on your bags/,
+        showName: "Show notes on your bags",
+        firstItem: /Kamwangi/,
+        secondItem: /Karimikui/,
+      },
+      { label: /New orders/, showName: "Show new orders", firstItem: /Dec 1, 2026/, secondItem: /Dec 5, 2026/ },
+      {
+        label: /New subscriptions/,
+        showName: "Show new subscriptions",
+        firstItem: /Sey Monthly/,
+        secondItem: /Fellow Drops/,
+      },
+    ];
+
+    for (const group of groups) {
+      const groupCheckbox = screen.getByRole("checkbox", { name: group.label }) as HTMLInputElement;
+      expect(groupCheckbox.checked).toBe(true);
+      expect(groupCheckbox.indeterminate).toBe(false);
+
+      // Expand group and uncheck one item -> indeterminate state.
+      await fireEvent.click(screen.getByRole("button", { name: group.showName }));
+      await fireEvent.click(screen.getByRole("checkbox", { name: group.firstItem }));
+      expect(groupCheckbox.checked).toBe(false);
+      expect(groupCheckbox.indeterminate).toBe(true);
+
+      // Clicking indeterminate group checkbox selects all (setAll(..., true)).
+      await fireEvent.click(groupCheckbox);
+      expect(groupCheckbox.checked).toBe(true);
+      expect(groupCheckbox.indeterminate).toBe(false);
+
+      // Clicking checked group checkbox skips all (setAll(..., false)).
+      await fireEvent.click(groupCheckbox);
+      expect(groupCheckbox.checked).toBe(false);
+      expect(groupCheckbox.indeterminate).toBe(false);
+
+      // Re-check only the second item so the first item stays skipped for merge verification.
+      await fireEvent.click(screen.getByRole("checkbox", { name: group.secondItem }));
+      expect(groupCheckbox.indeterminate).toBe(true);
+    }
+
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 4 changes" }));
+    expect(onMerge).toHaveBeenCalledTimes(1);
+    expect(onMerge).toHaveBeenCalledWith({
+      skip: { bags: [11], orders: [31], subscriptions: [41], notes: [21] },
+      update: [],
+      settings: {},
+    });
+  });
+
+  it("applies bulk controls for changed bags and settings", async () => {
+    const plan = makeEmptyPlan({
+      bags: {
+        new: [],
+        changed: [
+          {
+            id: 101,
+            title: "Kamwangi",
+            detail: "250g",
+            differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+          },
+          {
+            id: 102,
+            title: "Worka",
+            detail: "250g",
+            differences: [{ label: "Amount", yours: "200g", backup: "250g" }],
+          },
+        ],
+        notes: [],
+        same: 0,
+      },
+      settings: [
+        { key: "weekly_grams", label: "Coffee a week", yours: "200g", backup: "300g", take: false },
+        { key: "price_tracking", label: "Price tracking", yours: "Off", backup: "On", take: false },
+      ],
+    });
+    const onMerge = vi.fn<(choices: RestoreChoices) => void>();
+
+    render(RestoreReview, {
+      props: { plan, busy: false, error: "", onMerge, onBack: vi.fn() },
+    });
+
+    const changedSection = screen.getByRole("region", { name: /Different from yours/ });
+    await fireEvent.click(within(changedSection).getByRole("button", { name: "Use backup for all" }));
+    expect(screen.getByText(/overwrites its tasting notes and freeze history/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge 2 changes" })).toBeTruthy();
+
+    await fireEvent.click(within(changedSection).getByRole("button", { name: "Keep all mine" }));
+    expect(screen.getByRole("heading", { name: "Nothing is selected." })).toBeTruthy();
+
+    await fireEvent.click(within(changedSection).getByRole("button", { name: "Use backup for all" }));
+
+    const settingsSection = screen.getByRole("region", { name: "Settings" });
+    expect(within(settingsSection).getByText("2 settings differ, keeping yours")).toBeTruthy();
+    await fireEvent.click(within(settingsSection).getByRole("button", { name: "Review settings" }));
+
+    await fireEvent.click(within(settingsSection).getByRole("button", { name: "Use backup for all" }));
+    expect(within(settingsSection).getByText("2 settings will use backup")).toBeTruthy();
+
+    await fireEvent.click(within(settingsSection).getByRole("button", { name: "Keep all mine" }));
+    expect(within(settingsSection).getByText("2 settings differ, keeping yours")).toBeTruthy();
+
+    await fireEvent.click(within(settingsSection).getByRole("radio", { name: "Use 300g" }));
+    expect(within(settingsSection).getByText("1 of 2 using backup")).toBeTruthy();
+
+    await fireEvent.click(within(settingsSection).getByRole("button", { name: "Use backup for all" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 4 changes" }));
+
+    expect(onMerge).toHaveBeenCalledWith({
+      skip: { bags: [], orders: [], subscriptions: [], notes: [] },
+      update: [101, 102],
+      settings: { weekly_grams: true, price_tracking: true },
+    });
+  });
+
+  it("handles nothingNew, listsOnly, and deselected-all summary states and merge button enablement", async () => {
+    const { rerender } = render(RestoreReview, {
+      props: {
+        plan: makeEmptyPlan({ bags: { new: [], changed: [], notes: [], same: 2 } }),
+        busy: false,
+        error: "",
+        onMerge: vi.fn(),
+        onBack: vi.fn(),
+      },
+    });
+    expect(screen.getByRole("heading", { name: "Your account already has everything in this file." })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Merge/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+
+    // listsOnly via Roasters when bags.new is empty
+    await rerender({
+      plan: makeEmptyPlan({ lists: [{ label: "Roasters", names: ["Sey", "La Cabra"] }] }),
+      busy: false,
+      error: "",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+    expect(screen.getByRole("heading", { name: "Merging will add the new names below." })).toBeTruthy();
+    expect(screen.getByText("No bag or note is deleted.")).toBeTruthy();
+    const roasterMergeBtn = screen.getByRole("button", { name: "Merge" }) as HTMLButtonElement;
+    expect(roasterMergeBtn.disabled).toBe(false);
+
+    // listsOnly via Sellers when orders.new and subscriptions.new are empty
+    await rerender({
+      plan: makeEmptyPlan({ lists: [{ label: "Sellers", names: ["Fellow Drops"] }] }),
+      busy: false,
+      error: "",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+    expect(screen.getByRole("heading", { name: "Merging will add the new names below." })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Merge" }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Roasters tied to bags.new: unchecking all bags leaves nothing selected and disables Merge
+    await rerender({
+      plan: makeEmptyPlan({
+        bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+        lists: [{ label: "Roasters", names: ["Sey"] }],
+      }),
+      busy: false,
+      error: "",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+    await fireEvent.click(screen.getByRole("checkbox", { name: /New bags/ }));
+    expect(screen.getByRole("heading", { name: "Nothing is selected." })).toBeTruthy();
+    expect(screen.getByText("Choose what to take from the backup.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Merge" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("paginates >3 changed bags and >6 new items and moves focus to the first newly revealed input", async () => {
+    const plan = makeEmptyPlan({
+      bags: {
+        changed: Array.from({ length: 4 }, (_, i) => ({
+          id: i + 1,
+          title: `Changed Bag ${i + 1}`,
+          detail: "250g",
+          differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+        })),
+        new: Array.from({ length: 7 }, (_, i) => ({
+          id: i + 10,
+          title: `New Bag ${i + 1}`,
+          detail: "250g",
+        })),
+        notes: [],
+        same: 0,
+      },
+    });
+
+    const { container } = render(RestoreReview, {
+      props: { plan, busy: false, error: "", onMerge: vi.fn(), onBack: vi.fn() },
+    });
+
+    expect(container.querySelectorAll('[data-list="changed"] > li')).toHaveLength(3);
+    await fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+    expect(container.querySelectorAll('[data-list="changed"] > li')).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Show all 4" })).toBeNull();
+    const fourthChangedInput = container.querySelector('[data-list="changed"] > li:nth-child(4) input');
+    expect(fourthChangedInput).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(fourthChangedInput));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Show new bags" }));
+    expect(container.querySelectorAll('[data-list="bags"] > li')).toHaveLength(6);
+    await fireEvent.click(screen.getByRole("button", { name: "Show all 7" }));
+    expect(container.querySelectorAll('[data-list="bags"] > li')).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: "Show all 7" })).toBeNull();
+    const seventhNewInput = container.querySelector('[data-list="bags"] > li:nth-child(7) input');
+    expect(seventhNewInput).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(seventhNewInput));
+  });
+
+  it("renders plan.problems warnings and returns focus to the merge button on error", async () => {
+    const plan = makeEmptyPlan({
+      bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+      problems: [{ title: "Worka", reason: "Its photo is no longer stored, so it’s added without one." }],
+    });
+
+    const { rerender } = render(RestoreReview, {
+      props: { plan, busy: true, error: "", onMerge: vi.fn(), onBack: vi.fn() },
+    });
+
+    expect(screen.getByText("Worka:")).toBeTruthy();
+    expect(screen.getByText(/Its photo is no longer stored/)).toBeTruthy();
+
+    await rerender({
+      plan,
+      busy: false,
+      error: "Couldn't restore your backup right now. Try again in a moment.",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+
+    expect(screen.getByText("Couldn't restore your backup right now. Try again in a moment.")).toBeTruthy();
+    const mergeButton = screen.getByRole("button", { name: "Merge 1 change" });
+    await waitFor(() => expect(document.activeElement).toBe(mergeButton));
   });
 });
