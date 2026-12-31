@@ -98,7 +98,7 @@ extension Rewind {
     }
 
     /// Maps the server's year-scoped `/spend` payload into Rewind's display model, matching bags for navigation.
-    static func spend(from spend: SpendReport.Spend, bags: [Bag]) -> Spend? {
+    nonisolated static func spend(from spend: SpendReport.Spend, bags: [Bag]) -> Spend? {
         guard spend.pricedBags > 0 else { return nil }
         let bagsByID = Dictionary(bags.map { ($0.id, $0) }) { first, _ in first }
         func priced(_ item: SpendReport.Spend.Best?) -> PricedBag? {

@@ -215,7 +215,8 @@ struct BagStoreTests {
         // clear invalidates caches.
         store.clear()
         #expect(store.finishedBags.isEmpty)
-        #expect(store.historyFilterChoices.values.allSatisfy(\.isEmpty))
+        let allChoicesEmpty = store.historyFilterChoices.values.allSatisfy(\.isEmpty)
+        #expect(allChoicesEmpty)
         #expect(store.bagStats.totalBags == 0)
     }
 
@@ -256,7 +257,7 @@ struct BagStoreTests {
         #expect(statsChanged.withLock { $0 })
     }
 
-    @Test func derivedCachesHandleLargeFinishedArchive() throws {
+    @Test func derivedCachesHandleLargeFinishedArchive() async throws {
         for index in 1...500 {
             let month = String(format: "%02d", (index % 12) + 1)
             let day = String(format: "%02d", (index % 28) + 1)
@@ -266,6 +267,7 @@ struct BagStoreTests {
         }
         try container.mainContext.save()
         let store = BagStore(container: container, defaults: defaults)
+        await store.waitForPersistence()
 
         let finished = store.finishedBags
         #expect(finished.count == 500)
