@@ -7,18 +7,46 @@ struct PhotoViewer<Actions: View>: View {
     let bag: Bag
     @ViewBuilder let actions: Actions
 
-    @State private var image: UIImage?
+    private enum LoadState {
+        case loading
+        case loaded(UIImage)
+        case failed
+    }
+
+    private nonisolated struct LoadKey: Equatable {
+        let imageKey: String?
+        let retryCount: Int
+    }
+
+    @State private var state: LoadState = .loading
+    @State private var retryCount = 0
 
     var body: some View {
         NavigationStack {
             Group {
-                if let image {
+                switch state {
+                case .loading:
+                    ProgressView()
+                case .loaded(let image):
                     ZoomableImage(image: image)
                         .ignoresSafeArea()
                         .accessibilityLabel(Text("Photo of \(bag.title)"))
                         .accessibilityAddTraits(.isImage)
-                } else {
-                    ProgressView()
+                case .failed:
+                    ContentUnavailableView {
+                        EmptyTitle("Couldn't Load Photo", systemImage: "photo")
+                    } description: {
+                        Text("Check your connection and try again.")
+                            .brandFont(.subheadline)
+                            .foregroundStyle(Color.inkMuted)
+                    } actions: {
+                        Button("Try Again") {
+                            state = .loading
+                            retryCount += 1
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("photo-retry")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,9 +63,19 @@ struct PhotoViewer<Actions: View>: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .task(id: bag.imageKey) {
-            guard let key = bag.imageKey else { return }
-            image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client)
+        .task(id: LoadKey(imageKey: bag.imageKey, retryCount: retryCount)) {
+            state = .loading
+            guard let key = bag.imageKey else {
+                state = .failed
+                return
+            }
+            let image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client)
+            guard !Task.isCancelled else { return }
+            if let image {
+                state = .loaded(image)
+            } else {
+                state = .failed
+            }
         }
     }
 }
