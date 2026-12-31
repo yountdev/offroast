@@ -18,7 +18,6 @@ struct AddBagView: View {
     @State private var blankOrder: OrderDraft
     private let orderID: Int?
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
     /// How many bags this sheet has added, for the Add Another confirmation.
     @State private var added: [String] = []
@@ -106,26 +105,15 @@ struct AddBagView: View {
             .animation(.default, value: showsAddAnother)
             .inlineTitleSpacing()
             .navigationTitle("Add Bag")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm) { save(addAnother: false) }
-                        .confirmButtonStyle()
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("add-save")
-                }
+            .editorToolbar(
+                hasEdits: hasEdits,
+                canSave: canSave,
+                isSaving: isSaving,
+                discardTitle: "Discard this bag?",
+                saveAccessibilityID: "add-save"
+            ) {
+                save(addAnother: false)
             }
-            .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
             .alert("Bag Added", isPresented: Binding(get: { photoProblem != nil }, set: { if !$0 { photoProblem = nil } })) {

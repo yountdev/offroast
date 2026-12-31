@@ -11,7 +11,6 @@ struct TastingNotesEditor: View {
     @State private var newName = ""
     @State private var saved: [Tag] = []
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
     @FocusState private var isAdding: Bool
 
@@ -96,25 +95,12 @@ struct TastingNotesEditor: View {
             .warmBackground()
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Tasting Notes")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm) { save() }
-                        .confirmButtonStyle()
-                        .disabled(!hasEdits || isSaving)
-                }
-            }
-            .interactiveDismissDisabled(hasEdits || isSaving)
+            .editorToolbar(
+                hasEdits: hasEdits,
+                canSave: hasEdits && !isSaving,
+                isSaving: isSaving,
+                onSave: save
+            )
             .animation(.default, value: names)
             .task { await loadSaved() }
         }
