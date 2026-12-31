@@ -20,7 +20,63 @@ env:
   CLOUDFLARE_ACCOUNT_ID: 02fc051406d93ebe7589c02d71b524db
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.detect.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check commit messages
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE="$HEAD~1"
+          fi
+          node scripts/check-commits.mjs "$BASE..$HEAD"
+      - name: Detect web changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          web=true
+          if [ "$EVENT_NAME" != "workflow_call" ] \
+            && [ -n "$BASE" ] \
+            && [ "$BASE" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+            && git cat-file -e "$HEAD^{commit}" 2>/dev/null; then
+            if changed="$(git -c core.quotepath=false diff --no-renames --name-only "$BASE...$HEAD" 2>/dev/null)" && [ -n "$changed" ]; then
+              web=false
+              while IFS= read -r file; do
+                [ -z "$file" ] && continue
+                case "$file" in
+                  ios/*|docs/*) ;;
+                  */*)
+                    web=true
+                    break
+                    ;;
+                  *.md) ;;
+                  *)
+                    web=true
+                    break
+                    ;;
+                esac
+              done <<< "$changed"
+            fi
+          fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
   verify:
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -34,16 +90,6 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             workers/backup/package-lock.json
-      - name: Check commit messages
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          if [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            BASE="$HEAD~1"
-          fi
-          node scripts/check-commits.mjs "$BASE..$HEAD"
       - run: npm ci
       - run: npm ci --prefix workers/backup
       - run: npm run lint
@@ -55,6 +101,8 @@ jobs:
 
   test:
     name: test (${{ matrix.shard && format('{0} {1}/{2}', matrix.project, matrix.shard, matrix.shard_total) || matrix.project }})
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -122,7 +170,8 @@ jobs:
           retention-days: 1
 
   coverage:
-    needs: [test]
+    needs: [changes, test]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -144,6 +193,8 @@ jobs:
         run: node scripts/coverage-summary.mjs
 
   e2e:
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -209,19 +260,34 @@ jobs:
           retention-days: 7
 
   check:
-    needs: [verify, test, e2e, coverage]
+    needs: [changes, verify, test, e2e, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify all required jobs succeeded
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           COVERAGE_RESULT: ${{ needs.coverage.result }}
+          WEB_CHANGED: ${{ needs.changes.outputs.web }}
         run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
+            exit 1
+          fi
+          if [ "$WEB_CHANGED" = "false" ]; then
+            for result in "$VERIFY_RESULT" "$TEST_RESULT" "$E2E_RESULT" "$COVERAGE_RESULT"; do
+              if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
+                echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
+                exit 1
+              fi
+            done
+            exit 0
+          fi
           if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ] || [ "$COVERAGE_RESULT" != "success" ]; then
-            echo "CI failed: verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
+            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT, coverage=$COVERAGE_RESULT"
             exit 1
           fi
