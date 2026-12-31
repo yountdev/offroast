@@ -13,7 +13,7 @@ const TESTED_ROUTES: Record<string, string> = {
   "404.astro": "test/astro/landmarks.test.ts",
   "500.astro": "test/astro/error-page.test.ts",
   "account-deleted.astro": "test/astro/landmarks.test.ts",
-  "add.astro": "test/astro/route-loaders.test.ts",
+  "add.astro": "test/astro/d1-routes.test.ts",
   "all.astro": "test/astro/d1-routes.test.ts",
   "api/bags/[id]/image.ts": "test/photo-upload.test.ts",
   "api/export.ts": "test/astro/d1-routes.test.ts",
@@ -44,18 +44,18 @@ const TESTED_ROUTES: Record<string, string> = {
   "privacy.md.ts": "test/help.test.ts",
   "queue.astro": "test/astro/d1-routes.test.ts",
   "r/[code].astro": "test/astro/d1-routes.test.ts",
-  "rewind.astro": "test/astro/route-loaders.test.ts",
+  "rewind.astro": "test/astro/d1-routes.test.ts",
   "roasters.astro": "test/astro/d1-routes.test.ts",
   "robots.txt.ts": "test/public-files.test.ts",
-  "settings/[list].astro": "test/astro/route-loaders.test.ts",
-  "settings/account.astro": "test/astro/route-loaders.test.ts",
+  "settings/[list].astro": "test/astro/d1-routes.test.ts",
+  "settings/account.astro": "test/astro/d1-routes.test.ts",
   "settings/app.astro": "test/astro/d1-routes.test.ts",
   "settings/bags.astro": "test/astro/d1-routes.test.ts",
-  "settings/data.astro": "test/astro/route-loaders.test.ts",
+  "settings/data.astro": "test/astro/d1-routes.test.ts",
   "settings/general.astro": "test/astro/d1-routes.test.ts",
   "settings/index.astro": "test/astro/d1-routes.test.ts",
-  "settings/prices.astro": "test/astro/route-loaders.test.ts",
-  "settings/rest.astro": "test/astro/route-loaders.test.ts",
+  "settings/prices.astro": "test/astro/d1-routes.test.ts",
+  "settings/rest.astro": "test/astro/d1-routes.test.ts",
   "settings/tags.astro": "test/astro/d1-routes.test.ts",
   "signup.astro": "test/astro/preview-pages.test.ts",
   "signup/email.astro": "test/astro/preview-pages.test.ts",
@@ -82,6 +82,19 @@ function discoverRoutes(dir: string): string[] {
   return routes.sort();
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasExplicitRouteReference(source: string, route: string): boolean {
+  const candidates = route.endsWith(".astro")
+    ? [`${PAGES_DIR}/${route}`]
+    : [`${PAGES_DIR}/${route}`, `${PAGES_DIR}/${route.replace(/\.(ts|js)$/, "")}`];
+  return candidates.some((candidate) =>
+    new RegExp(`["'\`](?:\\.\\.\\/)*${escapeRegExp(candidate)}["'\`]`).test(source),
+  );
+}
+
 describe("src/pages route-inventory guard", () => {
   test("every route file under src/pages/ has a registered test entry", () => {
     const discovered = discoverRoutes(PAGES_DIR);
@@ -94,7 +107,7 @@ describe("src/pages route-inventory guard", () => {
     expect(stale, `Stale route-inventory entry(ies) not found under ${PAGES_DIR}: ${stale.join(", ")}`).toEqual([]);
   });
 
-  test("every registered test file exists and references its route", () => {
+  test("every registered test file exists and explicitly references its route", () => {
     const fileCache = new Map<string, string>();
     for (const [route, testFile] of Object.entries(TESTED_ROUTES)) {
       expect(existsSync(testFile), `Missing test file ${testFile} for route ${route}`).toBe(true);
@@ -103,11 +116,26 @@ describe("src/pages route-inventory guard", () => {
         source = readFileSync(testFile, "utf8");
         fileCache.set(testFile, source);
       }
-      const routeWithoutExt = route.replace(/\.(astro|ts|js)$/, "");
       expect(
-        source.includes(route) || source.includes(routeWithoutExt),
-        `Expected ${testFile} to reference route ${route}`,
+        hasExplicitRouteReference(source, route),
+        `Expected ${testFile} to explicitly reference ${PAGES_DIR}/${route}`,
       ).toBe(true);
     }
+  });
+
+  test("rejects bare route stems and requires explicit src/pages/<route> paths", () => {
+    const bareStemSource = `
+      // login, signup, index, add, all
+      const items = ["add", "all", "index", "login", "signup"];
+      // src/pages/add.astro (unquoted comment)
+    `;
+    for (const route of ["add.astro", "all.astro", "index.astro", "login.astro", "signup.astro"]) {
+      expect(hasExplicitRouteReference(bareStemSource, route), route).toBe(false);
+    }
+
+    expect(hasExplicitRouteReference(`renderPage("../../src/pages/add.astro")`, "add.astro")).toBe(true);
+    expect(hasExplicitRouteReference(`import { GET } from "../src/pages/api/export";`, "api/export.ts")).toBe(true);
+    expect(hasExplicitRouteReference(`import { GET } from "../src/pages/api/export.ts";`, "api/export.ts")).toBe(true);
+    expect(hasExplicitRouteReference(`import { GET } from "../src/pages/add";`, "add.astro")).toBe(false);
   });
 });
