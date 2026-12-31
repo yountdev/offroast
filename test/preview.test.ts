@@ -15,7 +15,7 @@ const { env, withEnv } = vi.hoisted(() => ({
 }));
 vi.mock("astro:actions", () => ({ getActionContext: () => ({}) }));
 vi.mock("astro:middleware", () => import("astro/middleware"));
-vi.mock("cloudflare:workers", () => ({ env, withEnv }));
+vi.mock("cloudflare:workers", () => ({ env, withEnv, waitUntil: vi.fn() }));
 vi.mock("sql.js/dist/sql-wasm-browser.wasm", async () => {
   const { readFile } = await import("node:fs/promises");
   return { default: await WebAssembly.compile(await readFile("node_modules/sql.js/dist/sql-wasm-browser.wasm")) };

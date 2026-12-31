@@ -645,7 +645,7 @@ export async function handleApi(
 
   let userId: number | null = null;
   try {
-    const session = found.route.auth ? await readBearerSession(env.DB, request) : null;
+    const session = found.route.auth ? await readBearerSession(env.DB, request, undefined, defer) : null;
     userId = session?.userId ?? null;
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, {

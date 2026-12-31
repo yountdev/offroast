@@ -1,6 +1,6 @@
 import { getActionContext } from "astro:actions";
 import { defineMiddleware } from "astro:middleware";
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import "./lib/log-context";
 import { readSession } from "./lib/auth/sessions";
 import { OWNER_ID, setPageMode } from "./lib/auth/users";
@@ -141,7 +141,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       const session = isDemo
         ? null
-        : ((await readSession(env.DB, context.cookies, isActionPath || isApiPath)) ??
+        : ((await readSession(
+            env.DB,
+            context.cookies,
+            isActionPath || isApiPath,
+            undefined,
+            typeof waitUntil === "function" ? waitUntil : undefined,
+          )) ??
           (devBypass
             ? {
                 idHash: "dev",
