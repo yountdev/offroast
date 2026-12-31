@@ -13,6 +13,7 @@ import {
   log,
   redactString,
   resolveRequestId,
+  runLoggedJob,
   withLogContext,
   withRequestIdHeader,
 } from "../src/lib/log";
@@ -174,6 +175,43 @@ describe("JSON logger", () => {
 
     const redirect = withRequestIdHeader(Response.redirect("https://coffee.example.com/login", 303), "req-redirect");
     expect(redirect.headers.get("X-Request-Id")).toBe("req-redirect");
+  });
+
+  it("runLoggedJob returns values on success and logs redacted errorFields with active jobId before rethrowing", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const ok = await runLoggedJob("job.failed", async () => "done", { fields: { cron: "0 * * * *" } });
+    expect(ok).toBe("done");
+    expect(errSpy).not.toHaveBeenCalled();
+
+    const secret = "plain_secret_token_42";
+    const boom = Object.assign(new Error(`upstream rejected ${secret} for owner@example.com`), { code: "E_UPSTREAM" });
+    await expect(
+      withLogContext({ worker: "offroast-backup", jobId: "job-42" }, () =>
+        runLoggedJob(
+          "job.failed",
+          async () => {
+            throw boom;
+          },
+          { fields: { cron: "15 * * * *" }, extraSecrets: [secret, undefined] },
+        ),
+      ),
+    ).rejects.toBe(boom);
+
+    expect(errSpy).toHaveBeenCalledOnce();
+    const raw = String(errSpy.mock.calls[0]?.[0]);
+    expect(raw).not.toContain(secret);
+    expect(raw).not.toContain("owner@example.com");
+    expect(parseLine(errSpy)).toMatchObject({
+      level: "error",
+      event: "job.failed",
+      worker: "offroast-backup",
+      jobId: "job-42",
+      cron: "15 * * * *",
+      errorName: "Error",
+      errorCode: "E_UPSTREAM",
+      errorMessage: "upstream rejected [redacted] for [address]",
+    });
   });
 });
 

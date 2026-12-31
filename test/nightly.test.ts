@@ -549,17 +549,83 @@ test("checkOffsite alerts both email and notifyOperator, ignores notifyOperator 
     await runTwoNights(sendStillOk);
     expect(sendStillOk).toHaveBeenCalledOnce();
 
-    // 3. Email failure still throws even when notifyOperator succeeds.
+    // 3. Email failure still throws even when notifyOperator succeeds, and logs structured offsite.job_failed with jobId.
+    errSpy.mockClear();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(null, { status: 200 })),
     );
     const sendFail = vi.fn(async () => {
-      throw new Error("smtp down");
+      throw new Error("smtp down for owner@example.com");
     });
-    await expect(runTwoNights(sendFail)).rejects.toThrow("smtp down");
+    await expect(runTwoNights(sendFail)).rejects.toThrow("smtp down for owner@example.com");
+    const failEntries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    const jobFailed = failEntries.find((entry) => entry.event === "offsite.job_failed");
+    expect(jobFailed).toMatchObject({
+      level: "error",
+      event: "offsite.job_failed",
+      worker: "offroast",
+      jobId: expect.any(String),
+      cron: "0 8 * * *",
+      errorName: "Error",
+      errorMessage: "smtp down for [address]",
+    });
+    const lastCheckFailed = failEntries.filter((entry) => entry.event === "offsite.check_failed").at(-1);
+    expect(jobFailed?.jobId).toBe(lastCheckFailed?.jobId);
   } finally {
     vi.unstubAllGlobals();
+    errSpy.mockRestore();
+  }
+});
+
+test("reminders() logs structured error with jobId and redacts APNS_KEY before rethrowing on D1 failure", async () => {
+  await d1.reset();
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const apnsSecret = "apns_literal_secret_987";
+  const failingDb = new Proxy(d1.db, {
+    get(target, prop) {
+      if (prop === "prepare") {
+        return () => ({
+          bind: () => ({
+            all: async () => {
+              throw new Error(`D1 devices query failed with ${apnsSecret}`);
+            },
+          }),
+        });
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  try {
+    const waits: Promise<unknown>[] = [];
+    await worker.scheduled(
+      { cron: "0 * * * *", scheduledTime: Date.parse("2026-12-14T14:00:00Z") } as never,
+      {
+        DB: failingDb,
+        BACKUPS: d1.bucket,
+        APNS_KEY: apnsSecret,
+        APNS_KEY_ID: "ABC123DEFG",
+        APNS_TEAM_ID: "TEAM123456",
+        APNS_TOPIC: "dev.offroast.app",
+      } as never,
+      { waitUntil: (p: Promise<unknown>) => void waits.push(p) } as never,
+    );
+    await expect(Promise.all(waits)).rejects.toThrow("D1 devices query failed");
+
+    expect(errSpy).toHaveBeenCalledOnce();
+    const raw = String(errSpy.mock.calls[0]?.[0]);
+    expect(raw).not.toContain(apnsSecret);
+    expect(JSON.parse(raw)).toMatchObject({
+      level: "error",
+      event: "reminders.failed",
+      worker: "offroast",
+      jobId: expect.any(String),
+      cron: "0 * * * *",
+      errorName: "Error",
+      errorMessage: "D1 devices query failed with [redacted]",
+    });
+  } finally {
     errSpy.mockRestore();
   }
 });

@@ -78,7 +78,7 @@ export function withRequestIdHeader(response: Response, requestId: string): Resp
 
 /** Masks email addresses, bearer tokens, private keys, query strings, and optional literal secrets. */
 /** @internal */
-export function redactString(input: string, extraSecrets?: readonly string[]): string {
+export function redactString(input: string, extraSecrets?: readonly (string | undefined)[]): string {
   let out = input
     .replace(PEM_KEY_PATTERN, "[redacted-key]")
     .replace(BEARER_PATTERN, "Bearer [redacted]")
@@ -114,7 +114,7 @@ function redactValue(value: unknown, seen: WeakSet<object>, depth = 0): unknown 
 }
 
 /** Normalizes any thrown value into structured error fields without dropping non-coded `Error` details. */
-export function errorFields(err: unknown, extraSecrets?: readonly string[]): ErrorFields {
+export function errorFields(err: unknown, extraSecrets?: readonly (string | undefined)[]): ErrorFields {
   if (err instanceof Error) {
     const code = "code" in err && typeof err.code === "string" && err.code ? err.code : undefined;
     const message = err.message ? redactString(err.message, extraSecrets) : undefined;
@@ -182,3 +182,23 @@ export const log = {
   warn: (event: string, fields?: Record<string, unknown>) => emit("warn", event, fields),
   error: (event: string, fields?: Record<string, unknown>) => emit("error", event, fields),
 };
+
+/** Runs an async job, emitting a structured `log.error` with redacted `errorFields` before rethrowing on failure. */
+export async function runLoggedJob<T>(
+  event: string,
+  fn: () => Promise<T>,
+  options?: {
+    fields?: Record<string, unknown>;
+    extraSecrets?: readonly (string | undefined)[];
+  },
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    log.error(event, {
+      ...options?.fields,
+      ...errorFields(error, options?.extraSecrets),
+    });
+    throw error;
+  }
+}
