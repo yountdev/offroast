@@ -4,8 +4,7 @@ import SwiftData
 
 /// Background SwiftData persistence coordinator for cached bags and notes.
 /// Keeps JSON coding, fetches, incremental row updates, and saves off `@MainActor`.
-@ModelActor
-actor BagCacheActor {
+actor BagCacheActor: ModelActor {
     nonisolated struct Metrics: Sendable, Equatable {
         var bagEncodes = 0
         var bagSaves = 0
@@ -15,16 +14,21 @@ actor BagCacheActor {
 
     private static let predicateBatchSize = 500
 
+    nonisolated let modelExecutor: any ModelExecutor
+    nonisolated let modelContainer: ModelContainer
+
     /// Lowest generation accepted for writes. Advanced by `clear(generation:)` so stale writes
     /// queued before sign-out can never refill the cache.
     private var minGeneration = 0
     /// In-memory mirror of persisted `Bag` values so full-refresh diffing avoids re-decoding unchanged rows.
     private var lastPersistedBags: [Int: Bag] = [:]
-    private var saveHook: (@Sendable () throws -> Void)? = nil
+    private let saveHook: (@Sendable () throws -> Void)?
     private(set) var metrics = Metrics()
 
-    init(modelContainer: ModelContainer, saveContext: (@Sendable () throws -> Void)?) {
-        self.init(modelContainer: modelContainer)
+    init(modelContainer: ModelContainer, saveContext: (@Sendable () throws -> Void)? = nil) {
+        let modelContext = ModelContext(modelContainer)
+        self.modelExecutor = DefaultSerialModelExecutor(modelContext: modelContext)
+        self.modelContainer = modelContainer
         self.saveHook = saveContext
     }
 
