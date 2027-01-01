@@ -1,4 +1,5 @@
 import { LIMITS } from "../src/lib/limits";
+import { MAX_BACKUP_BYTES } from "../src/shared/backup";
 import { serveBagImageFast } from "../src/lib/bag-image-cache";
 import { storeBagImageBytes } from "../src/lib/scrape-image";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1823,4 +1824,183 @@ it("returns 503 on R2 write outages across v1 image upload, url, and refresh end
     errSpy.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+describe("api v1 restore", () => {
+  const SAMPLE_BACKUP = {
+    format: "offroast",
+    version: 1,
+    roasters: [{ id: 10, name: "Tim Wendelboe", rest_min_days: 7 }],
+    origins: [{ id: 20, name: "Kenya" }],
+    bags: [
+      {
+        id: 30,
+        name: "Kapsokisio",
+        state: "sealed",
+        amount_g: 250,
+        roaster_id: 10,
+        origin_id: 20,
+        roast_date: "2026-12-10",
+      },
+    ],
+  };
+
+  it("requires bearer authentication", async () => {
+    const res = await api("/restore", {
+      method: "POST",
+      auth: null,
+      json: { preview: true, backup: SAMPLE_BACKUP },
+    });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+  });
+
+  it("allows preview with a stale session, requires recent sign-in to merge, and applies choices", async () => {
+    await d1.db
+      .prepare("UPDATE sessions SET created_at = ?")
+      .bind(new Date(Date.now() - 20 * 60_000).toISOString())
+      .run();
+
+    const previewRes = await api("/restore", {
+      method: "POST",
+      json: { preview: true, backup: SAMPLE_BACKUP },
+    });
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as {
+      plan: { bags: { new: { id: number; title: string }[] } };
+      reviewed: string;
+    };
+    expect(previewBody.plan.bags.new).toHaveLength(1);
+    expect(previewBody.plan.bags.new[0].id).toBe(30);
+    expect(previewBody.reviewed).toBeTruthy();
+
+    const staleMerge = await api("/restore", {
+      method: "POST",
+      json: { backup: SAMPLE_BACKUP, reviewed: previewBody.reviewed },
+    });
+    expect(staleMerge.status).toBe(403);
+    expect(await staleMerge.json()).toEqual({
+      error: { code: "FORBIDDEN", message: "Sign in again to restore a backup." },
+    });
+    expect((await (await api("/bags")).json()) as unknown[]).toHaveLength(0);
+
+    const freshToken = (await createBearerSession(d1.db, OWNER_ID, "passkey", "Fresh iPhone")).token;
+    const mergeRes = await api("/restore", {
+      method: "POST",
+      auth: freshToken,
+      json: { backup: SAMPLE_BACKUP, reviewed: previewBody.reviewed },
+    });
+    expect(mergeRes.status).toBe(200);
+    const mergeBody = (await mergeRes.json()) as { summary: { added: { bags: number }; updated: number } };
+    expect(mergeBody.summary.added.bags).toBe(1);
+    expect(mergeBody.summary.updated).toBe(0);
+
+    const bags = (await (await api("/bags", { auth: freshToken })).json()) as { name: string }[];
+    expect(bags).toHaveLength(1);
+    expect(bags[0].name).toBe("Kapsokisio");
+  });
+
+  it("returns 400 for invalid JSON, bad backup payloads, or missing reviewed token", async () => {
+    const malformed = await api("/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not json",
+    });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+
+    for (const json of [
+      { backup: SAMPLE_BACKUP },
+      { backup: SAMPLE_BACKUP, reviewed: "   " },
+      { backup: { format: "nope", version: 1, bags: [] }, preview: true },
+      { backup: { format: "offroast", version: 99, bags: [] }, preview: true },
+      { backup: { format: "offroast", version: 1 }, preview: true },
+    ]) {
+      const res = await api("/restore", { method: "POST", json });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    }
+  });
+
+  it("returns 413 PAYLOAD_TOO_LARGE when backup exceeds 5 MB", async () => {
+    const res = await api("/restore", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": String(MAX_BACKUP_BYTES * 2),
+      },
+      body: "{}",
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({
+      error: { code: "PAYLOAD_TOO_LARGE", message: "This backup file is too large (maximum 5 MB)." },
+    });
+  });
+
+  it("returns 409 REVIEW_STALE when the account changes between preview and merge", async () => {
+    const previewRes = await api("/restore", {
+      method: "POST",
+      json: { preview: true, backup: SAMPLE_BACKUP },
+    });
+    expect(previewRes.status).toBe(200);
+    const { reviewed } = (await previewRes.json()) as { reviewed: string };
+
+    const created = await api("/bags", {
+      method: "POST",
+      json: {
+        name: "Kapsokisio",
+        roaster: "Tim Wendelboe",
+        origin: "Kenya",
+        roast_date: "2026-12-10",
+        state: "open",
+        amount_g: 250,
+      },
+    });
+    expect(created.status).toBe(201);
+
+    const staleRes = await api("/restore", {
+      method: "POST",
+      json: { backup: SAMPLE_BACKUP, reviewed },
+    });
+    expect(staleRes.status).toBe(409);
+    expect(await staleRes.json()).toMatchObject({ error: { code: "REVIEW_STALE" } });
+  });
+
+  it("enforces hourly rate limits with 429 TOO_MANY_REQUESTS", async () => {
+    const initial = await api("/restore", {
+      method: "POST",
+      json: { preview: true, backup: SAMPLE_BACKUP },
+    });
+    expect(initial.status).toBe(200);
+    const { reviewed } = (await initial.json()) as { reviewed: string };
+
+    const hour = new Date().toISOString().slice(0, 13);
+    await d1.db
+      .prepare(
+        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(`scrape:${OWNER_ID}:${hour}`, LIMITS.scrapesPerHour)
+      .run();
+
+    const limitedPreview = await api("/restore", {
+      method: "POST",
+      json: { preview: true, backup: SAMPLE_BACKUP },
+    });
+    expect(limitedPreview.status).toBe(429);
+    expect(await limitedPreview.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+
+    await d1.db
+      .prepare(
+        "INSERT INTO usage_counters (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(`write:${OWNER_ID}:${hour}`, LIMITS.writesPerHour)
+      .run();
+
+    const limitedMerge = await api("/restore", {
+      method: "POST",
+      json: { backup: SAMPLE_BACKUP, reviewed },
+    });
+    expect(limitedMerge.status).toBe(429);
+    expect(await limitedMerge.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+  });
 });

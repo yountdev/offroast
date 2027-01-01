@@ -46,7 +46,9 @@ struct ExportDataView: View {
                     if let error {
                         SectionNote(error: error)
                     } else {
-                        SectionNote("Every bag, freeze, tag and setting as one JSON file.")
+                        SectionNote(
+                            "Every bag, freeze, tag and setting as one JSON file. You can restore it anytime under Settings, Data."
+                        )
                     }
                 }
 

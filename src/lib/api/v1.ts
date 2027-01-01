@@ -39,6 +39,7 @@ import { asDbError, DbError } from "../db/errors";
 import { getRequestId, hashUserId, logServerError } from "../server-error";
 import { beforeWrite, LIMITS, openSignupPause, whenEmailWorks } from "../limits";
 import { notifyDeletionCancelled, notifyDeletionScheduled, notifyNewMember } from "../notify";
+import { handleRestoreRequest } from "../restore";
 import { MAX_IMAGE_BYTES, readBagImage, uploadBagImage } from "../scrape-image";
 import { isIsoDate } from "../../shared/dates";
 
@@ -69,6 +70,7 @@ type ErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "REVIEW_STALE"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "TOO_MANY_REQUESTS"
@@ -80,6 +82,7 @@ const STATUS: Record<ErrorCode, number> = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  REVIEW_STALE: 409,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   TOO_MANY_REQUESTS: 429,
@@ -587,6 +590,13 @@ on("GET", "export", (call) => {
   const opts = exportOptionsFrom(call.url.searchParams);
   if (typeof opts === "string") throw new ApiError("BAD_REQUEST", opts);
   return exportResponse(call.env.DB, session.userId, session.timeZone, opts);
+});
+
+on("POST", "restore", async (call) => {
+  const result = await handleRestoreRequest(call.request, call.env, call.session!);
+  if (!result.ok) throw new ApiError(result.code, result.error);
+  if (result.kind === "preview") return { plan: result.plan, reviewed: result.reviewed };
+  return { summary: result.summary };
 });
 
 on("GET", "changes", ({ env, url, session }) => changesSince(env.DB, session!.userId, url.searchParams.get("since")));
