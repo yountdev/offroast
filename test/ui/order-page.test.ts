@@ -489,4 +489,64 @@ describe("OrderPage inline bag linking and delete return path", () => {
     );
     expect(pricing.updateOrder).not.toHaveBeenCalled();
   });
+
+  it("blocks saving when the order date is cleared, focuses #order-date with ARIA error attributes, and saves valid edited dates", async () => {
+    const user = userEvent.setup();
+    pricing.updateOrder.mockResolvedValue({ data: { id: 10 } });
+
+    render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", currency: "USD" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    const dateInput = screen.getByLabelText("Order date") as HTMLInputElement;
+    expect(dateInput.id).toBe("order-date");
+
+    await user.clear(dateInput);
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    expect(document.getElementById("order-error")?.textContent).toBe("Pick the order date.");
+    expect(document.activeElement).toBe(dateInput);
+    expect(dateInput.getAttribute("aria-invalid")).toBe("true");
+    expect(dateInput.getAttribute("aria-describedby")).toBe("order-error");
+    expect(pricing.updateOrder).not.toHaveBeenCalled();
+    expect(reloadWithToast).not.toHaveBeenCalled();
+
+    await user.type(dateInput, "2026-12-15");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    expect(pricing.updateOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 10,
+        ordered_on: "2026-12-15",
+      }),
+    );
+    expect(reloadWithToast).toHaveBeenCalledWith({ message: "Order saved." });
+  });
+
+  it("shows box-month copy when clearing the date on a subscription box", async () => {
+    const user = userEvent.setup();
+    render(OrderPage, {
+      props: {
+        order: makeOrder({ box: true, title: "La Cabra, Dec 2026" }),
+        sellers: ["La Cabra"],
+        today: "2026-12-20",
+        currency: "USD",
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    const dateInput = screen.getByLabelText("Box month") as HTMLInputElement;
+    expect(dateInput.id).toBe("order-date");
+
+    await user.clear(dateInput);
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+
+    expect(document.getElementById("order-error")?.textContent).toBe("Pick the box month.");
+    expect(document.activeElement).toBe(dateInput);
+    expect(dateInput.getAttribute("aria-invalid")).toBe("true");
+    expect(dateInput.getAttribute("aria-describedby")).toBe("order-error");
+    expect(pricing.updateOrder).not.toHaveBeenCalled();
+    expect(reloadWithToast).not.toHaveBeenCalled();
+  });
 });

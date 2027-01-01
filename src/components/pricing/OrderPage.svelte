@@ -181,6 +181,9 @@
       error = message;
       document.getElementById(`order-${field}`)?.focus();
     };
+    if (!draft.date) {
+      return fail("date", currentOrder.box ? "Pick the box month." : "Pick the order date.");
+    }
     const money = validateOrderMoney(
       { total: draft.total, items: draft.items, shipping: draft.shipping, tax: draft.tax, discount: draft.discount },
       currency,
@@ -196,7 +199,7 @@
     const res = await actions.pricing.updateOrder({
       id: currentOrder.id,
       seller: currentOrder.box ? undefined : draft.seller?.trim() || null,
-      ordered_on: draft.date || currentOrder.ordered_on,
+      ordered_on: draft.date,
       ...money.values,
       note: draft.note,
     });
@@ -407,7 +410,13 @@
           {#if !currentOrder.box}<Picker label="Seller" options={sellerOptions} placeholder="Shop or roaster you paid" openOnFocus={false} bind:value={draft.seller} />{/if}
           <label class="stack">
             {currentOrder.box ? "Box month" : "Order date"}
-            <DateInput class="field pr-2" max={today} bind:value={draft.date} />
+            <DateInput
+              id="order-date"
+              class="field pr-2"
+              max={today}
+              bind:value={draft.date}
+              {...fieldErrorAttrs(Boolean(error) && invalid === "date", errorId)}
+            />
           </label>
         </div>
         <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
