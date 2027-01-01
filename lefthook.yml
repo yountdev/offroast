@@ -8,7 +8,7 @@ pre-commit:
     swift-format:
       glob: "ios/**/*.swift"
       run: ios/scripts/lint.sh {staged_files}
-      fail_text: "Swift format/lint check failed. Run `ios/scripts/format.sh` and `ios/scripts/lint.sh` to fix."
+      fail_text: "Swift format/lint failed. Run `ios/scripts/format.sh` and `ios/scripts/lint.sh` to fix."
 
 commit-msg:
   commands:

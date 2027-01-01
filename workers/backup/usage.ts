@@ -13,15 +13,19 @@ const INCLUDED = {
   "R2 writes and lists": 1e6,
   "R2 reads": 10e6,
   "Emails sent": 3000,
+  "Worker requests": 10e6,
+  "Worker CPU milliseconds": 30e6,
 } as const;
 
 type Metric = keyof typeof INCLUDED;
 export type Usage = Record<Metric, number>;
 
-const WARN_AT = 0.75;
 const OVER_AT = 1;
 /** A level clears only once usage is well below it, so it can't flap. */
-const CLEAR_AT = 0.7;
+const CLEAR_MARGIN = 0.05;
+/** Workers warn much earlier, well before the spending limit matters. */
+const LEVELS = { plan: [0.75, OVER_AT], workers: [0.25, 0.5] } as const;
+const levelsFor = (metric: Metric) => (metric.startsWith("Worker ") ? LEVELS.workers : LEVELS.plan);
 
 const FREE_R2 = new Set(["DeleteObject", "DeleteObjects", "DeleteBucket", "AbortMultipartUpload"]);
 const R2_READS = new Set([
@@ -54,6 +58,7 @@ function usageQuery(now: number) {
     return `
       d1_${i}: d1AnalyticsAdaptiveGroups(limit: 1, filter: { ${range} }) { sum { rowsRead rowsWritten } }
       r2_${i}: r2OperationsAdaptiveGroups(limit: 1000, filter: { ${range} }) { sum { requests } dimensions { actionType } }
+      workers_${i}: workersInvocationsAdaptive(limit: 1, filter: { ${range} }) { sum { requests cpuTimeUs } }
       email_${i}: emailSendingAdaptiveGroups(limit: 1, filter: { ${range}, isLastEvent: 1, isVerifiedRecipient: 0 }) { count }`;
   });
   const recent = `date_geq: "${day(now, 2)}"`;
@@ -65,7 +70,7 @@ function usageQuery(now: number) {
 
 interface Group {
   count?: number;
-  sum?: { rowsRead?: number; rowsWritten?: number; requests?: number };
+  sum?: { rowsRead?: number; rowsWritten?: number; requests?: number; cpuTimeUs?: number };
   max?: { databaseSizeBytes?: number; payloadSize?: number; metadataSize?: number };
   dimensions?: { actionType?: string };
 }
@@ -105,6 +110,7 @@ export async function readUsage(
     groups.reduce((sum, group) => sum + (value(group) ?? 0), 0);
 
   const d1 = weekly("d1");
+  const workers = weekly("workers");
   const r2 = weekly("r2").filter((g) => !FREE_R2.has(g.dimensions?.actionType ?? ""));
   const isRead = (g: Group) => R2_READS.has(g.dimensions?.actionType ?? "");
   return {
@@ -119,6 +125,8 @@ export async function readUsage(
     ),
     "R2 reads": total(r2.filter(isRead), (g) => g.sum?.requests),
     "Emails sent": total(weekly("email"), (g) => g.count),
+    "Worker requests": total(workers, (g) => g.sum?.requests),
+    "Worker CPU milliseconds": total(workers, (g) => g.sum?.cpuTimeUs) / 1000,
   };
 }
 
@@ -183,16 +191,17 @@ const setting = (db: D1Database, key: string, value: string) =>
     .bind(key, value)
     .run();
 
-const nextLevel = (share: number, previous: Level): Level => {
-  if (share >= OVER_AT) return 2;
-  if (share >= CLEAR_AT && previous === 2) return 2;
-  if (share >= WARN_AT) return 1;
-  return share >= CLEAR_AT && previous === 1 ? 1 : 0;
+const nextLevel = (share: number, previous: Level, [warn, high]: readonly [number, number]): Level => {
+  const clear = warn - CLEAR_MARGIN;
+  if (share >= high) return 2;
+  if (share >= clear && previous === 2) return 2;
+  if (share >= warn) return 1;
+  return share >= clear && previous === 1 ? 1 : 0;
 };
 
 type Notify = (subject: string, text: string) => Promise<unknown>;
 
-/** Emails the owner once when usage nears what the plan includes, and once when it goes over. */
+/** Emails the owner when usage crosses each metric's two levels. */
 export async function watchUsage(db: D1Database, read: () => Promise<Usage>, notify: Notify) {
   const state = await loadState(db);
   let usage: Usage;
@@ -213,21 +222,20 @@ export async function watchUsage(db: D1Database, read: () => Promise<Usage>, not
   }
 
   const levels: State["levels"] = {};
-  const raised: Level[] = [];
+  let over = false;
   const lines: string[] = [];
   for (const metric of Object.keys(INCLUDED) as Metric[]) {
     const share = usage[metric] / INCLUDED[metric];
     const previous = state.levels[metric] ?? 0;
-    const level = nextLevel(share, previous);
+    const level = nextLevel(share, previous, levelsFor(metric));
     if (level) levels[metric] = level;
     if (level > previous) {
-      raised.push(level);
+      over ||= share >= OVER_AT;
       lines.push(`- ${metric}: ${Math.floor(share * 100)}% of the monthly amount included`);
     }
   }
 
-  if (raised.length) {
-    const over = raised.includes(2);
+  if (lines.length) {
     await notify(
       over ? "Off Roast went over its Cloudflare plan" : "Off Roast is using a lot of its Cloudflare plan",
       `Off Roast is still working normally. ${over ? "Cloudflare may charge for the extra use." : "Use over the included amount costs extra."}\n\n${lines.join("\n")}\n\nThis counts the last 31 days, so it can differ from your bill. To stop changes for now, see "Pausing changes" in the README.`,

@@ -1,3 +1,4 @@
+import { countFailedSignIn } from "./failed-signins";
 import { log } from "../log";
 import {
   generateAuthenticationOptions,
@@ -8,7 +9,7 @@ import {
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import type { RelyingParty } from "./config";
-import { base64url, randomToken, sha256 } from "./crypto";
+import { randomToken } from "./crypto";
 import { MINUTE, iso } from "./time";
 
 const CHALLENGE_TTL = 5 * MINUTE;
@@ -17,9 +18,6 @@ const RP_NAME = "Off Roast";
 export const SUPPORTED_PASSKEY_ALGORITHMS = [-7, -257, -8] as const;
 /** No vowels, 0, 1, I or L, so a code is easy to read and never spells a word. */
 const NAME_ALPHABET = "23456789BCDFGHJKMNPQRSTVWXYZ";
-
-/** Passkeys made since this have the permanent name. Older ones may show an email. */
-export const NAMED_SINCE = "2026-12-23T12:00:00.000Z";
 
 type ChallengeKind = "register" | "authenticate";
 
@@ -60,35 +58,8 @@ async function webauthnUserId(db: D1Database, userId: number) {
   return new Uint8Array(id);
 }
 
-/** What a browser needs to rename this user's passkeys. */
-export async function passkeyAccount(db: D1Database, userId: number) {
-  const bytes = await webauthnUserId(db, userId);
-  const userIdText = base64url(bytes);
-  const name = await passkeyAccountName(bytes);
-  return { userId: userIdText, name, code: await renameCode(userIdText, name) };
-}
-
-/** Stands for an account and its name in the browser, without giving away either. */
-export const renameCode = async (webauthnId: string, name: string) =>
-  (await sha256(`passkey-rename:${webauthnId}:${name}`)).slice(0, 16);
-
-/** Prepared statement that fetches webauthn_user_id if the user has any passkey older than NAMED_SINCE. */
-export const passkeyRenameQuery = (db: D1Database, userId: number) =>
-  db
-    .prepare(
-      "SELECT u.webauthn_user_id FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.created_at < ? LIMIT 1",
-    )
-    .bind(userId, NAMED_SINCE);
-
-/** Derives the rename code from a raw webauthn_user_id value, or null if absent. */
-export async function passkeyRenameCodeFromId(
-  id: ArrayBuffer | ArrayLike<number> | null | undefined,
-): Promise<string | null> {
-  if (!id) return null;
-  const bytes = new Uint8Array(id);
-  const userIdText = base64url(bytes);
-  const name = await passkeyAccountName(bytes);
-  return renameCode(userIdText, name);
+export async function accountPasskeyName(db: D1Database, userId: number) {
+  return passkeyAccountName(await webauthnUserId(db, userId));
 }
 
 async function saveChallenge(
@@ -213,6 +184,17 @@ export async function verifyPasskey(
   rp: RelyingParty,
   response: AuthenticationResponseJSON,
   now = Date.now(),
+): Promise<number | null> {
+  const userId = await checkPasskey(db, rp, response, now);
+  if (userId === null) await countFailedSignIn(db, now);
+  return userId;
+}
+
+async function checkPasskey(
+  db: D1Database,
+  rp: RelyingParty,
+  response: AuthenticationResponseJSON,
+  now: number,
 ): Promise<number | null> {
   const row = await db
     .prepare("SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ? AND user_id IS NOT NULL")

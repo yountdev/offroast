@@ -146,7 +146,7 @@ struct RewindGrid<Content: View>: View {
 }
 
 struct FamilyChip: View {
-    let family: Rewind.Family?
+    let family: NoteFamily?
     let text: String
     var count: Int?
 
@@ -518,11 +518,11 @@ private struct PassportCard: View {
 private struct FlavorsCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let report: Rewind.Report
-    @State private var pinned: Rewind.Family?
+    @State private var pinned: NoteFamily?
 
     /// Rainbow order, as on the website.
     private var families: [Rewind.FamilyEntry] {
-        Rewind.Family.allCases.compactMap { family in report.flavorFamilies.first { $0.family == family } }
+        NoteFamily.allCases.compactMap { family in report.flavorFamilies.first { $0.family == family } }
     }
 
     var body: some View {
@@ -629,7 +629,7 @@ private struct FlavorsCard: View {
         }
     }
 
-    private func toggle(_ family: Rewind.Family) {
+    private func toggle(_ family: NoteFamily) {
         pinned = pinned == family ? nil : family
     }
 }
@@ -730,18 +730,20 @@ private struct VaultCard: View {
 // MARK: Spending
 
 private struct SpendCard: View {
+    @Environment(BagStore.self) private var store
     let report: Rewind.Report
     let spend: Rewind.Spend
 
     var body: some View {
+        let currency = store.currency
         let scope =
             spend.pricedBags < report.totalBags
             ? " across \(Rewind.plural(spend.pricedBags, "priced bag"))"
             : " on coffee in \(report.year)"
         RewindHeading(
-            title: Rewind.dollars(spend.total) + scope,
+            title: Rewind.dollars(spend.total, currency: currency) + scope,
             subtitle:
-                "Across \(Rewind.plural(spend.orders, "order")), at \(Rewind.money(spend.per100)) per 100g on average."
+                "Across \(Rewind.plural(spend.orders, "order")), at \(Rewind.money(spend.per100, currency: currency)) per 100g on average."
         )
         if let best = spend.best {
             priced("Best value", best)
@@ -754,25 +756,25 @@ private struct SpendCard: View {
             RewindFigure(
                 label: "Most spent with", value: name,
                 note: [
-                    Rewind.money(spend.topRoasterCents, whole: true),
-                    spend.aboveAverageCents.flatMap {
-                        $0 > 0 ? "\(Rewind.money(Rewind.rounded($0 / 100) * 100, whole: true)) above average" : nil
-                    },
+                    Rewind.money(spend.topRoasterCents, whole: true, currency: currency),
+                    spend.aboveAverageCents.flatMap { Rewind.aboveAverage($0, currency: currency) },
                 ].compactMap(\.self).joined(separator: ", "))
         }
     }
 
     private func priced(_ label: String, _ item: Rewind.PricedBag) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let currency = store.currency
+        return VStack(alignment: .leading, spacing: 12) {
             Divider()
             BagLink(bag: item.bag) {
                 RewindFigure(
                     label: label, value: item.name,
                     note: [
                         item.bag.roaster?.name == item.name ? nil : item.bag.roaster?.name,
-                        "\(Rewind.money(item.per100 ?? 0)) per 100g",
+                        "\(Rewind.money(item.per100 ?? 0, currency: currency)) per 100g",
                         item.bag.amountG == 100
-                            ? nil : "\(Rewind.money(item.cents, whole: true)) for \(Rewind.grams(item.bag.amountG))",
+                            ? nil
+                            : "\(Rewind.money(item.cents, whole: true, currency: currency)) for \(Rewind.grams(item.bag.amountG))",
                     ].compactMap(\.self).joined(separator: ", "))
             }
         }

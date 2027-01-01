@@ -7,14 +7,13 @@
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
-    currencyDecimals,
     currencySymbol,
     DEFAULT_CURRENCY,
     formatMoney,
     moneyInput,
-    orderPartsError,
-    parseMoney,
+    moneyInputMode,
     safeOrderReturnPath,
+    validateOrderMoney,
   } from "../../shared/cost";
   import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
   import Picker from "../bags/Picker.svelte";
@@ -42,8 +41,7 @@
     currency?: string;
   } = $props();
   const sym = $derived(currencySymbol(currency));
-  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
-  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
+  const inputMode = $derived(moneyInputMode(currency));
 
   let currentOrder = $state(untrack(() => order));
   let availableBags = $state(untrack(() => unlinkedBags));
@@ -183,27 +181,14 @@
       error = message;
       document.getElementById(`order-${field}`)?.focus();
     };
-    const total = parseMoney(draft.total, currency);
-    if (total === null) return fail("total", "Enter what the order cost in total.");
-    if (total === undefined)
-      return fail(
-        "total",
-        zeroDecimal
-          ? "Total needs to be a whole amount like 2800, with no minus sign."
-          : "Total needs to be an amount like 64 or 64.50, with no minus sign.",
-      );
-    const fields = ["items", "shipping", "tax", "discount"] as const;
-    const [items, shipping, tax, discount] = fields.map((f) => parseMoney(draft[f], currency));
-    const bad = [items, shipping, tax, discount].findIndex((v) => v === undefined);
-    if (bad >= 0)
-      return fail(
-        fields[bad],
-        zeroDecimal
-          ? `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
-          : `${["Items", "Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`,
-      );
-    const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
-    if (parts) return fail("shipping", parts);
+    const money = validateOrderMoney(
+      { total: draft.total, items: draft.items, shipping: draft.shipping, tax: draft.tax, discount: draft.discount },
+      currency,
+    );
+    if (!money.ok) {
+      const { field, message } = money.firstError;
+      return fail(field === "parts" ? "shipping" : field, message);
+    }
     const selectHadFocus = document.activeElement === attachTarget();
     busy = true;
     error = "";
@@ -212,11 +197,7 @@
       id: currentOrder.id,
       seller: currentOrder.box ? undefined : draft.seller?.trim() || null,
       ordered_on: draft.date || currentOrder.ordered_on,
-      total_cents: total,
-      items_cents: items ?? null,
-      shipping_cents: shipping ?? 0,
-      tax_cents: tax ?? 0,
-      discount_cents: discount ?? 0,
+      ...money.values,
       note: draft.note,
     });
     busy = false;
@@ -432,23 +413,23 @@
         <div class="grid grid-cols-2 gap-3 *:min-w-0 sm:grid-cols-5">
           <label class="stack">
             Total ({sym})
-            <input id="order-total" class="field" inputmode={moneyInputMode} bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
+            <input id="order-total" class="field" inputmode={inputMode} bind:value={draft.total} {...fieldErrorAttrs(Boolean(error) && invalid === "total", errorId)} />
           </label>
           <label class="stack">
             Items ({sym})
-            <input id="order-items" class="field" inputmode={moneyInputMode} bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
+            <input id="order-items" class="field" inputmode={inputMode} bind:value={draft.items} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "items", errorId)} />
           </label>
           <label class="stack">
             Shipping ({sym})
-            <input id="order-shipping" class="field" inputmode={moneyInputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
+            <input id="order-shipping" class="field" inputmode={inputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
           </label>
           <label class="stack">
             Tax ({sym})
-            <input id="order-tax" class="field" inputmode={moneyInputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
+            <input id="order-tax" class="field" inputmode={inputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
           </label>
           <label class="stack">
             Discount ({sym})
-            <input id="order-discount" class="field" inputmode={moneyInputMode} bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
+            <input id="order-discount" class="field" inputmode={inputMode} bind:value={draft.discount} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "discount", errorId)} />
           </label>
         </div>
         <small class="muted">The total is what your card was charged. Any gap shows as other fees.</small>

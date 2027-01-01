@@ -17,7 +17,7 @@ struct BagPriceSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(order?.label ?? String(localized: "View Order"))
                         if let order {
-                            Text(order.summary)
+                            Text(order.summary(currency: store.currency))
                                 .brandFont(.footnote)
                                 .foregroundStyle(Color.inkMuted)
                         }
@@ -27,9 +27,9 @@ struct BagPriceSection: View {
                 if let cost = order?.bags.first(where: { $0.id == bag.id }) {
                     LabeledContent("Bag Cost") {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(Money.format(cost.costCents))
+                            Text(Money.format(cost.costCents, currency: store.currency))
                             if let per100 = cost.costPer100GCents, cost.amountG != 100 {
-                                Text("\(Money.format(per100)) per 100g").brandFont(.footnote)
+                                Text("\(Money.format(per100, currency: store.currency)) per 100g").brandFont(.footnote)
                             }
                         }
                     }
@@ -50,6 +50,7 @@ struct BagPriceSection: View {
 /// The bag form's Order section, shown when prices are tracked.
 struct BagOrderSection: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Binding var draft: OrderDraft
     /// The order the bag is already in, which stays offered however old it is.
     var current: Int?
@@ -64,7 +65,7 @@ struct BagOrderSection: View {
                 picker(choices)
                 if draft.startsOrder { newOrderFields(choices) }
                 if draft.selection != .none {
-                    MoneyRow(title: "Item Price", text: $draft.itemPrice, prompt: "Optional")
+                    MoneyRow(title: "Item Price", text: $draft.itemPrice, prompt: "Optional", currency: store.currency)
                 }
             } else if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
@@ -77,7 +78,7 @@ struct BagOrderSection: View {
             SectionTitle(title: "Order and Price")
                 .task(id: reload) { await load() }
         } footer: {
-            if let problem = draft.problem {
+            if let problem = draft.problem(currency: store.currency) {
                 SectionNote("\(problem)")
             } else if draft.selection == .none {
                 SectionNote("A bag's cost is its share of what the order charged.")
@@ -89,9 +90,11 @@ struct BagOrderSection: View {
     }
 
     private func picker(_ choices: OrderChoices) -> some View {
-        Picker(
+        let currency = store.currency
+        return Picker(
             "Order",
-            selection: Binding(get: { draft.selection }, set: { draft.select($0, from: choices.subscriptions) })
+            selection: Binding(
+                get: { draft.selection }, set: { draft.select($0, from: choices.subscriptions, currency: currency) })
         ) {
             Text("None").tag(OrderDraft.Selection.none)
             Text("New Order").tag(OrderDraft.Selection.new)
@@ -105,7 +108,7 @@ struct BagOrderSection: View {
             if !choices.subscriptions.isEmpty {
                 Section("New Box From a Subscription") {
                     ForEach(choices.subscriptions) { sub in
-                        Text("\(sub.boxTitle), \(Money.format(sub.boxCents, whole: true))").tag(
+                        Text("\(sub.boxTitle), \(Money.format(sub.boxCents, whole: true, currency: currency))").tag(
                             OrderDraft.Selection.subscription(sub.id))
                     }
                 }
@@ -121,10 +124,10 @@ struct BagOrderSection: View {
         DatePicker(
             draft.selection == .new ? "Order Date" : "Box Date", selection: $draft.date, in: ...Date.now,
             displayedComponents: .date)
-        MoneyRow(title: "Total Charged", text: $draft.total)
-        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
-        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
-        MoneyRow(title: "Discount", text: $draft.discount, prompt: "Optional")
+        MoneyRow(title: "Total Charged", text: $draft.total, currency: store.currency)
+        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional", currency: store.currency)
+        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional", currency: store.currency)
+        MoneyRow(title: "Discount", text: $draft.discount, prompt: "Optional", currency: store.currency)
     }
 
     private func load() async {
@@ -134,6 +137,7 @@ struct BagOrderSection: View {
             choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: current)
             error = nil
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

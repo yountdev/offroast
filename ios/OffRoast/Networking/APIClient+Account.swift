@@ -42,29 +42,14 @@ extension APIClient {
         _ = try await send(.post, "account/keep", as: Empty.self)
     }
 
-    func hasOrders() async throws(APIError) -> Bool {
-        nonisolated struct Order: Decodable, Sendable {}
-        return try await !send(.get, "orders", as: [Order].self).isEmpty
-    }
-
     /// The export file and the name the server gave it. No request means everything.
     @concurrent
     func export(_ picked: ExportRequest?) async throws(APIError) -> (data: Data, filename: String) {
-        var url = baseURL.appending(path: "api/v1/export")
-        if let items = picked?.queryItems { url.append(queryItems: items) }
-        var request = URLRequest(url: url)
-        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw .transport(error.localizedDescription)
+        let (data, response) = try await raw(.get, "export", query: picked?.queryItems ?? [])
+        guard (200..<300).contains(response.statusCode) else {
+            throw error(from: data, status: response.statusCode, method: .get, path: "export")
         }
-        let http = response as? HTTPURLResponse
-        let status = http?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw error(from: data, status: status) }
-        return (data, Self.exportFilename(from: http?.value(forHTTPHeaderField: "Content-Disposition")))
+        return (data, Self.exportFilename(from: response.value(forHTTPHeaderField: "Content-Disposition")))
     }
 
     nonisolated static func exportFilename(from disposition: String?) -> String {

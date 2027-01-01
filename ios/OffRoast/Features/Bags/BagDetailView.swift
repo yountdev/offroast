@@ -48,15 +48,9 @@ struct BagDetailView: View {
                         SectionNote("\(reason) You can also tap the photo box to add your own.")
                     }
                     .sheet(isPresented: $isShowingProductPhotos) {
-                        ProductPhotosView(bag: bag) { url in
-                            do throws(APIError) {
-                                try await store.setPhoto(from: url, for: bag.id, using: session.client)
-                                return true
-                            } catch {
-                                photoError = error.localizedDescription
-                                session.handle(error)
-                                return false
-                            }
+                        ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
+                            try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                            photoError = nil
                         }
                     }
                 }
@@ -77,7 +71,7 @@ struct BagDetailView: View {
         .warmBackground()
         .animation(.default, value: bag)
         .navigationTitle(bag.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
         .toolbar {
@@ -116,30 +110,55 @@ struct BagDetailView: View {
             ? AnyLayout(VStackLayout(spacing: 10))
             : AnyLayout(HStackLayout(spacing: 10))
         if let primary {
+            let pending = store.pendingActions[bag.id]
+            let isPending = pending != nil
             layout {
                 Button {
                     bagAction(primary, bag)
                 } label: {
-                    Label(primary.title, systemImage: primary.systemImage)
-                        .brandFont(.body, weight: .semibold)
-                        .frame(maxWidth: .infinity)
-                        .foregroundStyle(primary.onFill)
+                    let isRunning = pending == primary
+                    ZStack {
+                        Label(primary.title, systemImage: primary.systemImage)
+                            .opacity(isRunning ? 0 : 1)
+                            .accessibilityHidden(isRunning)
+                        if isRunning {
+                            ProgressView()
+                                .tint(primary.onFill)
+                                .accessibilityLabel(primary.title)
+                        }
+                    }
+                    .brandFont(.body, weight: .semibold)
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(primary.onFill)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(primary.fill)
+                .disabled(isPending)
                 .accessibilityIdentifier("primary-action")
                 if bag.dosesSince != nil {
                     Button {
                         bagAction(.thawDoses, bag)
                     } label: {
+                        let isRunning = pending == .thawDoses
                         // No icon: with one, the words don't fit beside Finish.
-                        Text("Thaw Doses")
-                            .brandFont(.body, weight: .semibold)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
+                        ZStack {
+                            Text("Thaw Doses")
+                                .lineLimit(1)
+                                .opacity(isRunning ? 0 : 1)
+                                .accessibilityHidden(isRunning)
+                            if isRunning {
+                                ProgressView()
+                                    .tint(BagState.frozen.tone.foreground)
+                                    .accessibilityLabel("Thaw Doses")
+                            }
+                        }
+                        .brandFont(.body, weight: .semibold)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(BagState.frozen.tone.foreground)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.purple)
+                    .buttonStyle(.borderedProminent)
+                    .tint(BagState.frozen.tone.background)
+                    .disabled(isPending)
                     .accessibilityIdentifier("thaw-doses")
                 }
             }
@@ -293,7 +312,7 @@ struct BagDetailView: View {
     }
 
     private func load() async {
-        if notes.isEmpty { notes = store.cachedNotes(for: initial.id) }
+        if notes.isEmpty { notes = await store.cachedNotes(for: initial.id) }
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
             async let fresh = session.client.bag(initial.id)

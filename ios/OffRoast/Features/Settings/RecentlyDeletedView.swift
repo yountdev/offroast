@@ -29,13 +29,8 @@ struct RecentlyDeletedView: View {
             if !hasLoaded, error == nil {
                 ProgressView()
             } else if let error, bags.isEmpty {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Deleted Bags", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { await load() } }
+                LoadErrorView("Couldn't Load Deleted Bags", message: error) {
+                    await load()
                 }
             } else if bags.isEmpty {
                 ContentUnavailableView {
@@ -49,7 +44,7 @@ struct RecentlyDeletedView: View {
         .animation(.default, value: bags)
         .inlineTitleSpacing()
         .navigationTitle("Recently Deleted")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
         .alert(
@@ -106,6 +101,7 @@ struct RecentlyDeletedView: View {
             bags = try await session.client.deletedBags()
             error = nil
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }
@@ -120,7 +116,7 @@ struct RecentlyDeletedView: View {
                 try await session.client.restoreBag(bag.id)
                 bags.removeAll { $0.id == bag.id }
                 AccessibilityNotification.Announcement(String(localized: "Restored \(bag.fullTitle)")).post()
-                try? await store.sync(using: session.client)
+                await store.sync(with: session)
             } catch {
                 self.error = error.localizedDescription
                 session.handle(error)

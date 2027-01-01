@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { markInAppNav } from "../../src/lib/client";
-import { safeGetItem, safeGetJson, safeRemoveItem, safeSetItem } from "../../src/lib/storage";
+import { safeGetItem, safeGetJson, safeRemoveByPrefix, safeRemoveItem, safeSetItem } from "../../src/lib/storage";
 import { initAppNav } from "../../src/scripts/app-nav";
 import { initBoard } from "../../src/scripts/board";
 import { initHistory, SEARCH_DELAY } from "../../src/scripts/history";
@@ -54,6 +54,24 @@ describe("src/lib/storage.ts", () => {
     expect(safeGetJson("k2", "local")).toBeNull();
   });
 
+  it("removes only keys matching a prefix in sessionStorage and localStorage", () => {
+    expect(safeSetItem("demo:a", "1")).toBe(true);
+    expect(safeSetItem("demo:b", "2")).toBe(true);
+    expect(safeSetItem("other:c", "3")).toBe(true);
+    expect(safeRemoveByPrefix("demo:")).toBe(true);
+    expect(safeGetItem("demo:a")).toBeNull();
+    expect(safeGetItem("demo:b")).toBeNull();
+    expect(safeGetItem("other:c")).toBe("3");
+
+    expect(safeSetItem("demo:local-1", "1", "local")).toBe(true);
+    expect(safeSetItem("demo:local-2", "2", "local")).toBe(true);
+    expect(safeSetItem("keep:local", "3", "local")).toBe(true);
+    expect(safeRemoveByPrefix("demo:", "local")).toBe(true);
+    expect(safeGetItem("demo:local-1", "local")).toBeNull();
+    expect(safeGetItem("demo:local-2", "local")).toBeNull();
+    expect(safeGetItem("keep:local", "local")).toBe("3");
+  });
+
   it("returns safe defaults when JSON is corrupt or storage throws SecurityError", () => {
     sessionStorage.setItem("bad-json", "{not valid json");
     expect(safeGetJson("bad-json")).toBeNull();
@@ -62,6 +80,7 @@ describe("src/lib/storage.ts", () => {
     expect(safeGetItem("any")).toBeNull();
     expect(safeSetItem("any", "val")).toBe(false);
     expect(safeRemoveItem("any")).toBe(false);
+    expect(safeRemoveByPrefix("demo:")).toBe(false);
     expect(safeGetJson("any")).toBeNull();
   });
 
@@ -77,6 +96,7 @@ describe("src/lib/storage.ts", () => {
       expect(safeGetItem("any")).toBeNull();
       expect(safeSetItem("any", "val")).toBe(false);
       expect(safeRemoveItem("any")).toBe(false);
+      expect(safeRemoveByPrefix("demo:")).toBe(false);
       expect(safeGetJson("any")).toBeNull();
     } finally {
       if (desc) Object.defineProperty(globalThis, "sessionStorage", desc);

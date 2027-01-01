@@ -2,7 +2,36 @@ import { createHash, randomBytes } from "node:crypto";
 import { test as base, expect, type BrowserContext, type CDPSession, type Page } from "playwright/test";
 import { SESSION_COOKIE } from "../../src/lib/auth/sessions";
 import { OWNER_ID } from "../../src/lib/auth/users";
-import { startLocalWorker, type LocalWorker } from "./miniflare";
+import { addDays, HOME_TIME_ZONE, todayIn } from "../../src/shared/dates";
+import { startLocalWorker, type CapturedEmail, type LocalWorker } from "./miniflare";
+
+export function todayIso(): string {
+  return todayIn(HOME_TIME_ZONE);
+}
+
+export function daysAgoIso(days: number): string {
+  return addDays(todayIso(), -days);
+}
+
+export function isoTimestampDaysAgo(days: number, time = "00:00:00.000Z"): string {
+  return `${daysAgoIso(days)}T${time}`;
+}
+
+export function extractMagicLink(email: CapturedEmail): string {
+  const match = email.text.match(/https?:\/\/[^\s]+(?:\/login\/email|\/signup\/email)[^\s]*/);
+  if (!match) {
+    throw new Error(`No magic link found in email "${email.subject}":\n${email.text}`);
+  }
+  return match[0];
+}
+
+export function extractVerificationCode(email: CapturedEmail): string {
+  const match = email.text.match(/(?:^|\n)([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})(?:\n|$)/);
+  if (!match) {
+    throw new Error(`No 8-character verification code found in email "${email.subject}":\n${email.text}`);
+  }
+  return match[1];
+}
 
 export interface SeedSessionOptions {
   userId?: number;
@@ -89,6 +118,8 @@ export async function attachVirtualAuthenticator(page: Page): Promise<VirtualAut
 export const test = base.extend<
   {
     seedAuth: (options?: SeedSessionOptions) => Promise<{ token: string; idHash: string; userId: number }>;
+    allowConsoleError: (pattern: RegExp) => void;
+    _allowedConsoleErrors: RegExp[];
   },
   {
     worker: LocalWorker;
@@ -96,8 +127,8 @@ export const test = base.extend<
 >({
   worker: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright requires an object destructuring pattern for fixtures.
-    async ({}, use) => {
-      const worker = await startLocalWorker();
+    async ({}, use, workerInfo) => {
+      const worker = await startLocalWorker(workerInfo.parallelIndex);
       try {
         await use(worker);
       } finally {
@@ -116,7 +147,18 @@ export const test = base.extend<
     await use(context);
   },
 
-  page: async ({ page }, use) => {
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires an object destructuring pattern for fixtures.
+  _allowedConsoleErrors: async ({}, use) => {
+    await use([]);
+  },
+
+  allowConsoleError: async ({ _allowedConsoleErrors }, use) => {
+    await use((pattern: RegExp) => {
+      _allowedConsoleErrors.push(pattern);
+    });
+  },
+
+  page: async ({ page, _allowedConsoleErrors }, use) => {
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     const missingCsp: string[] = [];
@@ -143,7 +185,13 @@ export const test = base.extend<
 
     page.on("console", (msg) => {
       if (msg.type() === "error") {
-        consoleErrors.push(msg.text());
+        const text = msg.text();
+        const matchIndex = _allowedConsoleErrors.findIndex((pattern) => pattern.test(text));
+        if (matchIndex >= 0) {
+          _allowedConsoleErrors.splice(matchIndex, 1);
+        } else {
+          consoleErrors.push(text);
+        }
       }
     });
 

@@ -12,13 +12,9 @@ import {
 import {
   authenticationOptions,
   deletePasskey,
-  NAMED_SINCE,
-  passkeyAccount,
-  passkeyRenameCodeFromId,
-  passkeyRenameQuery,
+  accountPasskeyName,
   registerPasskey,
   registrationOptions,
-  renameCode,
   verifyPasskey,
 } from "../src/lib/auth/passkeys";
 import { createBearerSession, endOtherSessions, readBearerSession } from "../src/lib/auth/sessions";
@@ -274,55 +270,19 @@ describe("passkeys", () => {
     const before = await registrationOptions(db(), other, rp);
     expect(before.user.name).toMatch(/^Off Roast [2-9B-DF-HJKMNP-TV-Z]{4}$/);
     expect(before.user.displayName).toBe(before.user.name);
-    expect(await passkeyAccount(db(), other)).toMatchObject({ userId: before.user.id, name: before.user.name });
+    expect(await accountPasskeyName(db(), other)).toBe(before.user.name);
 
     await db().prepare("UPDATE users SET email = 'moved@example.com' WHERE id = ?").bind(other).run();
     const after = await registrationOptions(db(), other, rp);
     expect(after.user).toEqual(before.user);
     expect(JSON.stringify(after)).not.toMatch(/moved|new@/);
-    expect(await passkeyAccount(db(), other)).toMatchObject({ userId: before.user.id, name: before.user.name });
+    expect(await accountPasskeyName(db(), other)).toBe(before.user.name);
   });
 
-  test("each account gets its own id and name to rename with", async () => {
-    const mine = await passkeyAccount(db(), OWNER_ID);
-    const theirs = await passkeyAccount(db(), await addUser());
-    // The owner's first passkeys were made under this id, so renaming has to use it.
-    expect(mine.userId).toBe(Buffer.from("owner").toString("base64url"));
-    expect(theirs.userId).not.toBe(mine.userId);
-    await expect(passkeyAccount(db(), 999)).rejects.toThrow("No such user");
-  });
-
-  test("only an account with a passkey from before permanent names is asked to rename", async () => {
-    const other = await addUser();
-    const add = async (user: number, at: string) => {
-      const now = Date.parse(at);
-      const { challenge } = await registrationOptions(db(), user, rp, now);
-      expect(
-        await registerPasskey(db(), rp, authenticator(rp.rpID, ORIGIN).register(challenge), "x", user, now),
-      ).not.toBeNull();
-    };
-    const renameCodeFor = async (user: number) => {
-      const row = await passkeyRenameQuery(db(), user).first<{ webauthn_user_id: ArrayBuffer }>();
-      return passkeyRenameCodeFromId(row?.webauthn_user_id);
-    };
-    expect(await renameCodeFor(OWNER_ID)).toBeNull();
-    await add(OWNER_ID, NAMED_SINCE);
-    expect(await renameCodeFor(OWNER_ID)).toBeNull();
-    await add(OWNER_ID, "2026-12-23T11:00:00.000Z");
-    const { code, name, userId } = await passkeyAccount(db(), OWNER_ID);
-    expect(await renameCodeFor(OWNER_ID)).toBe(code);
-    expect(code).toMatch(/^[\w-]{16}$/);
-    expect(code).not.toContain(userId);
-    expect(code).not.toContain(name.slice(-4));
-    expect(await renameCodeFor(other)).toBeNull();
-    expect((await passkeyAccount(db(), other)).code).not.toBe(code);
-  });
-
-  test("the rename code depends on both the account and its name", async () => {
-    const code = await renameCode("QQ", "Off Roast 7KQ2");
-    expect(await renameCode("QQ", "Off Roast 7KQ2")).toBe(code);
-    expect(await renameCode("Qg", "Off Roast 7KQ2")).not.toBe(code);
-    expect(await renameCode("QQ", "Off Roast M4TX")).not.toBe(code);
+  test("each account has its own name", async () => {
+    const mine = await accountPasskeyName(db(), OWNER_ID);
+    expect(await accountPasskeyName(db(), await addUser())).not.toBe(mine);
+    await expect(accountPasskeyName(db(), 999)).rejects.toThrow("No such user");
   });
 
   test("a sign-in challenge works once", async () => {
@@ -585,4 +545,24 @@ test("people are told when the day's emails have run out, whoever they are", asy
 
 test("sign-in and invite codes in links stay out of Worker logs", () => {
   expect(appConfig().observability?.redactQueryString).toBe(true);
+});
+
+test("counts refused passkeys and codes, but not successful sign-ins", async () => {
+  const failures = async () =>
+    (await db()
+      .prepare("SELECT sum(value) AS n FROM settings WHERE user_id = 0 AND key LIKE 'failed_signins:%'")
+      .first<number>("n")) ?? 0;
+  expect(await redeemLoginCode(db(), "ZZZZZZZZ", "no-such-browser")).toBe("expired");
+  expect(await failures()).toBe(1);
+  const issued = await issueLoginToken(
+    db(),
+    { email: "counted@example.com", purpose: "signin", inviteHash: null },
+    "counted",
+  );
+  expect(await redeemLoginCode(db(), "ZZZZZZZZ", "counted")).toBe("wrong");
+  expect(await failures()).toBe(2);
+  expect(await redeemLoginCode(db(), issued!.code, "counted")).toMatchObject({ email: "counted@example.com" });
+  expect(await failures()).toBe(2);
+  expect(await verifyPasskey(db(), rp, { id: "no-such-passkey" } as never)).toBeNull();
+  expect(await failures()).toBe(3);
 });

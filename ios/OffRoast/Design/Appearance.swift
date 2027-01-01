@@ -81,8 +81,7 @@ nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var tint: Color {
         switch self {
         // Darker than the system brown, which reads as too pale.
-        case .brand:
-            Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? 0xA87B5C : 0x7B553C) })
+        case .brand: Color(light: 0x7B553C, dark: 0xA87B5C)
         case .red: .red
         case .orange: .orange
         case .yellow: .yellow

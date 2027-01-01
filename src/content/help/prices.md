@@ -23,3 +23,12 @@ A subscription in [Settings, Prices](app:/settings/prices) fills in the box pric
 
 - Price changes only affect boxes you add afterward.
 - **Pause** takes a subscription out of the bag form’s Order field. Its past boxes stay.
+
+## How does account currency work?
+
+Choose your account currency in [Settings, Prices](app:/settings/prices). Off Roast uses it across order forms, bag costs, Stats, and Rewind, and shares it with the iOS app.
+
+- Switching between currencies with the same decimal places (such as USD and EUR) keeps every amount as-is and updates the symbol.
+- Switching between two-decimal currencies (such as USD) and zero-decimal currencies (such as JPY or KRW) rescales saved prices to keep their face value rather than converting by exchange rate.
+- Moving to a zero-decimal currency rounds fractional cents to the nearest whole unit (for example, $32.50 becomes ¥33), and moving back to a two-decimal currency keeps those whole amounts (for example, ¥2,000 becomes $2,000.00).
+

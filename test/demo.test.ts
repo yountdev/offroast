@@ -406,6 +406,7 @@ describe("browser demo", () => {
           sellers: [],
           hasMoreOrders: false,
           nextOrdersCursor: null,
+          hasPricedBags: false,
         });
       }
       const executedSqls = prepareSpy.mock.calls.map(([sql]) => String(sql));

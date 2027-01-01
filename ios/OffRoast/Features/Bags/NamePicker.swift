@@ -70,7 +70,7 @@ struct NamePicker: View {
             }
         }
         .navigationTitle(Text(title))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search or Add"))
         .onSubmit(of: .search) {
             guard !typed.isEmpty else { return }
@@ -190,7 +190,7 @@ struct NameListPicker: View {
             }
         }
         .navigationTitle(Text(title))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search or Add"))
         .onSubmit(of: .search) {
             guard isNew else { return }

@@ -304,7 +304,13 @@ struct SignInView: View {
                 SecureField("Dev Token", text: $devToken)
                     .modifier(FieldStyle())
                 Button("Use Token") {
-                    session.signIn(token: devToken.trimmingCharacters(in: .whitespacesAndNewlines))
+                    do {
+                        try session.signIn(token: devToken.trimmingCharacters(in: .whitespacesAndNewlines))
+                    } catch {
+                        let message = error.localizedDescription
+                        self.error = message
+                        AccessibilityNotification.Announcement(message).post()
+                    }
                 }
                 .disabled(devToken.isEmpty)
             }
@@ -321,7 +327,7 @@ struct SignInView: View {
         email = address
         let inviteCode = invite.trimmingCharacters(in: .whitespaces)
         let signUp = isCreating ? SignUp(invite: inviteCode.isEmpty ? nil : inviteCode, spamToken: spamToken) : nil
-        run { () async throws(APIError) in
+        run {
             defer { if signUp != nil { restartSpamCheck() } }
             step = .code(request: try await session.requestCode(for: address, signUp: signUp))
             code = ""
@@ -331,15 +337,15 @@ struct SignInView: View {
 
     private func verify(_ request: String) {
         guard code.count == Self.codeLength else { return }
-        run { () async throws(APIError) in try await session.verify(request: request, code: code) }
+        run { try await session.verify(request: request, code: code) }
     }
 
-    private func run(_ work: @escaping () async throws(APIError) -> Void) {
+    private func run(_ work: @escaping () async throws -> Void) {
         isWorking = true
         error = nil
         Task {
             defer { isWorking = false }
-            do throws(APIError) {
+            do {
                 try await work()
             } catch {
                 let message = error.localizedDescription

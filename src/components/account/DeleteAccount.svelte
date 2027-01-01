@@ -4,7 +4,6 @@
   import { actions } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { clearNoteDrafts } from "../../lib/note-drafts";
-  import { forgetPasskeyRenames } from "../../lib/passkey-names";
   import LiveStatus from "../LiveStatus.svelte";
 
   let { email }: { email: string } = $props();
@@ -35,7 +34,6 @@
       );
       if (result?.data) {
         clearNoteDrafts();
-        forgetPasskeyRenames();
         if (result.data.deletingAt) rememberAccountDeleted(result.data.deletingAt, result.data.timeZone);
         return location.replace("/account-deleted");
       }

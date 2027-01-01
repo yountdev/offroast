@@ -236,7 +236,7 @@ describe("BagList table header scopes", () => {
     expect(links).toEqual(["Kenya", "Hydrangea"]);
   });
 
-  it("widens the desktop Process column so multi-word process chips fit without clipping", () => {
+  it("sizes the desktop Process column so multi-word process chips fit without clipping", () => {
     const { container } = render(BagList, {
       props: {
         bags: [
@@ -252,7 +252,7 @@ describe("BagList table header scopes", () => {
     const headers = [...container.querySelectorAll("table[data-bag-table] thead th")];
     const processHeader = headers.find((th) => th.textContent?.trim() === "Process");
     expect(processHeader?.className).toContain("w-[10rem]");
-    expect(processHeader?.className).toContain("xl:w-[11rem]");
+    expect(processHeader?.className).toContain("xl:w-[9.5rem]");
 
     const processClamp = container.querySelector('table[data-bag-table] td[data-bag-cell="process"] [data-tag-clamp]');
     expect(processClamp?.className).toContain("min-w-[9.5rem]");
@@ -417,7 +417,7 @@ describe("BagList table header scopes", () => {
       (th) => th.textContent?.trim() === "Tasting notes",
     );
     expect(notesHeader?.className).toContain("w-[10.5rem]");
-    expect(notesHeader?.className).toContain("xl:w-[12.5rem]");
+    expect(notesHeader?.className).toContain("xl:w-[13.5rem]");
     const notesClamp = container.querySelector('table[data-bag-table] td[data-bag-cell="notes"] [data-tag-clamp]');
     expect(notesClamp?.className).toContain("w-[9.5rem]");
     expect(notesClamp?.className).toContain("xl:w-[11.5rem]");

@@ -323,6 +323,8 @@ export async function planScrub(
       );
     const [old, live] = [system(restored), system(before)];
     for (const key of new Set([...old.keys(), ...live.keys()])) {
+      // The watchdog's own counts and send times change all the time.
+      if (/^(failed_signins|alert_sent):/.test(key)) continue;
       if (old.get(key) !== live.get(key))
         report.push(
           `CHECK: the app setting ${key} is ${old.get(key) ?? "not set"}. It was ${live.get(key) ?? "not set"} before the restore.`,

@@ -24,7 +24,7 @@ nonisolated struct ChangeSet: Decodable, Sendable {
     }
 
     /// Tables whose rows feed what `/bags` returns.
-    static let bagTables: Set<String> = ["bags", "freezes", "bag_tags", "tags", "roasters", "origins"]
+    static let bagTables: Set<String> = ["bags", "freezes", "bag_tags", "tags", "roasters", "origins", "settings"]
 
     /// Whether the cached `/bags` response is out of date.
     var touchesBags: Bool {

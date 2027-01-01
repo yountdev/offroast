@@ -9,6 +9,7 @@ struct ExportDataView: View {
     @State private var picked = ExportRequest()
     @State private var email: String?
     @State private var hasOrders = false
+    @State private var isLoading = false
     @State private var isExportingAll = false
     @State private var isExportingPicked = false
     @State private var file: ExportFile?
@@ -32,6 +33,13 @@ struct ExportDataView: View {
             Group {
                 Section {
                     exportButton("Export Everything", isExporting: isExportingAll) { export(nil) }
+                    if email == nil, error != nil {
+                        Button("Try Again") {
+                            error = nil
+                            Task { await load() }
+                        }
+                        .disabled(isLoading)
+                    }
                 } header: {
                     SectionTitle(title: "Full Backup")
                 } footer: {
@@ -73,8 +81,9 @@ struct ExportDataView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Export Data")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
+        .refreshable { await load() }
         .sheet(item: $file) { file in
             ShareSheet(url: file.url)
                 .presentationDetents([.medium, .large])
@@ -152,10 +161,16 @@ struct ExportDataView: View {
     }
 
     private func load() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        error = nil
         do throws(APIError) {
-            email = try await session.client.accountDetails().email
-            hasOrders = try await session.client.hasOrders()
+            let account = try await session.client.accountDetails()
+            email = account.email
+            hasOrders = account.hasOrders
         } catch {
+            if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
         }

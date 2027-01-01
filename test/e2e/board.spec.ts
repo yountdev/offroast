@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { daysAgoIso, expect, isoTimestampDaysAgo, test } from "./fixtures";
 
 test.describe("board drag-and-drop", () => {
   test("drags a sealed bag to the open column and persists the state change in D1", async ({
@@ -10,8 +10,9 @@ test.describe("board drag-and-drop", () => {
 
     await worker.db
       .prepare(
-        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Finca Hartmann Gesha', 'sealed', '2026-12-18', 250, '2026-12-20T00:00:00.000Z')",
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Finca Hartmann Gesha', 'sealed', ?, 250, ?)",
       )
+      .bind(daysAgoIso(12), isoTimestampDaysAgo(10))
       .run();
 
     await page.goto("/board");

@@ -19,6 +19,10 @@ nonisolated enum Money {
 
     static func decimals(_ code: String = currency) -> Int { ["JPY", "KRW"].contains(code) ? 0 : 2 }
 
+    static func crossesDecimalBoundary(from previous: String, to next: String) -> Bool {
+        decimals(previous) != decimals(next)
+    }
+
     /// Smallest units in one of the currency: 100 cents to the dollar, 1 yen to the yen.
     static func factor(_ code: String = currency) -> Int { decimals(code) == 0 ? 1 : 100 }
 
@@ -74,6 +78,22 @@ nonisolated enum Money {
             ? String(localized: "Shipping and tax come to more than the total charged.") : nil
     }
 
+    static func itemPriceProblem(currency code: String = currency) -> String {
+        if decimals(code) == 0 {
+            String(localized: "Item price needs to be a whole number like 2200.")
+        } else {
+            String(localized: "Item price needs to be an amount like 22 or 22.50.")
+        }
+    }
+
+    static func amountProblem(example whole: Int = 6, currency code: String = currency) -> String {
+        if decimals(code) == 0 {
+            String(localized: "Amounts need to be whole numbers like \(String(whole * 100)), with no minus sign.")
+        } else {
+            String(localized: "Amounts look like \(whole) or \(whole).50, with no minus sign.")
+        }
+    }
+
     static func grams(_ value: Int) -> String {
         Rewind.grams(value)
     }
@@ -113,15 +133,19 @@ nonisolated struct Subscription: Decodable, Identifiable, Hashable, Sendable {
 
     var boxTitle: String { title.lowercased().hasSuffix("box") ? title : String(localized: "\(title) box") }
 
-    var billing: String {
+    var billing: String { billing(currency: Money.currency) }
+
+    func billing(currency code: String) -> String {
         let bags =
             bagsPerBox == 1 ? String(localized: "1 bag per box") : String(localized: "\(bagsPerBox) bags per box")
         var extras: [String] = []
         if shippingCents > 0 {
-            extras.append(String(localized: "\(Money.format(shippingCents, whole: true)) shipping"))
+            extras.append(String(localized: "\(Money.format(shippingCents, whole: true, currency: code)) shipping"))
         }
-        if taxCents > 0 { extras.append(String(localized: "\(Money.format(taxCents, whole: true)) tax")) }
-        let price = Money.format(priceCents, whole: true)
+        if taxCents > 0 {
+            extras.append(String(localized: "\(Money.format(taxCents, whole: true, currency: code)) tax"))
+        }
+        let price = Money.format(priceCents, whole: true, currency: code)
         return extras.isEmpty
             ? String(localized: "\(bags), \(price) all-in")
             : String(localized: "\(bags), \(price) plus \(extras.formatted(.list(type: .and)))")
@@ -168,7 +192,9 @@ nonisolated struct OrderDetail: Decodable, Sendable {
     /// A one-off order's title has no date, so it's added where the order stands alone.
     var label: String { box || seller == nil ? title : "\(title), \(Money.date(orderedOn))" }
 
-    var summary: String {
+    var summary: String { summary(currency: Money.currency) }
+
+    func summary(currency code: String) -> String {
         let count =
             if bags.isEmpty {
                 String(localized: "No bags")
@@ -177,7 +203,7 @@ nonisolated struct OrderDetail: Decodable, Sendable {
             } else {
                 bags.count == 1 ? String(localized: "1 bag") : String(localized: "\(bags.count) bags")
             }
-        return "\(count), \(Money.format(totalCents, whole: true))"
+        return "\(count), \(Money.format(totalCents, whole: true, currency: code))"
     }
 }
 
@@ -255,9 +281,9 @@ nonisolated struct OrderDraft: Equatable, Sendable {
     var discount = ""
     var itemPrice = ""
 
-    init(orderID: Int? = nil, itemCents: Int? = nil) {
+    init(orderID: Int? = nil, itemCents: Int? = nil, currency code: String = Money.currency) {
         selection = orderID.map(Selection.existing) ?? .none
-        itemPrice = Money.input(itemCents)
+        itemPrice = Money.input(itemCents, currency: code)
     }
 
     var startsOrder: Bool {
@@ -267,24 +293,34 @@ nonisolated struct OrderDraft: Equatable, Sendable {
         }
     }
 
-    var itemCents: Int? { selection == .none ? nil : Money.parse(itemPrice).value }
+    var itemCents: Int? { itemCents(currency: Money.currency) }
 
-    var problem: String? {
-        if selection != .none, Money.parse(itemPrice) == .invalid {
-            return String(localized: "Item price needs to be an amount like 22 or 22.50.")
+    func itemCents(currency code: String) -> Int? {
+        selection == .none ? nil : Money.parse(itemPrice, currency: code).value
+    }
+
+    var problem: String? { problem(currency: Money.currency) }
+
+    func problem(currency code: String) -> String? {
+        if selection != .none, Money.parse(itemPrice, currency: code) == .invalid {
+            return Money.itemPriceProblem(currency: code)
         }
         guard startsOrder else { return nil }
         if selection == .new, seller.trimmed.isEmpty { return String(localized: "Name the seller you paid.") }
-        if Money.parse(total) == .empty { return String(localized: "Enter what the order cost in total.") }
-        let entries = [total, shipping, tax, discount].map { Money.parse($0) }
-        if entries.contains(.invalid) { return String(localized: "Amounts look like 6 or 6.50, with no minus sign.") }
+        if Money.parse(total, currency: code) == .empty {
+            return String(localized: "Enter what the order cost in total.")
+        }
+        let entries = [total, shipping, tax, discount].map { Money.parse($0, currency: code) }
+        if entries.contains(.invalid) { return Money.amountProblem(example: 6, currency: code) }
         return Money.partsProblem(
             total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0,
             discount: entries[3].value ?? 0
         )
     }
 
-    var choice: OrderChoice {
+    var choice: OrderChoice { choice(currency: Money.currency) }
+
+    func choice(currency code: String) -> OrderChoice {
         switch selection {
         case .none: .none
         case .existing(let id): .existing(id)
@@ -294,16 +330,18 @@ nonisolated struct OrderDraft: Equatable, Sendable {
                 seller: selection == .new ? seller.trimmed : nil,
                 subscriptionId: { if case .subscription(let id) = selection { id } else { nil } }(),
                 orderedOn: LocalDate.string(from: date),
-                totalCents: Money.parse(total).value ?? 0,
-                shippingCents: Money.parse(shipping).value ?? 0,
-                taxCents: Money.parse(tax).value ?? 0,
-                discountCents: Money.parse(discount).value ?? 0
+                totalCents: Money.parse(total, currency: code).value ?? 0,
+                shippingCents: Money.parse(shipping, currency: code).value ?? 0,
+                taxCents: Money.parse(tax, currency: code).value ?? 0,
+                discountCents: Money.parse(discount, currency: code).value ?? 0
             )
         }
     }
 
     /// Picking a subscription fills in its box's price.
-    mutating func select(_ selection: Selection, from subscriptions: [Subscription]) {
+    mutating func select(
+        _ selection: Selection, from subscriptions: [Subscription], currency code: String = Money.currency
+    ) {
         self.selection = selection
         date = .now
         total = ""
@@ -311,9 +349,9 @@ nonisolated struct OrderDraft: Equatable, Sendable {
         tax = ""
         discount = ""
         if case .subscription(let id) = selection, let sub = subscriptions.first(where: { $0.id == id }) {
-            total = Money.input(sub.boxCents)
-            shipping = Money.input(sub.shippingCents > 0 ? sub.shippingCents : nil)
-            tax = Money.input(sub.taxCents > 0 ? sub.taxCents : nil)
+            total = Money.input(sub.boxCents, currency: code)
+            shipping = Money.input(sub.shippingCents > 0 ? sub.shippingCents : nil, currency: code)
+            tax = Money.input(sub.taxCents > 0 ? sub.taxCents : nil, currency: code)
         }
     }
 }
@@ -344,31 +382,33 @@ nonisolated struct OrderChoices: Sendable {
 
 /// `GET /spend`.
 nonisolated struct SpendReport: Decodable, Sendable {
-    nonisolated struct Spend: Decodable, Sendable {
-        nonisolated struct Month: Decodable, Identifiable, Sendable {
+    nonisolated struct Spend: Decodable, Equatable, Sendable {
+        nonisolated struct Month: Decodable, Equatable, Identifiable, Sendable {
             let key: String
             let label: String
             let cents: Int
             var id: String { key }
         }
-        nonisolated struct Seller: Decodable, Sendable {
+        nonisolated struct Seller: Decodable, Equatable, Sendable {
             let name: String
             let cents: Int
         }
-        nonisolated struct Roaster: Decodable, Sendable {
+        nonisolated struct Roaster: Decodable, Equatable, Sendable {
             let name: String
+            let cents: Int
             let per100: Int
             let bags: Int
         }
-        nonisolated struct Kind: Decodable, Sendable {
+        nonisolated struct Kind: Decodable, Equatable, Sendable {
             let orders: Int
             let bags: Int
             let per100: Int
             let extrasShare: Double
         }
-        nonisolated struct Best: Decodable, Sendable {
+        nonisolated struct Best: Decodable, Equatable, Sendable {
             let id: Int
             let name: String
+            let costCents: Int
             let costPer100GCents: Int?
         }
 
@@ -379,10 +419,12 @@ nonisolated struct SpendReport: Decodable, Sendable {
         let per100: Int
         let months: [Month]
         let sellers: [Seller]
+        let roasterSpend: [Roaster]
         let roasters: [Roaster]
         let box: Kind
         let oneOff: Kind
         let best: Best?
+        let priciest: Best?
     }
 
     let years: [String]

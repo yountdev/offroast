@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { staticImports } from "../src/integrations/module-graph.mjs";
+import { buildDemoManifest, dynamicImports, staticImports } from "../src/integrations/module-graph.mjs";
 import { moduleClosure, preloadTags, withModulePreloads } from "../src/lib/module-preloads";
 
 describe("module graph", () => {
@@ -8,6 +8,48 @@ describe("module graph", () => {
       'import{a as b}from"./client.A.js";import"./side.B.js";export{c}from"./re.C.js";' +
       'const v=()=>import("./lazy.D.js");import { e } from "./spaced.E.js"';
     expect(staticImports(code)).toEqual(["client.A.js", "side.B.js", "re.C.js", "spaced.E.js"]);
+  });
+
+  it("reads dynamic imports with single, double, or template quotes", () => {
+    const code =
+      'import{a}from"./static.A.js";const b=()=>import("./Board.1.js");' +
+      "const c=()=>import('./History.2.js');const d=()=>import(`./Stats.3.js`);const dup=()=>import(`./Board.1.js`);";
+    expect(dynamicImports(code)).toEqual(["Board.1.js", "History.2.js", "Stats.3.js"]);
+  });
+
+  it("builds a demo manifest from static and dynamic imports while excluding RewindDeck and RewindUnavailable", () => {
+    const manifest = buildDemoManifest({
+      demo: "Demo.abc.js",
+      staticGraph: {
+        "Demo.abc.js": ["client.1.js"],
+        "Board.2.js": ["shared.3.js"],
+        "RewindDeck.4.js": ["rewind-only.5.js"],
+        "RewindUnavailable.6.js": ["unavail-only.7.js"],
+      },
+      dynamicGraph: {
+        "Demo.abc.js": ["Board.2.js", "RewindDeck.4.js", "RewindUnavailable.6.js", "zod.8.js"],
+        "shared.3.js": ["deep.9.js"],
+      },
+      chunkCss: {
+        "Board.2.js": ["Board.2.css"],
+        "RewindDeck.4.js": ["RewindDeck.4.css"],
+        "RewindUnavailable.6.js": ["RewindUnavailable.6.css"],
+      },
+      htmlCss: ["demo.1.css", "Demo.2.css", "RewindDeck.4.css", "RewindDeck-336ef8e8.DszAWXbE.css"],
+      base: "/_astro/",
+    });
+
+    expect(manifest).toEqual([
+      "/_astro/Board.2.css",
+      "/_astro/Board.2.js",
+      "/_astro/Demo.2.css",
+      "/_astro/Demo.abc.js",
+      "/_astro/client.1.js",
+      "/_astro/deep.9.js",
+      "/_astro/demo.1.css",
+      "/_astro/shared.3.js",
+      "/_astro/zod.8.js",
+    ]);
   });
 
   const graph = {

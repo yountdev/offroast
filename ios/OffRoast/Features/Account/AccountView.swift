@@ -42,7 +42,7 @@ struct AccountView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle("Account")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $isChangingEmail) {
@@ -147,6 +147,7 @@ struct AccountView: View {
         do throws(APIError) {
             account = try await session.client.accountDetails()
         } catch {
+            if error.isCancelled { return }
             if account == nil {
                 loadError = error.localizedDescription
             } else {

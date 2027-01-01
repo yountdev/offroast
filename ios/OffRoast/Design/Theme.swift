@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The system color for each state.
 extension BagState {
@@ -6,7 +7,7 @@ extension BagState {
         switch self {
         case .sealed: .blue
         case .open: .green
-        case .frozen: .purple
+        case .frozen: .frozen
         case .empty: .gray
         }
     }
@@ -24,16 +25,47 @@ struct Tone {
     }
 }
 
+extension UIColor {
+    nonisolated convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
 extension Color {
-    fileprivate nonisolated init(light: UInt32, dark: UInt32) {
+    /// The website's frozen violet. The system purple reads as pink on a pale button.
+    static let frozen = Color(light: 0x8B60CC, dark: 0x8461C4)
+
+    nonisolated init(light: UInt32, dark: UInt32) {
         // UIKit resolves dynamic colors off the main thread too.
         self.init(
             uiColor: UIColor { @Sendable traits in
-                let hex = traits.userInterfaceStyle == .dark ? dark : light
-                return UIColor(
-                    red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+                UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
             })
+    }
+}
+
+nonisolated extension NoteFamily {
+    /// The website's `--tone-bar` for the family, light and dark.
+    var barHex: (light: UInt32, dark: UInt32) {
+        switch self {
+        case .pink: (0xC94FA6, 0xD968BB)
+        case .red: (0xD6453D, 0xE46057)
+        case .yellow: (0xE36A25, 0xEA8048)
+        case .stone: (0xC97512, 0xF0AB52)
+        case .tropical: (0xA88500, 0xE0BA34)
+        case .greenFruit: (0x759624, 0x98BC40)
+        case .green: (0x3C9A62, 0x52B378)
+        case .purple: (0x8B60CC, 0x9F78DB)
+        case .brown: (0x8F5C3E, 0xA97657)
+        case .sweet: (0x7D8A96, 0xB0BCC8)
+        }
+    }
+
+    /// The website's bar color for the family (`--tone-bar`).
+    var barColor: Color {
+        Color(light: barHex.light, dark: barHex.dark)
     }
 }
 
@@ -117,11 +149,10 @@ extension BagAction {
     var fill: Color {
         switch self {
         case .open: .green
-        case .freeze, .freezeDoses: .purple
+        case .freeze, .freezeDoses: .frozen
         case .thaw, .thawDoses, .putBack, .seal: .blue
         // Finished bags are gray, but a light gray button reads as disabled.
-        case .finish:
-            Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? 0x636366 : 0x48484A) })
+        case .finish: Color(light: 0x48484A, dark: 0x636366)
         case .delete: .red
         }
     }

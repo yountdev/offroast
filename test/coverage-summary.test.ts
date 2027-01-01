@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { formatCoverageSummary } from "../scripts/coverage-summary.mjs";
 
 const run = promisify(execFile);
@@ -61,7 +62,7 @@ describe("coverage-summary script", () => {
     }
   });
 
-  it("pins all GitHub Actions in ci.yml to full commit SHAs and gates check on coverage", async () => {
+  it("pins all GitHub Actions in ci.yml to full commit SHAs and merges coverage inside check", async () => {
     const ci = await readFile(".github/workflows/ci.yml", "utf8");
     const usesMatches = [...ci.matchAll(/uses:\s+([^\s#]+)/g)].map((m) => m[1]);
     expect(usesMatches.length).toBeGreaterThanOrEqual(4);
@@ -69,6 +70,13 @@ describe("coverage-summary script", () => {
       expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     }
     expect(ci).toContain("permissions:\n  contents: read");
-    expect(ci).toContain("needs: [verify, swift-lint, test, e2e, coverage]");
+    expect(ci).toContain("needs: [changes, verify, swift-lint, test, e2e]");
+    const { jobs } = parse(ci);
+    expect(jobs.coverage).toBeUndefined();
+    const checkSteps: Array<{ run?: string }> = jobs.check.steps;
+    expect(checkSteps.some((step) => step.run === "npx vitest run --merge-reports=.vitest-reports --coverage")).toBe(
+      true,
+    );
+    expect(checkSteps.some((step) => step.run === "node scripts/coverage-summary.mjs")).toBe(true);
   });
 });

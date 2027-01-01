@@ -440,4 +440,53 @@ describe("OrderPage inline bag linking and delete return path", () => {
     const meta = within(row).getAllByRole("cell")[0].querySelector("span.sm\\:hidden");
     expect(meta?.textContent?.replace(/\s+/g, " ").trim()).toBe("Weight 100g, item price ¥2,800");
   });
+
+  it("validates edit-order amounts with shared currency copy, max limit, and parts check", async () => {
+    const user = userEvent.setup();
+    render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", currency: "USD" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    const totalInput = screen.getByLabelText("Total ($)");
+    expect(totalInput.getAttribute("inputmode")).toBe("decimal");
+
+    // Enforces MAX_MONEY_UNITS before invoking updateOrder.
+    await user.clear(totalInput);
+    await user.type(totalInput, "100000.01");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(document.getElementById("order-error")?.textContent).toBe("Total can be at most $100,000.");
+    expect(document.activeElement).toBe(totalInput);
+    expect(pricing.updateOrder).not.toHaveBeenCalled();
+
+    // Enforces decimal format copy.
+    await user.clear(totalInput);
+    await user.type(totalInput, "-10");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(document.getElementById("order-error")?.textContent).toBe(
+      "Total needs to be an amount like 64 or 64.50, with no minus sign.",
+    );
+    expect(pricing.updateOrder).not.toHaveBeenCalled();
+
+    // Zero-decimal currency uses numeric inputmode and whole-unit copy.
+    cleanup();
+    render(OrderPage, {
+      props: {
+        order: makeOrder({ total_cents: 2800, shipping_cents: 0 }),
+        sellers: ["Glitch"],
+        today: "2026-12-20",
+        currency: "JPY",
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    const jpTotal = screen.getByLabelText("Total (¥)");
+    expect(jpTotal.getAttribute("inputmode")).toBe("numeric");
+    await user.clear(jpTotal);
+    await user.type(jpTotal, "2800.5");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(document.getElementById("order-error")?.textContent).toBe(
+      "Total needs to be a whole amount like 2800, with no minus sign.",
+    );
+    expect(pricing.updateOrder).not.toHaveBeenCalled();
+  });
 });

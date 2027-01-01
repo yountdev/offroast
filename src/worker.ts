@@ -11,7 +11,7 @@ import { pruneTombstones } from "./lib/db/changes";
 import { purgeDeletedBags } from "./lib/db/trash";
 import { operatorEmail } from "./lib/email/messages";
 import { pruneCounters } from "./lib/limits";
-import { errorFields, log, resolveRequestId, withLogContext, withRequestIdHeader } from "./lib/log";
+import { errorFields, log, resolveRequestId, runLoggedJob, withLogContext, withRequestIdHeader } from "./lib/log";
 import { inMaintenance, maintenanceResponse } from "./lib/maintenance";
 import { withModulePreloads } from "./lib/module-preloads";
 import { notifyOperator } from "./lib/notify";
@@ -135,26 +135,41 @@ export default {
     return withLogContext({ worker: "offroast", jobId }, () => {
       if (inMaintenance(env)) return log.info("scheduled.skipped", { reason: "maintenance", cron: controller.cron });
       const time = new Date(controller.scheduledTime);
-      if (controller.cron === REMINDER_CRON) return ctx.waitUntil(reminders(env, time));
+      if (controller.cron === REMINDER_CRON) {
+        return ctx.waitUntil(
+          runLoggedJob("reminders.failed", () => reminders(env, time), {
+            fields: { cron: controller.cron },
+            extraSecrets: [env.APNS_KEY],
+          }),
+        );
+      }
       ctx.waitUntil(nightly(env, time));
       // Separate, so neither can stop the other.
       ctx.waitUntil(
-        checkOffsite(
-          env,
-          async (to, subject, text) => {
-            const [mailed] = await Promise.allSettled([
-              sendMail(env, to, operatorEmail(subject, text)),
-              notifyOperator(env, {
-                title: subject,
-                body: text.split("\n\n")[0]!,
-                group: "backups",
-                level: "timeSensitive",
-                url: "https://dash.cloudflare.com",
-              }),
-            ]);
-            if (mailed.status === "rejected") throw mailed.reason;
+        runLoggedJob(
+          "offsite.job_failed",
+          () =>
+            checkOffsite(
+              env,
+              async (to, subject, text) => {
+                const [mailed] = await Promise.allSettled([
+                  sendMail(env, to, operatorEmail(subject, text)),
+                  notifyOperator(env, {
+                    title: subject,
+                    body: text.split("\n\n")[0]!,
+                    group: "backups",
+                    level: "timeSensitive",
+                    url: "https://dash.cloudflare.com",
+                  }),
+                ]);
+                if (mailed.status === "rejected") throw mailed.reason;
+              },
+              time.getTime(),
+            ),
+          {
+            fields: { cron: controller.cron },
+            extraSecrets: [env.B2_CHECK_KEY],
           },
-          time.getTime(),
         ),
       );
     });

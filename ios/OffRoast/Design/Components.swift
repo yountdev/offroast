@@ -108,10 +108,76 @@ private struct ConfirmButton: ViewModifier {
     }
 }
 
+/// Standard modal editor toolbar: inline title, close with discard confirmation, and Save.
+private struct EditorToolbar: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingDiscard = false
+
+    let hasEdits: Bool
+    let canSave: Bool
+    let isSaving: Bool
+    let discardTitle: LocalizedStringResource
+    let saveAccessibilityID: String?
+    let onSave: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) {
+                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
+                    }
+                    .tint(.primary)
+                    .confirmationDialog(discardTitle, isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Keep Editing", role: .cancel) {}
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    saveButton
+                }
+            }
+            .interactiveDismissDisabled(hasEdits || isSaving)
+    }
+
+    @ViewBuilder
+    private var saveButton: some View {
+        let button = Button("Save", role: .confirm, action: onSave)
+            .confirmButtonStyle()
+            .disabled(!canSave)
+        if let saveAccessibilityID {
+            button.accessibilityIdentifier(saveAccessibilityID)
+        } else {
+            button
+        }
+    }
+}
+
 extension View {
     /// Brings a List or Form closer to an inline navigation title.
     func inlineTitleSpacing() -> some View { contentMargins(.top, 8, for: .scrollContent) }
 
     /// Apply before `.disabled`, which it reads.
     func confirmButtonStyle() -> some View { modifier(ConfirmButton()) }
+
+    /// Inline navigation title, close button with discard confirmation, Save button, and dismiss guard.
+    func editorToolbar(
+        hasEdits: Bool,
+        canSave: Bool,
+        isSaving: Bool,
+        discardTitle: LocalizedStringResource = "Discard your changes?",
+        saveAccessibilityID: String? = nil,
+        onSave: @escaping () -> Void
+    ) -> some View {
+        modifier(
+            EditorToolbar(
+                hasEdits: hasEdits,
+                canSave: canSave,
+                isSaving: isSaving,
+                discardTitle: discardTitle,
+                saveAccessibilityID: saveAccessibilityID,
+                onSave: onSave
+            ))
+    }
 }

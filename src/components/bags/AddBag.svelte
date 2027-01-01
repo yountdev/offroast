@@ -171,6 +171,7 @@
       showToast(`Added ${title}, but the photo couldn’t be uploaded.`, {
         description: uploadError,
         error: true,
+        link: { label: "Open bag", href: `/bags/${data.id}` },
       });
     } else {
       showToast(`Added ${title}. Ready for the next one.`);

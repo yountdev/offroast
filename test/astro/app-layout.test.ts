@@ -1,22 +1,17 @@
 import svelteRenderer from "@astrojs/svelte/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { passkeyRenameCodeFromId } from "../../src/lib/auth/passkeys";
 
 interface MockState {
   readOnly: boolean;
   settings: { key: string; value: string }[];
   firstRoast: string | null;
-  webauthnUserId: Uint8Array | null;
-  failPasskey: boolean;
 }
 
 const state: MockState = {
   readOnly: false,
   settings: [],
   firstRoast: null,
-  webauthnUserId: null,
-  failPasskey: false,
 };
 
 let batchCalls = 0;
@@ -57,9 +52,6 @@ const db = {
   },
   async batch(stmts: FakeStatement[]) {
     batchCalls++;
-    if (state.failPasskey && stmts.some((s) => s.sql.includes("FROM passkeys"))) {
-      throw new Error("D1_ERROR");
-    }
     return stmts.map((s) => {
       if (s.sql.includes("service_mode")) {
         return { results: state.readOnly ? [{ value: "read_only" }] : [] };
@@ -69,9 +61,6 @@ const db = {
       }
       if (s.sql.includes("MIN(roast_date)")) {
         return { results: [{ first: state.firstRoast }] };
-      }
-      if (s.sql.includes("FROM passkeys")) {
-        return { results: state.webauthnUserId ? [{ webauthn_user_id: state.webauthnUserId }] : [] };
       }
       return { results: [] };
     });
@@ -84,8 +73,6 @@ beforeEach(() => {
   state.readOnly = false;
   state.settings = [];
   state.firstRoast = null;
-  state.webauthnUserId = null;
-  state.failPasskey = false;
   batchCalls = 0;
   unbatchedCalls = 0;
 });
@@ -112,32 +99,11 @@ async function mainTag(createdAt: string, props: Record<string, unknown> = {}) {
   return /<main id="main-content"[^>]*>/.exec(html)![0];
 }
 
-test("every signed-in page says when its session signed in, and if a passkey needs renaming", async () => {
-  const ownerId = new TextEncoder().encode("owner");
-  const expectedCode = await passkeyRenameCodeFromId(ownerId);
-  for (const [createdAt, id, code] of [
-    ["2026-12-23T10:00:00.000Z", ownerId, expectedCode],
-    ["2026-12-23T11:00:00.000Z", null, null],
-  ] as const) {
-    state.webauthnUserId = id;
-    const main = await mainTag(createdAt);
-    expect(main).toContain(`data-signed-in="${createdAt}"`);
-    expect(/data-passkey-rename="(.*?)"/.exec(main)?.[1] ?? null).toBe(code);
-  }
-});
-
 test("every signed-in page exposes keyboard_shortcuts_enabled on main", async () => {
   state.settings = [{ key: "keyboard_shortcuts_enabled", value: "0" }];
   expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="0"');
   state.settings = [{ key: "keyboard_shortcuts_enabled", value: "1" }];
   expect(await mainTag("2026-12-23T10:00:00.000Z")).toContain('data-keyboard-shortcuts="1"');
-});
-
-test("a page still loads when checking for old passkeys fails", async () => {
-  state.failPasskey = true;
-  const main = await mainTag("2026-12-23T10:00:00.000Z");
-  expect(main).toContain("data-signed-in");
-  expect(main).not.toContain("data-passkey-rename");
 });
 
 test("App.astro executes at most 1 db.batch round trip during both Rewind season and off-season", async () => {

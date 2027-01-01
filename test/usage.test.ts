@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { countFailedSignIn } from "../src/lib/auth/failed-signins";
 import { serviceModeQuery } from "../src/lib/limits";
+import { FAILED_SIGNINS_AT, FAILED_SIGNINS_SURGE_AT, watchActivity } from "../workers/backup/alerts";
 import worker, { checkEmailLimits } from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
@@ -26,6 +28,8 @@ const quiet: Usage = {
   "R2 writes and lists": 0,
   "R2 reads": 0,
   "Emails sent": 0,
+  "Worker requests": 0,
+  "Worker CPU milliseconds": 0,
 };
 const emails = (share: number): Usage => ({ ...quiet, "Emails sent": share * 3000 });
 
@@ -40,6 +44,7 @@ const account = () => {
       sum: { requests: 1 },
       dimensions: { actionType },
     }));
+    groups[`workers_${i}`] = [{ sum: { requests: 3, cpuTimeUs: 2000 } }];
     groups[`email_${i}`] = i ? [] : [{ count: 7 }];
   }
   return groups;
@@ -57,6 +62,8 @@ it("adds up 31 days with no gaps or overlaps", async () => {
     "R2 writes and lists": 10,
     "R2 reads": 5,
     "Emails sent": 7,
+    "Worker requests": 15,
+    "Worker CPU milliseconds": 10,
   });
   const { query } = JSON.parse(request.mock.calls[0]![1].body) as { query: string };
   const days = [
@@ -233,6 +240,7 @@ it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows
   try {
     const baseEnv = {
       DB: local.db,
+      DUMPS: { head: async () => ({}) },
       ACCOUNT_ID: "acc",
       D1_EXPORT_TOKEN: "secret",
       EMAIL_LIMITS_TOKEN: "limits-secret",
@@ -275,6 +283,7 @@ it("runs checkEmailLimits and watchUsage concurrently on USAGE_CRON and rethrows
 it("rejects from checkEmailLimits on API or D1 errors", async () => {
   const baseEnv = {
     DB: local.db,
+    DUMPS: { head: async () => ({}) },
     ACCOUNT_ID: "acc",
     D1_EXPORT_TOKEN: "secret",
     EMAIL_LIMITS_TOKEN: "limits-secret",
@@ -334,6 +343,7 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
 
   const baseEnv = {
     DB: local.db,
+    DUMPS: { head: async () => ({}) },
     BARK_URL: "https://api.day.app/test-key",
     ACCOUNT_ID: "acc",
     D1_EXPORT_TOKEN: "secret",
@@ -399,6 +409,79 @@ it("tracks consecutive checkEmailLimits failures in scheduled, alerts at 3 and d
   }
 });
 
+it("leaves email_limits_watchdog at 2 when alert email fails on failure 3 and retries on the next hourly tick", async () => {
+  let failSend = true;
+  const send = vi.fn(async (_msg: { subject: string; text: string }) => {
+    if (failSend) throw new Error("mail transport down");
+    return {};
+  });
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const fetchMock = vi.fn(async (url: string | URL | Request) => {
+    if (String(url).endsWith("/push")) return Response.json({});
+    if (String(url).includes("/email/sending/limits")) throw new Error("private quota failure");
+    return Response.json({ data: { viewer: { accounts: [account()] } }, errors: null });
+  });
+
+  const baseEnv = {
+    DB: local.db,
+    DUMPS: { head: async () => ({}) },
+    BARK_URL: "https://api.day.app/test-key",
+    ACCOUNT_ID: "acc",
+    D1_EXPORT_TOKEN: "secret",
+    EMAIL_LIMITS_TOKEN: "limits-secret",
+    EMAIL: { send },
+    OWNER_EMAIL: "owner@example.com",
+    MAIL_FROM: "coffee@example.com",
+    ORIGIN: "https://coffee.example.com",
+  };
+  const readFailures = async () => {
+    const raw = await local.db
+      .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_limits_watchdog'")
+      .first<string>("value");
+    return raw ? (JSON.parse(raw) as { failures: number }).failures : null;
+  };
+
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(await readFailures()).toBe(2);
+    expect(send).not.toHaveBeenCalled();
+
+    // 3rd failure attempts alert delivery, fails to send email, keeps D1 counter at 2, and still logs usage.
+    logSpy.mockClear();
+    errSpy.mockClear();
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await readFailures()).toBe(2);
+    expect(vi.mocked(logSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "usage", usage: expect.objectContaining({ "Emails sent": 7 }) }),
+    );
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({ event: "email_limits_failure_tracking_failed" }),
+    );
+
+    // Next hourly tick retries the alert and persists failures=3 once EMAIL.send succeeds.
+    failSend = false;
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![0].subject).toBe("Off Roast can't check its email quota");
+    expect(send.mock.calls[1]![0].text).toContain("failed 3 times in a row");
+    expect(await readFailures()).toBe(3);
+
+    // Following tick advances to 4 without re-alerting.
+    await worker.scheduled({ cron: "15 * * * *", scheduledTime: NOW } as ScheduledController, baseEnv as never);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await readFailures()).toBe(4);
+  } finally {
+    vi.unstubAllGlobals();
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+  }
+});
+
 it("recovers cleanly from malformed JSON or wrong-typed state in usage_watchdog", async () => {
   const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
@@ -428,5 +511,108 @@ it("recovers cleanly from malformed JSON or wrong-typed state in usage_watchdog"
     }
   } finally {
     errSpy.mockRestore();
+  }
+});
+
+it("warns about Workers at 25% and 50%, without saying the plan was exceeded", async () => {
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  const at = (share: number) =>
+    watchUsage(local.db, async () => ({ ...quiet, "Worker CPU milliseconds": share * 30e6 }), notify);
+  for (const share of [0.24, 0.25, 0.21, 0.3]) await at(share);
+  expect(notify).toHaveBeenCalledTimes(1);
+  await at(0.5);
+  expect(notify).toHaveBeenCalledTimes(2);
+  expect(notify.mock.calls[1]![0]).toBe("Off Roast is using a lot of its Cloudflare plan");
+  expect(notify.mock.calls[1]![1]).toContain("Worker CPU milliseconds: 50%");
+});
+
+const dumps = (saved: boolean) => ({ head: async () => (saved ? {} : null) }) as unknown as R2Bucket;
+const activity = (now: number, notify: (subject: string, text: string) => Promise<unknown>, saved = true) =>
+  watchActivity({ DB: local.db, DUMPS: dumps(saved) }, now, notify);
+const subjects = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.map(([subject]) => subject);
+
+it("expects today's dump from 09:00 UTC, and alerts once for each missing one", async () => {
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  await activity(Date.parse("2027-03-31T08:15:00Z"), notify, false);
+  expect(notify.mock.calls[0]![1]).toContain("daily/2027-03-30.sql.gz");
+  await activity(Date.parse("2027-03-31T09:15:00Z"), notify, false);
+  expect(notify.mock.calls[1]![1]).toContain("daily/2027-03-31.sql.gz");
+  // The next morning still looks at the same dump.
+  await activity(Date.parse("2027-04-01T08:15:00Z"), notify, false);
+  expect(notify).toHaveBeenCalledTimes(2);
+  await activity(Date.parse("2027-04-01T09:15:00Z"), notify, false);
+  expect(notify.mock.calls[2]![1]).toContain("daily/2027-04-01.sql.gz");
+});
+
+it("alerts when failed sign-ins in the last full hour reach the threshold, and drops finished hours", async () => {
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  await countFailedSignIn(local.db, NOW);
+  for (let i = 1; i < FAILED_SIGNINS_AT; i++) await countFailedSignIn(local.db, NOW - 3_600_000);
+  await activity(NOW, notify);
+  expect(notify).not.toHaveBeenCalled();
+  for (let i = 0; i < FAILED_SIGNINS_AT; i++) await countFailedSignIn(local.db, NOW - 3_600_000);
+  await expect(activity(NOW, async () => Promise.reject(new Error("mail down")))).rejects.toThrow("mail down");
+  await activity(NOW + 3_600_000, notify);
+  expect(subjects(notify)).toEqual(["Off Roast has many failed sign-ins"]);
+  const kept = await local.db.prepare("SELECT key FROM settings WHERE key LIKE 'failed_signins:%'").all();
+  expect(kept.results).toEqual([]);
+});
+
+it("alerts at half the email quota, and retries a failed alert", async () => {
+  await local.db
+    .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+    .bind(JSON.stringify({ quota: 200, sent: 100, resets_at: new Date(NOW + 3_600_000).toISOString() }))
+    .run();
+  const failing = vi.fn(async () => {
+    throw new Error("mail down");
+  });
+  await expect(activity(NOW, failing)).rejects.toThrow("mail down");
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  await activity(NOW, notify);
+  await activity(NOW + 60_000, notify);
+  expect(subjects(notify)).toEqual(["Off Roast is sending a lot of email"]);
+});
+
+it("skips the wait for the first surge, and holds other hours until the day is over", async () => {
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  const hour = 3_600_000;
+  const run = async (times: number, after: number) => {
+    for (let i = 0; i < times; i++) await countFailedSignIn(local.db, NOW + (after - 1) * hour);
+    await activity(NOW + after * hour, notify);
+  };
+  await run(FAILED_SIGNINS_AT, 0);
+  await run(FAILED_SIGNINS_SURGE_AT - 1, 1);
+  expect(notify).toHaveBeenCalledTimes(1);
+  await run(FAILED_SIGNINS_SURGE_AT, 2);
+  expect(notify).toHaveBeenCalledTimes(2);
+  await run(50, 3);
+  expect(notify).toHaveBeenCalledTimes(2);
+  await activity(NOW + 25 * hour, notify);
+  expect(notify.mock.calls[2]![1]).toContain("50 sign-ins failed in the hour from 2027-03-31T14:00 UTC");
+});
+
+it("checks for activity on the hourly cron", async () => {
+  const send = vi.fn(async (_message: { subject: string }) => ({}));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ data: { viewer: { accounts: [account()] } }, errors: null })),
+  );
+  try {
+    await worker.scheduled(
+      { cron: "15 * * * *", scheduledTime: NOW } as ScheduledController,
+      {
+        DB: local.db,
+        DUMPS: dumps(false),
+        ACCOUNT_ID: "acc",
+        D1_EXPORT_TOKEN: "secret",
+        EMAIL: { send },
+        OWNER_EMAIL: "owner@example.com",
+        MAIL_FROM: "coffee@example.com",
+        ORIGIN: "https://coffee.example.com",
+      } as never,
+    );
+    expect(send.mock.calls.map(([message]) => message.subject)).toEqual(["Off Roast is missing a nightly backup"]);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

@@ -3,13 +3,18 @@ import SwiftUI
 /// One subscription: what it bills, its recent boxes, and pause, end or remove.
 struct SubscriptionDetailView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let id: Int
     @State private var sub: Subscription
+    @State private var showsAllBoxes = false
     @State private var isEditing = false
+    @State private var isConfirmingEnd = false
     @State private var isConfirmingRemove = false
     @State private var isBusy = false
     @State private var error: String?
+
+    private static let firstBoxes = 6
 
     init(id: Int, initial: Subscription) {
         self.id = id
@@ -17,6 +22,12 @@ struct SubscriptionDetailView: View {
     }
 
     private var boxes: [OrderSummary] { sub.boxes ?? [] }
+
+    private var sellers: [String] {
+        let orders = store.priceLists?.orders ?? []
+        let subscriptions = store.priceLists?.subscriptions ?? []
+        return OrderChoices(orders: orders, subscriptions: subscriptions + [sub], current: nil).sellers
+    }
 
     var body: some View {
         List {
@@ -26,7 +37,7 @@ struct SubscriptionDetailView: View {
                         Text(sub.title)
                             .brandFont(.title2, weight: .bold)
                             .accessibilityAddTraits(.isHeader)
-                        Text(sub.billing)
+                        Text(sub.billing(currency: store.currency))
                             .brandFont(.body)
                             .foregroundStyle(Color.inkMuted)
                     }
@@ -38,8 +49,9 @@ struct SubscriptionDetailView: View {
                 }
 
                 if !boxes.isEmpty {
-                    Section(titled: "Boxes") {
-                        ForEach(boxes.prefix(6)) { box in
+                    let shown = showsAllBoxes ? boxes : Array(boxes.prefix(Self.firstBoxes))
+                    Section(titled: "Boxes", count: boxes.count) {
+                        ForEach(shown) { box in
                             NavigationLink {
                                 OrderView(id: box.id)
                             } label: {
@@ -51,13 +63,23 @@ struct SubscriptionDetailView: View {
                                 }
                             }
                         }
+                        if boxes.count > Self.firstBoxes {
+                            Button(showsAllBoxes ? "Show Fewer" : "Show All (\(boxes.count))") {
+                                withAnimation { showsAllBoxes.toggle() }
+                            }
+                        }
                     }
                 }
 
                 Section {
                     Button(sub.active ? "Pause" : "Resume") { change(SubscriptionBody(active: !sub.active)) }
                     if !sub.ended {
-                        Button("End Subscription") { change(SubscriptionBody(ended: true)) }
+                        Button("End Subscription") { isConfirmingEnd = true }
+                            .confirmationDialog(
+                                "End \(sub.title)?", isPresented: $isConfirmingEnd, titleVisibility: .visible
+                            ) {
+                                Button("End Subscription", role: .destructive) { change(SubscriptionBody(ended: true)) }
+                            }
                     }
                     // A subscription with boxes is ended instead, so they keep their history.
                     if boxes.isEmpty {
@@ -79,20 +101,29 @@ struct SubscriptionDetailView: View {
         .warmBackground()
         .inlineTitleSpacing()
         .navigationTitle(sub.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
             Button("Edit") { isEditing = true }
         }
         .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
-            SubscriptionEditor(subscription: sub, sellers: [sub.seller])
+            SubscriptionEditor(subscription: sub, sellers: sellers, currency: store.currency)
         }
         .task { await load() }
     }
 
     private func load() async {
+        let generation = store.generation
         do throws(APIError) {
-            if let fresh = try await session.client.subscriptions().first(where: { $0.id == id }) { sub = fresh }
+            let subscriptions = try await session.client.subscriptions()
+            if let fresh = subscriptions.first(where: { $0.id == id }) { sub = fresh }
+            let orders: [OrderSummary]
+            if let cached = store.priceLists?.orders {
+                orders = cached
+            } else {
+                orders = try await session.client.orders()
+            }
+            if generation == store.generation { store.priceLists = (orders, subscriptions) }
         } catch {
             session.handle(error)
         }
@@ -128,13 +159,13 @@ struct SubscriptionDetailView: View {
 
 struct SubscriptionEditor: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let subscription: Subscription?
     let sellers: [String]
     private let initial: Draft
     @State private var draft: Draft
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
 
     private struct Draft: Equatable {
@@ -146,26 +177,30 @@ struct SubscriptionEditor: View {
         var tax = ""
     }
 
-    init(subscription: Subscription?, sellers: [String]) {
+    init(subscription: Subscription?, sellers: [String], currency: String = Money.currency) {
         self.subscription = subscription
         self.sellers = sellers
         let draft =
             subscription.map {
                 Draft(
-                    seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents),
-                    shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil),
-                    tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil))
+                    seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox,
+                    price: Money.input($0.priceCents, currency: currency),
+                    shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil, currency: currency),
+                    tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil, currency: currency))
             } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
 
     private var problem: String? {
+        let currency = store.currency
         if draft.seller.trimmed.isEmpty { return String(localized: "Name the seller you subscribe to.") }
         if draft.name.trimmed.count > 40 { return String(localized: "The name can be at most 40 characters.") }
-        if Money.parse(draft.price) == .empty { return String(localized: "Enter the price of one box.") }
-        if [draft.price, draft.shipping, draft.tax].map { Money.parse($0) }.contains(.invalid) {
-            return String(localized: "Amounts look like 32 or 32.50, with no minus sign.")
+        if Money.parse(draft.price, currency: currency) == .empty {
+            return String(localized: "Enter the price of one box.")
+        }
+        if [draft.price, draft.shipping, draft.tax].map({ Money.parse($0, currency: currency) }).contains(.invalid) {
+            return Money.amountProblem(example: 32, currency: currency)
         }
         return nil
     }
@@ -186,9 +221,9 @@ struct SubscriptionEditor: View {
                         }
                     }
                     Section {
-                        MoneyRow(title: "Box Price", text: $draft.price)
-                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional")
-                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional")
+                        MoneyRow(title: "Box Price", text: $draft.price, currency: store.currency)
+                        MoneyRow(title: "Shipping", text: $draft.shipping, prompt: "Optional", currency: store.currency)
+                        MoneyRow(title: "Tax", text: $draft.tax, prompt: "Optional", currency: store.currency)
                     } footer: {
                         SectionNote("Leave shipping and tax empty if the box price is all-in.")
                     }
@@ -203,37 +238,24 @@ struct SubscriptionEditor: View {
             .warmBackground()
             .inlineTitleSpacing()
             .navigationTitle(subscription == nil ? "Add Subscription" : "Edit Subscription")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if draft != initial { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog(
-                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
-                    ) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm, action: save)
-                        .confirmButtonStyle()
-                        .disabled(draft == initial || problem != nil || isSaving)
-                }
-            }
-            .interactiveDismissDisabled(draft != initial || isSaving)
+            .editorToolbar(
+                hasEdits: draft != initial,
+                canSave: draft != initial && problem == nil && !isSaving,
+                isSaving: isSaving,
+                onSave: save
+            )
         }
     }
 
     private func save() {
         isSaving = true
         error = nil
+        let currency = store.currency
         let body = SubscriptionBody(
             seller: draft.seller.trimmed, name: draft.name.trimmed, bagsPerBox: draft.bags,
-            priceCents: Money.parse(draft.price).value,
-            shippingCents: Money.parse(draft.shipping).value ?? 0, taxCents: Money.parse(draft.tax).value ?? 0
+            priceCents: Money.parse(draft.price, currency: currency).value,
+            shippingCents: Money.parse(draft.shipping, currency: currency).value ?? 0,
+            taxCents: Money.parse(draft.tax, currency: currency).value ?? 0
         )
         Task {
             defer { isSaving = false }
@@ -252,18 +274,23 @@ struct SubscriptionEditor: View {
     }
 }
 
-/// A dollar amount in a form row.
+/// A money amount in a form row.
 struct MoneyRow: View {
     let title: LocalizedStringKey
     @Binding var text: String
     var prompt: LocalizedStringKey = "Required"
+    var currency: String = Money.currency
 
     var body: some View {
         LabeledContent(title) {
-            TextField(title, text: $text, prompt: Text(prompt))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Color.primary)
+            HStack(spacing: 4) {
+                Text(Money.symbol(currency))
+                    .foregroundStyle(Color.inkMuted)
+                TextField(title, text: $text, prompt: Text(prompt))
+                    .keyboardType(Money.decimals(currency) == 0 ? .numberPad : .decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(Color.primary)
+            }
         }
     }
 }

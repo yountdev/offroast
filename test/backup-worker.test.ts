@@ -481,6 +481,7 @@ describe("backup worker cron and workflow", () => {
     for (let i = 0; i < 5; i++) {
       account[`d1_${i}`] = [{ sum: { rowsRead: 100, rowsWritten: 10 } }];
       account[`r2_${i}`] = [{ sum: { requests: 10 }, dimensions: { actionType: "GetObject" } }];
+      account[`workers_${i}`] = [{ sum: { requests: 10, cpuTimeUs: 1000 } }];
       account[`email_${i}`] = [{ count: i === 0 ? emailsSent : 0 }];
     }
     return Response.json({ data: { viewer: { accounts: [account] } } });
@@ -502,6 +503,32 @@ describe("backup worker cron and workflow", () => {
       );
       expect(create).toHaveBeenCalledOnce();
       expect(fetchMock).not.toHaveBeenCalled();
+
+      // When BACKUP.create() rejects, scheduled() logs backup.workflow_create_failed with jobId and rethrows.
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const failingCreate = vi.fn(async () => {
+          throw new Error("workflow binding unavailable");
+        });
+        await expect(
+          backupWorker.scheduled(
+            { cron: "30 7 * * *", scheduledTime: Date.parse("2027-02-01T07:30:00Z") } as never,
+            { BACKUP: { create: failingCreate } } as never,
+          ),
+        ).rejects.toThrow("workflow binding unavailable");
+        expect(errSpy).toHaveBeenCalledOnce();
+        expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+          level: "error",
+          event: "backup.workflow_create_failed",
+          worker: "offroast-backup",
+          jobId: expect.any(String),
+          cron: "30 7 * * *",
+          errorName: "Error",
+          errorMessage: "workflow binding unavailable",
+        });
+      } finally {
+        errSpy.mockRestore();
+      }
     } finally {
       vi.unstubAllGlobals();
     }
@@ -523,6 +550,7 @@ describe("backup worker cron and workflow", () => {
         { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
         {
           DB: d1.db,
+          DUMPS: { head: async () => ({}) },
           ACCOUNT_ID: "acc",
           D1_EXPORT_TOKEN: "tok",
           EMAIL: { send: vi.fn() },
@@ -576,6 +604,7 @@ describe("backup worker cron and workflow", () => {
         { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
         {
           DB: d1.db,
+          DUMPS: { head: async () => ({}) },
           ACCOUNT_ID: "acc",
           D1_EXPORT_TOKEN: "tok",
           EMAIL_LIMITS_TOKEN: "limits-tok",
@@ -588,7 +617,7 @@ describe("backup worker cron and workflow", () => {
       );
 
     try {
-      // 1. Failing email-limits API is caught and logged without aborting the usage cron.
+      // 1. Failing email-limits API is caught and logged with errorFields without aborting the usage cron.
       await runUsageCron(vi.fn(async () => ({})));
       const errEntries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
       expect(errEntries).toEqual(
@@ -597,7 +626,9 @@ describe("backup worker cron and workflow", () => {
             level: "error",
             event: "email_limits_check_failed",
             worker: "offroast-backup",
-            reason: "The email limits API returned HTTP 500",
+            jobId: expect.any(String),
+            errorName: "Error",
+            errorMessage: "The email limits API returned HTTP 500",
           }),
         ]),
       );
@@ -615,13 +646,52 @@ describe("backup worker cron and workflow", () => {
         group: "usage",
       });
 
-      // 3. When EMAIL.send fails, emailOwner throws even if notifyOperator succeeds.
+      // 3. When EMAIL.send fails, emailOwner throws even if notifyOperator succeeds and logs usage.check_failed with jobId.
       await d1.reset();
+      errSpy.mockClear();
       notifyStatus = 200;
       const sendFail = vi.fn(async () => {
-        throw new Error("mail transport down");
+        throw new Error("mail transport down with tok");
       });
-      await expect(runUsageCron(sendFail)).rejects.toThrow("mail transport down");
+      await expect(runUsageCron(sendFail)).rejects.toThrow("mail transport down with tok");
+      const usageFailEntries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      const usageFailed = usageFailEntries.find((entry) => entry.event === "usage.check_failed");
+      const emailLimitsFailed = usageFailEntries.find((entry) => entry.event === "email_limits_check_failed");
+      expect(usageFailed).toMatchObject({
+        level: "error",
+        event: "usage.check_failed",
+        worker: "offroast-backup",
+        jobId: expect.any(String),
+        cron: "15 * * * *",
+        errorName: "Error",
+        errorMessage: "mail transport down with [redacted]",
+      });
+      expect(usageFailed?.jobId).toBe(emailLimitsFailed?.jobId);
+
+      // 4. Literal EMAIL_LIMITS_TOKEN is redacted in email_limits_check_failed logs.
+      errSpy.mockClear();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string | URL | Request) => {
+          const href = String(url);
+          if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql(10);
+          if (href === "https://api.cloudflare.com/client/v4/accounts/acc/email/sending/limits") {
+            throw new Error("network error using limits-tok");
+          }
+          throw new Error(`Unexpected fetch: ${href}`);
+        }),
+      );
+      await runUsageCron(vi.fn(async () => ({})));
+      const rawEmailErr = String(errSpy.mock.calls[0]?.[0]);
+      expect(rawEmailErr).not.toContain("limits-tok");
+      expect(JSON.parse(rawEmailErr)).toMatchObject({
+        level: "error",
+        event: "email_limits_check_failed",
+        worker: "offroast-backup",
+        jobId: expect.any(String),
+        errorName: "Error",
+        errorMessage: "network error using [redacted]",
+      });
     } finally {
       vi.unstubAllGlobals();
       errSpy.mockRestore();
@@ -714,9 +784,9 @@ describe("backup worker cron and workflow", () => {
             return (rest.at(-1) as () => unknown)();
           },
         };
-        await expect(flow.run({ timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never)).rejects.toThrow(
-          "D1 export returned HTTP 500",
-        );
+        await expect(
+          flow.run({ instanceId: "wf-dump-1", timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never),
+        ).rejects.toThrow("D1 export returned HTTP 500");
 
         expect(steps).toEqual(["Save the dump", "Email the owner"]);
         expect(send).toHaveBeenCalledOnce();
@@ -732,10 +802,25 @@ describe("backup worker cron and workflow", () => {
             url: "https://dash.cloudflare.com/",
           },
         });
+        const dumpErrEntries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+        expect(dumpErrEntries).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              level: "error",
+              event: "backup.dump_failed",
+              worker: "offroast-backup",
+              jobId: "wf-dump-1",
+              keys: ["daily/2027-02-01.sql.gz", "monthly/2027-02.sql.gz"],
+              errorName: "Error",
+              errorMessage: "D1 export returned HTTP 500",
+            }),
+          ]),
+        );
       }
 
-      // 2. Off-site failure (missing B2_UPLOAD_KEY) sends off-site alert and rethrows.
+      // 2. Off-site failure (missing B2_UPLOAD_KEY) sends off-site alert, logs backup.offsite_copy_failed, and rethrows.
       {
+        errSpy.mockClear();
         const { bucket } = fakeBucket();
         const steps: string[] = [];
         const pushCalls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
@@ -776,9 +861,9 @@ describe("backup worker cron and workflow", () => {
             return (rest.at(-1) as () => unknown)();
           },
         };
-        await expect(flow.run({ timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never)).rejects.toThrow(
-          "B2_UPLOAD_KEY isn't set",
-        );
+        await expect(
+          flow.run({ instanceId: "wf-offsite-1", timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never),
+        ).rejects.toThrow("B2_UPLOAD_KEY isn't set");
 
         expect(steps).toEqual(["Save the dump", "Email the owner about the off-site copy"]);
         expect(send).toHaveBeenCalledOnce();
@@ -793,6 +878,115 @@ describe("backup worker cron and workflow", () => {
             level: "timeSensitive",
             url: "https://dash.cloudflare.com/",
           },
+        });
+        const offsiteErrEntries = errSpy.mock.calls.map(
+          ([line]) => JSON.parse(String(line)) as Record<string, unknown>,
+        );
+        expect(offsiteErrEntries).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              level: "error",
+              event: "backup.offsite_copy_failed",
+              worker: "offroast-backup",
+              jobId: "wf-offsite-1",
+              dumpKey: "daily/2027-02-01.sql.gz",
+              day: "2027-02-01",
+              errorName: "Error",
+              errorMessage: "B2_UPLOAD_KEY isn't set",
+            }),
+          ]),
+        );
+      }
+
+      // 3. Literal D1_EXPORT_TOKEN and B2_UPLOAD_KEY are scrubbed from BackupWorkflow.run() error logs.
+      {
+        errSpy.mockClear();
+        const { bucket } = fakeBucket();
+        const send = vi.fn(async () => ({}));
+        const d1Secret = "d1_export_secret_xyz";
+        const b2Secret = "b2_upload_secret_abc";
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (url: string | URL | Request) => {
+            const href = String(url);
+            if (href.startsWith("https://api.cloudflare.com/")) {
+              throw new Error(`export failed with ${d1Secret}`);
+            }
+            if (href === "https://api.day.app/push") return new Response(null, { status: 200 });
+            throw new Error(`Unexpected fetch: ${href}`);
+          }),
+        );
+        const env = {
+          ACCOUNT_ID: "acc",
+          DATABASE_ID: "db",
+          D1_EXPORT_TOKEN: d1Secret,
+          B2_UPLOAD_KEY: b2Secret,
+          DUMPS: bucket,
+          OFFSITE: "0",
+          EMAIL: { send },
+          OWNER_EMAIL: "owner@example.com",
+          MAIL_FROM: "no-reply@example.com",
+          ORIGIN: "https://a.example",
+          BARK_URL: "https://api.day.app/test-key",
+        };
+        const flow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), { env });
+        const step = {
+          do: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => unknown)(),
+        };
+        await expect(
+          flow.run({ instanceId: "wf-secret-1", timestamp: new Date("2027-02-01T07:30:00Z") } as never, step as never),
+        ).rejects.toThrow(`export failed with ${d1Secret}`);
+        const rawDumpLog = String(errSpy.mock.calls[0]?.[0]);
+        expect(rawDumpLog).not.toContain(d1Secret);
+        expect(JSON.parse(rawDumpLog)).toMatchObject({
+          event: "backup.dump_failed",
+          jobId: "wf-secret-1",
+          errorMessage: "export failed with [redacted]",
+        });
+
+        errSpy.mockClear();
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (url: string | URL | Request) => {
+            const href = String(url);
+            if (href.startsWith("https://api.cloudflare.com/")) return Response.json({ result: READY });
+            if (href === "https://dump.test/x") return new Response(DUMP);
+            if (href === "https://api.day.app/push") return new Response(null, { status: 200 });
+            throw new Error(`b2 auth failed using ${b2Secret}`);
+          }),
+        );
+        const offsiteEnv = {
+          ...env,
+          DUMPS: {
+            ...bucket,
+            get: async () => {
+              throw new Error(`b2 auth failed using ${b2Secret}`);
+            },
+          },
+          OFFSITE: "1",
+          OFFSITE_RECIPIENT: "age1example",
+          B2_BUCKET_ID: "bucket-1",
+          B2_UPLOAD_KEY_ID: "key-1",
+          DB: d1.db,
+        };
+        const offsiteFlow = Object.assign(new (BackupWorkflow as unknown as new () => BackupWorkflow)(), {
+          env: offsiteEnv,
+        });
+        await expect(
+          offsiteFlow.run(
+            { instanceId: "wf-secret-2", timestamp: new Date("2027-02-01T07:30:00Z") } as never,
+            step as never,
+          ),
+        ).rejects.toThrow(`b2 auth failed using ${b2Secret}`);
+        const rawOffsiteLog = errSpy.mock.calls
+          .map(([line]) => String(line))
+          .find((line) => line.includes("backup.offsite_copy_failed"));
+        expect(rawOffsiteLog).toBeDefined();
+        expect(rawOffsiteLog).not.toContain(b2Secret);
+        expect(JSON.parse(rawOffsiteLog!)).toMatchObject({
+          event: "backup.offsite_copy_failed",
+          jobId: "wf-secret-2",
+          errorMessage: "b2 auth failed using [redacted]",
         });
       }
     } finally {

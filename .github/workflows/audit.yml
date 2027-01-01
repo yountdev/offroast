@@ -3,6 +3,12 @@ name: Dependency check
 # Separate from Deploy, so a new advisory can't hold up a fix.
 on:
   pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - workers/backup/package.json
+      - workers/backup/package-lock.json
+      - .github/workflows/audit.yml
   schedule:
     - cron: "17 13 * * 1"
   workflow_dispatch:

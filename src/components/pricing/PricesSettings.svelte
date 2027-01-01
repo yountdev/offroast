@@ -14,8 +14,11 @@
     formatOrderSummary,
     isCurrencyCode,
     moneyInput,
-    orderPartsError,
-    parseMoney,
+    moneyInputMode,
+    reformatMoneyInput,
+    rescaleMinorUnits,
+    validateMoneyField,
+    validateOrderMoney,
     type CurrencyCode,
   } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
@@ -45,6 +48,7 @@
     hasMoreOrders = false,
     nextOrdersCursor = null,
     sellers,
+    hasPricedBags = false,
     tracking: trackingInitial,
     currency: currencyInitial = DEFAULT_CURRENCY,
     today = localToday(),
@@ -56,6 +60,7 @@
     hasMoreOrders?: boolean;
     nextOrdersCursor?: OrdersCursor | null;
     sellers: string[];
+    hasPricedBags?: boolean;
     tracking: boolean;
     currency?: CurrencyCode;
     today?: string;
@@ -64,12 +69,14 @@
   const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
   let currency = $state<CurrencyCode>(untrack(() => currencyInitial));
+  let pendingCurrency = $state<CurrencyCode | null>(null);
+  let savingCurrency = $state<CurrencyCode | null>(null);
   let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
   let currencyError = $state("");
   let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelCurrencyBtn = $state<HTMLButtonElement>();
   const sym = $derived(currencySymbol(currency));
-  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
-  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
+  const inputMode = $derived(moneyInputMode(currency));
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
   type Form = "sub" | "order";
@@ -82,8 +89,34 @@
   let allowUnload = $state(false);
   let busy = $state(false);
   let error = $state("");
+  let errorSubId = $state<number | null>(null);
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
+  const EXPANDED_BOXES_KEY = "offroast:expanded-sub-boxes";
+  function readExpandedBoxes(): Record<number, boolean> {
+    if (typeof sessionStorage === "undefined") return {};
+    try {
+      const raw = sessionStorage.getItem(EXPANDED_BOXES_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function toggleExpandedBoxes(id: number) {
+    expandedBoxes = { ...expandedBoxes, [id]: !expandedBoxes[id] };
+    try {
+      sessionStorage.setItem(EXPANDED_BOXES_KEY, JSON.stringify(expandedBoxes));
+    } catch {
+      // Ignore storage quota or private-mode errors.
+    }
+  }
+
   let confirmDelete = $state<number | null>(null);
+  let confirmEnd = $state<number | null>(null);
+  let openMenu = $state<number | null>(null);
+  let expandedBoxes = $state<Record<number, boolean>>(readExpandedBoxes());
+  let busyAction = $state<{ id: number; kind: "pause" | "end" | "delete" } | null>(null);
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
@@ -106,7 +139,9 @@
   let toggleAllOrdersBtn = $state<HTMLButtonElement>();
   let retryOrdersBtn = $state<HTMLButtonElement>();
 
+  let loadedSubs = $state<PricesSubscription[]>(untrack(() => subscriptions));
   let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
+  let loadedSubBoxes = $state<OrderListItem[]>(untrack(() => subscriptionBoxes));
   let hasMore = $state(untrack(() => hasMoreOrders));
   let ordersCursor = $state<OrdersCursor | null>(untrack(() => nextOrdersCursor));
   let loadingMoreOrders = $state(false);
@@ -116,14 +151,31 @@
   let orderSeller = $state(untrack(() => initialSeller.trim()));
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
-  const ordersById = $derived(new Map([...subscriptionBoxes, ...loadedOrders].map((o) => [o.id, o])));
-  const subBoxes = (sub: PricesSubscription): OrderListItem[] =>
+  const ordersById = $derived(new Map([...loadedSubBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const hasPricingData = $derived(
+    loadedSubs.length > 0 || loadedOrders.length > 0 || loadedSubBoxes.length > 0 || hasMore || hasPricedBags,
+  );
+  const INLINE_BOX_CAP = 6;
+  const allSubBoxes = (sub: PricesSubscription): OrderListItem[] =>
     "boxIds" in sub
-      ? sub.boxIds.slice(0, 6).flatMap((id) => {
+      ? sub.boxIds.flatMap((id) => {
           const box = ordersById.get(id);
           return box ? [box] : [];
         })
-      : sub.boxes.slice(0, 6);
+      : sub.boxes;
+  const subBoxes = (sub: PricesSubscription): { visible: OrderListItem[]; hiddenCount: number; total: number; overflowCount: number } => {
+    const all = allSubBoxes(sub);
+    const open = all.filter((b) => b.open);
+    const closed = all.filter((b) => !b.open);
+    if (expandedBoxes[sub.id]) {
+      const visible = all.slice(0, Math.max(open.length, INLINE_BOX_CAP));
+      return { visible, hiddenCount: 0, total: all.length, overflowCount: Math.max(0, all.length - visible.length) };
+    }
+    const previewCount = Math.max(open.length, 2);
+    const visible = [...open, ...closed.slice(0, Math.max(0, previewCount - open.length))];
+    const hiddenCount = Math.max(0, all.length - visible.length);
+    return { visible, hiddenCount, total: all.length, overflowCount: 0 };
+  };
   const hasBoxes = (sub: PricesSubscription) => ("boxIds" in sub ? sub.boxIds.length > 0 : sub.boxes.length > 0);
   const orderFilterSellers = $derived(
     [
@@ -147,9 +199,10 @@
     });
   });
   let showEnded = $state(false);
-  const current = $derived(subscriptions.filter((s) => !s.ended));
-  const ended = $derived(subscriptions.filter((s) => s.ended));
+  const current = $derived(loadedSubs.filter((s) => !s.ended));
+  const ended = $derived(loadedSubs.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
+  const openMenuSub = $derived(openMenu === null ? null : (shownSubs.find((s) => s.id === openMenu) ?? null));
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
   const showEmptyOrdersError = $derived(
     shownOrders.length === 0 && !creatingOrder && loadedOrders.length > 0 && !loadingMoreOrders && Boolean(ordersLoadError),
@@ -160,25 +213,126 @@
       refresh();
       return;
     }
+    if (!on) pendingCurrency = null;
     tracking = on;
   }
 
-  async function handleCurrencyChange(value: string) {
-    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") return;
+  function rescaleOrderItem(order: OrderListItem, prev: CurrencyCode, next: CurrencyCode): OrderListItem {
+    return {
+      ...order,
+      total_cents: rescaleMinorUnits(order.total_cents, prev, next),
+      shipping_cents: rescaleMinorUnits(order.shipping_cents, prev, next),
+    };
+  }
+
+  function rescaleSub(sub: PricesSubscription, prev: CurrencyCode, next: CurrencyCode): PricesSubscription {
+    const price_cents = rescaleMinorUnits(sub.price_cents, prev, next);
+    const shipping_cents = rescaleMinorUnits(sub.shipping_cents, prev, next);
+    const tax_cents = rescaleMinorUnits(sub.tax_cents, prev, next);
+    const box_cents = price_cents + shipping_cents + tax_cents;
+    if ("boxes" in sub) {
+      return {
+        ...sub,
+        price_cents,
+        shipping_cents,
+        tax_cents,
+        box_cents,
+        boxes: sub.boxes.map((box) => rescaleOrderItem(box, prev, next)),
+      };
+    }
+    return { ...sub, price_cents, shipping_cents, tax_cents, box_cents };
+  }
+
+  function reformatDraft(d: Draft, prev: CurrencyCode, next: CurrencyCode): Draft {
+    return {
+      ...d,
+      price: reformatMoneyInput(d.price, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+    };
+  }
+
+  function reformatOrderDraft(d: OrderDraft, prev: CurrencyCode, next: CurrencyCode): OrderDraft {
+    return {
+      ...d,
+      total: reformatMoneyInput(d.total, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+      discount: reformatMoneyInput(d.discount, prev, next),
+    };
+  }
+
+  async function handleCurrencyChange(select: HTMLSelectElement) {
+    const { value } = select;
+    if (!isCurrencyCode(value) || currencyStatus === "saving") {
+      select.value = savingCurrency ?? pendingCurrency ?? currency;
+      return;
+    }
+    if (value === currency) {
+      pendingCurrency = null;
+      return;
+    }
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(currency);
+    if (crossesBoundary && hasPricingData) {
+      currencyError = "";
+      pendingCurrency = value;
+      void focusAfterTick(() => cancelCurrencyBtn);
+      return;
+    }
+    pendingCurrency = null;
+    await commitCurrencyChange(value);
+  }
+
+  function cancelCurrencyChange() {
+    if (currencyStatus === "saving") return;
+    pendingCurrency = null;
+    void restoreFocus(() => document.getElementById("currency-select"));
+  }
+
+  function onCurrencyConfirmKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancelCurrencyChange();
+  }
+
+  async function confirmCurrencyChange() {
+    if (!pendingCurrency || currencyStatus === "saving") return;
+    await commitCurrencyChange(pendingCurrency);
+  }
+
+  async function commitCurrencyChange(value: CurrencyCode) {
     const prev = currency;
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(prev);
     clearTimeout(currencyTimer);
-    currency = value;
+    savingCurrency = value;
     currencyStatus = "saving";
     currencyError = "";
     try {
       const { error: err } = await actions.settings.update({ currency: value });
       if (err) throw new Error(err.message);
+      currency = value;
+      pendingCurrency = null;
+      savingCurrency = null;
+      if (crossesBoundary) {
+        loadedSubs = loadedSubs.map((sub) => rescaleSub(sub, prev, value));
+        loadedOrders = loadedOrders.map((order) => rescaleOrderItem(order, prev, value));
+        loadedSubBoxes = loadedSubBoxes.map((box) => rescaleOrderItem(box, prev, value));
+      }
+      if (editing !== null) {
+        draft = reformatDraft(draft, prev, value);
+        initialDraft = reformatDraft(initialDraft, prev, value);
+      }
+      if (creatingOrder) {
+        orderDraft = reformatOrderDraft(orderDraft, prev, value);
+        initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
+      }
       currencyStatus = "saved";
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
-      currency = prev;
+      savingCurrency = null;
+      pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
     }
@@ -301,27 +455,14 @@
   async function submitOrder(confirmed: boolean) {
     if (orderBusy) return;
     if (!orderDraft.date) return failOrder("date", "Pick the order date.");
-    const total = parseMoney(orderDraft.total, currency);
-    if (total === null) return failOrder("total", "Enter what the order cost in total.");
-    if (total === undefined)
-      return failOrder(
-        "total",
-        zeroDecimal
-          ? "Total needs to be a whole amount like 2800, with no minus sign."
-          : "Total needs to be an amount like 48 or 48.50, with no minus sign.",
-      );
-    const fields = ["shipping", "tax", "discount"] as const;
-    const [shipping, tax, discount] = fields.map((f) => parseMoney(orderDraft[f], currency));
-    const bad = [shipping, tax, discount].findIndex((v) => v === undefined);
-    if (bad >= 0)
-      return failOrder(
-        fields[bad],
-        zeroDecimal
-          ? `${["Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
-          : `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`,
-      );
-    const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
-    if (parts) return failOrder("shipping", parts);
+    const money = validateOrderMoney(
+      { total: orderDraft.total, shipping: orderDraft.shipping, tax: orderDraft.tax, discount: orderDraft.discount },
+      currency,
+    );
+    if (!money.ok) {
+      const { field, message } = money.firstError;
+      return failOrder(field === "parts" || field === "items" ? "shipping" : field, message);
+    }
     if (!confirmed && subDirty) {
       return ask("order", () => void submitOrder(true), () => orderFormEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved subscription changes?");
     }
@@ -331,10 +472,10 @@
     const res = await actions.pricing.createOrder({
       seller: orderDraft.seller?.trim() || null,
       ordered_on: orderDraft.date,
-      total_cents: total,
-      shipping_cents: shipping ?? 0,
-      tax_cents: tax ?? 0,
-      discount_cents: discount ?? 0,
+      total_cents: money.values.total_cents,
+      shipping_cents: money.values.shipping_cents,
+      tax_cents: money.values.tax_cents,
+      discount_cents: money.values.discount_cents,
       note: orderDraft.note,
     });
     orderBusy = false;
@@ -403,6 +544,8 @@
     error = "";
     invalid = null;
     confirmDelete = null;
+    confirmEnd = null;
+    openMenu = null;
     pending = null;
     allowUnload = false;
     editing = sub ? sub.id : "new";
@@ -467,6 +610,8 @@
 
   function requestDelete(id: number) {
     if (busy) return;
+    openMenu = null;
+    confirmEnd = null;
     confirmDelete = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
   }
@@ -477,20 +622,45 @@
     void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-remove-sub="${id}"]`));
   }
 
+  function requestEnd(id: number) {
+    if (busy) return;
+    openMenu = null;
+    confirmDelete = null;
+    confirmEnd = id;
+    void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-end-keep="${id}"]`));
+  }
+
+  function cancelEnd(id: number) {
+    if (busy) return;
+    confirmEnd = null;
+    void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-end-sub="${id}"]`) ?? subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${id}"]`));
+  }
+
   function onConfirmKeydown(event: KeyboardEvent, id: number) {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    void cancelDelete(id);
+    if (confirmEnd === id) void cancelEnd(id);
+    else void cancelDelete(id);
   }
 
-  async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
+  function viewSellerOrders(seller: string) {
+    orderQuery = "";
+    orderSeller = seller;
+    ordersSectionEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function run(work: () => Promise<{ error?: { message: string } }>, message: string, action?: { id: number; kind: "pause" | "end" | "delete" }) {
     if (busy) return;
     busy = true;
+    busyAction = action ?? null;
     error = "";
+    errorSubId = null;
     const res = await work();
     busy = false;
+    busyAction = null;
     if (res.error) {
       error = res.error.message;
+      errorSubId = action?.id ?? null;
       return;
     }
     pending = null;
@@ -498,9 +668,32 @@
     reloadWithToast({ message });
   }
 
+  function toggleMenu(id: number) {
+    openMenu = openMenu === id ? null : id;
+  }
+
+  function closeMenu(id?: number) {
+    const prev = id ?? openMenu;
+    openMenu = null;
+    if (prev !== null) void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${prev}"]`));
+  }
+
+  $effect(() => {
+    if (openMenu === null) return;
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeMenu();
+    };
+    document.addEventListener("keydown", onKeydown);
+    return () => document.removeEventListener("keydown", onKeydown);
+  });
+
   function changeSub(...args: Parameters<typeof run>) {
     if (busy) return;
     confirmDelete = null;
+    confirmEnd = null;
+    openMenu = null;
     return run(...args);
   }
 
@@ -519,32 +712,32 @@
     if (busy) return;
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
-    const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map((v) => parseMoney(v, currency));
     if (!seller) return fail("seller", "Name the seller you subscribe to.");
     if (!Number.isInteger(bags) || bags < 1 || bags > 50) return fail("bags", "Bags per box needs to be a whole number from 1 to 50.");
-    if (price === null) return fail("price", "Enter the price of one box.");
-    if (price === undefined)
-      return fail(
-        "price",
-        zeroDecimal
-          ? "Box price needs to be a whole amount like 3200, with no minus sign."
-          : "Box price needs to be an amount like 32 or 32.50, with no minus sign.",
-      );
-    if (shipping === undefined)
-      return fail(
-        "shipping",
-        zeroDecimal ? "Shipping needs to be a whole amount like 600." : "Shipping needs to be an amount like 6 or 6.50.",
-      );
-    if (tax === undefined)
-      return fail(
-        "tax",
-        zeroDecimal ? "Tax needs to be a whole amount like 200." : "Tax needs to be an amount like 2 or 2.40.",
-      );
+    const price = validateMoneyField(draft.price, {
+      label: "Box price",
+      currency,
+      required: true,
+      requiredMessage: "Enter the price of one box.",
+      example: { decimal: "32 or 32.50", whole: "3200" },
+    });
+    if (!price.ok) return fail("price", price.error);
+    const shipping = validateMoneyField(draft.shipping, { label: "Shipping", currency });
+    if (!shipping.ok) return fail("shipping", shipping.error);
+    const tax = validateMoneyField(draft.tax, { label: "Tax", currency });
+    if (!tax.ok) return fail("tax", tax.error);
     invalid = null;
     if (!confirmed && orderDirty) {
       return ask("sub", () => submitSub(true), () => formEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved order?");
     }
-    const fields = { seller, name: draft.name.trim(), bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
+    const fields = {
+      seller,
+      name: draft.name.trim(),
+      bags_per_box: bags,
+      price_cents: price.value,
+      shipping_cents: shipping.value ?? 0,
+      tax_cents: tax.value ?? 0,
+    };
     const id = editing;
     void run(
       () => (id === "new" ? actions.pricing.createSubscription({ ...fields, active: true }) : actions.pricing.updateSubscription({ id: id!, ...fields })),
@@ -582,7 +775,7 @@
         <div class="settings-row-text">
           <label for="currency-select" class="settings-row-title">Currency</label>
           <span id="currency-hint" class="settings-row-hint">
-            Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts.
+            Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
         <div class="settings-row-control relative max-sm:w-full">
@@ -594,16 +787,54 @@
           <select
             id="currency-select"
             class="field w-full max-sm:pr-12 sm:w-52"
-            value={currency}
-            disabled={currencyStatus === "saving"}
-            aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
-            onchange={(e) => void handleCurrencyChange(e.currentTarget.value)}
+            value={savingCurrency ?? pendingCurrency ?? currency}
+            aria-disabled={currencyStatus === "saving" || undefined}
+            {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
+            onchange={(e) => void handleCurrencyChange(e.currentTarget)}
           >
             {#each CURRENCIES as item (item.code)}
               <option value={item.code}>{currencyOptionLabel(item.code)}</option>
             {/each}
           </select>
         </div>
+        {#if pendingCurrency}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken/60 px-3 py-2.5 font-ui text-ui"
+            role="group"
+            aria-labelledby="currency-confirm-label"
+            onkeydown={onCurrencyConfirmKeydown}
+          >
+            <span id="currency-confirm-label" class="min-w-0 flex-[1_1_16rem] text-muted">
+              {#if currencyDecimals(pendingCurrency) === 0}
+                Switch to {pendingCurrency}? Existing prices will keep their face value and fractional cents will round to whole units.
+              {:else}
+                Switch to {pendingCurrency}? Existing prices will keep their face value as whole amounts in {pendingCurrency}.
+              {/if}
+            </span>
+            <span class="flex flex-nowrap items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-small"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={() => void confirmCurrencyChange()}
+              >
+                {currencyStatus === "saving" ? "Switching…" : `Switch to ${pendingCurrency}`}
+              </button>
+              <button
+                bind:this={cancelCurrencyBtn}
+                type="button"
+                class="btn btn-small btn-quiet"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={cancelCurrencyChange}
+              >
+                Cancel
+              </button>
+            </span>
+          </div>
+        {/if}
         <LiveStatus
           id="currency-error"
           message={currencyError}
@@ -620,27 +851,76 @@
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul bind:this={subsListEl} class="settings-panel">
-    {#each shownSubs as sub (sub.id)}{const boxes = $derived(subBoxes(sub))}<li class="settings-row settings-row-wrap">
+    {#each shownSubs as sub, index (sub.id)}{const boxes = $derived(subBoxes(sub))}{#if showEnded && sub.ended && (index === 0 || !shownSubs[index - 1]?.ended)}<li class="border-t border-line bg-sunken/60 px-4 py-1.5 text-micro font-semibold text-muted first:border-t-0 sm:px-5">Ended</li>{/if}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
-            <span class="settings-row-title">
-              {title(sub)}{#if !sub.active}<span class="muted font-normal">, {sub.ended ? "ended" : "paused"}</span>{/if}
-            </span>
-            <span class="settings-row-hint">{billing(sub)}</span>
-            {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
-                {#each boxes as box (box.id)}<a
+            <div class="flex items-start justify-between gap-2">
+              <div class="grid min-w-0 gap-0.5">
+                <span class="settings-row-title flex flex-wrap items-center gap-2">
+                  {title(sub)}{#if !sub.active}<span class="rounded border border-line bg-sunken px-1.5 py-0.5 text-micro font-normal text-muted">{sub.ended ? "Ended" : "Paused"}</span>{/if}
+                </span>
+                <span class="settings-row-hint">{billing(sub)}</span>
+              </div>
+              {#if confirmDelete !== sub.id && confirmEnd !== sub.id}
+                <div class="shrink-0 sm:hidden">
+                  <button
+                    type="button"
+                    class="inline-flex size-8 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors duration-100 hover:border-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 aria-disabled:opacity-50 motion-reduce:transition-none pointer-coarse:size-11"
+                    aria-haspopup="dialog"
+                    aria-expanded={openMenu === sub.id}
+                    aria-disabled={busy || undefined}
+                    aria-label={`Actions for ${title(sub)}`}
+                    data-sub-menu={sub.id}
+                    onclick={() => !busy && toggleMenu(sub.id)}
+                  >
+                    <Icon name="dots-three" size={20} />
+                  </button>
+                </div>
+              {/if}
+            </div>
+            {#if boxes.visible.length > 0}<div class="mt-2 flex flex-wrap items-center gap-1.5 text-label">
+                {#each boxes.visible as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
                     title={orderSummaryText(box)}
-                    class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
+                    class={[
+                      "inline-flex min-h-8 items-center gap-1.5 rounded border px-2.5 no-underline transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11",
+                      box.open
+                        ? "border-accent/40 bg-accent/10 font-medium text-ink hover:border-accent/60 hover:bg-accent/15"
+                        : "border-line bg-surface text-muted hover:border-muted hover:bg-sunken hover:text-ink",
+                    ]}
                   >
-                    {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
+                    {#if box.open}<span class="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true"></span>{/if}
+                    <span>{box.label.replace(/^.*, /, "")}</span>{#if box.open && box.expected > 0}<span class="text-micro font-normal text-muted tabular-nums" aria-hidden="true">{box.bags}/{box.expected}</span><span class="sr-only">, {box.bags} of {box.expected} bags logged, open</span>{:else if box.open}<span class="sr-only">, open</span>{/if}
                   </a>{/each}
-              </span>{/if}
+                {#if boxes.hiddenCount > 0 || expandedBoxes[sub.id]}
+                  <button
+                    type="button"
+                    class="inline-flex min-h-8 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 font-ui text-label font-medium text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11"
+                    aria-expanded={Boolean(expandedBoxes[sub.id])}
+                    onclick={() => toggleExpandedBoxes(sub.id)}
+                  >
+                    {expandedBoxes[sub.id] ? "Fewer" : `${boxes.hiddenCount} older`}
+                  </button>
+                {/if}
+                {#if expandedBoxes[sub.id] && boxes.overflowCount > 0}
+                  <span class="text-micro text-muted">Latest {boxes.visible.length} of {boxes.total}</span>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-8 cursor-pointer items-center rounded border border-transparent px-2 font-ui text-label font-medium text-accent transition-colors duration-100 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11"
+                    onclick={() => viewSellerOrders(sub.seller)}
+                  >
+                    All {sub.seller} orders
+                  </button>
+                {/if}
+              </div>{/if}
           </div>
           <div
-            class="settings-row-control max-w-full flex-wrap justify-end"
-            role={confirmDelete === sub.id ? "group" : undefined}
-            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
+            class={[
+              "settings-row-control max-w-full flex-wrap justify-end",
+              confirmDelete === sub.id || confirmEnd === sub.id ? "max-sm:w-full max-sm:justify-start" : "max-sm:hidden",
+            ]}
+            role={confirmDelete === sub.id || confirmEnd === sub.id ? "group" : undefined}
+            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : confirmEnd === sub.id ? `confirm-end-${sub.id}` : undefined}
           >
             {#if confirmDelete === sub.id}
               <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
@@ -649,10 +929,10 @@
                 class="btn btn-small btn-danger"
                 aria-disabled={busy || undefined}
                 aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`), e.currentTarget)}
+                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
               >
-                {busy ? "Removing…" : "Yes, remove"}
+                {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
               </button>
               <button
                 type="button"
@@ -665,29 +945,62 @@
               >
                 Keep
               </button>
+            {:else if confirmEnd === sub.id}
+              <span id={`confirm-end-${sub.id}`} class="text-ui text-muted">End {title(sub)}? Past boxes stay in Orders.</span>
+              <button
+                type="button"
+                class="btn btn-small btn-danger"
+                aria-disabled={busy || undefined}
+                aria-describedby={`confirm-end-${sub.id}`}
+                onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
+              </button>
+              <button
+                type="button"
+                class="btn btn-small btn-quiet"
+                aria-disabled={busy || undefined}
+                data-confirm-end-keep={sub.id}
+                aria-describedby={`confirm-end-${sub.id}`}
+                onclick={() => cancelEnd(sub.id)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                Keep
+              </button>
             {:else}
-              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
+              <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
-                label={sub.active ? "Pause" : "Resume"}
+                label={busy && busyAction?.id === sub.id && busyAction.kind === "pause" ? (sub.active ? "Pausing…" : "Resuming…") : sub.active ? "Pause" : "Resume"}
                 context={title(sub)}
+                title={sub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}
                 class="row-action min-w-[4.75rem] justify-center"
                 aria-disabled={busy || undefined}
                 onclick={(e) =>
-                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`), e.currentTarget)}
+                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`, { id: sub.id, kind: "pause" }), e.currentTarget)}
               />
               {#if !sub.ended}<RowActionButton
                   label="End"
                   context={title(sub)}
+                  title="Hides it here; past boxes stay in Orders"
+                  class="row-action row-action-danger"
+                  data-end-sub={sub.id}
                   aria-disabled={busy || undefined}
-                  onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
+                  onclick={() => requestEnd(sub.id)}
                 />{/if}
               {#if !hasBoxes(sub)}
-                <RowActionButton label="Remove" context={title(sub)} aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
+                <RowActionButton label="Remove" context={title(sub)} class="row-action row-action-danger" aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
               {:else if shownSubs.some((s) => !hasBoxes(s) && s.id !== editing)}
                 <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
             {/if}
           </div>
+          <LiveStatus
+            message={editing === null && errorSubId === sub.id ? error : ""}
+            politeness="alert"
+            visibility="visible"
+            class="note note-error block w-full empty:hidden"
+          />
         {/if}
       </li>{/each}
     <li class="settings-row settings-row-wrap">
@@ -701,16 +1014,87 @@
       {/if}
     </li>
   </ul>
+  {#if openMenuSub}
+    <button
+      type="button"
+      class="fixed inset-0 z-40 border-0 bg-ink/30 p-0 sm:hidden"
+      aria-label="Close actions menu"
+      onclick={() => closeMenu(openMenuSub.id)}
+    ></button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`sub-sheet-title-${openMenuSub.id}`}
+      class="fixed inset-x-0 bottom-0 z-50 rounded-t-[0.9rem] border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:hidden"
+    >
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <h3 id={`sub-sheet-title-${openMenuSub.id}`} class="m-0 font-ui text-panel font-semibold text-ink">{title(openMenuSub)}</h3>
+        <button
+          type="button"
+          aria-label="Close actions menu"
+          class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          onclick={() => closeMenu(openMenuSub.id)}
+        >
+          <Icon name="x" size={18} />
+        </button>
+      </div>
+      <div class="grid gap-1">
+        <button
+          type="button"
+          class="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left font-ui text-body font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+          aria-disabled={busy || undefined}
+          onclick={() => edit(openMenuSub)}
+        >
+          Edit
+        </button>
+        <button
+          type="button"
+          class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+          aria-disabled={busy || undefined}
+          onclick={(e) =>
+            rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: openMenuSub.id, active: !openMenuSub.active }), openMenuSub.active ? `Paused ${title(openMenuSub)}.` : `Resumed ${title(openMenuSub)}.`, { id: openMenuSub.id, kind: "pause" }), e.currentTarget)}
+        >
+          <span class="text-body font-medium text-ink">
+            {busy && busyAction?.id === openMenuSub.id && busyAction.kind === "pause" ? (openMenuSub.active ? "Pausing…" : "Resuming…") : openMenuSub.active ? "Pause" : "Resume"}
+          </span>
+          <span class="text-label text-muted">{openMenuSub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}</span>
+        </button>
+        {#if !openMenuSub.ended}
+          <button
+            type="button"
+            class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            onclick={() => requestEnd(openMenuSub.id)}
+          >
+            <span class="text-body font-medium text-danger">End</span>
+            <span class="text-label text-muted">Hides it here; past boxes stay in Orders</span>
+          </button>
+        {/if}
+        {#if !hasBoxes(openMenuSub)}
+          <button
+            type="button"
+            class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            onclick={() => requestDelete(openMenuSub.id)}
+          >
+            <span class="text-body font-medium text-danger">Remove</span>
+            <span class="text-label text-muted">Deletes this subscription</span>
+          </button>
+        {/if}
+      </div>
+    </div>
+  {/if}
   {#if ended.length > 0}<button
       bind:this={toggleEndedBtn}
       type="button"
       class="row-action mt-2"
+      aria-expanded={showEnded}
       onclick={toggleEnded}
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
   <LiveStatus
-    message={editing === null ? error : ""}
+    message={editing === null && errorSubId === null ? error : ""}
     politeness="alert"
     visibility="visible"
     class="note note-error mt-2 block empty:hidden"
@@ -776,7 +1160,7 @@
               <input
                 id="new-order-total"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 bind:value={orderDraft.total}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "total", orderErrorId)}
               />
@@ -786,7 +1170,7 @@
               <input
                 id="new-order-shipping"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.shipping}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "shipping", orderErrorId)}
@@ -797,7 +1181,7 @@
               <input
                 id="new-order-tax"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.tax}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "tax", orderErrorId)}
@@ -808,7 +1192,7 @@
               <input
                 id="new-order-discount"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.discount}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "discount", orderErrorId)}
@@ -922,6 +1306,7 @@
         options={sellerOptions}
         placeholder="Shoebox, Airworks…"
         required
+        openOnFocus={editing === "new"}
         invalid={Boolean(error) && invalid === "seller"}
         describedBy={Boolean(error) && invalid === "seller" ? errorId : undefined}
         bind:value={draft.seller}
@@ -938,15 +1323,15 @@
     <div class="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3">
       <label class="stack col-span-full min-[420px]:col-span-1">
         Box price ({sym})
-        <input id="sub-price" class="field" inputmode={moneyInputMode} bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
+        <input id="sub-price" class="field" inputmode={inputMode} bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
       </label>
       <label class="stack">
         Shipping ({sym})
-        <input id="sub-shipping" class="field" inputmode={moneyInputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
+        <input id="sub-shipping" class="field" inputmode={inputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
       </label>
       <label class="stack">
         Tax ({sym})
-        <input id="sub-tax" class="field" inputmode={moneyInputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
+        <input id="sub-tax" class="field" inputmode={inputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
       </label>
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}

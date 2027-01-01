@@ -2,7 +2,7 @@ import { getLogContext, log, resolveRequestId } from "./log";
 import { sha256 } from "./auth/crypto";
 import { plainPage } from "./plain-page";
 
-const MESSAGE = "Something went wrong. Try again in a moment.";
+export const SERVER_ERROR_MESSAGE = "Something went wrong. Try again in a moment.";
 const REF_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const REF_LENGTH = 4;
 const HEADERS = {
@@ -105,12 +105,12 @@ export function serverErrorResponse(
   const init = { status: 500, headers };
   if (pathname === "/_actions" || pathname.startsWith("/_actions/")) {
     return Response.json(
-      { type: "AstroActionError", code: "INTERNAL_SERVER_ERROR", message: MESSAGE, status: 500 },
+      { type: "AstroActionError", code: "INTERNAL_SERVER_ERROR", message: SERVER_ERROR_MESSAGE, status: 500 },
       init,
     );
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return Response.json({ error: { code: "INTERNAL_SERVER_ERROR", message: MESSAGE } }, init);
+    return Response.json({ error: { code: "INTERNAL_SERVER_ERROR", message: SERVER_ERROR_MESSAGE } }, init);
   }
 
   const retryHref = safeRetryHref(pathname, search);

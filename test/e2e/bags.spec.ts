@@ -1,5 +1,16 @@
 import sharp from "sharp";
-import { expect, test } from "./fixtures";
+import type { Page } from "playwright/test";
+import { daysAgoIso, expect, isoTimestampDaysAgo, test } from "./fixtures";
+
+async function openEditBag(page: Page) {
+  const editLink = page.getByRole("link", { name: "Edit", exact: true });
+  if (await editLink.isVisible()) {
+    await editLink.click();
+    return;
+  }
+  await page.getByRole("button", { name: /^Actions for / }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+}
 
 // Valid 1x1 solid terracotta PNG (68 bytes).
 const TINY_PNG = Buffer.from(
@@ -20,7 +31,7 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await expect(page.getByRole("heading", { name: "Add a bag" })).toBeVisible();
 
     await page.getByLabel("Name").fill("Kamwangi AA");
-    await page.getByLabel("Roast date", { exact: true }).fill("2026-12-20");
+    await page.getByLabel("Roast date", { exact: true }).fill(daysAgoIso(10));
     await page.getByLabel("Weight (g)").fill("250");
     await page.getByRole("button", { name: "Add bag", exact: true }).click();
 
@@ -33,7 +44,7 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     expect(bagId).toBeGreaterThan(0);
 
     // 2. Edit the bag via /bags/:id/edit.
-    await page.getByRole("link", { name: "Edit" }).click();
+    await openEditBag(page);
     await expect(page).toHaveURL(new RegExp(`/bags/${bagId}/edit$`));
 
     await page.getByLabel("Name").fill("Kamwangi AA Reserve");
@@ -71,7 +82,7 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     expect(activeFreezes?.n).toBe(0);
 
     // 4. Upload a photo on /bags/:id/edit and verify R2 storage + rendering on /bags/:id.
-    await page.getByRole("link", { name: "Edit" }).click();
+    await openEditBag(page);
     await expect(page).toHaveURL(new RegExp(`/bags/${bagId}/edit$`));
 
     const fileInput = page.locator('input[type="file"]');
@@ -121,9 +132,9 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
 
     const inserted = await worker.db
       .prepare(
-        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, image_key, updated_at) VALUES (1, 'Lightbox Focus Test', 'sealed', '2026-12-20', 250, ?, '2026-12-20T00:00:00.000Z') RETURNING id",
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, image_key, updated_at) VALUES (1, 'Lightbox Focus Test', 'sealed', ?, 250, ?, ?) RETURNING id",
       )
-      .bind(imageKey)
+      .bind(daysAgoIso(10), imageKey, isoTimestampDaysAgo(10))
       .first<{ id: number }>();
     const bagId = inserted?.id;
     expect(bagId).toBeGreaterThan(0);
@@ -217,9 +228,9 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
 
     const inserted = await worker.db
       .prepare(
-        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, product_url, image_key, updated_at) VALUES (1, 'Dark Dimming Test', 'sealed', '2026-12-20', 250, 'https://example.com/coffee', ?, '2026-12-20T00:00:00.000Z') RETURNING id",
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, product_url, image_key, updated_at) VALUES (1, 'Dark Dimming Test', 'sealed', ?, 250, 'https://example.com/coffee', ?, ?) RETURNING id",
       )
-      .bind(imageKey)
+      .bind(daysAgoIso(10), imageKey, isoTimestampDaysAgo(10))
       .first<{ id: number }>();
     const bagId = inserted?.id;
     expect(bagId).toBeGreaterThan(0);
@@ -305,5 +316,113 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     expect(stagedDark.outlineStyle).toBe("solid");
     expect(stagedDark.outlineWidth).toBe("1px");
     expect(stagedDark.outlineOffset).toBe("-1px");
+  });
+
+  test("adds and edits tasting notes, finishes a bag, removes its photo from R2, and deletes with undo", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
+    await seedAuth();
+
+    const imageKey = "bags/cleanup-photo.png";
+    await worker.bucket.put(imageKey, TINY_PNG, {
+      httpMetadata: { contentType: "image/png" },
+    });
+
+    const inserted = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, opened_on, amount_g, image_key, updated_at) VALUES (1, 'Kirinyaga Peaberry', 'open', ?, ?, 250, ?, ?) RETURNING id",
+      )
+      .bind(daysAgoIso(14), daysAgoIso(4), imageKey, isoTimestampDaysAgo(4))
+      .first<{ id: number }>();
+    const bagId = inserted?.id;
+    expect(bagId).toBeGreaterThan(0);
+
+    await page.goto(`/bags/${bagId}`);
+    await expect(page.getByRole("heading", { name: "Kirinyaga Peaberry" })).toBeVisible();
+
+    // 1. Add a tasting note and verify persistence across reload and in D1.
+    const newNoteInput = page.getByLabel("New note");
+    await newNoteInput.fill("Blackcurrant acidity with a clean syrupy finish.");
+    await page.getByRole("button", { name: "Save note" }).click();
+
+    const savedNote = page.locator("[data-note]");
+    await expect(savedNote.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
+    await page.reload();
+    await expect(savedNote.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
+
+    // Edit the saved note.
+    await savedNote.locator("[data-edit]").click();
+    const editNoteBox = savedNote.locator("textarea");
+    await editNoteBox.fill("Blackcurrant and bergamot, sweeter as it cools.");
+    await savedNote.getByRole("button", { name: "Save", exact: true }).click();
+    // Saving refreshes the page. The toast shows once the new one is in, so the menu below isn't swapped out.
+    await expect(page.locator("[data-toast-title]", { hasText: "Note saved." })).toBeVisible();
+    await expect(savedNote.getByText("Blackcurrant and bergamot, sweeter as it cools.")).toBeVisible();
+
+    const noteRow = await worker.db
+      .prepare("SELECT body FROM bag_notes WHERE bag_id = ?")
+      .bind(bagId)
+      .first<{ body: string }>();
+    expect(noteRow?.body).toBe("Blackcurrant and bergamot, sweeter as it cools.");
+
+    // 2. Finish the bag via the bag actions menu ("Mark empty") and verify D1 state + emptied_on.
+    await page.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Mark empty" }).click();
+
+    await expect(page.locator(".chip", { hasText: /^Empty$/ })).toBeVisible();
+    const finishedRow = await worker.db
+      .prepare("SELECT state, emptied_on FROM bags WHERE id = ?")
+      .bind(bagId)
+      .first<{ state: string; emptied_on: string | null }>();
+    expect(finishedRow?.state).toBe("empty");
+    expect(finishedRow?.emptied_on).toBeTruthy();
+
+    // 3. Remove the bag photo on /bags/:id/edit and verify both D1 image_key and R2 object are cleared.
+    await openEditBag(page);
+    await expect(page).toHaveURL(new RegExp(`/bags/${bagId}/edit$`));
+    await expect(page.locator("[data-photo-preview] img")).toBeVisible();
+    // The photo is server rendered, so wait for its buttons to work.
+    await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Remove image" }).click();
+    await page.getByRole("button", { name: "Yes, remove" }).click();
+
+    await expect(page.locator("[data-toast-title]", { hasText: "Photo removed." })).toBeVisible();
+    await expect(page.locator("[data-photo-preview] img")).toHaveCount(0);
+
+    const clearedPhotoRow = await worker.db
+      .prepare("SELECT image_key FROM bags WHERE id = ?")
+      .bind(bagId)
+      .first<{ image_key: string | null }>();
+    expect(clearedPhotoRow?.image_key).toBeNull();
+    expect(await worker.bucket.get(imageKey)).toBeNull();
+
+    // 4. Delete the bag and click Undo on the toast to restore it.
+    const deleteSection = page.locator("section", { has: page.getByRole("heading", { name: "Delete bag" }) });
+    await deleteSection.scrollIntoViewIfNeeded();
+    await deleteSection.getByRole("button", { name: "Delete bag" }).click();
+    await deleteSection.getByRole("button", { name: "Yes, delete" }).click();
+
+    await expect(page).toHaveURL(/\/all$/);
+    const toast = page.locator("[data-toast]");
+    await expect(toast).toBeVisible();
+    await expect(toast.locator("[data-toast-title]")).toHaveText("Deleted");
+    await expect(toast).toContainText("Kirinyaga Peaberry");
+
+    const deletedCount = await worker.db
+      .prepare("SELECT COUNT(*) AS n FROM bags WHERE id = ?")
+      .bind(bagId)
+      .first<{ n: number }>();
+    expect(deletedCount?.n).toBe(0);
+
+    await toast.locator("[data-toast-action]", { hasText: "Undo" }).click();
+    await expect(page.getByRole("link", { name: "Kirinyaga Peaberry" }).locator("visible=true").first()).toBeVisible();
+
+    const restoredRow = await worker.db
+      .prepare("SELECT name, state FROM bags WHERE name = 'Kirinyaga Peaberry'")
+      .first<{ name: string; state: string }>();
+    expect(restoredRow).toEqual({ name: "Kirinyaga Peaberry", state: "empty" });
   });
 });

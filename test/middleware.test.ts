@@ -3,16 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE } from "../src/lib/auth/sessions";
 import { onRequest } from "../src/middleware";
 
-const { getActionContext, prepare } = vi.hoisted(() => ({
+const { getActionContext, prepare, waitUntil } = vi.hoisted(() => ({
   getActionContext: vi.fn(),
   prepare: vi.fn(),
+  waitUntil: vi.fn(),
 }));
 vi.mock("astro:actions", () => ({ getActionContext }));
 vi.mock("astro:middleware", () => import("astro/middleware"));
-vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare }, RP_ID: "offroast.example" } }));
+vi.mock("cloudflare:workers", () => ({ env: { DB: { prepare }, RP_ID: "offroast.example" }, waitUntil }));
 
 beforeEach(() => {
   prepare.mockReset();
+  waitUntil.mockReset();
   getActionContext.mockReset().mockReturnValue({});
 });
 
@@ -121,7 +123,7 @@ describe("a cookie whose session is gone", () => {
     [...context.cookies.headers()].filter((c) => c.startsWith(SESSION_COOKIE + "="));
   beforeEach(() => void prepare.mockReturnValue({ bind: () => ({ first: async () => null }) }));
 
-  it.each(["/_actions/auth.passkeyAccount", "/_actions/bags.list/"])(
+  it.each(["/_actions/auth.passkeys", "/_actions/bags.list/"])(
     "is left alone by %s, which may finish after a new sign-in",
     async (path) => {
       const { context, next, response } = request(path, { method: "POST", headers: { Cookie } });
@@ -604,4 +606,104 @@ describe("closing-account lock", () => {
       expect(next).toHaveBeenCalledOnce();
     },
   );
+});
+
+describe("deferred daily session refresh", () => {
+  const Cookie = SESSION_COOKIE + "=refresh-token";
+
+  function deferredGate() {
+    let resolve!: () => void;
+    let reject!: (err: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function stubRefreshEligibleSession(runUpdate: () => Promise<unknown>) {
+    const staleExpiry = new Date(Date.now() + 28 * 86_400_000).toISOString();
+    prepare.mockImplementation((sql: string) => {
+      if (sql.startsWith("SELECT")) {
+        return {
+          bind: () => ({
+            first: async () => ({
+              id_hash: "hash",
+              user_id: 1,
+              time_zone: "UTC",
+              deleting_at: null,
+              method: "passkey",
+              created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+              expires_at: staleExpiry,
+            }),
+          }),
+        };
+      }
+      return {
+        bind: () => ({
+          run: runUpdate,
+        }),
+      };
+    });
+  }
+
+  it("returns the response and sets the renewed cookie while the D1 UPDATE is still pending", async () => {
+    const gate = deferredGate();
+    let updateResolved = false;
+    stubRefreshEligibleSession(async () => {
+      await gate.promise;
+      updateResolved = true;
+      return { meta: { changes: 1 } };
+    });
+
+    const { context, next, response } = request("/all", { headers: { Cookie } });
+    const res = await response;
+
+    expect(res.status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+    expect(context.locals.session?.method).toBe("passkey");
+    expect(updateResolved).toBe(false);
+    expect(waitUntil).toHaveBeenCalledOnce();
+
+    const setCookies = [...context.cookies.headers()];
+    expect(setCookies.some((header) => header.startsWith(`${SESSION_COOKIE}=refresh-token;`))).toBe(true);
+
+    gate.resolve();
+    await waitUntil.mock.calls[0][0];
+    expect(updateResolved).toBe(true);
+  });
+
+  it("logs a structured warning and still returns 200 when the deferred D1 UPDATE fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const gate = deferredGate();
+    stubRefreshEligibleSession(async () => {
+      await gate.promise;
+      throw Object.assign(new Error("D1_ERROR: SQLITE_BUSY"), { code: "D1_ERROR" });
+    });
+
+    try {
+      const { next, response } = request("/all", { headers: { Cookie } });
+      const res = await response;
+
+      expect(res.status).toBe(200);
+      expect(next).toHaveBeenCalledOnce();
+      expect(waitUntil).toHaveBeenCalledOnce();
+
+      gate.resolve();
+      await expect(waitUntil.mock.calls[0][0]).resolves.toBeUndefined();
+
+      expect(warnSpy).toHaveBeenCalledOnce();
+      const entry = JSON.parse(String(warnSpy.mock.calls[0][0])) as Record<string, unknown>;
+      expect(entry).toMatchObject({
+        level: "warn",
+        event: "auth.session_refresh_failed",
+        kind: "cookie",
+        errorName: "Error",
+        errorCode: "D1_ERROR",
+        errorMessage: "D1_ERROR: SQLITE_BUSY",
+      });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });

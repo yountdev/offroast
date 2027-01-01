@@ -4,7 +4,7 @@ import UIKit
 
 @testable import OffRoast
 
-@Suite("Bag image cache")
+@Suite("Bag image cache", .serialized)
 struct BagImageLoaderTests {
     @Test func fileNamesKeepTheBagIDAndDropPathParts() {
         let name = BagImageLoader.name(for: "users/1/images/bags/5-abc.jpg")
@@ -80,6 +80,123 @@ struct BagImageLoaderTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path()).isEmpty)
     }
 
+    @Test func downsamplesThumbnailsAndKeepsFullResolutionSeparate() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loader = BagImageLoader(directory: directory)
+        let key = "users/1/images/bags/5-large.png"
+
+        await loader.store(photoPNG(width: 600, height: 400), for: key, bagID: 5)
+
+        let thumbnail = try #require(await loader.cached(key, maxPixelSize: 128))
+        let thumbCG = try #require(thumbnail.cgImage)
+        #expect(max(thumbCG.width, thumbCG.height) <= 128)
+        #expect(max(thumbCG.width, thumbCG.height) > 0)
+
+        let full = try #require(await loader.cached(key, maxPixelSize: nil))
+        let fullCG = try #require(full.cgImage)
+        #expect(max(fullCG.width, fullCG.height) == 600)
+
+        // Remove the disk copy to verify both sizes stay cached in memory without overwriting each other.
+        try FileManager.default.removeItem(at: directory.appending(path: BagImageLoader.name(for: key)))
+
+        let cachedThumb = try #require(await loader.cached(key, maxPixelSize: 128))
+        let cachedFull = try #require(await loader.cached(key, maxPixelSize: nil))
+        #expect(try #require(cachedThumb.cgImage).width == thumbCG.width)
+        #expect(try #require(cachedFull.cgImage).width == fullCG.width)
+    }
+
+    @Test func memoryCacheEnforcesByteCostLimit() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let defaultLoader = BagImageLoader(directory: directory)
+        #expect(await defaultLoader.memoryCostLimit == BagImageLoader.defaultMemoryCostLimit)
+        #expect(await defaultLoader.memoryCostLimit > 0)
+
+        // Each 200x200 bitmap is at least 160 KB; a 200 KB budget can hold at most one.
+        let boundedLoader = BagImageLoader(directory: directory, memoryCostLimit: 200_000)
+        let keys = [
+            "users/1/images/bags/1-a.png",
+            "users/1/images/bags/2-b.png",
+            "users/1/images/bags/3-c.png",
+        ]
+        let data = photoPNG(width: 200, height: 200)
+        for (index, key) in keys.enumerated() {
+            await boundedLoader.store(data, for: key, bagID: index + 1)
+            try FileManager.default.removeItem(at: directory.appending(path: BagImageLoader.name(for: key)))
+        }
+
+        var residentCount = 0
+        for key in keys {
+            if await boundedLoader.cached(key) != nil {
+                residentCount += 1
+            }
+        }
+        #expect(residentCount < keys.count)
+    }
+
+    @Test func hydratingManyBagsScansDirectoryAtMostOnceAndPrunesOldFiles() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        // Seed a pre-existing file from a previous launch to verify the lazy initial scan discovers and prunes it.
+        let preExistingKey = "users/1/images/bags/5-stale.png"
+        try tinyPNG().write(to: directory.appending(path: BagImageLoader.name(for: preExistingKey)))
+
+        let counter = DirectoryScanCounter()
+        let loader = BagImageLoader(directory: directory) { url in
+            counter.increment()
+            return try FileManager.default.contentsOfDirectory(atPath: url.path())
+        }
+
+        for bagID in 1...15 {
+            await loader.store(tinyPNG(), for: "users/1/images/bags/\(bagID)-v1.png", bagID: bagID)
+        }
+        await loader.store(tinyPNG(), for: "users/1/images/bags/5-v2.png", bagID: 5)
+        await loader.store(tinyPNG(), for: "users/1/images/bags/6-v2.png", bagID: 6)
+        await loader.remove(bagID: 7)
+
+        #expect(counter.value == 1)
+        #expect(try bagFiles(in: directory, bagID: 5) == [BagImageLoader.name(for: "users/1/images/bags/5-v2.png")])
+        #expect(try bagFiles(in: directory, bagID: 6) == [BagImageLoader.name(for: "users/1/images/bags/6-v2.png")])
+        #expect(try bagFiles(in: directory, bagID: 7).isEmpty)
+    }
+
+    @Test func notModifiedAndOfflineFallbackDecodeAtRequestedSize() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let key = "users/1/images/bags/5-photo.png"
+        let baseName = BagImageLoader.name(for: key)
+        try photoPNG(width: 600, height: 400).write(to: directory.appending(path: baseName))
+        try "\"etag-v1\"".write(to: directory.appending(path: baseName + ".etag"), atomically: true, encoding: .utf8)
+
+        let notModifiedClient = APIClient(
+            baseURL: URL(string: "https://api.test/")!,
+            token: "t",
+            session: ImageStubProtocol.install { _ in (304, [:], Data()) }
+        )
+        let loader304 = BagImageLoader(directory: directory)
+        let image304 = try #require(
+            await loader304.image(for: 5, key: key, client: notModifiedClient, maxPixelSize: 128))
+        let cg304 = try #require(image304.cgImage)
+        #expect(max(cg304.width, cg304.height) <= 128)
+
+        let failingClient = APIClient(
+            baseURL: URL(string: "https://api.test/")!,
+            token: "t",
+            session: ImageStubProtocol.install { _ in (500, [:], Data()) }
+        )
+        let loaderOffline = BagImageLoader(directory: directory)
+        let imageOffline = try #require(
+            await loaderOffline.image(for: 5, key: key, client: failingClient, maxPixelSize: 128))
+        let cgOffline = try #require(imageOffline.cgImage)
+        #expect(max(cgOffline.width, cgOffline.height) <= 128)
+    }
+
     private func makeDirectory() -> URL {
         FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     }
@@ -91,9 +208,60 @@ struct BagImageLoaderTests {
     }
 
     private func tinyPNG() -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { context in
+        photoPNG(width: 4, height: 4)
+    }
+
+    private func photoPNG(width: Int, height: Int) -> Data {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).pngData { context in
             UIColor.red.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }
     }
+}
+
+private nonisolated final class DirectoryScanCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func increment() {
+        lock.withLock { count += 1 }
+    }
+
+    var value: Int {
+        lock.withLock { count }
+    }
+}
+
+private nonisolated final class ImageStubProtocol: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest) -> (status: Int, headers: [String: String], body: Data)
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var handler: Handler?
+
+    static func install(_ handler: @escaping Handler) -> URLSession {
+        lock.withLock { ImageStubProtocol.handler = handler }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ImageStubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let current = ImageStubProtocol.lock.withLock { ImageStubProtocol.handler }
+        guard let current, let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let (status, headers, body) = current(request)
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

@@ -18,7 +18,6 @@ vi.mock("../../src/lib/layout", () => ({
   loadAppLayout: async () => ({
     appSettings: { keyboard_shortcuts_enabled: false },
     readOnly: false,
-    passkeyRename: "",
     showRewind: false,
     rewindYear: 2026,
   }),
@@ -27,14 +26,14 @@ vi.mock("../../src/lib/layout", () => ({
 const preview: PreviewState = { signups: "open", paused: false, emailLink: "code", newAccount: false };
 
 async function render(
-  page: string,
+  modulePath: string,
   built: boolean,
   locals: object = { preview },
   url = "https://offroast.example/",
   params?: Record<string, string>,
 ) {
   vi.stubGlobal("__DEMO_PREVIEW__", built ? { pr: "7", sha: "abc1234" } : null);
-  const { default: Page } = await import(/* @vite-ignore */ `../../src/pages/${page}.astro`);
+  const { default: Page } = await import(/* @vite-ignore */ modulePath);
   const container = await AstroContainer.create();
   container.addServerRenderer({ name: "@astrojs/svelte", renderer: svelteRenderer });
   return container.renderToString(Page, {
@@ -73,32 +72,29 @@ function assertNoIndexWithoutSocial(html: string, label: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 test("sign-in pages ignore preview values in a normal build", async () => {
-  expect(await render("signup", true)).not.toContain("Sign-ups are closed");
-  expect(await render("signup", false)).toContain("Sign-ups are closed");
-  expect(await render("login/email", true)).toContain("Go back to where you asked");
-  const loginEmail = await render("login/email", false);
+  expect(await render("../../src/pages/signup.astro", true)).not.toContain("Sign-ups are closed");
+  expect(await render("../../src/pages/signup.astro", false)).toContain("Sign-ups are closed");
+  expect(await render("../../src/pages/login/email.astro", true)).toContain("Go back to where you asked");
+  const loginEmail = await render("../../src/pages/login/email.astro", false);
   expect(loginEmail).toContain("Checking your link…");
   expect(loginEmail).not.toContain("Open the link or use the code");
   expect(loginEmail).toContain("<title>Sign in / Off Roast</title>");
   expect(loginEmail).not.toContain("hills-page");
 
-  expect(await render("signup/email", true)).toContain("Go back to where you asked");
-  const signupEmail = await render("signup/email", false);
+  expect(await render("../../src/pages/signup/email.astro", true)).toContain("Go back to where you asked");
+  const signupEmail = await render("../../src/pages/signup/email.astro", false);
   expect(signupEmail).toContain("Checking your link…");
   expect(signupEmail).not.toContain("Open the link or use the code");
   expect(signupEmail).toContain("<title>Create an account / Off Roast</title>");
   expect(signupEmail).toContain("hills-page");
 
-  const legacy = await render("login/email", false, {}, "https://offroast.example/login/email?t=expired-token");
-  expect(legacy).toContain("Link expired");
-
-  expect(await render("login", true)).toContain("Create an account");
-  expect(await render("login", false)).not.toContain("Create an account");
+  expect(await render("../../src/pages/login.astro", true)).toContain("Create an account");
+  expect(await render("../../src/pages/login.astro", false)).not.toContain("Create an account");
 });
 
 test("only previews ask search engines to stay away from public pages", async () => {
   const robots = /<meta name="robots"/;
-  for (const page of ["changelog", "index"]) {
+  for (const page of ["../../src/pages/changelog.astro", "../../src/pages/index.astro"]) {
     expect(await render(page, false, {}), page).not.toMatch(robots);
     expect(await render(page, true, {}), page).toMatch(robots);
   }
@@ -117,34 +113,34 @@ test("all 13 sitemap routes emit complete canonical, Open Graph, and Twitter tag
     [
       {
         path: "/",
-        page: "index",
+        page: "../../src/pages/index.astro",
         title: "Off Roast: coffee bag and rest tracker",
         description:
           "Compare how long your coffees have rested, pause the count in the freezer, and see how many weeks of coffee you have on hand.",
       },
       {
         path: "/demo",
-        page: "demo",
+        page: "../../src/pages/demo.astro",
         title: "Demo / Off Roast",
         description:
           "Try Off Roast with sample coffees. Track rest days, freeze bags, and plan what to brew next. Edits stay in your browser.",
       },
       {
         path: "/changelog",
-        page: "changelog",
+        page: "../../src/pages/changelog.astro",
         title: "Changelog / Off Roast",
         description: "What’s new in Off Roast, the coffee bag and rest tracker.",
       },
       {
         path: "/help",
-        page: "help/index",
+        page: "../../src/pages/help/index.astro",
         title: "Help / Off Roast",
         description:
           "How Off Roast counts rest days, handles frozen coffee, picks the next bag and works out prices and stats.",
       },
       ...HELP_TOPICS.map((topic) => ({
         path: `/help/${topic.slug}`,
-        page: "help/[topic]",
+        page: "../../src/pages/help/[topic].astro",
         title: `${topic.title} help / Off Roast`,
         description: topic.summary,
         params: { topic: topic.slug },
@@ -187,7 +183,7 @@ test("all 13 sitemap routes emit complete canonical, Open Graph, and Twitter tag
   }
 
   // Prerendered file builds request /demo.html, which must still canonicalize to /demo.
-  const demoFileHtml = await render("demo", false, {}, `${origin}/demo.html`);
+  const demoFileHtml = await render("../../src/pages/demo.astro", false, {}, `${origin}/demo.html`);
   const demoFileDoc = parseDocument(demoFileHtml);
   expect(demoFileDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(`${origin}/demo`);
   expect(demoFileDoc.querySelector('meta[property="og:url"]')?.getAttribute("content")).toBe(`${origin}/demo`);
@@ -197,20 +193,23 @@ test("PR preview builds and non-indexable routes emit noindex and omit canonical
   const origin = "https://offroast.example";
 
   for (const [page, path, params] of [
-    ["index", "/", undefined],
-    ["demo", "/demo", undefined],
-    ["changelog", "/changelog", undefined],
-    ["help/index", "/help", undefined],
-    ["help/[topic]", "/help/bags", { topic: "bags" }],
+    ["../../src/pages/index.astro", "/", undefined],
+    ["../../src/pages/demo.astro", "/demo", undefined],
+    ["../../src/pages/changelog.astro", "/changelog", undefined],
+    ["../../src/pages/help/index.astro", "/help", undefined],
+    ["../../src/pages/help/[topic].astro", "/help/bags", { topic: "bags" }],
   ] as const) {
     assertNoIndexWithoutSocial(await render(page, true, {}, `${origin}${path}`, params), `preview ${path}`);
   }
 
-  assertNoIndexWithoutSocial(await render("login", false, {}, `${origin}/login`), "auth /login");
-  assertNoIndexWithoutSocial(await render("privacy", false, {}, `${origin}/privacy`), "legal /privacy");
+  assertNoIndexWithoutSocial(await render("../../src/pages/login.astro", false, {}, `${origin}/login`), "auth /login");
+  assertNoIndexWithoutSocial(
+    await render("../../src/pages/privacy.astro", false, {}, `${origin}/privacy`),
+    "legal /privacy",
+  );
   assertNoIndexWithoutSocial(
     await render(
-      "help/index",
+      "../../src/pages/help/index.astro",
       false,
       { session: { userId: "u1", timeZone: "UTC", createdAt: "2026-01-01" } },
       `${origin}/help`,

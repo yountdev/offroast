@@ -1,15 +1,20 @@
+import { countFailedSignIn } from "./failed-signins";
 import type { AstroCookies } from "astro";
-import { siteOrigin, type RelyingParty } from "./config";
-import { randomToken, sha256 } from "./crypto";
-import { DAY, HOUR, MINUTE, iso } from "./time";
+import { deviceName } from "../device-name";
 import { DbError } from "../db/errors";
 import { render, type Message } from "../email/layout";
 import { confirmCodeEmail, linkEmail, signInCodeEmail } from "../email/messages";
 import { claimSignupEmail, clearRefused, countMemberEmail, stillRefused, uncountEmail } from "../email-quota";
 import { beforeEmail, pauseEmail } from "../limits";
 import { errorFields, log } from "../log";
-import { notifyOperatorOnce } from "../notify";
+import { notifyNewMember, notifyOperatorOnce, type NotifyEnv } from "../notify";
+import { siteOrigin, type RelyingParty } from "./config";
+import { randomToken, sha256 } from "./crypto";
+import { recordEvent } from "./events";
 import { mailShare, type MailAccount } from "./mail-share";
+import { hasPasskey } from "./passkeys";
+import { createSession } from "./sessions";
+import { DAY, HOUR, MINUTE, iso } from "./time";
 import { emailPurpose, normalizeEmail, OWNER_ID, type LoginPurpose, type VerifiedEmail } from "./users";
 
 export type MailEnv = Pick<Env, "EMAIL" | "MAIL_FROM" | "DB" | "ORIGIN" | "BARK_URL">;
@@ -96,6 +101,24 @@ export function setLoginBrowser(cookies: AstroCookies): string {
 
 export const clearLoginBrowser = (cookies: AstroCookies) => cookies.delete(LOGIN_COOKIE, COOKIE_OPTIONS);
 
+/** Completes browser email sign-in after a link or code has resolved to a user. */
+export async function completeEmailSignIn(
+  env: NotifyEnv & { DB: D1Database },
+  waitUntil: (promise: Promise<unknown>) => void,
+  request: Request,
+  cookies: AstroCookies,
+  resolved: { id: number; created: boolean },
+  options: { checkPasskey?: boolean } = {},
+): Promise<{ suggestPasskey: boolean }> {
+  const device = deviceName(request.headers.get("user-agent"));
+  clearLoginBrowser(cookies);
+  await createSession(env.DB, cookies, resolved.id, "email", device);
+  await recordEvent(env.DB, resolved.id, "signin_email", device);
+  if (resolved.created) waitUntil(notifyNewMember(env));
+  const suggestPasskey = Boolean(options.checkPasskey) && !(await hasPasskey(env.DB, resolved.id));
+  return { suggestPasskey };
+}
+
 export type LinkCheck = "same-browser" | "other-browser" | "expired";
 
 export async function checkLoginToken(
@@ -172,6 +195,17 @@ export async function redeemLoginCode(
   browser: string | undefined,
   now = Date.now(),
 ): Promise<CodeResult> {
+  const result = await checkLoginCode(db, input, browser, now);
+  if (typeof result === "string") await countFailedSignIn(db, now);
+  return result;
+}
+
+async function checkLoginCode(
+  db: D1Database,
+  input: string,
+  browser: string | undefined,
+  now: number,
+): Promise<CodeResult> {
   if (!browser) return "expired";
   // Counts the try before checking it, so parallel guesses can't get past the limit.
   const row = await db
@@ -229,9 +263,6 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
 
 /** One of the app's own limits held an email back. */
 export class MailLimitError extends Error {}
-
-/** Replaces email addresses in error messages before writing them to worker logs. */
-export const redactEmail = (value: string) => value.replace(/[^\s<>]+@[^\s<>]+/g, "[address]");
 
 /**
  * Counts every email to members, so a bug or abuse can't run through the quota.

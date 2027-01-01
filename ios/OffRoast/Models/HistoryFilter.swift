@@ -49,6 +49,28 @@ nonisolated struct HistoryFilter: Equatable, Sendable {
         }
     }
 
+    /// One of each value per filter kind, ignoring case, in reading order, indexed in one pass.
+    static func choicesByKind(in bags: [Bag]) -> [Kind: [String]] {
+        var seenByKind: [Kind: [String: String]] = Dictionary(
+            uniqueKeysWithValues: Kind.allCases.map { ($0, [:]) }
+        )
+        for bag in bags {
+            for kind in Kind.allCases {
+                let values = kind.values(of: bag)
+                guard !values.isEmpty else { continue }
+                for value in values {
+                    let key = value.lowercased()
+                    if seenByKind[kind]?[key] == nil {
+                        seenByKind[kind]?[key] = value
+                    }
+                }
+            }
+        }
+        return seenByKind.mapValues { seen in
+            seen.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+    }
+
     var selected: [Kind: String] = [:]
 
     var isEmpty: Bool { selected.isEmpty }

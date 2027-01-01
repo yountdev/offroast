@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import queueSnapshot from "../../src/demo/queue-snapshot.json";
 import {
@@ -5,9 +7,10 @@ import {
   OFFLINE_SCREEN_ERROR,
   OFFLINE_VIEW_DESCRIPTION,
   OFFLINE_VIEW_TITLE,
-  scheduleDemoPreload,
   shouldPreloadDemo,
 } from "../../src/demo/preload";
+
+const DEMO_SVELTE_SOURCE = readFileSync(resolve(process.cwd(), "src/demo/Demo.svelte"), "utf8");
 
 describe("shouldPreloadDemo", () => {
   afterEach(() => {
@@ -32,143 +35,6 @@ describe("shouldPreloadDemo", () => {
   it("returns false during SSR when window is unavailable", () => {
     vi.stubGlobal("window", undefined);
     expect(shouldPreloadDemo({ onLine: true })).toBe(false);
-  });
-});
-
-describe("scheduleDemoPreload", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it("skips scheduling when offline or saveData is enabled", () => {
-    const task = vi.fn().mockResolvedValue({});
-    const ric = vi.fn();
-    vi.stubGlobal("requestIdleCallback", ric);
-
-    scheduleDemoPreload([task], { navigator: { onLine: false } });
-    scheduleDemoPreload([task], { navigator: { onLine: true, connection: { saveData: true } } });
-
-    expect(ric).not.toHaveBeenCalled();
-    expect(task).not.toHaveBeenCalled();
-  });
-
-  it("runs tasks in batches via requestIdleCallback, swallows errors, and dispatches demo-warm-assets", async () => {
-    const callbacks: Array<() => void> = [];
-    const ric = vi.fn((cb: () => void) => {
-      callbacks.push(cb);
-      return callbacks.length;
-    });
-    const cic = vi.fn();
-    vi.stubGlobal("requestIdleCallback", ric);
-    vi.stubGlobal("cancelIdleCallback", cic);
-
-    const warmSpy = vi.fn();
-    window.addEventListener("demo-warm-assets", warmSpy);
-
-    const order: string[] = [];
-    const tasks = [
-      vi.fn(async () => {
-        order.push("t1");
-      }),
-      vi.fn(async () => {
-        order.push("t2-fail");
-        throw new TypeError("Failed to fetch dynamically imported module");
-      }),
-      vi.fn(() => {
-        order.push("t3-sync-throw");
-        throw new Error("sync failure");
-      }),
-      vi.fn(async () => {
-        order.push("t4");
-      }),
-    ];
-
-    const onBatchComplete = vi.fn();
-    const cancel = scheduleDemoPreload(tasks, {
-      batchSize: 2,
-      navigator: { onLine: true },
-      onBatchComplete,
-    });
-
-    try {
-      expect(ric).toHaveBeenCalledTimes(1);
-      expect(order).toEqual([]);
-
-      callbacks.shift()?.();
-      await vi.waitFor(() => expect(onBatchComplete).toHaveBeenCalledTimes(1));
-      expect(order).toEqual(["t1", "t2-fail"]);
-      expect(warmSpy).toHaveBeenCalledTimes(1);
-      expect(ric).toHaveBeenCalledTimes(2);
-
-      callbacks.shift()?.();
-      await vi.waitFor(() => expect(onBatchComplete).toHaveBeenCalledTimes(2));
-      expect(order).toEqual(["t1", "t2-fail", "t3-sync-throw", "t4"]);
-      expect(warmSpy).toHaveBeenCalledTimes(2);
-      expect(ric).toHaveBeenCalledTimes(2);
-    } finally {
-      cancel();
-      window.removeEventListener("demo-warm-assets", warmSpy);
-    }
-  });
-
-  it("falls back to setTimeout when requestIdleCallback is unavailable", async () => {
-    vi.useFakeTimers();
-    const origRic = Object.getOwnPropertyDescriptor(window, "requestIdleCallback");
-    Object.defineProperty(window, "requestIdleCallback", { configurable: true, value: undefined });
-
-    try {
-      const task = vi.fn().mockResolvedValue({});
-      const onBatchComplete = vi.fn();
-      const cancel = scheduleDemoPreload([task], {
-        fallbackDelay: 50,
-        navigator: { onLine: true },
-        onBatchComplete,
-      });
-
-      expect(task).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(50);
-      expect(task).toHaveBeenCalledOnce();
-      expect(onBatchComplete).toHaveBeenCalledOnce();
-      cancel();
-    } finally {
-      if (origRic) Object.defineProperty(window, "requestIdleCallback", origRic);
-      else Reflect.deleteProperty(window, "requestIdleCallback");
-    }
-  });
-
-  it("stops scheduling further batches when cancelled or when going offline mid-run", async () => {
-    const callbacks: Array<() => void> = [];
-    const ric = vi.fn((cb: () => void) => {
-      callbacks.push(cb);
-      return callbacks.length;
-    });
-    const cic = vi.fn();
-    vi.stubGlobal("requestIdleCallback", ric);
-    vi.stubGlobal("cancelIdleCallback", cic);
-
-    const nav = { onLine: true };
-    const t1 = vi.fn(async () => {
-      nav.onLine = false;
-    });
-    const t2 = vi.fn().mockResolvedValue({});
-
-    const onBatchComplete = vi.fn();
-    scheduleDemoPreload([t1, t2], { batchSize: 1, navigator: nav, onBatchComplete });
-    callbacks.shift()?.();
-    await vi.waitFor(() => expect(onBatchComplete).toHaveBeenCalledTimes(1));
-
-    expect(t1).toHaveBeenCalledOnce();
-    expect(t2).not.toHaveBeenCalled();
-    expect(ric).toHaveBeenCalledTimes(1);
-
-    // Also verify explicit cancel cancels a pending idle callback.
-    const t3 = vi.fn().mockResolvedValue({});
-    const cancel = scheduleDemoPreload([t3], { batchSize: 1, navigator: { onLine: true } });
-    cancel();
-    expect(cic).toHaveBeenCalledOnce();
-    expect(t3).not.toHaveBeenCalled();
   });
 });
 
@@ -207,7 +73,7 @@ describe("classifyDemoError", () => {
   });
 });
 
-describe("Demo.svelte offline recovery and idle preloading", () => {
+describe("Demo.svelte offline recovery and lazy boot", () => {
   let resetBtn: HTMLButtonElement;
 
   const mockScreen = () => ({
@@ -242,13 +108,43 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
     vi.doUnmock("../../src/demo/database");
     vi.doUnmock("../../src/demo/load");
     vi.doUnmock("../../src/demo/actions");
-    vi.doUnmock("../../src/demo/preload");
     vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
+  it("does not eagerly import DEMO_LOADERS or loadActionDefinitions on boot", async () => {
+    expect(DEMO_SVELTE_SOURCE).not.toContain("DEMO_LOADERS");
+    expect(DEMO_SVELTE_SOURCE).not.toContain("loadActionDefinitions");
+    expect(DEMO_SVELTE_SOURCE).not.toContain("scheduleDemoPreload");
+
+    const loadActionDefinitions = vi.fn().mockResolvedValue({});
+    const loadMock = vi.fn().mockResolvedValue(mockScreen());
+
+    vi.doMock("../../src/demo/database", () => ({
+      open: vi.fn().mockResolvedValue({ db: {}, seededToday: null, image: vi.fn(), restart: vi.fn() }),
+      reset: vi.fn(),
+    }));
+    vi.doMock("../../src/demo/load", () => ({
+      load: loadMock,
+    }));
+    vi.doMock("../../src/demo/actions", () => ({
+      connect: vi.fn(),
+      loadActionDefinitions,
+    }));
+
+    const [{ render }, { default: Demo }] = await Promise.all([
+      import("@testing-library/svelte"),
+      import("../../src/demo/Demo.svelte"),
+    ]);
+    render(Demo);
+
+    await vi.waitFor(() => {
+      expect(loadMock).toHaveBeenCalledOnce();
+    });
+    expect(loadActionDefinitions).not.toHaveBeenCalled();
+  });
+
   it("keeps the active view mounted, restores the hash, and shows an offline toast with Retry on offline chunk failure", async () => {
-    const scheduleSpy = vi.fn<(tasks: ReadonlyArray<() => Promise<unknown>>) => () => void>(() => () => {});
     const loadMock = vi
       .fn()
       .mockResolvedValueOnce(mockScreen())
@@ -260,20 +156,11 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [() => Promise.resolve()],
       load: loadMock,
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
-    vi.doMock("../../src/demo/preload", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
-      return {
-        ...actual,
-        scheduleDemoPreload: scheduleSpy,
-      };
-    });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const [{ render }, { default: Demo }] = await Promise.all([
@@ -283,14 +170,13 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
     const { container } = render(Demo);
 
     await vi.waitFor(() => {
-      expect(scheduleSpy).toHaveBeenCalledOnce();
+      expect(container.querySelector("[data-up-next-error]")).not.toBeNull();
     });
-    expect(scheduleSpy.mock.calls[0]?.[0]).toContain((await import("../../src/demo/load")).DEMO_LOADERS[0]);
     expect(container.querySelector("main")).not.toBeNull();
     expect(container.textContent).not.toContain("browser storage");
 
     // Simulate navigating to #/all while offline and failing to fetch chunk
-    location.hash = "#/all";
+    history.replaceState(null, "", "/demo#/all");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
 
     await vi.waitFor(() => {
@@ -322,12 +208,10 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [],
       load: loadMock,
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -352,12 +236,10 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [],
       load: loadMock,
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -374,5 +256,152 @@ describe("Demo.svelte offline recovery and idle preloading", () => {
     });
     expect(screen.getByRole("button", { name: "Refresh page" })).toBeTruthy();
     consoleError.mockRestore();
+  });
+
+  it("clears data-side-motion with no unhandled rejection when startViewTransition aborts", async () => {
+    const loadMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ...mockScreen(), path: "/settings/bags" })
+      .mockResolvedValueOnce({ ...mockScreen(), path: "/settings/app" });
+
+    vi.doMock("../../src/demo/database", () => ({
+      open: vi.fn().mockResolvedValue({ db: {}, seededToday: null, image: vi.fn(), restart: vi.fn() }),
+      reset: vi.fn(),
+    }));
+    vi.doMock("../../src/demo/load", () => ({
+      DEMO_LOADERS: [],
+      load: loadMock,
+    }));
+    vi.doMock("../../src/demo/actions", () => ({
+      connect: vi.fn(),
+      loadActionDefinitions: () => Promise.resolve(),
+    }));
+    vi.doMock("../../src/demo/preload", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
+      return { ...actual, scheduleDemoPreload: () => () => {} };
+    });
+
+    let rejectReady!: (err: unknown) => void;
+    let rejectFinished!: (err: unknown) => void;
+    const ready = new Promise<void>((_resolve, reject) => {
+      rejectReady = reject;
+    });
+    const finished = new Promise<void>((_resolve, reject) => {
+      rejectFinished = reject;
+    });
+    const startViewTransition = vi.fn((cb: () => Promise<void> | void) => ({
+      ready,
+      finished,
+      updateCallbackDone: Promise.resolve().then(cb),
+      skipTransition: vi.fn(),
+    }));
+    const origStartViewTransition = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: startViewTransition,
+    });
+
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const [{ render }, { default: Demo }] = await Promise.all([
+        import("@testing-library/svelte"),
+        import("../../src/demo/Demo.svelte"),
+      ]);
+      render(Demo);
+
+      await vi.waitFor(() => {
+        expect(loadMock).toHaveBeenCalledTimes(1);
+      });
+
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+      await vi.waitFor(() => {
+        expect(startViewTransition).toHaveBeenCalledOnce();
+      });
+      expect(document.documentElement.hasAttribute("data-side-motion")).toBe(true);
+
+      const abortErr = new DOMException("Transition was skipped", "AbortError");
+      rejectReady(abortErr);
+      rejectFinished(abortErr);
+
+      await vi.waitFor(() => {
+        expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+      document.documentElement.removeAttribute("data-side-motion");
+      if (origStartViewTransition) Object.defineProperty(document, "startViewTransition", origStartViewTransition);
+      else Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
+
+  it("completes demo reset cleanly when localStorage and sessionStorage throw SecurityError", async () => {
+    const restartMock = vi.fn().mockResolvedValue(undefined);
+    const loadMock = vi.fn().mockResolvedValue(mockScreen());
+
+    vi.doMock("../../src/demo/database", () => ({
+      open: vi.fn().mockResolvedValue({ db: {}, seededToday: null, image: vi.fn(), restart: restartMock }),
+      reset: vi.fn(),
+    }));
+    vi.doMock("../../src/demo/load", () => ({
+      DEMO_LOADERS: [],
+      load: loadMock,
+    }));
+    vi.doMock("../../src/demo/actions", () => ({
+      connect: vi.fn(),
+      loadActionDefinitions: () => Promise.resolve(),
+    }));
+    vi.doMock("../../src/demo/preload", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
+      return { ...actual, scheduleDemoPreload: () => () => {} };
+    });
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true),
+    );
+
+    const [{ render }, { default: Demo }] = await Promise.all([
+      import("@testing-library/svelte"),
+      import("../../src/demo/Demo.svelte"),
+    ]);
+    const { container } = render(Demo);
+
+    await vi.waitFor(() => {
+      expect(loadMock).toHaveBeenCalledTimes(1);
+    });
+
+    history.replaceState(null, "", "/demo#/all");
+    expect(location.hash).toBe("#/all");
+    loadMock.mockClear();
+
+    const localDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const sessionDesc = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    const throwSecurity = {
+      configurable: true,
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    };
+    Object.defineProperty(globalThis, "localStorage", throwSecurity);
+    Object.defineProperty(globalThis, "sessionStorage", throwSecurity);
+
+    try {
+      resetBtn.click();
+
+      await vi.waitFor(() => {
+        expect(restartMock).toHaveBeenCalledOnce();
+        expect(loadMock).toHaveBeenCalled();
+      });
+      expect(location.pathname).toBe("/demo");
+      expect(location.hash).toBe("");
+      expect(container.querySelector("main [role='alert']")?.textContent?.trim() ?? "").toBe("");
+    } finally {
+      if (localDesc) Object.defineProperty(globalThis, "localStorage", localDesc);
+      if (sessionDesc) Object.defineProperty(globalThis, "sessionStorage", sessionDesc);
+      vi.unstubAllGlobals();
+    }
   });
 });

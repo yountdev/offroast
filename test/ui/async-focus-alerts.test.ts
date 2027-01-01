@@ -258,8 +258,9 @@ describe("PricesSettings focus preservation and persistent LiveStatus alerts", (
       today: "2026-12-20",
     });
 
-    const subsSection = screen.getByRole("heading", { name: "Subscriptions" }).closest("section")!;
-    const subAlert = subsSection.querySelector('[role="alert"]')!;
+    const pauseBtn = screen.getByRole("button", { name: "Pause Shoebox Decaf" });
+    const subRow = pauseBtn.closest("li")!;
+    const subAlert = subRow.querySelector('[role="alert"]')!;
     expect(subAlert).not.toBeNull();
     expect(subAlert.getAttribute("aria-live")).toBe("assertive");
     expect(subAlert.getAttribute("aria-atomic")).toBe("true");
@@ -267,7 +268,6 @@ describe("PricesSettings focus preservation and persistent LiveStatus alerts", (
     expect(subAlert.classList.contains("empty:hidden")).toBe(true);
     expect(subAlert.textContent).toBe("");
 
-    const pauseBtn = screen.getByRole("button", { name: "Pause Shoebox Decaf" });
     pauseBtn.focus();
     await user.click(pauseBtn);
     expect(pauseBtn.getAttribute("aria-disabled")).toBe("true");
@@ -282,7 +282,7 @@ describe("PricesSettings focus preservation and persistent LiveStatus alerts", (
     await waitFor(() => {
       expect(subAlert.textContent).toBe("Subscription failed");
     });
-    expect(subsSection.querySelector('[role="alert"]')).toBe(subAlert);
+    expect(subRow.querySelector('[role="alert"]')).toBe(subAlert);
     expect(document.activeElement).toBe(pauseBtn);
 
     // New order form submit keeps focus during request, blocks duplicate submit, and keeps focus on error.

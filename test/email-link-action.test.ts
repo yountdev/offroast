@@ -71,6 +71,7 @@ beforeEach(async () => {
     [
       "DELETE FROM login_tokens",
       "DELETE FROM passkeys",
+      "DELETE FROM security_events",
       "DELETE FROM sessions",
       "DELETE FROM settings WHERE user_id = 0",
       "DELETE FROM users WHERE id > 1",
@@ -232,9 +233,16 @@ test("the no-JavaScript form post sends a returning member to the queue", async 
 
   const response = "response" in result ? result.response : undefined;
   expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
+  expect(astro.jar.has(LOGIN_COOKIE)).toBe(false);
+  expect(astro.jar.size).toBe(1);
+  const event = await d1.db
+    .prepare("SELECT user_id, kind FROM security_events WHERE user_id = ? AND kind = ?")
+    .bind(1, "signin_email")
+    .first<{ user_id: number; kind: string }>();
+  expect(event).toEqual({ user_id: 1, kind: "signin_email" });
 });
 
-test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async () => {
+test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and ignores GET ?t=", async () => {
   vi.stubGlobal("__DEMO_PREVIEW__", null);
   const originalLimiter = env.VERIFY_LIMITER;
   env.VERIFY_LIMITER = { limit: async () => ({ success: false }) } as RateLimit;
@@ -257,10 +265,11 @@ test("handleEmailLinkPage enforces VERIFY_LIMITER on POST and GET ?t=", async ()
       url: new URL("https://coffee.example.com/login/email?t=some-token"),
       request: new Request("https://coffee.example.com/login/email?t=some-token"),
       locals: {},
+      response: { headers: new Headers() },
       redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
     };
     const getResult = await handleEmailLinkPage(getAstro as never, false);
-    expect("response" in getResult && getResult.response.status).toBe(429);
+    expect(getResult).toEqual({ view: "checking", signup: false, preview: false });
   } finally {
     env.VERIFY_LIMITER = originalLimiter;
     vi.unstubAllGlobals();
@@ -339,8 +348,9 @@ test("sendConfirmCode logs redacted errors and returns SERVICE_UNAVAILABLE on no
     expect(vi.mocked(errorSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
       expect.objectContaining({
         event: "confirm_code_email_failed",
-        code: "D1_ERR",
-        detail: "D1 unavailable for [address]",
+        errorName: "Error",
+        errorCode: "D1_ERR",
+        errorMessage: "D1 unavailable for [address]",
       }),
     );
     for (const call of errorSpy.mock.calls) {
@@ -408,7 +418,8 @@ test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILA
       message: expect.stringContaining("sent all the emails"),
     });
 
-    // When D1 throws a raw error, it is NOT mapped to ActionError(SERVICE_UNAVAILABLE) leaking err.message.
+    // When D1 throws a raw error, it is logged as server.error and sanitized to INTERNAL_SERVER_ERROR without leaking err.message.
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const rawD1Error = new Error("D1_ERROR: SQLITE_CORRUPT internal table details");
     env.DB = {
       prepare: () => ({
@@ -419,9 +430,21 @@ test("requestEmailLink maps only DbError from whenEmailWorks to SERVICE_UNAVAILA
         }),
       }),
     } as unknown as D1Database;
-    const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
-    expect(rawErr).toBe(rawD1Error);
-    expect(rawErr.code).toBeUndefined();
+    try {
+      const rawErr = await handler({ email: "owner@example.com" }, makeCtx()).catch((e) => e);
+      expect(rawErr).toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Something went wrong. Try again in a moment.",
+      });
+      expect(rawErr.message).not.toContain("SQLITE_CORRUPT");
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        event: "server.error",
+        errorName: "Error",
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
   } finally {
     Object.assign(env, saved);
   }

@@ -13,7 +13,6 @@ vi.mock("../../src/lib/layout", () => ({
   loadAppLayout: async () => ({
     appSettings: { keyboard_shortcuts_enabled: true },
     readOnly: false,
-    passkeyRename: null,
     showRewind: false,
     rewindYear: 2026,
   }),
@@ -112,7 +111,9 @@ describe("static Astro help pages", () => {
 
     const menu = doc.querySelector("dialog#help-menu[data-mobile-sheet][data-side-nav]");
     expect(menu).not.toBeNull();
-    expect(menu!.getAttribute("aria-labelledby")).toBe("help-menu-title");
+    expect(menu!.getAttribute("role")).toBe("generic");
+    expect(menu!.getAttribute("data-sheet-labelledby")).toBe("help-menu-title");
+    expect(menu!.getAttribute("aria-labelledby")).toBeNull();
     expect(menu!.querySelector("button[data-sheet-close]")?.getAttribute("aria-label")).toBe("Close help topics");
     expect(menu!.querySelector('a[href="/help"]')?.textContent?.trim()).toBe("All help topics");
     expect(menu!.querySelector('a[aria-current="page"]')?.getAttribute("href")).toBe("/help/rest-windows");

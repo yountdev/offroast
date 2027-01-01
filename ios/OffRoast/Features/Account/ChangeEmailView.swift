@@ -82,7 +82,7 @@ struct ChangeEmailView: View {
             }
             .warmBackground()
             .navigationTitle("Change Email")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {
