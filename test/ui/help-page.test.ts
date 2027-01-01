@@ -391,7 +391,9 @@ describe("HelpNav", () => {
 
     const menu = nav.querySelector<HTMLElement>("dialog#help-menu[data-mobile-sheet][data-side-nav]");
     expect(menu).not.toBeNull();
-    expect(menu!.getAttribute("aria-labelledby")).toBe("help-menu-title");
+    expect(menu!.getAttribute("role")).toBe("generic");
+    expect(menu!.getAttribute("data-sheet-labelledby")).toBe("help-menu-title");
+    expect(menu!.getAttribute("aria-labelledby")).toBeNull();
     expect(menu!.querySelector("button[data-sheet-close]")?.getAttribute("aria-label")).toBe("Close help topics");
 
     const allTopicsLink = menu!.querySelector<HTMLAnchorElement>('a[href="/help"]');

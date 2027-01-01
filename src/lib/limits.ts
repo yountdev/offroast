@@ -8,6 +8,7 @@ export const LIMITS = {
   emailsPerHour: 200,
   noticesPerDay: 10,
   imageBytes: 30 * 1024 * 1024,
+  devicesPerUser: 10,
 };
 
 const hour = (now: number) => new Date(now).toISOString().slice(0, 13);

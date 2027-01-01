@@ -1,3 +1,4 @@
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { formatDeletionDate } from "../account-deleted";
 import { runWithConcurrency } from "../concurrency";
 import { conflict, DbError } from "../db/errors";
@@ -13,11 +14,12 @@ import {
 import { OPEN_SHARE, signupPause } from "../email-quota";
 import { beforeNotice } from "../limits";
 import { errorFields, log } from "../log";
-import { siteOrigin } from "./config";
+import { siteOrigin, type RelyingParty } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import { MAX_CODE_ATTEMPTS, newCode, normalizeCode, sendMail, withinAddressLimit, type MailEnv } from "./email-link";
 import { recordEvent, type SecurityEvent } from "./events";
 import { isNewAccount, mailShare, type MailAccount } from "./mail-share";
+import { registerPasskey, type PasskeySummary } from "./passkeys";
 import { OWNED, PURGED_DAYS, PURGED_PREFIX, purgedKey } from "./purged";
 import { sessionLastUsed, type Session, type SessionKind } from "./sessions";
 import { DAY, iso, MINUTE } from "./time";
@@ -36,6 +38,7 @@ const CODE_TTL = 10 * MINUTE;
 const NEW_ADDRESS_CODES = 5;
 const NEW_ADDRESS_CODES_NEW_ACCOUNT = 3;
 export const GRACE_DAYS = 7;
+export const PASSKEY_SAVE_ERROR = "That passkey couldn't be saved. Try again.";
 
 export interface Device {
   id: string;
@@ -51,8 +54,14 @@ export interface Activity {
   at: string;
 }
 
-export async function accountOverview(db: D1Database, session: Session, now = Date.now()) {
-  const [user, sessions, events] = await db.batch([
+export async function accountOverview(
+  db: D1Database,
+  session: Session,
+  now = Date.now(),
+  options: { includeHasOrders?: boolean } = {},
+) {
+  const includeHasOrders = options.includeHasOrders ?? true;
+  const statements = [
     db.prepare("SELECT email, time_zone FROM users WHERE id = ?").bind(session.userId),
     db
       .prepare(
@@ -64,8 +73,15 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
         "SELECT kind, label, created_at FROM security_events WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20",
       )
       .bind(session.userId),
-  ]);
+  ];
+  if (includeHasOrders) {
+    statements.push(
+      db.prepare("SELECT EXISTS(SELECT 1 FROM orders WHERE user_id = ?) AS has_orders").bind(session.userId),
+    );
+  }
+  const [user, sessions, events, orders] = await db.batch(statements);
   const { email, time_zone } = user.results[0] as { email: string; time_zone: string };
+  const hasOrders = Boolean((orders?.results[0] as { has_orders?: number } | undefined)?.has_orders);
   const devices = (
     sessions.results as { id_hash: string; kind: SessionKind; label: string | null; expires_at: string }[]
   ).map(
@@ -80,6 +96,7 @@ export async function accountOverview(db: D1Database, session: Session, now = Da
   return {
     email,
     timeZone: time_zone,
+    hasOrders,
     devices: devices.sort((a, b) => Number(b.current) - Number(a.current)),
     activity: (events.results as { kind: SecurityEvent; label: string | null; created_at: string }[]).map(
       (e): Activity => ({ kind: e.kind, label: e.label, at: e.created_at }),
@@ -97,9 +114,31 @@ const NOTICES = { passkey_added: passkeyAddedEmail, passkey_removed: passkeyRemo
 
 /** Tells the owner of an account about a change to it. Run it after responding. */
 export async function notifyPasskeyChange(env: MailEnv, userId: number, kind: keyof typeof NOTICES) {
-  const account = await accountOf(env.DB, userId);
-  if (account)
-    await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
+  try {
+    const account = await accountOf(env.DB, userId);
+    if (account)
+      await notify(env, account.email, NOTICES[kind](siteOrigin(env)), () => dailyShare(env, account, "passkey"));
+  } catch (err) {
+    log.error("account.notice_failed", errorFields(err));
+  }
+}
+
+/** Verifies and saves a new passkey, records the audit event, and returns the owner notice to run after responding. */
+export async function addPasskey(
+  env: MailEnv,
+  rp: RelyingParty,
+  response: RegistrationResponseJSON,
+  name: string,
+  userId: number,
+  now = Date.now(),
+): Promise<{ passkey: PasskeySummary; notice: () => Promise<void> } | null> {
+  const passkey = await registerPasskey(env.DB, rp, response, name, userId, now);
+  if (!passkey) return null;
+  await recordEvent(env.DB, userId, "passkey_added", name, now);
+  return {
+    passkey,
+    notice: () => notifyPasskeyChange(env, userId, "passkey_added"),
+  };
 }
 
 /** Each kind has its own count, so repeating a harmless change can't hide a serious one. */

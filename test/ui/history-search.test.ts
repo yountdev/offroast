@@ -416,6 +416,168 @@ describe("History search", () => {
     expect(go).toHaveBeenCalledWith("/all?q=eth&state=open", { history: "push" });
     stop();
   });
+
+  it("auto-closes the mobile filter sheet when the viewport resizes to desktop width", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog id="history-filters" open data-filter-sheet>
+        <select name="state"><option value=""></option><option value="open">Open</option></select>
+      </dialog>
+    </form>`;
+    const mql = new EventTarget() as MediaQueryList;
+    Object.defineProperty(mql, "matches", { value: false, configurable: true });
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue(mql));
+
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
+
+    const stop = initHistory(go);
+
+    const stillMobile = Object.assign(new Event("change"), { matches: false });
+    mql.dispatchEvent(stillMobile);
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    const toDesktop = Object.assign(new Event("change"), { matches: true });
+    mql.dispatchEvent(toDesktop);
+    expect(closeSpy).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
+
+    closeSpy.mockClear();
+    stop();
+    mql.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
+    expect(closeSpy).not.toHaveBeenCalled();
+  });
+
+  it("closes the filter sheet on regular link clicks and handles data-clear-filters with and without committed filters", () => {
+    // 1. No committed filters: non-link click is ignored, regular link closes sheet,
+    // and data-clear-filters prevents navigation, restores staged selects, and closes the sheet.
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog id="history-filters" open data-filter-sheet>
+        <p data-sheet-note>Filter options</p>
+        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+        <a data-sheet-help href="/help/history">Help</a>
+        <a data-clear-filters class="hidden" href="/all">Clear</a>
+      </dialog>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(sheet, "close");
+    const stop = initHistory(go);
+
+    const note = sheet.querySelector<HTMLElement>("[data-sheet-note]")!;
+    note.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    const helpLink = sheet.querySelector<HTMLAnchorElement>("[data-sheet-help]")!;
+    const helpClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+    helpLink.dispatchEvent(helpClick);
+    expect(helpClick.defaultPrevented).toBe(false);
+    expect(closeSpy).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
+
+    // Re-open the sheet, stage a filter without committing, then click data-clear-filters.
+    sheet.open = true;
+    closeSpy.mockClear();
+    const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(clearLink.classList.contains("hidden")).toBe(false);
+
+    const clearStagedClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+    clearLink.dispatchEvent(clearStagedClick);
+    expect(clearStagedClick.defaultPrevented).toBe(true);
+    expect(stateSelect.value).toBe("");
+    expect(clearLink.classList.contains("hidden")).toBe(true);
+    expect(closeSpy).toHaveBeenCalledOnce();
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
+    stop();
+
+    // 2. With a committed filter: data-clear-filters allows navigation, sets applying=true, and closes the sheet.
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog id="history-filters" open data-filter-sheet>
+        <select name="state"><option value=""></option><option value="sealed" selected>Sealed</option></select>
+        <a data-clear-filters href="/all">Clear</a>
+      </dialog>
+    </form>`;
+    const committedSheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const committedCloseSpy = vi.spyOn(committedSheet, "close");
+    const stopCommitted = initHistory(go);
+    const committedSelect = committedSheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    const committedClear = committedSheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
+
+    // Stage a different value before clicking Clear; applying=true must prevent close from restoring initial value.
+    committedSelect.value = "";
+    const clearCommittedClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+    committedClear.dispatchEvent(clearCommittedClick);
+    expect(clearCommittedClick.defaultPrevented).toBe(false);
+    expect(committedCloseSpy).toHaveBeenCalledOnce();
+    expect(committedCloseSpy).toHaveBeenCalledWith("navigate");
+    expect(committedSelect.value).toBe("");
+    stopCommitted();
+  });
+
+  it.each([
+    ["non-OK response", () => Promise.resolve({ ok: false, status: 500, redirected: false, text: async () => "" })],
+    ["redirected response", () => Promise.resolve({ ok: true, status: 200, redirected: true, text: async () => "" })],
+    [
+      "missing [data-history-results] container",
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          redirected: false,
+          text: async () => "<main><p>Unexpected page</p></main>",
+        }),
+    ],
+    ["network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ] as const)("falls back to full navigation with saved search focus on liveSwap %s", async (_, makeFetch) => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+    </form>
+    <div data-history-results><p>All bags</p></div>`;
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(makeFetch));
+
+    const stop = initHistory(go);
+    const input = document.querySelector<HTMLInputElement>("input[type='search']")!;
+    input.focus();
+    input.value = "eth";
+    input.setSelectionRange(3, 3);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+
+    expect(go).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledWith("/all?q=eth", { history: "replace" });
+    const saved = JSON.parse(sessionStorage.getItem("history:search-focus") ?? "null");
+    expect(saved).toMatchObject({ sent: "eth", value: "eth", start: 3, end: 3 });
+    stop();
+  });
+
+  it("does not fall back to full navigation when liveSwap fetch rejects with AbortError", async () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+    </form>
+    <div data-history-results><p>All bags</p></div>`;
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("Aborted", "AbortError")));
+
+    const stop = initHistory(go);
+    const input = document.querySelector<HTMLInputElement>("input[type='search']")!;
+    input.focus();
+    input.value = "eth";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY);
+
+    expect(go).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("history:search-focus")).toBeNull();
+    stop();
+  });
 });
 
 describe("History mobile filter button", () => {
@@ -492,7 +654,9 @@ describe("History mobile filter button", () => {
     const sheet = document.getElementById("history-filters");
     expect(sheet?.tagName).toBe("DIALOG");
     expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
-    expect(sheet?.getAttribute("aria-labelledby")).toBe("history-filters-title");
+    expect(sheet?.getAttribute("role")).toBe("generic");
+    expect(sheet?.getAttribute("data-sheet-labelledby")).toBe("history-filters-title");
+    expect(sheet?.getAttribute("aria-labelledby")).toBeNull();
   });
 
   it("shows the active filter count across primary and secondary filters and preserves q when clearing filters", () => {

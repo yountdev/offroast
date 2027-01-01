@@ -18,14 +18,13 @@
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
-  import { DEMO_LOADERS, load } from "./load";
-  import { connect, loadActionDefinitions } from "./actions";
+  import { load } from "./load";
+  import { connect } from "./actions";
   import {
     classifyDemoError,
     OFFLINE_SCREEN_ERROR,
     OFFLINE_VIEW_DESCRIPTION,
     OFFLINE_VIEW_TITLE,
-    scheduleDemoPreload,
   } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
@@ -41,6 +40,7 @@
   import { currentPath, initAppNav } from "../scripts/app-nav";
   import { initMobileSheets } from "../scripts/mobile-sheet";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
+  import { safeRemoveByPrefix, safeRemoveItem } from "../lib/storage";
   import { SETTINGS_GROUPS, LIST_PAGES, type SettingsPage } from "../components/settings/pages";
   import { isRewindSeason, rewindYearFor } from "../lib/rewind-dates";
   import { daysBetween, localToday } from "../shared/dates";
@@ -136,16 +136,6 @@
   let dispose = () => {};
   let disposed = false;
   let restoredHash: string | undefined;
-  let preloadStarted = false;
-  let cancelPreload = () => {};
-  function startPreload() {
-    if (disposed || preloadStarted) return;
-    preloadStarted = true;
-    const views = Object.values(lazy).filter(
-      (loader) => loader !== lazy.RewindDeck && loader !== lazy.RewindUnavailable,
-    );
-    cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
-  }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const tableScroll = view === "History" || view === "Queue" ? initBagTableScroll() : undefined;
@@ -300,7 +290,8 @@
       const after = sidebarTop();
       if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) root.removeAttribute("data-side-motion");
     });
-    void t.finished.finally(() => root.removeAttribute("data-side-motion"));
+    void t.ready?.catch(() => {});
+    void t.finished.finally(() => root.removeAttribute("data-side-motion")).catch(() => {});
     await t.updateCallbackDone;
   }
   const isQueueHash = () => ["", "#", "#/"].includes(location.hash);
@@ -336,11 +327,9 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
-          startPreload();
           return;
         }
         await render();
-        if (screenData && !error) startPreload();
       })
       .catch(async (e) => {
         console.error(e);
@@ -372,7 +361,6 @@
     return () => {
       disposed = true;
       version++;
-      cancelPreload();
       dispose();
       disposeNav();
       disposeSheets();
@@ -390,8 +378,8 @@
       if (store) await store.restart();
       else await reset();
       dismissToasts();
-      localStorage.removeItem("demo:notes-by-family");
-      for (const k of Object.keys(sessionStorage)) if (k.startsWith("demo:")) sessionStorage.removeItem(k);
+      safeRemoveItem("demo:notes-by-family", "local");
+      safeRemoveByPrefix("demo:", "session");
       history.replaceState(null, "", "/demo");
       if (!store) location.reload();
       else await render(true);

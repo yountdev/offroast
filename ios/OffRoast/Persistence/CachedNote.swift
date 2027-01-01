@@ -3,7 +3,7 @@ import SwiftData
 
 /// A bag note mirrored from `/changes`, so notes open without a connection.
 @Model
-final class CachedNote {
+nonisolated final class CachedNote {
     @Attribute(.unique) var id: Int
     var bagID: Int
     var body: String

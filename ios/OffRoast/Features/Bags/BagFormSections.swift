@@ -15,13 +15,13 @@ struct BagFormSections: View {
     /// Whether to say what the bag still needs. Add Bag waits until something has been typed.
     var showsRequirement = true
 
-    @State private var isCustomWeight = false
+    private enum NumericField: Hashable { case agtron, weight }
+
     @Environment(BagStore.self) private var store
-    @FocusState private var isTypingAgtron: Bool
+    @FocusState private var focusedField: NumericField?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var weightPresets: [Int] { saved.weightPresets ?? [100, 200, 250, 300] }
-    private var isAdding: Bool { if case .add = mode { true } else { false } }
 
     var body: some View {
         Section {
@@ -57,6 +57,14 @@ struct BagFormSections: View {
         } footer: {
             if edit.roastDate == nil {
                 SectionNote("Without a roast date, Off Roast can't count how long this bag has rested.")
+            }
+        }
+        .toolbar {
+            if focusedField != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focusedField = nil }
+                }
             }
         }
 
@@ -111,17 +119,9 @@ struct BagFormSections: View {
         LabeledContent("Agtron (Ground)") {
             TextField("Agtron", value: $edit.agtron, format: .number, prompt: Text("Optional"))
                 .keyboardType(.numberPad)
-                .focused($isTypingAgtron)
+                .focused($focusedField, equals: .agtron)
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(Color.primary)
-                .toolbar {
-                    if isTypingAgtron {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") { isTypingAgtron = false }
-                        }
-                    }
-                }
         }
         if let reading = edit.agtron, (0...150).contains(reading) {
             let level = RoastLevel.reading(agtron: reading)
@@ -150,43 +150,50 @@ struct BagFormSections: View {
         .disabled(isOn)
     }
 
-    /// The website's weight presets, with Other for a stepper. An odd size being edited starts on the stepper.
-    @ViewBuilder private var weight: some View {
-        // Like the website, a size outside the presets leaves none selected until one is picked or Other.
-        if !isCustomWeight, isAdding || weightPresets.contains(edit.amountG) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Weight (g)")
-                // Zero stands for Other, which swaps in the stepper.
-                Picker("Weight", selection: Binding(
-                    get: { edit.amountG },
-                    set: { grams in
-                        if grams == 0 { withAnimation { isCustomWeight = true } } else { edit.amountG = grams }
-                    }
-                )) {
-                    ForEach(weightPresets, id: \.self) { Text($0, format: .number).tag($0) }
-                    Text("Other").tag(0)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("weight")
+    private var weightText: Binding<String> {
+        Binding(
+            get: { edit.amountG.map(String.init) ?? "" },
+            set: { text in
+                let digits = text.filter { $0.isASCII && $0.isNumber }
+                edit.amountG = digits.isEmpty ? nil : (Int(digits) ?? Int.max)
             }
-        } else {
-            stepper
-        }
+        )
     }
 
-    @ViewBuilder private var stepper: some View {
-        let label = LabeledContent("Weight") {
-            Text(Rewind.grams(edit.amountG))
-                .foregroundStyle(Color.inkMuted)
-        }
-        // Beside the buttons there's no room for "Weight" at accessibility sizes.
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
-                label
-                Stepper("Weight", value: $edit.amountG, in: 25...5000, step: 25).labelsHidden()
+    private var weightField: some View {
+        TextField("Weight (g)", text: weightText, prompt: Text("250"))
+            .keyboardType(.numberPad)
+            .focused($focusedField, equals: .weight)
+            .foregroundStyle(Color.primary)
+            .monospacedDigit()
+            .accessibilityIdentifier("edit-weight")
+    }
+
+    /// Direct gram input paired with the website's weight presets, leaving none selected for custom sizes.
+    @ViewBuilder private var weight: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Stack the label above the field at accessibility sizes so neither clips.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Weight (g)")
+                    weightField
+                }
+            } else {
+                LabeledContent("Weight (g)") {
+                    weightField.multilineTextAlignment(.trailing)
+                }
             }
-        } else {
-            Stepper(value: $edit.amountG, in: 25...5000, step: 25) { label }
+            Picker("Weight", selection: Binding(
+                get: { edit.amountG },
+                set: { grams in
+                    focusedField = nil
+                    edit.amountG = grams
+                }
+            )) {
+                ForEach(weightPresets, id: \.self) { Text($0, format: .number).tag(Optional($0)) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("weight")
         }
     }
 }

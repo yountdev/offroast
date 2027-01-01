@@ -97,6 +97,30 @@ extension Rewind {
         )
     }
 
+    /// Maps the server's year-scoped `/spend` payload into Rewind's display model, matching bags for navigation.
+    nonisolated static func spend(from spend: SpendReport.Spend, bags: [Bag]) -> Spend? {
+        guard spend.pricedBags > 0 else { return nil }
+        let bagsByID = Dictionary(bags.map { ($0.id, $0) }) { first, _ in first }
+        func priced(_ item: SpendReport.Spend.Best?) -> PricedBag? {
+            guard let item, let bag = bagsByID[item.id] else { return nil }
+            return PricedBag(bag: bag, name: item.name, cents: item.costCents, per100: item.costPer100GCents)
+        }
+        let ranked = spend.roasterSpend
+        let average = ranked.count > 1 ? Double(ranked.reduce(0) { $0 + $1.cents }) / Double(ranked.count) : 0
+        let top = ranked.first
+        return Spend(
+            total: spend.total,
+            orders: spend.orders,
+            pricedBags: spend.pricedBags,
+            per100: spend.per100,
+            best: priced(spend.best),
+            priciest: priced(spend.priciest),
+            topRoaster: top?.name,
+            topRoasterCents: top?.cents ?? 0,
+            aboveAverageCents: average > 0 ? Double(top?.cents ?? 0) - average : nil
+        )
+    }
+
     // MARK: Receipt
 
     nonisolated struct Line: Hashable, Sendable {
@@ -124,7 +148,7 @@ extension Rewind {
         let barcodeLabel: String
     }
 
-    static func receipt(for report: Report, spendCents: Int? = nil) -> Receipt {
+    static func receipt(for report: Report, spendCents: Int? = nil, currency code: String = Money.currency) -> Receipt {
         func present(_ pairs: [(String, String?)]) -> [Line] {
             pairs.compactMap { label, value in value.map { Line(label: label, value: $0) } }
         }
@@ -166,7 +190,7 @@ extension Rewind {
                 + item(report.uniqueOrigins, "Origin", "Origins"),
             totals: present([
                 ("Total coffee", weight(report.totalGrams)),
-                ("Spent", spendCents.flatMap { $0 != 0 ? dollars($0) : nil }),
+                ("Spent", spendCents.flatMap { $0 != 0 ? dollars($0, currency: code) : nil }),
             ]),
             cups: "~\(grouped(report.estimatedCups))",
             barcode: barcode,
@@ -177,7 +201,7 @@ extension Rewind {
     /// The most-tasted notes, preferring a new family among equals.
     private static func receiptNotes(_ notes: [Ranked], limit: Int) -> [Ranked] {
         var picked: [Ranked] = []
-        var families: Set<Family?> = []
+        var families: Set<NoteFamily?> = []
         var index = 0
         while picked.count < limit, index < notes.count {
             let count = notes[index].bags
@@ -203,7 +227,7 @@ extension Rewind {
         let note: String
     }
 
-    static func pace(for report: Report, spend: Spend?) -> [Stat] {
+    static func pace(for report: Report, spend: Spend?, currency code: String = Money.currency) -> [Stat] {
         guard let first = report.firstBag?.date.flatMap(dayNumber), let last = report.latestBag?.date.flatMap(dayNumber),
               report.totalBags >= 3 else { return [] }
         let days = last - first + 1
@@ -218,18 +242,18 @@ extension Rewind {
             Stat(label: "Coffee a week", value: grams(rounded(Double(report.totalGrams) / (Double(days) / 7))), note: "Averaged over the year"),
         ]
         if let spend, spend.per100 > 0 {
-            stats.append(Stat(label: "Cost per cup", value: money(rounded(Double(spend.per100 * gramsPerCup) / 100)),
+            stats.append(Stat(label: "Cost per cup", value: money(rounded(Double(spend.per100 * gramsPerCup) / 100), currency: code),
                               note: spend.pricedBags < report.totalBags ? "From \(plural(spend.pricedBags, "priced bag"))" : "From the prices you logged"))
         }
         return stats
     }
 
-    static func summary(for report: Report, spendCents: Int? = nil) -> String {
+    static func summary(for report: Report, spendCents: Int? = nil, currency code: String = Money.currency) -> String {
         var lines = [
             "Off Roast Rewind \(report.year): \(report.persona.title)",
             "\(plural(report.totalBags, "bag")), \(weight(report.totalGrams)), ~\(grouped(report.estimatedCups)) cups",
         ]
-        if let spendCents, spendCents > 0 { lines.append("Spent: \(dollars(spendCents))") }
+        if let spendCents, spendCents > 0 { lines.append("Spent: \(dollars(spendCents, currency: code))") }
         if let top = report.topRoasters.first { lines.append("Top roaster: \(top.name) (\(plural(top.bags, "bag")))") }
         if let top = report.topOrigins.first { lines.append("Top origin: \(top.name) (\(plural(top.bags, "bag")))") }
         if let top = report.topProcesses.first { lines.append("Top process: \(top.name)") }

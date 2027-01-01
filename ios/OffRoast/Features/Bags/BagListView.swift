@@ -83,12 +83,7 @@ struct QueueView: View {
     var body: some View {
         List {
             Group {
-                if store.isOffline, !store.bags.isEmpty {
-                    Section {
-                        Label { offlineNotice } icon: { Image(systemName: "wifi.slash") }
-                            .foregroundStyle(Color.inkMuted)
-                    }
-                }
+                OfflineNoticeSection()
                 // Sections come from one identified list, so the list can animate rows and sections changing together.
                 ForEach(sections) { section in
                     switch section {
@@ -133,8 +128,7 @@ struct QueueView: View {
         .sheet(isPresented: $isAdding) {
             AddBagView()
         }
-        .refreshable { await sync() }
-        .task { await sync() }
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 
     /// Picks which bags show, with how many each choice has.
@@ -175,13 +169,8 @@ struct QueueView: View {
                 EmptySearch(query: query)
             }
         } else if shown.isEmpty, let error = store.lastError {
-            ContentUnavailableView {
-                EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                    .brandFont(.subheadline)
-            } actions: {
-                Button("Try Again") { Task { await sync() } }
+            LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
+                await store.sync(in: session)
             }
         } else if shown.isEmpty, store.hasLoaded {
             if filter == .onHand {
@@ -215,19 +204,25 @@ struct QueueView: View {
             }
         }
     }
+}
 
-    /// Offline, how old the list is.
-    private var offlineNotice: Text {
-        guard let synced = store.lastSynced else { return Text("Offline") }
-        return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
+/// Offline notice shown at the top of bag lists when cached bags are displayed without a connection.
+struct OfflineNoticeSection: View {
+    @Environment(BagStore.self) private var store
+
+    var body: some View {
+        if store.isOffline, !store.bags.isEmpty {
+            Section {
+                Label { notice } icon: { Image(systemName: "wifi.slash") }
+                    .foregroundStyle(Color.inkMuted)
+            }
+        }
     }
 
-    private func sync() async {
-        do throws(APIError) {
-            try await store.sync(using: session.client)
-        } catch {
-            session.handle(error)
-        }
+    /// Offline, how old the list is.
+    private var notice: Text {
+        guard let synced = store.lastSynced else { return Text("Offline") }
+        return Text("Offline, updated \(synced, format: .relative(presentation: .named))")
     }
 }
 
@@ -239,17 +234,11 @@ struct HistoryView: View {
     @Binding var query: String
     @Binding var isSearching: Bool
 
-    private var allFinished: [Bag] {
-        store.bags.filter { $0.state == .empty }.sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
-    }
-
     @State private var filter = HistoryFilter()
 
-    private var finished: [Bag] { allFinished.filter { $0.matches(query) && filter.includes($0) } }
-
     /// Finished bags by month, newest first. Bags without a date come last.
-    private var months: [(title: String, bags: [Bag])] {
-        Dictionary(grouping: finished) { String(($0.emptiedOn ?? "").prefix(7)) }
+    private func months(for bags: [Bag]) -> [(title: String, bags: [Bag])] {
+        Dictionary(grouping: bags) { String(($0.emptiedOn ?? "").prefix(7)) }
             .sorted { $0.key > $1.key }
             .map { _, bags in
                 let date = bags.first?.emptiedOn.flatMap(LocalDate.parse)
@@ -257,10 +246,10 @@ struct HistoryView: View {
             }
     }
 
-    private var filterMenu: some View {
+    private func filterMenu(choicesByKind: [HistoryFilter.Kind: [String]]) -> some View {
         Menu {
             ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
-                let choices = kind.choices(in: allFinished)
+                let choices = choicesByKind[kind] ?? []
                 if !choices.isEmpty, kind != .roastLevel || store.stats?.settings.showRoastLevel ?? true {
                     Picker(selection: Binding(get: { filter.selected[kind] }, set: { filter.selected[kind] = $0 })) {
                         Text("Any").tag(String?.none)
@@ -283,7 +272,7 @@ struct HistoryView: View {
     }
 
     /// The filters in effect, each removable, and how many bags they leave.
-    private var activeFilters: some View {
+    private func activeFilters(matchingCount: Int, totalCount: Int) -> some View {
         Section {
             FlowLayout(spacing: 8) {
                 ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
@@ -302,15 +291,49 @@ struct HistoryView: View {
                 }
             }
         } footer: {
-            SectionNote("\(finished.count) of \(allFinished.count) bags")
+            SectionNote("\(matchingCount) of \(totalCount) bags")
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
 
+    @ViewBuilder private func emptyState(finishedIsEmpty: Bool, hasFinishedBags: Bool) -> some View {
+        if finishedIsEmpty, hasFinishedBags, !filter.isEmpty {
+            ContentUnavailableView {
+                EmptyTitle("No Matching Bags", systemImage: "line.3.horizontal.decrease")
+            } actions: {
+                Button("Clear Filters") { filter = HistoryFilter() }
+            }
+        } else if finishedIsEmpty, hasFinishedBags {
+            EmptySearch(query: query)
+        } else if finishedIsEmpty, let error = store.lastError {
+            LoadErrorView("Couldn't Load Bags", message: error.localizedDescription) {
+                await store.sync(in: session)
+            }
+        } else if !store.hasLoaded, store.lastError == nil {
+            ProgressView()
+        } else if finishedIsEmpty, store.hasLoaded {
+            ContentUnavailableView {
+                EmptyTitle("No Finished Bags", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text("Bags you finish show up here.").foregroundStyle(Color.inkMuted)
+                    .brandFont(.subheadline)
+            }
+        }
+    }
+
     var body: some View {
+        let allFinished = store.finishedBags
+        let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let finished = hasQuery || !filter.isEmpty
+            ? allFinished.filter { (!hasQuery || $0.matches(query)) && (filter.isEmpty || filter.includes($0)) }
+            : allFinished
+        let months = months(for: finished)
+
         List {
-            if !filter.isEmpty { activeFilters }
+            OfflineNoticeSection()
+                .warmRows()
+            if !filter.isEmpty { activeFilters(matchingCount: finished.count, totalCount: allFinished.count) }
             ForEach(months, id: \.title) { month in
                 Section(titled: Text(month.title), count: month.bags.count) {
                     ForEach(month.bags) { bag in
@@ -326,50 +349,20 @@ struct HistoryView: View {
         .warmBackground()
         .animation(.default, value: store.bags)
         .overlay {
-            if finished.isEmpty, !allFinished.isEmpty, !filter.isEmpty {
-                ContentUnavailableView {
-                    EmptyTitle("No Matching Bags", systemImage: "line.3.horizontal.decrease")
-                } actions: {
-                    Button("Clear Filters") { filter = HistoryFilter() }
-                }
-            } else if finished.isEmpty, !allFinished.isEmpty {
-                EmptySearch(query: query)
-            } else if finished.isEmpty, let error = store.lastError {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Bags", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
-                }
-            } else if finished.isEmpty, store.hasLoaded {
-                ContentUnavailableView {
-                    EmptyTitle("No Finished Bags", systemImage: "clock.arrow.circlepath")
-                } description: {
-                    Text("Bags you finish show up here.").foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                }
-            }
+            emptyState(finishedIsEmpty: finished.isEmpty, hasFinishedBags: !allFinished.isEmpty)
         }
         .overlay(alignment: .bottom) { UndoBannerSlot() }
         .navigationTitle("History")
         .toolbar {
             if !allFinished.isEmpty {
-                ToolbarItem(placement: .primaryAction) { filterMenu }
+                ToolbarItem(placement: .primaryAction) { filterMenu(choicesByKind: store.historyFilterChoices) }
             }
         }
         .toolbarTitleDisplayMode(.large)
         .searchable(text: $query, isPresented: $isSearching, placement: .toolbar, prompt: Text("Search History"))
         .searchToolbarBehavior(.minimize)
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
-        .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client)
-            } catch {
-                session.handle(error)
-            }
-        }
+        .refreshable { await store.sync(in: session, forceRefresh: true) }
     }
 }
 
@@ -397,7 +390,7 @@ struct UpNextRow: View {
         NavigationLink(value: bag) {
             HStack(alignment: .top, spacing: 12) {
                 if showsPhotos, !typeSize.isAccessibilitySize {
-                    BagPhoto(bag: bag, cornerRadius: 10)
+                    BagPhoto(bag: bag, cornerRadius: 10, targetSize: CGSize(width: thumbnail, height: thumbnail))
                         .frame(width: thumbnail, height: thumbnail)
                         .accessibilityHidden(true)
                 }
@@ -442,7 +435,7 @@ struct BagRow: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
             if showsPhotos {
-                BagPhoto(bag: bag, cornerRadius: 10)
+                BagPhoto(bag: bag, cornerRadius: 10, targetSize: CGSize(width: thumbnail, height: thumbnail))
                     .frame(width: thumbnail, height: thumbnail)
                     .accessibilityHidden(true)
             }

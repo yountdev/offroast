@@ -5,14 +5,6 @@ export interface PreloadNavigator {
   };
 }
 
-export interface SchedulePreloadOptions {
-  batchSize?: number;
-  idleTimeout?: number;
-  fallbackDelay?: number;
-  navigator?: PreloadNavigator;
-  onBatchComplete?: () => void;
-}
-
 export type DemoErrorKind = "offline" | "storage";
 
 export const OFFLINE_VIEW_TITLE = "You’re offline";
@@ -70,74 +62,4 @@ export function classifyDemoError(error: unknown, opts: { online?: boolean } = {
   }
 
   return "storage";
-}
-
-export function scheduleDemoPreload(
-  tasks: ReadonlyArray<() => Promise<unknown>>,
-  opts: SchedulePreloadOptions = {},
-): () => void {
-  const nav = opts.navigator;
-  if (!shouldPreloadDemo(nav) || tasks.length === 0) {
-    return () => {};
-  }
-
-  const batchSize = Math.max(1, opts.batchSize ?? 4);
-  const idleTimeout = opts.idleTimeout ?? 2000;
-  const fallbackDelay = opts.fallbackDelay ?? 150;
-
-  let index = 0;
-  let cancelled = false;
-  let idleId: number | undefined;
-  let timerId: number | undefined;
-
-  const scheduleNext = () => {
-    if (cancelled || index >= tasks.length || !shouldPreloadDemo(nav)) return;
-    if (typeof window.requestIdleCallback === "function") {
-      idleId = window.requestIdleCallback(
-        () => {
-          idleId = undefined;
-          void runBatch();
-        },
-        { timeout: idleTimeout },
-      );
-    } else {
-      timerId = window.setTimeout(() => {
-        timerId = undefined;
-        void runBatch();
-      }, fallbackDelay);
-    }
-  };
-
-  const runBatch = async () => {
-    if (cancelled || index >= tasks.length || !shouldPreloadDemo(nav)) return;
-    const batch = tasks.slice(index, index + batchSize);
-    index += batch.length;
-    await Promise.allSettled(
-      batch.map((task) =>
-        Promise.resolve()
-          .then(() => task())
-          .catch(() => {}),
-      ),
-    );
-    if (cancelled) return;
-    opts.onBatchComplete?.();
-    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-      window.dispatchEvent(new CustomEvent("demo-warm-assets", { detail: { complete: index >= tasks.length } }));
-    }
-    scheduleNext();
-  };
-
-  scheduleNext();
-
-  return () => {
-    cancelled = true;
-    if (idleId !== undefined && typeof window !== "undefined") {
-      window.cancelIdleCallback?.(idleId);
-      idleId = undefined;
-    }
-    if (timerId !== undefined && typeof window !== "undefined") {
-      window.clearTimeout(timerId);
-      timerId = undefined;
-    }
-  };
 }

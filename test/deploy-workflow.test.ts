@@ -86,14 +86,16 @@ async function writeFixture(
 }
 
 describe("deploy workflow", () => {
-  it("only starts by hand, waits for approval and leaves checks on main to CI", async () => {
+  it("runs on push to main and by hand, ignores non-web paths, and owns main checks", async () => {
     const triggers = workflow.match(/^on:\n([\s\S]*?)^\S/m)?.[1] ?? "";
-    expect(triggers.match(/^ {2}\w+(?=:)/gm)).toEqual(["  workflow_dispatch"]);
+    expect(triggers.match(/^ {2}\w+(?=:)/gm)).toEqual(["  push", "  workflow_dispatch"]);
+    expect(triggers).toContain("    branches: [main]\n");
+    expect(triggers).not.toContain("**/*.md");
     const deploy = workflow.slice(workflow.indexOf("\n  deploy:\n"));
     for (const line of ["needs: ci", "if: github.ref == 'refs/heads/main'", "environment: production"])
       expect(deploy.split("\n")).toContain(`    ${line}`);
     const ci = await readFile(".github/workflows/ci.yml", "utf8");
-    expect(ci).toContain("  push:\n    branches: [main]\n");
+    expect(ci).not.toContain("  push:\n    branches: [main]\n");
   });
 
   it("pre-builds and verifies both workers before D1 checks, migrations, and deploys", () => {
@@ -148,7 +150,7 @@ describe("deploy workflow", () => {
   });
 
   it("gives Cloudflare tokens only to the steps that call Cloudflare", async () => {
-    for (const name of ["deploy", "preview", "preview-cleanup"]) {
+    for (const name of ["deploy", "preview"]) {
       const source = await readFile(`.github/workflows/${name}.yml`, "utf8");
       const [setup, ...steps] = source.split(/^ {6}- /m);
       expect(setup).not.toContain("secrets.");

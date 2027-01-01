@@ -34,6 +34,11 @@ function isBackdropClick(dialog: HTMLDialogElement, event: MouseEvent): boolean 
   );
 }
 
+function neutralizeSheet(dialog: HTMLDialogElement) {
+  dialog.setAttribute("role", "generic");
+  dialog.removeAttribute("aria-labelledby");
+}
+
 /** Wires modal mobile sheet dialogs across Astro layouts and the demo app. Returns a cleanup. */
 export function initMobileSheets(): () => void {
   activeDispose?.();
@@ -46,6 +51,7 @@ export function initMobileSheets(): () => void {
     const state = openSheets.get(dialog);
     openSheets.delete(dialog);
     state?.stopMedia?.();
+    neutralizeSheet(dialog);
     const trigger = state?.trigger ?? null;
     trigger?.setAttribute("aria-expanded", "false");
     if (restoreFocus && trigger) focusElement(trigger);
@@ -61,6 +67,9 @@ export function initMobileSheets(): () => void {
     if (dialog.open || isDesktop(dialog)) return;
     cleanupSheet(dialog, false);
     dialog.returnValue = "";
+    dialog.removeAttribute("role");
+    const labelledBy = dialog.dataset.sheetLabelledby;
+    if (labelledBy) dialog.setAttribute("aria-labelledby", labelledBy);
     dialog.showModal();
     trigger.setAttribute("aria-expanded", "true");
 
@@ -160,6 +169,7 @@ export function initMobileSheets(): () => void {
     ac.abort();
     for (const [dialog, state] of openSheets) {
       state.stopMedia?.();
+      neutralizeSheet(dialog);
       state.trigger?.setAttribute("aria-expanded", "false");
       if (dialog.open) dialog.close("swap");
     }

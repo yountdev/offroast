@@ -21,7 +21,7 @@
   ];
   const panel = "max-md:overflow-hidden max-md:rounded-md max-md:border max-md:border-line max-md:bg-surface";
   const row =
-    "relative isolate flex items-center gap-3 px-4 text-base text-muted no-underline hover:bg-sunken hover:text-ink max-md:min-h-12 max-md:text-ink max-md:not-first:border-t max-md:border-line md:min-h-11 md:scroll-my-3 md:rounded-md md:border md:border-transparent md:gap-2.5 md:px-2.5 md:pointer-fine:min-h-9";
+    "relative isolate flex items-center gap-3 px-4 text-base text-muted no-underline hover:bg-sunken hover:text-ink max-md:min-h-12 max-md:text-ink max-md:not-first:border-t max-md:border-line max-md:focus-visible:-outline-offset-2 max-md:focus-visible:rounded-none max-md:first:focus-visible:rounded-t-[5px] max-md:last:focus-visible:rounded-b-[5px] md:min-h-11 md:scroll-my-3 md:rounded-md md:border md:border-transparent md:gap-2.5 md:px-2.5 md:pointer-fine:min-h-9";
 </script>
 
 {#if page}

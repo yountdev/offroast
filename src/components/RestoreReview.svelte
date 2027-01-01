@@ -99,8 +99,15 @@
 
   let mergeButton = $state<HTMLButtonElement>();
   // Disabling the list while merging drops focus, so a failure hands it back to the button.
+  let wasBusy = false;
   $effect(() => {
-    if (error && !busy) mergeButton?.focus();
+    if (busy) {
+      wasBusy = true;
+      return;
+    }
+    const finishedMerge = wasBusy;
+    wasBusy = false;
+    if (finishedMerge && error) mergeButton?.focus();
   });
 
   const tally = $derived({

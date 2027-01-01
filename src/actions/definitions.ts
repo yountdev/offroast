@@ -1,6 +1,8 @@
 // The data actions, written once against a plain database and image store. The server wraps them in
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
+import { deferLogged } from "../lib/defer";
+import { errorFields, log } from "../lib/log";
 import {
   type Bag,
   createBag,
@@ -11,7 +13,6 @@ import {
   listBags,
   thawBag,
   updateBagForAction,
-  weightPresets,
 } from "../lib/db/bags";
 import { addNote, deleteNote, listNotes, updateNote } from "../lib/db/notes";
 import { deleteBag, listDeletedBags, restoreBag } from "../lib/db/trash";
@@ -145,7 +146,9 @@ async function setImageScrapeError(db: D1Database, userId: number, bagId: number
     )
     .bind(reason, userId, bagId, productUrl)
     .run()
-    .catch(() => {});
+    .catch((err) => {
+      log.error("bag.image_scrape_error_update_failed", { bagId, ...errorFields(err) });
+    });
 }
 
 async function clearImageScrapeError(db: D1Database, userId: number, bagId: number) {
@@ -153,7 +156,9 @@ async function clearImageScrapeError(db: D1Database, userId: number, bagId: numb
     .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
     .bind(userId, bagId)
     .run()
-    .catch(() => {});
+    .catch((err) => {
+      log.error("bag.image_scrape_error_clear_failed", { bagId, ...errorFields(err) });
+    });
 }
 
 async function scrapeBagImage<T extends Bag>(
@@ -162,32 +167,45 @@ async function scrapeBagImage<T extends Bag>(
   productUrl: string,
   oldKey: string | null,
 ): Promise<T> {
-  const work = ctx.images
-    .scrape(ctx.db, ctx.userId, bag.id, productUrl, oldKey, {
-      productUrl: bag.product_url,
-      imageKey: bag.image_key,
-    })
-    .then(async (res) => {
+  const runScrape = async (): Promise<ImageResult> => {
+    try {
+      const res = await ctx.images.scrape(ctx.db, ctx.userId, bag.id, productUrl, oldKey, {
+        productUrl: bag.product_url,
+        imageKey: bag.image_key,
+      });
       if (res.ok) {
         if (bag.image_scrape_error) {
           await clearImageScrapeError(ctx.db, ctx.userId, bag.id);
         }
-      } else if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
-        await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
+      } else {
+        log.warn("bag.image_scrape_failed", {
+          bagId: bag.id,
+          kind: res.kind ?? (res.reason === SCRAPE_CHANGED_REASON ? "bag_changed" : "scrape_failed"),
+          reason: res.reason,
+        });
+        if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
+          await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
+        }
       }
       return res;
-    })
-    .catch(async () => {
+    } catch (err) {
       if (!bag.image_key) {
         await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, SCRAPE_FALLBACK_ERROR);
       }
-      return null;
-    });
+      throw err;
+    }
+  };
   if (ctx.defer) {
-    ctx.defer(work);
+    deferLogged(ctx.defer, "bag.image_scrape_error", runScrape, { bagId: bag.id });
     return bag;
   }
-  const res = await work;
+  let res: ImageResult | null;
+  try {
+    res = await runScrape();
+  } catch (err) {
+    log.error("bag.image_scrape_error", { bagId: bag.id, ...errorFields(err) });
+    res = null;
+  }
   if (res?.ok) return { ...bag, image_key: res.key, image_scrape_error: null };
   if (res && !res.ok && !bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
     return { ...bag, image_scrape_error: res.reason };
@@ -306,10 +324,7 @@ export const notes = {
 };
 
 export const options = {
-  list: query(async (ctx) => {
-    const [options, presets] = await Promise.all([listOptions(ctx.db, ctx.userId), weightPresets(ctx.db, ctx.userId)]);
-    return { ...options, weight_presets: presets };
-  }),
+  list: query((ctx) => listOptions(ctx.db, ctx.userId)),
   update: action(
     z.object({ table: optionTable, id, name: optionName.optional(), family: family.nullable().optional() }),
     async (input, ctx) => {
@@ -349,20 +364,11 @@ export const settings = {
 };
 
 export const pricing = {
-  orders: query(async (ctx) => listOrders(ctx.db, ctx.userId, (await getSettings(ctx.db, ctx.userId)).currency)),
-  ordersPage: read(ordersPageInput, async (input, ctx) =>
-    listOrdersPage(ctx.db, ctx.userId, input, (await getSettings(ctx.db, ctx.userId)).currency),
-  ),
+  orders: query((ctx) => listOrders(ctx.db, ctx.userId)),
+  ordersPage: read(ordersPageInput, (input, ctx) => listOrdersPage(ctx.db, ctx.userId, input)),
   orderChoices: read(
     z.object({ today: isoDate.optional(), current: id.nullable().optional() }).default({}),
-    async ({ today, current }, ctx) =>
-      orderChoices(
-        ctx.db,
-        ctx.userId,
-        today ?? ctx.today(),
-        current ?? null,
-        (await getSettings(ctx.db, ctx.userId)).currency,
-      ),
+    ({ today, current }, ctx) => orderChoices(ctx.db, ctx.userId, today ?? ctx.today(), current ?? null),
   ),
   spend: read(
     z.object({ today: isoDate.optional(), year: z.number().int().min(1970).max(9999).optional() }).default({}),

@@ -54,16 +54,35 @@ describe("GET /api/bags/[id]/image", () => {
     }).ctx;
     expect((await GET(noImageCtx)).status).toBe(404);
 
+    const danglingKey = `users/${OWNER_ID}/images/bags/${bag.id}-dangling.jpg`;
     await d1.db
-      .prepare("UPDATE bags SET image_key = ? WHERE id = ?")
-      .bind(`users/${OWNER_ID}/images/bags/${bag.id}-dangling.jpg`, bag.id)
+      .prepare("UPDATE bags SET image_key = ?, image_bytes = 1234 WHERE id = ?")
+      .bind(danglingKey, bag.id)
       .run();
-    const danglingCtx = makeApiContext({
-      url: `https://coffee.example.com/api/bags/${bag.id}/image`,
-      params: { id: String(bag.id) },
-      session: makeSession(),
-    }).ctx;
-    expect((await GET(danglingCtx)).status).toBe(404);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const danglingCtx = makeApiContext({
+        url: `https://coffee.example.com/api/bags/${bag.id}/image`,
+        params: { id: String(bag.id) },
+        session: makeSession(),
+      }).ctx;
+      expect((await GET(danglingCtx)).status).toBe(404);
+      expect(warnSpy).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(warnSpy.mock.calls[0]?.[0]))).toMatchObject({
+        level: "warn",
+        event: "bag_image.missing_r2_object",
+        bagId: bag.id,
+        imageKey: danglingKey,
+        source: "read_bag_image",
+      });
+      const row = await d1.db
+        .prepare("SELECT image_key, image_bytes FROM bags WHERE id = ?")
+        .bind(bag.id)
+        .first<{ image_key: string | null; image_bytes: number }>();
+      expect(row).toEqual({ image_key: null, image_bytes: 0 });
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("returns 200 with image body, Content-Type, immutable Cache-Control, and ETag", async () => {

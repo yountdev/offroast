@@ -419,4 +419,75 @@ describe("deferred bag image scraping", () => {
     // Idempotent when already NULL.
     expect(await definitions.bags.dismissImageError.handler({ id: created.id }, ctx)).toEqual({ ok: true });
   });
+
+  it("emits structured error log on deferred scrape throw and structured warn log with kind on non-ok scrape", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const deferred: Promise<unknown>[] = [];
+      const throwingCtx: DataContext = {
+        ...makeCtx(deferred),
+        images: {
+          ...makeCtx().images,
+          scrape: vi.fn(async () => {
+            throw new Error("scrape rate limit D1 blip");
+          }),
+        },
+      };
+
+      const createdErr = await definitions.bags.create.handler(
+        definitions.bags.create.input.parse({
+          name: "Logged throw",
+          product_url: "https://roaster.example/products/throw?secret=1",
+        }),
+        throwingCtx,
+      );
+      await expect(deferred[0]).resolves.toBeNull();
+      expect(errSpy).toHaveBeenCalledOnce();
+      const errEntry = JSON.parse(String(errSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(errEntry).toMatchObject({
+        level: "error",
+        event: "bag.image_scrape_error",
+        bagId: createdErr.id,
+        errorName: "Error",
+        errorMessage: "scrape rate limit D1 blip",
+      });
+      expect(JSON.stringify(errEntry)).not.toContain("secret=1");
+
+      const nonOkDeferred: Promise<unknown>[] = [];
+      const nonOkCtx: DataContext = {
+        ...makeCtx(nonOkDeferred),
+        images: {
+          ...makeCtx().images,
+          scrape: vi.fn(async () => ({
+            ok: false as const,
+            kind: "storage_unavailable" as const,
+            reason: "Photo storage is temporarily unavailable. Try again.",
+          })),
+        },
+      };
+
+      const createdWarn = await definitions.bags.create.handler(
+        definitions.bags.create.input.parse({
+          name: "Logged warn",
+          product_url: "https://roaster.example/products/warn?token=abc",
+        }),
+        nonOkCtx,
+      );
+      await expect(nonOkDeferred[0]).resolves.toMatchObject({ ok: false, kind: "storage_unavailable" });
+      expect(warnSpy).toHaveBeenCalledOnce();
+      const warnEntry = JSON.parse(String(warnSpy.mock.calls[0]?.[0])) as Record<string, unknown>;
+      expect(warnEntry).toMatchObject({
+        level: "warn",
+        event: "bag.image_scrape_failed",
+        bagId: createdWarn.id,
+        kind: "storage_unavailable",
+        reason: "Photo storage is temporarily unavailable. Try again.",
+      });
+      expect(JSON.stringify(warnEntry)).not.toContain("token=abc");
+    } finally {
+      errSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });

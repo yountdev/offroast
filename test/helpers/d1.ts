@@ -1,10 +1,5 @@
-import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-
-export const D1_TEMPLATE_DIR_ENV = "OFFROAST_D1_TEMPLATE_DIR";
-export const D1_WORKERS_DIR_ENV = "OFFROAST_D1_WORKERS_DIR";
 
 /** All non-baseline tables cleared in FK-safe child-before-parent order. */
 const RESET_DELETE_TABLES = [
@@ -35,6 +30,7 @@ const RESET_DELETE_TABLES = [
 const BASELINE_TABLES = ["users", "settings", "tombstones"] as const;
 
 const COVERED_TABLES = new Set<string>([...RESET_DELETE_TABLES, ...BASELINE_TABLES]);
+const BUCKET_WRITE_METHODS = new Set<PropertyKey>(["put", "createMultipartUpload"]);
 
 export interface LocalD1 {
   db: D1Database;
@@ -57,6 +53,9 @@ interface SharedWorkerState {
 
 const SHARED_STATE_KEY = Symbol.for("offroast.sharedD1");
 
+let migrationStatementsPromise: Promise<string[]> | undefined;
+let schemaVerified = false;
+
 /** The app's D1 and R2 bindings in workerd, in memory unless `persistPath` is provided. */
 export function localBindings(options?: { persistPath?: string }) {
   const base = convertV4MiniflareOptions({
@@ -68,15 +67,28 @@ export function localBindings(options?: { persistPath?: string }) {
   return new Miniflare(options?.persistPath ? { ...base, resourcePersistencePath: options.persistPath } : base);
 }
 
-export async function applyMigrations(db: D1Database) {
-  for (const file of (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort()) {
-    const sql = await readFile(`migrations/${file}`, "utf8");
-    const statements = sql
-      .split(/;\s*(?:\n|$)/)
-      .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
-      .filter(Boolean);
-    await db.batch(statements.map((s) => db.prepare(s)));
+function getMigrationStatements(): Promise<string[]> {
+  if (!migrationStatementsPromise) {
+    migrationStatementsPromise = (async () => {
+      const files = (await readdir("migrations")).filter((f) => f.endsWith(".sql")).sort();
+      const contents = await Promise.all(files.map((file) => readFile(`migrations/${file}`, "utf8")));
+      return contents.flatMap((sql) =>
+        sql
+          .split(/;\s*(?:\n|$)/)
+          .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
+          .filter(Boolean),
+      );
+    })().catch((err) => {
+      migrationStatementsPromise = undefined;
+      throw err;
+    });
   }
+  return migrationStatementsPromise;
+}
+
+export async function applyMigrations(db: D1Database) {
+  const statements = await getMigrationStatements();
+  await db.batch(statements.map((s) => db.prepare(s)));
 }
 
 /** Fails fast if a migration adds a user table not covered by `d1.reset()`. */
@@ -94,6 +106,38 @@ export async function assertResetCoversSchema(db: D1Database) {
   }
 }
 
+function createDirtyTrackedBucket(bucket: R2Bucket, onWrite: () => void): R2Bucket {
+  const overrides = new Map<PropertyKey, PropertyDescriptor>();
+  return new Proxy(bucket, {
+    get(target, prop) {
+      const override = overrides.get(prop);
+      if (override) {
+        return override.get ? override.get.call(target) : override.value;
+      }
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      if (BUCKET_WRITE_METHODS.has(prop)) {
+        return (...args: unknown[]) => {
+          onWrite();
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      }
+      return value.bind(target);
+    },
+    defineProperty(_target, prop, descriptor) {
+      overrides.set(prop, descriptor);
+      return true;
+    },
+    deleteProperty(_target, prop) {
+      overrides.delete(prop);
+      return true;
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      return overrides.get(prop) ?? Reflect.getOwnPropertyDescriptor(target, prop);
+    },
+  });
+}
+
 async function clearBucket(bucket: R2Bucket) {
   let cursor: string | undefined;
   for (;;) {
@@ -106,8 +150,9 @@ async function clearBucket(bucket: R2Bucket) {
   }
 }
 
-export async function resetBindings(db: D1Database, bucket: R2Bucket) {
-  await Promise.all([
+export async function resetBindings(db: D1Database, bucket: R2Bucket, options?: { clearR2?: boolean }) {
+  const shouldClearR2 = options?.clearR2 ?? true;
+  const tasks: Promise<unknown>[] = [
     db.batch([
       ...RESET_DELETE_TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)),
       db.prepare("DELETE FROM settings"),
@@ -122,48 +167,50 @@ export async function resetBindings(db: D1Database, bucket: R2Bucket) {
       // Last, ensuring tombstones are always empty after reset.
       db.prepare("DELETE FROM tombstones"),
     ]),
-    clearBucket(bucket),
-  ]);
+  ];
+  if (shouldClearR2) {
+    tasks.push(clearBucket(bucket));
+  }
+  await Promise.all(tasks);
 }
 
 async function createInstance(): Promise<InternalInstance> {
-  const templateDir = process.env[D1_TEMPLATE_DIR_ENV];
-  let persistPath: string | undefined;
-  let mf: Miniflare;
-
-  if (templateDir) {
-    const parentDir = process.env[D1_WORKERS_DIR_ENV] || tmpdir();
-    persistPath = await mkdtemp(join(parentDir, "worker-"));
-    await cp(templateDir, persistPath, { recursive: true });
-    mf = localBindings({ persistPath });
-  } else {
-    mf = localBindings();
-  }
+  const mf = localBindings();
 
   let destroyed = false;
   const destroy = async () => {
     if (destroyed) return;
     destroyed = true;
-    try {
-      await mf.dispose();
-    } finally {
-      if (persistPath) {
-        await rm(persistPath, { recursive: true, force: true }).catch(() => {});
-      }
-    }
+    await mf.dispose();
   };
 
   try {
     const db = (await mf.getD1Database("DB")) as unknown as D1Database;
-    const bucket = (await mf.getR2Bucket("BACKUPS")) as unknown as R2Bucket;
-    if (!templateDir) {
-      await applyMigrations(db);
+    const rawBucket = (await mf.getR2Bucket("BACKUPS")) as unknown as R2Bucket;
+    let r2Dirty = false;
+    const bucket = createDirtyTrackedBucket(rawBucket, () => {
+      r2Dirty = true;
+    });
+
+    await applyMigrations(db);
+    if (!schemaVerified) {
       await assertResetCoversSchema(db);
+      schemaVerified = true;
     }
+
     return {
       db,
       bucket,
-      reset: () => resetBindings(db, bucket),
+      reset: async () => {
+        const clearR2 = r2Dirty;
+        if (clearR2) r2Dirty = false;
+        try {
+          await resetBindings(db, bucket, { clearR2 });
+        } catch (err) {
+          if (clearR2) r2Dirty = true;
+          throw err;
+        }
+      },
       destroy,
     };
   } catch (err) {

@@ -131,6 +131,14 @@ export function saveScroll() {
   }
 }
 
+export function clearSavedScroll() {
+  try {
+    sessionStorage.removeItem(SCROLL_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function restoreScroll() {
   try {
     const saved = sessionStorage.getItem(SCROLL_KEY);

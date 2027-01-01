@@ -1084,6 +1084,21 @@ it("uses the active account currency for BagForm price labels and symbol parsing
   await user.type(screen.getByRole("combobox", { name: "Seller" }), "Glitch{Enter}");
   const jpTotal = screen.getByLabelText("Total charged (¥)") as HTMLInputElement;
   expect(jpTotal.placeholder).toBe("0");
+  expect(jpTotal.getAttribute("inputmode")).toBe("numeric");
+
+  // Rejects decimals in zero-decimal currencies and enforces MAX_MONEY_UNITS before submit.
+  await user.type(jpTotal, "2800.5");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(screen.getByRole("alert").textContent).toBe("Total needs to be a whole amount like 2800, with no minus sign.");
+  expect(submit).not.toHaveBeenCalled();
+
+  await user.clear(jpTotal);
+  await user.type(jpTotal, "10000001");
+  await user.click(screen.getByRole("button", { name: "Add bag" }));
+  expect(screen.getByRole("alert").textContent).toBe("Total can be at most ¥10,000,000.");
+  expect(submit).not.toHaveBeenCalled();
+
+  await user.clear(jpTotal);
   await user.type(jpTotal, "¥2,800");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
 

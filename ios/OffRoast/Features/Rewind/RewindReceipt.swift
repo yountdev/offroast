@@ -1,35 +1,6 @@
 import SwiftUI
 import UIKit
 
-nonisolated extension Rewind.Family {
-    /// The website's `--tone-bar` for the family, light and dark.
-    var barHex: (light: UInt32, dark: UInt32) {
-        switch self {
-        case .pink: (0xC94FA6, 0xD968BB)
-        case .red: (0xD6453D, 0xE46057)
-        case .yellow: (0xE36A25, 0xEA8048)
-        case .stone: (0xC97512, 0xF0AB52)
-        case .tropical: (0xA88500, 0xE0BA34)
-        case .greenFruit: (0x759624, 0x98BC40)
-        case .green: (0x3C9A62, 0x52B378)
-        case .purple: (0x8B60CC, 0x9F78DB)
-        case .brown: (0x8F5C3E, 0xA97657)
-        case .sweet: (0x7D8A96, 0xB0BCC8)
-        }
-    }
-
-    var barColor: Color {
-        let hex = barHex
-        return Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
-    }
-}
-
-extension UIColor {
-    nonisolated convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
 /// The receipt is always light paper, so its colors don't follow the appearance. They match `rewind-card.ts`.
 nonisolated enum Paper {
     static let paper = UIColor(hex: 0xFFFDF8)
@@ -40,7 +11,7 @@ nonisolated enum Paper {
     static let pen = UIColor(hex: 0xBD4223)
 
     /// The mat behind the exported paper: the top note's family mixed into the sunken gray.
-    static func mat(_ family: Rewind.Family?) -> UIColor {
+    static func mat(_ family: NoteFamily?) -> UIColor {
         guard let bar = family?.barHex.light else { return sunken }
         let channel = { (shift: UInt32) -> CGFloat in
             (CGFloat(bar >> shift & 0xFF) * 0.24 + CGFloat(UInt32(0xF2F1EE) >> shift & 0xFF) * 0.76).rounded() / 255
@@ -268,6 +239,7 @@ struct ReceiptPaper: View {
 
 /// The last card: the receipt, what the year paced out to, and ways to keep it. Laid out as on the website.
 struct KeepsakeCard: View {
+    @Environment(BagStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     let report: Rewind.Report
     let spend: Rewind.Spend?
@@ -280,7 +252,7 @@ struct KeepsakeCard: View {
     @State private var successes = 0
 
     private var receipt: Rewind.Receipt {
-        Rewind.receipt(for: report, spendCents: spend?.total)
+        Rewind.receipt(for: report, spendCents: spend?.total, currency: store.currency)
     }
 
     var body: some View {
@@ -288,7 +260,7 @@ struct KeepsakeCard: View {
 
         mat
 
-        let pace = Rewind.pace(for: report, spend: spend)
+        let pace = Rewind.pace(for: report, spend: spend, currency: store.currency)
         if !pace.isEmpty {
             VStack(spacing: 0) {
                 Divider()
@@ -373,7 +345,7 @@ struct KeepsakeCard: View {
             .disabled(shared == nil || isSaving)
 
             Button {
-                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total)
+                UIPasteboard.general.string = Rewind.summary(for: report, spendCents: spend?.total, currency: store.currency)
                 succeed("Summary copied to clipboard.")
             } label: {
                 label("Copy summary", icon: "doc.on.doc")

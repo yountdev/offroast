@@ -14,8 +14,11 @@
     formatOrderSummary,
     isCurrencyCode,
     moneyInput,
-    orderPartsError,
-    parseMoney,
+    moneyInputMode,
+    reformatMoneyInput,
+    rescaleMinorUnits,
+    validateMoneyField,
+    validateOrderMoney,
     type CurrencyCode,
   } from "../../shared/cost";
   import { localToday } from "../../shared/dates";
@@ -45,6 +48,7 @@
     hasMoreOrders = false,
     nextOrdersCursor = null,
     sellers,
+    hasPricedBags = false,
     tracking: trackingInitial,
     currency: currencyInitial = DEFAULT_CURRENCY,
     today = localToday(),
@@ -56,6 +60,7 @@
     hasMoreOrders?: boolean;
     nextOrdersCursor?: OrdersCursor | null;
     sellers: string[];
+    hasPricedBags?: boolean;
     tracking: boolean;
     currency?: CurrencyCode;
     today?: string;
@@ -64,12 +69,14 @@
   const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
   let currency = $state<CurrencyCode>(untrack(() => currencyInitial));
+  let pendingCurrency = $state<CurrencyCode | null>(null);
+  let savingCurrency = $state<CurrencyCode | null>(null);
   let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
   let currencyError = $state("");
   let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelCurrencyBtn = $state<HTMLButtonElement>();
   const sym = $derived(currencySymbol(currency));
-  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
-  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
+  const inputMode = $derived(moneyInputMode(currency));
 
   type Draft = { seller: string | null; name: string; bags: string; price: string; shipping: string; tax: string };
   type Form = "sub" | "order";
@@ -132,7 +139,9 @@
   let toggleAllOrdersBtn = $state<HTMLButtonElement>();
   let retryOrdersBtn = $state<HTMLButtonElement>();
 
+  let loadedSubs = $state<PricesSubscription[]>(untrack(() => subscriptions));
   let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
+  let loadedSubBoxes = $state<OrderListItem[]>(untrack(() => subscriptionBoxes));
   let hasMore = $state(untrack(() => hasMoreOrders));
   let ordersCursor = $state<OrdersCursor | null>(untrack(() => nextOrdersCursor));
   let loadingMoreOrders = $state(false);
@@ -142,7 +151,10 @@
   let orderSeller = $state(untrack(() => initialSeller.trim()));
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
-  const ordersById = $derived(new Map([...subscriptionBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const ordersById = $derived(new Map([...loadedSubBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const hasPricingData = $derived(
+    loadedSubs.length > 0 || loadedOrders.length > 0 || loadedSubBoxes.length > 0 || hasMore || hasPricedBags,
+  );
   const INLINE_BOX_CAP = 6;
   const allSubBoxes = (sub: PricesSubscription): OrderListItem[] =>
     "boxIds" in sub
@@ -187,8 +199,8 @@
     });
   });
   let showEnded = $state(false);
-  const current = $derived(subscriptions.filter((s) => !s.ended));
-  const ended = $derived(subscriptions.filter((s) => s.ended));
+  const current = $derived(loadedSubs.filter((s) => !s.ended));
+  const ended = $derived(loadedSubs.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const openMenuSub = $derived(openMenu === null ? null : (shownSubs.find((s) => s.id === openMenu) ?? null));
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
@@ -201,25 +213,126 @@
       refresh();
       return;
     }
+    if (!on) pendingCurrency = null;
     tracking = on;
   }
 
-  async function handleCurrencyChange(value: string) {
-    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") return;
+  function rescaleOrderItem(order: OrderListItem, prev: CurrencyCode, next: CurrencyCode): OrderListItem {
+    return {
+      ...order,
+      total_cents: rescaleMinorUnits(order.total_cents, prev, next),
+      shipping_cents: rescaleMinorUnits(order.shipping_cents, prev, next),
+    };
+  }
+
+  function rescaleSub(sub: PricesSubscription, prev: CurrencyCode, next: CurrencyCode): PricesSubscription {
+    const price_cents = rescaleMinorUnits(sub.price_cents, prev, next);
+    const shipping_cents = rescaleMinorUnits(sub.shipping_cents, prev, next);
+    const tax_cents = rescaleMinorUnits(sub.tax_cents, prev, next);
+    const box_cents = price_cents + shipping_cents + tax_cents;
+    if ("boxes" in sub) {
+      return {
+        ...sub,
+        price_cents,
+        shipping_cents,
+        tax_cents,
+        box_cents,
+        boxes: sub.boxes.map((box) => rescaleOrderItem(box, prev, next)),
+      };
+    }
+    return { ...sub, price_cents, shipping_cents, tax_cents, box_cents };
+  }
+
+  function reformatDraft(d: Draft, prev: CurrencyCode, next: CurrencyCode): Draft {
+    return {
+      ...d,
+      price: reformatMoneyInput(d.price, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+    };
+  }
+
+  function reformatOrderDraft(d: OrderDraft, prev: CurrencyCode, next: CurrencyCode): OrderDraft {
+    return {
+      ...d,
+      total: reformatMoneyInput(d.total, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+      discount: reformatMoneyInput(d.discount, prev, next),
+    };
+  }
+
+  async function handleCurrencyChange(select: HTMLSelectElement) {
+    const { value } = select;
+    if (!isCurrencyCode(value) || currencyStatus === "saving") {
+      select.value = savingCurrency ?? pendingCurrency ?? currency;
+      return;
+    }
+    if (value === currency) {
+      pendingCurrency = null;
+      return;
+    }
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(currency);
+    if (crossesBoundary && hasPricingData) {
+      currencyError = "";
+      pendingCurrency = value;
+      void focusAfterTick(() => cancelCurrencyBtn);
+      return;
+    }
+    pendingCurrency = null;
+    await commitCurrencyChange(value);
+  }
+
+  function cancelCurrencyChange() {
+    if (currencyStatus === "saving") return;
+    pendingCurrency = null;
+    void restoreFocus(() => document.getElementById("currency-select"));
+  }
+
+  function onCurrencyConfirmKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancelCurrencyChange();
+  }
+
+  async function confirmCurrencyChange() {
+    if (!pendingCurrency || currencyStatus === "saving") return;
+    await commitCurrencyChange(pendingCurrency);
+  }
+
+  async function commitCurrencyChange(value: CurrencyCode) {
     const prev = currency;
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(prev);
     clearTimeout(currencyTimer);
-    currency = value;
+    savingCurrency = value;
     currencyStatus = "saving";
     currencyError = "";
     try {
       const { error: err } = await actions.settings.update({ currency: value });
       if (err) throw new Error(err.message);
+      currency = value;
+      pendingCurrency = null;
+      savingCurrency = null;
+      if (crossesBoundary) {
+        loadedSubs = loadedSubs.map((sub) => rescaleSub(sub, prev, value));
+        loadedOrders = loadedOrders.map((order) => rescaleOrderItem(order, prev, value));
+        loadedSubBoxes = loadedSubBoxes.map((box) => rescaleOrderItem(box, prev, value));
+      }
+      if (editing !== null) {
+        draft = reformatDraft(draft, prev, value);
+        initialDraft = reformatDraft(initialDraft, prev, value);
+      }
+      if (creatingOrder) {
+        orderDraft = reformatOrderDraft(orderDraft, prev, value);
+        initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
+      }
       currencyStatus = "saved";
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
-      currency = prev;
+      savingCurrency = null;
+      pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
     }
@@ -342,27 +455,14 @@
   async function submitOrder(confirmed: boolean) {
     if (orderBusy) return;
     if (!orderDraft.date) return failOrder("date", "Pick the order date.");
-    const total = parseMoney(orderDraft.total, currency);
-    if (total === null) return failOrder("total", "Enter what the order cost in total.");
-    if (total === undefined)
-      return failOrder(
-        "total",
-        zeroDecimal
-          ? "Total needs to be a whole amount like 2800, with no minus sign."
-          : "Total needs to be an amount like 48 or 48.50, with no minus sign.",
-      );
-    const fields = ["shipping", "tax", "discount"] as const;
-    const [shipping, tax, discount] = fields.map((f) => parseMoney(orderDraft[f], currency));
-    const bad = [shipping, tax, discount].findIndex((v) => v === undefined);
-    if (bad >= 0)
-      return failOrder(
-        fields[bad],
-        zeroDecimal
-          ? `${["Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
-          : `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`,
-      );
-    const parts = orderPartsError(total, shipping ?? 0, tax ?? 0, discount ?? 0);
-    if (parts) return failOrder("shipping", parts);
+    const money = validateOrderMoney(
+      { total: orderDraft.total, shipping: orderDraft.shipping, tax: orderDraft.tax, discount: orderDraft.discount },
+      currency,
+    );
+    if (!money.ok) {
+      const { field, message } = money.firstError;
+      return failOrder(field === "parts" || field === "items" ? "shipping" : field, message);
+    }
     if (!confirmed && subDirty) {
       return ask("order", () => void submitOrder(true), () => orderFormEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved subscription changes?");
     }
@@ -372,10 +472,10 @@
     const res = await actions.pricing.createOrder({
       seller: orderDraft.seller?.trim() || null,
       ordered_on: orderDraft.date,
-      total_cents: total,
-      shipping_cents: shipping ?? 0,
-      tax_cents: tax ?? 0,
-      discount_cents: discount ?? 0,
+      total_cents: money.values.total_cents,
+      shipping_cents: money.values.shipping_cents,
+      tax_cents: money.values.tax_cents,
+      discount_cents: money.values.discount_cents,
       note: orderDraft.note,
     });
     orderBusy = false;
@@ -612,32 +712,32 @@
     if (busy) return;
     const seller = draft.seller?.trim();
     const bags = Number(draft.bags);
-    const [price, shipping, tax] = [draft.price, draft.shipping, draft.tax].map((v) => parseMoney(v, currency));
     if (!seller) return fail("seller", "Name the seller you subscribe to.");
     if (!Number.isInteger(bags) || bags < 1 || bags > 50) return fail("bags", "Bags per box needs to be a whole number from 1 to 50.");
-    if (price === null) return fail("price", "Enter the price of one box.");
-    if (price === undefined)
-      return fail(
-        "price",
-        zeroDecimal
-          ? "Box price needs to be a whole amount like 3200, with no minus sign."
-          : "Box price needs to be an amount like 32 or 32.50, with no minus sign.",
-      );
-    if (shipping === undefined)
-      return fail(
-        "shipping",
-        zeroDecimal ? "Shipping needs to be a whole amount like 600." : "Shipping needs to be an amount like 6 or 6.50.",
-      );
-    if (tax === undefined)
-      return fail(
-        "tax",
-        zeroDecimal ? "Tax needs to be a whole amount like 200." : "Tax needs to be an amount like 2 or 2.40.",
-      );
+    const price = validateMoneyField(draft.price, {
+      label: "Box price",
+      currency,
+      required: true,
+      requiredMessage: "Enter the price of one box.",
+      example: { decimal: "32 or 32.50", whole: "3200" },
+    });
+    if (!price.ok) return fail("price", price.error);
+    const shipping = validateMoneyField(draft.shipping, { label: "Shipping", currency });
+    if (!shipping.ok) return fail("shipping", shipping.error);
+    const tax = validateMoneyField(draft.tax, { label: "Tax", currency });
+    if (!tax.ok) return fail("tax", tax.error);
     invalid = null;
     if (!confirmed && orderDirty) {
       return ask("sub", () => submitSub(true), () => formEl?.querySelector<HTMLElement>('[type="submit"]'), "Discard your unsaved order?");
     }
-    const fields = { seller, name: draft.name.trim(), bags_per_box: bags, price_cents: price, shipping_cents: shipping ?? 0, tax_cents: tax ?? 0 };
+    const fields = {
+      seller,
+      name: draft.name.trim(),
+      bags_per_box: bags,
+      price_cents: price.value,
+      shipping_cents: shipping.value ?? 0,
+      tax_cents: tax.value ?? 0,
+    };
     const id = editing;
     void run(
       () => (id === "new" ? actions.pricing.createSubscription({ ...fields, active: true }) : actions.pricing.updateSubscription({ id: id!, ...fields })),
@@ -675,7 +775,7 @@
         <div class="settings-row-text">
           <label for="currency-select" class="settings-row-title">Currency</label>
           <span id="currency-hint" class="settings-row-hint">
-            Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts.
+            Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
         <div class="settings-row-control relative max-sm:w-full">
@@ -687,16 +787,54 @@
           <select
             id="currency-select"
             class="field w-full max-sm:pr-12 sm:w-52"
-            value={currency}
-            disabled={currencyStatus === "saving"}
-            aria-describedby={currencyError ? "currency-hint currency-error" : "currency-hint"}
-            onchange={(e) => void handleCurrencyChange(e.currentTarget.value)}
+            value={savingCurrency ?? pendingCurrency ?? currency}
+            aria-disabled={currencyStatus === "saving" || undefined}
+            {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
+            onchange={(e) => void handleCurrencyChange(e.currentTarget)}
           >
             {#each CURRENCIES as item (item.code)}
               <option value={item.code}>{currencyOptionLabel(item.code)}</option>
             {/each}
           </select>
         </div>
+        {#if pendingCurrency}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken/60 px-3 py-2.5 font-ui text-ui"
+            role="group"
+            aria-labelledby="currency-confirm-label"
+            onkeydown={onCurrencyConfirmKeydown}
+          >
+            <span id="currency-confirm-label" class="min-w-0 flex-[1_1_16rem] text-muted">
+              {#if currencyDecimals(pendingCurrency) === 0}
+                Switch to {pendingCurrency}? Existing prices will keep their face value and fractional cents will round to whole units.
+              {:else}
+                Switch to {pendingCurrency}? Existing prices will keep their face value as whole amounts in {pendingCurrency}.
+              {/if}
+            </span>
+            <span class="flex flex-nowrap items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-small"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={() => void confirmCurrencyChange()}
+              >
+                {currencyStatus === "saving" ? "Switching…" : `Switch to ${pendingCurrency}`}
+              </button>
+              <button
+                bind:this={cancelCurrencyBtn}
+                type="button"
+                class="btn btn-small btn-quiet"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={cancelCurrencyChange}
+              >
+                Cancel
+              </button>
+            </span>
+          </div>
+        {/if}
         <LiveStatus
           id="currency-error"
           message={currencyError}
@@ -857,9 +995,12 @@
               {/if}
             {/if}
           </div>
-          {#if editing === null && errorSubId === sub.id && error}
-            <LiveStatus message={error} politeness="alert" visibility="visible" class="note note-error block w-full" />
-          {/if}
+          <LiveStatus
+            message={editing === null && errorSubId === sub.id ? error : ""}
+            politeness="alert"
+            visibility="visible"
+            class="note note-error block w-full empty:hidden"
+          />
         {/if}
       </li>{/each}
     <li class="settings-row settings-row-wrap">
@@ -1019,7 +1160,7 @@
               <input
                 id="new-order-total"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 bind:value={orderDraft.total}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "total", orderErrorId)}
               />
@@ -1029,7 +1170,7 @@
               <input
                 id="new-order-shipping"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.shipping}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "shipping", orderErrorId)}
@@ -1040,7 +1181,7 @@
               <input
                 id="new-order-tax"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.tax}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "tax", orderErrorId)}
@@ -1051,7 +1192,7 @@
               <input
                 id="new-order-discount"
                 class="field"
-                inputmode={moneyInputMode}
+                inputmode={inputMode}
                 placeholder="Optional"
                 bind:value={orderDraft.discount}
                 {...fieldErrorAttrs(Boolean(orderError) && orderInvalid === "discount", orderErrorId)}
@@ -1182,15 +1323,15 @@
     <div class="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3">
       <label class="stack col-span-full min-[420px]:col-span-1">
         Box price ({sym})
-        <input id="sub-price" class="field" inputmode={moneyInputMode} bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
+        <input id="sub-price" class="field" inputmode={inputMode} bind:value={draft.price} {...fieldErrorAttrs(Boolean(error) && invalid === "price", errorId)} />
       </label>
       <label class="stack">
         Shipping ({sym})
-        <input id="sub-shipping" class="field" inputmode={moneyInputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
+        <input id="sub-shipping" class="field" inputmode={inputMode} bind:value={draft.shipping} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "shipping", errorId)} />
       </label>
       <label class="stack">
         Tax ({sym})
-        <input id="sub-tax" class="field" inputmode={moneyInputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
+        <input id="sub-tax" class="field" inputmode={inputMode} bind:value={draft.tax} placeholder="Optional" {...fieldErrorAttrs(Boolean(error) && invalid === "tax", errorId)} />
       </label>
     </div>
     {#if error}<FormError id={errorId} message={error} />{:else}<small class="muted">Leave shipping and tax empty if the box price is all-in.</small>{/if}

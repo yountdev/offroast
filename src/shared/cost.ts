@@ -39,6 +39,8 @@ export function splitOrder(totalCents: number, bags: CostInput[], expected = bag
 
 export const DEFAULT_CURRENCY = "USD" as const;
 
+export const MAX_MONEY_UNITS = 10_000_000;
+
 export const CURRENCIES = [
   { code: "USD", name: "US Dollar" },
   { code: "EUR", name: "Euro" },
@@ -137,6 +139,10 @@ export function currencyDecimals(currency?: string | null): number {
   return getCurrencyEntry(currency).decimals;
 }
 
+export function moneyInputMode(currency?: string | null): "numeric" | "decimal" {
+  return currencyDecimals(currency) === 0 ? "numeric" : "decimal";
+}
+
 export function currencySymbol(currency?: string | null): string {
   return getCurrencyEntry(currency).symbol;
 }
@@ -216,6 +222,25 @@ export function moneyInput(cents: number | null | undefined, currency: string = 
   return (cents / entry.factor).toFixed(entry.decimals).replace(new RegExp(`\\.${"0".repeat(entry.decimals)}$`), "");
 }
 
+/** Rescales a non-negative minor-unit integer across currency decimal precision boundaries, preserving face value with half-up rounding. */
+export function rescaleMinorUnits(amount: number, fromCurrency: string, toCurrency: string): number {
+  const fromDecimals = currencyDecimals(fromCurrency);
+  const toDecimals = currencyDecimals(toCurrency);
+  if (fromDecimals === toDecimals) return amount;
+  if (toDecimals > fromDecimals) {
+    return amount * 10 ** (toDecimals - fromDecimals);
+  }
+  const factor = 10 ** (fromDecimals - toDecimals);
+  return Math.floor((amount + factor / 2) / factor);
+}
+
+/** Reformats a money form string from one currency to another, leaving empty or unparseable text unchanged. */
+export function reformatMoneyInput(text: string, fromCurrency: string, toCurrency: string): string {
+  const parsed = parseMoney(text, fromCurrency);
+  if (parsed === null || parsed === undefined) return text;
+  return moneyInput(rescaleMinorUnits(parsed, fromCurrency, toCurrency), toCurrency);
+}
+
 export function formatOrderSummary(
   added: number,
   expected: number,
@@ -237,6 +262,155 @@ export function formatOrderSummary(
 export function orderPartsError(total: number, shipping: number, tax: number, discount: number): string | null {
   if (shipping + tax > total + discount) return "Shipping and tax come to more than the total charged.";
   return null;
+}
+
+export interface MoneyFieldOptions {
+  label: string;
+  currency?: string;
+  required?: boolean;
+  requiredMessage?: string;
+  example?: { decimal: string; whole: string };
+}
+
+export type MoneyFieldResult<T extends number | null = number | null> =
+  { ok: true; value: T } | { ok: false; error: string };
+
+/** Parses and validates a single money input against currency rules and MAX_MONEY_UNITS. */
+export function validateMoneyField(
+  text: string,
+  options: MoneyFieldOptions & { required: true },
+): MoneyFieldResult<number>;
+export function validateMoneyField(
+  text: string,
+  options: MoneyFieldOptions & { required?: false },
+): MoneyFieldResult<number | null>;
+export function validateMoneyField(
+  text: string,
+  {
+    label,
+    currency = DEFAULT_CURRENCY,
+    required = false,
+    requiredMessage,
+    example = required ? { decimal: "64 or 64.50", whole: "2800" } : { decimal: "6 or 6.50", whole: "600" },
+  }: MoneyFieldOptions,
+): MoneyFieldResult<number | null> {
+  const parsed = parseMoney(text, currency);
+  if (parsed === null) {
+    if (required) return { ok: false, error: requiredMessage ?? `Enter ${label.toLowerCase()}.` };
+    return { ok: true, value: null };
+  }
+  if (parsed === undefined) {
+    const suffix = required ? ", with no minus sign." : ".";
+    return {
+      ok: false,
+      error:
+        currencyDecimals(currency) === 0
+          ? `${label} needs to be a whole amount like ${example.whole}${suffix}`
+          : `${label} needs to be an amount like ${example.decimal}${suffix}`,
+    };
+  }
+  if (parsed > MAX_MONEY_UNITS) {
+    return {
+      ok: false,
+      error: `${label} can be at most ${formatMoney(MAX_MONEY_UNITS, { currency, whole: true })}.`,
+    };
+  }
+  return { ok: true, value: parsed };
+}
+
+export type OrderMoneyField = "total" | "items" | "shipping" | "tax" | "discount";
+export type OrderMoneyErrorKey = OrderMoneyField | "parts";
+
+export interface OrderMoneyInput {
+  total: string;
+  items?: string;
+  shipping?: string;
+  tax?: string;
+  discount?: string;
+}
+
+export interface OrderMoneyValues {
+  total_cents: number;
+  items_cents: number | null;
+  shipping_cents: number;
+  tax_cents: number;
+  discount_cents: number;
+}
+
+export type OrderMoneyValidationResult =
+  | { ok: true; values: OrderMoneyValues; errors: Record<never, never>; firstError: null }
+  | {
+      ok: false;
+      values: null;
+      errors: Partial<Record<OrderMoneyErrorKey, string>>;
+      firstError: { field: OrderMoneyErrorKey; message: string };
+    };
+
+const ORDER_MONEY_ERROR_ORDER: readonly OrderMoneyErrorKey[] = [
+  "total",
+  "items",
+  "shipping",
+  "tax",
+  "discount",
+  "parts",
+];
+
+/** Validates an order's total, optional breakdown fields, and orderPartsError in one pass. */
+export function validateOrderMoney(
+  input: OrderMoneyInput,
+  currency: string = DEFAULT_CURRENCY,
+): OrderMoneyValidationResult {
+  const errors: Partial<Record<OrderMoneyErrorKey, string>> = {};
+
+  const total = validateMoneyField(input.total, {
+    label: "Total",
+    currency,
+    required: true,
+    requiredMessage: "Enter what the order cost in total.",
+  });
+  if (!total.ok) errors.total = total.error;
+
+  const items =
+    input.items === undefined
+      ? ({ ok: true, value: null } as const)
+      : validateMoneyField(input.items, { label: "Items", currency });
+  if (!items.ok) errors.items = items.error;
+
+  const shipping = validateMoneyField(input.shipping ?? "", { label: "Shipping", currency });
+  if (!shipping.ok) errors.shipping = shipping.error;
+
+  const tax = validateMoneyField(input.tax ?? "", { label: "Tax", currency });
+  if (!tax.ok) errors.tax = tax.error;
+
+  const discount = validateMoneyField(input.discount ?? "", { label: "Discount", currency });
+  if (!discount.ok) errors.discount = discount.error;
+
+  if (total.ok && shipping.ok && tax.ok && discount.ok) {
+    const parts = orderPartsError(total.value, shipping.value ?? 0, tax.value ?? 0, discount.value ?? 0);
+    if (parts) errors.parts = parts;
+    else if (items.ok) {
+      return {
+        ok: true,
+        values: {
+          total_cents: total.value,
+          items_cents: items.value,
+          shipping_cents: shipping.value ?? 0,
+          tax_cents: tax.value ?? 0,
+          discount_cents: discount.value ?? 0,
+        },
+        errors: {},
+        firstError: null,
+      };
+    }
+  }
+
+  const firstField = ORDER_MONEY_ERROR_ORDER.find((key) => key in errors)!;
+  return {
+    ok: false,
+    values: null,
+    errors,
+    firstError: { field: firstField, message: errors[firstField]! },
+  };
 }
 
 /** Validates a return path for an order page, allowing only relative /bags/ or /settings/ routes. */

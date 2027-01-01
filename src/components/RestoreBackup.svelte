@@ -3,6 +3,7 @@
   import { NETWORK_ERROR } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
+  import { restoreFocus } from "../lib/focus";
   import { plural } from "../lib/ui";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import { inspectBackupText, MAX_BACKUP_BYTES } from "../shared/backup-preview";
@@ -31,6 +32,7 @@
   let doneMessage = $state("");
   let fileInput = $state<HTMLInputElement>();
   let toggleBtn = $state<HTMLButtonElement>();
+  let drawerEl = $state<HTMLDivElement>();
 
   const statusMessage = $derived(busy ? (review ? "Merging backup…" : "Reading backup…") : doneMessage);
 
@@ -105,6 +107,10 @@
     if (file.size > MAX_BACKUP_BYTES) {
       error = "This backup file is too large (maximum 5 MB).";
       input.value = "";
+      const shouldRestore =
+        open &&
+        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -114,6 +120,10 @@
     } catch {
       error = "Couldn't read the selected file.";
       input.value = "";
+      const shouldRestore =
+        open &&
+        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -121,6 +131,10 @@
     if (!result.ok) {
       error = result.error;
       input.value = "";
+      const shouldRestore =
+        open &&
+        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
 
@@ -192,13 +206,16 @@
     } else {
       review = null;
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
+      const shouldRestore =
+        open &&
+        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
     }
   }
 
   async function leaveReview() {
     resetSelection();
-    await tick();
-    chooseButton?.focus();
+    await restoreFocus(() => chooseButton, () => toggleBtn);
   }
 
   function finish(summary: RestoreSummary) {
@@ -249,12 +266,17 @@
 </div>
 
 {#if open}
-  <div id="restore-drawer" class="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5">
+  <div
+    bind:this={drawerEl}
+    id="restore-drawer"
+    class="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5"
+  >
     <input
       bind:this={fileInput}
       type="file"
       accept=".json,application/json"
-      class="sr-only"
+      hidden
+      disabled={busy}
       aria-label="Backup JSON file"
       onchange={handleFileChange}
     />
@@ -266,7 +288,7 @@
           <span>{doneMessage}</span>
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          <button class="btn btn-quiet btn-small" type="button" onclick={() => fileInput?.click()}>Restore another</button>
+          <button class="btn btn-quiet btn-small" type="button" disabled={busy} onclick={() => fileInput?.click()}>Restore another</button>
           <a bind:this={viewLink} class="btn btn-small" href="/">View your bags</a>
         </div>
       </div>

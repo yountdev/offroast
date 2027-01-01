@@ -7,10 +7,28 @@ struct BagPhoto: View {
 
     @Environment(SessionStore.self) private var session
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     let bag: Bag
     var cornerRadius: CGFloat = 12
+    var targetSize: CGSize? = nil
 
     @State private var image: UIImage?
+
+    private nonisolated struct LoadKey: Equatable, Sendable {
+        let imageKey: String?
+        let bucket: Int?
+    }
+
+    private var maxPixelSize: Int? {
+        guard let targetSize else { return nil }
+        let longestSide = max(targetSize.width, targetSize.height)
+        guard longestSide > 0 else { return nil }
+        return Int((longestSide * displayScale).rounded(.up))
+    }
+
+    private var loadKey: LoadKey {
+        LoadKey(imageKey: bag.imageKey, bucket: BagImageLoader.pixelSizeBucket(for: maxPixelSize))
+    }
 
     var body: some View {
         filled
@@ -18,7 +36,7 @@ struct BagPhoto: View {
         .accessibilityElement()
         .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
         .accessibilityAddTraits(.isImage)
-        .task(id: bag.imageKey) { await load() }
+        .task(id: loadKey) { await load() }
     }
 
     private var filled: some View {
@@ -56,9 +74,15 @@ struct BagPhoto: View {
             image = nil
             return
         }
-        if let cached = await BagImageLoader.shared.cached(key) {
+        let maxPixelSize = self.maxPixelSize
+        if let cached = await BagImageLoader.shared.cached(key, maxPixelSize: maxPixelSize) {
             image = cached
         }
-        image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client) ?? image
+        image = await BagImageLoader.shared.image(
+            for: bag.id,
+            key: key,
+            client: session.client,
+            maxPixelSize: maxPixelSize
+        ) ?? image
     }
 }
