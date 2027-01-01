@@ -210,6 +210,8 @@ struct APIClientAccountTests {
                   "freezes": 0,
                   "notes": 0,
                   "orders": 0,
+                  "subscriptions": 0,
+                  "sellers": 0,
                   "settings": 1
                 },
                 "skipped": {
@@ -219,7 +221,9 @@ struct APIClientAccountTests {
                   "tags": 0,
                   "freezes": 0,
                   "notes": 0,
-                  "orders": 0
+                  "orders": 0,
+                  "subscriptions": 0,
+                  "sellers": 0
                 }
               }
             }
@@ -327,6 +331,8 @@ struct APIClientAccountTests {
                 freezes: 0,
                 notes: 0,
                 orders: 0,
+                subscriptions: 2,
+                sellers: 0,
                 settings: 1
             ),
             skipped: RestoreSummary.Skipped(
@@ -336,12 +342,15 @@ struct APIClientAccountTests {
                 tags: 0,
                 freezes: 0,
                 notes: 0,
-                orders: 0
+                orders: 0,
+                subscriptions: 0,
+                sellers: 0
             )
         )
         let message = BackupRestore.formatCompletion(summary)
         #expect(message.contains("2 bags"))
         #expect(message.contains("settings"))
+        #expect(message.contains("2 subscriptions"))
         #expect(message.contains("updated 1 bag"))
         #expect(message.contains("Everything else was left as it was."))
     }

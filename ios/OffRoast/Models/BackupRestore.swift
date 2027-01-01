@@ -68,6 +68,8 @@ nonisolated struct RestorePlanSetting: Decodable, Equatable, Identifiable, Senda
 nonisolated struct RestorePlanList: Decodable, Equatable, Identifiable, Sendable {
     let label: String
     let names: [String]
+    /// Names that are added even when every new item is skipped.
+    let standalone: [String]?
 
     var id: String { label }
 }
@@ -101,6 +103,8 @@ nonisolated struct RestoreSummary: Decodable, Equatable, Sendable {
         let freezes: Int
         let notes: Int
         let orders: Int
+        let subscriptions: Int
+        let sellers: Int
         let settings: Int
     }
 
@@ -112,8 +116,10 @@ nonisolated struct RestoreSummary: Decodable, Equatable, Sendable {
         let freezes: Int
         let notes: Int
         let orders: Int
+        let subscriptions: Int
+        let sellers: Int
 
-        var total: Int { bags + roasters + origins + tags + freezes + notes + orders }
+        var total: Int { bags + roasters + origins + tags + freezes + notes + orders + subscriptions + sellers }
     }
 
     let updated: Int
@@ -274,6 +280,10 @@ nonisolated enum BackupRestore {
         if summary.added.freezes > 0 { addedParts.append(plural(summary.added.freezes, "freeze")) }
         if summary.added.notes > 0 { addedParts.append(plural(summary.added.notes, "note")) }
         if summary.added.orders > 0 { addedParts.append(plural(summary.added.orders, "order")) }
+        if summary.added.subscriptions > 0 {
+            addedParts.append(plural(summary.added.subscriptions, "subscription"))
+        }
+        if summary.added.sellers > 0 { addedParts.append(plural(summary.added.sellers, "seller")) }
         if summary.added.settings > 0 { addedParts.append("settings") }
 
         let updated = summary.updated > 0 ? "updated \(plural(summary.updated, "bag"))" : ""
@@ -408,9 +418,16 @@ nonisolated struct RestoreReviewState: Equatable, Sendable {
         !plan.orders.new.isEmpty || !plan.subscriptions.new.isEmpty
     }
 
+    /// Whether a list's names are only added along with the items that use them.
+    func isTiedToItems(_ list: RestorePlanList) -> Bool {
+        if let standalone = list.standalone { return standalone.count < list.names.count }
+        return list.label == "Sellers" ? hasOrderOrSubscription : !plan.bags.new.isEmpty
+    }
+
     var listsOnly: Bool {
         plan.lists.contains { list in
-            list.label == "Sellers" ? !hasOrderOrSubscription : plan.bags.new.isEmpty
+            if let standalone = list.standalone { return !standalone.isEmpty }
+            return !isTiedToItems(list)
         }
     }
 

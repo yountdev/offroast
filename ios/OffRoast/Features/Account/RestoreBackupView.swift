@@ -382,10 +382,8 @@ struct RestoreBackupView: View {
     }
 
     private func listCaveat(for list: RestorePlanList, in state: RestoreReviewState) -> String {
-        if list.label == "Sellers" {
-            return state.hasOrderOrSubscription ? ", if their orders or subscriptions are added" : ""
-        }
-        return !state.plan.bags.new.isEmpty ? ", if their bags are added" : ""
+        guard state.isTiedToItems(list) else { return "" }
+        return list.label == "Sellers" ? ", if their orders or subscriptions are added" : ", if their bags are added"
     }
 
     private func actionSection(_ state: RestoreReviewState) -> some View {
