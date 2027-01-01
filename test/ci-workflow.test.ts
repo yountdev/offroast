@@ -337,7 +337,7 @@ describe("ios workflow label gating", () => {
     // Concurrency must live on the job so skipped `labeled` runs don't cancel in-progress iOS CI.
     expect(ios.concurrency).toBeUndefined();
     expect(ios.jobs.test.concurrency).toEqual({
-      group: "ios-ci-" + "$" + "{{ github.event.pull_request.number || github.sha }}",
+      group: "ios-ci-" + "$" + "{{ github.event.pull_request.number || github.ref }}",
       "cancel-in-progress": "$" + "{{ github.event_name == 'pull_request' }}",
     });
 

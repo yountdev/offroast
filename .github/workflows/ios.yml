@@ -27,8 +27,8 @@ jobs:
         )
       )
     concurrency:
-      # A new push to a pull request replaces its running checks. Runs on main are never cut off.
-      group: ios-ci-${{ github.event.pull_request.number || github.sha }}
+      # A new push to a pull request replaces its running checks. A run on main is never cut off, but a newer push to main replaces older runs still waiting for the runner.
+      group: ios-ci-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: xcode-27
     timeout-minutes: 30
