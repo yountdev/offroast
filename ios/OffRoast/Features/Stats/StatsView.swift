@@ -8,13 +8,13 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
     @State private var part = Part.overview
+    @State private var spendReload = 0
 
     private enum Part: Hashable { case overview, coffee, flavors, spending }
 
     private var onHand: [Bag] { store.bags.filter(\.isOnHand) }
 
     var body: some View {
-        let stats = BagStats(bags: store.bags)
         List {
             // Zeros before the first load would read as an empty pantry.
             if store.hasLoaded, !store.bags.isEmpty {
@@ -23,13 +23,13 @@ struct StatsView: View {
                 case .overview:
                     RewindPrompt().warmRows()
                     summary
-                    StatsSections(stats: stats, part: .overview, route: $route)
+                    StatsSections(stats: store.bagStats, part: .overview, route: $route)
                 case .coffee:
-                    StatsSections(stats: stats, part: .coffee, route: $route)
+                    StatsSections(stats: store.bagStats, part: .coffee, route: $route)
                 case .flavors:
-                    StatsSections(stats: stats, part: .flavors, route: $route)
+                    StatsSections(stats: store.bagStats, part: .flavors, route: $route)
                 case .spending:
-                    SpendSections().warmRows()
+                    SpendSections(reload: spendReload).warmRows()
                 }
             }
         }
@@ -39,13 +39,8 @@ struct StatsView: View {
             if !store.hasLoaded {
                 ProgressView()
             } else if store.bags.isEmpty, let error = store.lastError {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load Stats", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(error.localizedDescription).foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { try? await store.sync(using: session.client) } }
+                LoadErrorView("Couldn't Load Stats", message: error.localizedDescription) {
+                    await store.sync(in: session)
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
@@ -62,10 +57,9 @@ struct StatsView: View {
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
-            do throws(APIError) {
-                try await store.sync(using: session.client)
-            } catch {
-                session.handle(error)
+            await store.sync(in: session)
+            if shownPart == .spending {
+                spendReload += 1
             }
         }
     }

@@ -279,7 +279,7 @@ private struct HistoryEditor: View {
             }
             .warmBackground()
             .navigationTitle(entry.title(for: bag))
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }

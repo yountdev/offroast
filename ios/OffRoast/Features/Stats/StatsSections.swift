@@ -228,7 +228,7 @@ struct StatsSections: View {
     /// The top five and the rest as one slice. Six items fit as they are.
     private func rankSlices(_ items: [BagStats.Item], one: String, many: String) -> [ChartSlice] {
         let top = items.prefix(items.count > 6 ? 5 : 6)
-        let fade = Color.web(0xFFFFFF, 0x5C554E)
+        let fade = Color(light: 0xFFFFFF, dark: 0x5C554E)
         let strength = [1, 0.82, 0.66, 0.52, 0.4]
         let other = Color(uiColor: .systemGray4)
         var slices = top.enumerated().map { index, item in

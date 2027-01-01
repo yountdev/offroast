@@ -13,6 +13,7 @@ import {
   log,
   redactString,
   resolveRequestId,
+  runLoggedJob,
   withLogContext,
   withRequestIdHeader,
 } from "../src/lib/log";
@@ -83,12 +84,115 @@ describe("JSON logger", () => {
     expect(errorFields(null)).toEqual({ errorName: "UnknownError" });
   });
 
-  it("redacts emails, bearer tokens, private keys, query strings, sensitive keys, and circular refs", () => {
+  it("extracts bounded errorCause chains with extraSecrets forwarding and guards against cycles", () => {
+    const level4 = new Error("level 4 too deep");
+    const level3 = new Error("level 3 secret=top_secret_val", { cause: level4 });
+    const level2 = Object.assign(new TypeError("level 2 for alice@example.com", { cause: level3 }), {
+      code: "E_L2",
+    });
+    const level1 = new Error("level 1", { cause: level2 });
+    const root = new Error("root failure", { cause: level1 });
+
+    expect(errorFields(root, ["top_secret_val"])).toEqual({
+      errorName: "Error",
+      errorMessage: "root failure",
+      errorCause: {
+        errorName: "Error",
+        errorMessage: "level 1",
+        errorCause: {
+          errorName: "TypeError",
+          errorCode: "E_L2",
+          errorMessage: "level 2 for [address]",
+          errorCause: {
+            errorName: "Error",
+            errorMessage: "level 3 secret=[redacted]",
+          },
+        },
+      },
+    });
+
+    // Self-referential cycle stops without recursing.
+    const selfCycle = new Error("self cycle");
+    (selfCycle as { cause?: unknown }).cause = selfCycle;
+    expect(errorFields(selfCycle)).toEqual({
+      errorName: "Error",
+      errorMessage: "self cycle",
+    });
+
+    // Mutual cycle stops when revisiting an ancestor.
+    const a = new Error("cycle a");
+    const b = new Error("cycle b", { cause: a });
+    (a as { cause?: unknown }).cause = b;
+    expect(errorFields(a)).toEqual({
+      errorName: "Error",
+      errorMessage: "cycle a",
+      errorCause: {
+        errorName: "Error",
+        errorMessage: "cycle b",
+      },
+    });
+  });
+
+  it("enforces envelope precedence over caller fields while preserving explicit correlation IDs outside context", () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    withLogContext({ worker: "offroast-backup", requestId: "req-real", jobId: "job-real" }, () => {
+      log.error("real.event", {
+        ts: "1999-01-01T00:00:00.000Z",
+        level: "info",
+        event: "spoofed.event",
+        worker: "offroast",
+        requestId: "req-spoof",
+        jobId: "job-spoof",
+        detail: "kept",
+      });
+    });
+
+    const inContext = parseLine(errSpy, 0);
+    expect(inContext).toMatchObject({
+      level: "error",
+      event: "real.event",
+      worker: "offroast-backup",
+      requestId: "req-real",
+      jobId: "job-real",
+      detail: "kept",
+    });
+    expect(inContext.ts).not.toBe("1999-01-01T00:00:00.000Z");
+
+    // Outside withLogContext, explicit caller requestId/jobId still pass through.
+    log.error("outside.context", {
+      event: "spoofed",
+      level: "info",
+      worker: "spoofed",
+      requestId: "req-caller",
+      jobId: "job-caller",
+    });
+
+    const outside = parseLine(errSpy, 1);
+    expect(outside).toMatchObject({
+      level: "error",
+      event: "outside.context",
+      worker: "offroast",
+      requestId: "req-caller",
+      jobId: "job-caller",
+    });
+  });
+
+  it("redacts emails, bearer and basic auth tokens, private keys, query strings, sensitive keys, and circular refs", () => {
     expect(
       redactString(
         "Failed for alice@example.com with Bearer secret_tok.123 at https://coffee.example.com/login?code=123&next=/",
       ),
     ).toBe("Failed for [address] with Bearer [redacted] at https://coffee.example.com/login?[redacted]");
+
+    expect(redactString("Authorization: Basic dXNlcjpwYXNz and basic YWJjMTIzOmRlZjQ1Ng==")).toBe(
+      "Authorization: Basic [redacted] and Basic [redacted]",
+    );
+
+    // Ordinary prose containing the word "Basic" remains readable.
+    expect(redactString("Basic auth failed during Basic settings check for Basic sign-in")).toBe(
+      "Basic auth failed during Basic settings check for Basic sign-in",
+    );
 
     expect(redactString("-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMG\n-----END PRIVATE KEY-----")).toBe("[redacted-key]");
 
@@ -102,8 +206,15 @@ describe("JSON logger", () => {
     circular.self = circular;
 
     log.error("redaction.check", {
-      detail: "User bob@example.com called /api/v1/bags?token=xyz with Bearer my-token",
+      detail: "User bob@example.com called /api/v1/bags?token=xyz with Bearer my-token and Basic a2V5SWQ6c2VjcmV0",
       apiKey: "should-not-appear",
+      "x-api-key": "x-key-secret",
+      token: "tok-secret",
+      access_token: "acc-secret",
+      refresh_token: "ref-secret",
+      authorizationToken: "b2-auth-secret",
+      turnstile_token: "cf-turnstile-secret",
+      key: "backups/2026-04-01.sql",
       nested: circular,
     });
 
@@ -111,10 +222,24 @@ describe("JSON logger", () => {
     expect(raw).not.toContain("bob@example.com");
     expect(raw).not.toContain("topsecret");
     expect(raw).not.toContain("my-token");
+    expect(raw).not.toContain("a2V5SWQ6c2VjcmV0");
     expect(raw).not.toContain("token=xyz");
     expect(raw).not.toContain("should-not-appear");
+    expect(raw).not.toContain("x-key-secret");
+    expect(raw).not.toContain("tok-secret");
+    expect(raw).not.toContain("acc-secret");
+    expect(raw).not.toContain("ref-secret");
+    expect(raw).not.toContain("b2-auth-secret");
+    expect(raw).not.toContain("cf-turnstile-secret");
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     expect(parsed.apiKey).toBe("[redacted]");
+    expect(parsed["x-api-key"]).toBe("[redacted]");
+    expect(parsed.token).toBe("[redacted]");
+    expect(parsed.access_token).toBe("[redacted]");
+    expect(parsed.refresh_token).toBe("[redacted]");
+    expect(parsed.authorizationToken).toBe("[redacted]");
+    expect(parsed.turnstile_token).toBe("[redacted]");
+    expect(parsed.key).toBe("backups/2026-04-01.sql");
     expect((parsed.nested as Record<string, unknown>).self).toBe("[circular]");
   });
 
@@ -174,6 +299,43 @@ describe("JSON logger", () => {
 
     const redirect = withRequestIdHeader(Response.redirect("https://coffee.example.com/login", 303), "req-redirect");
     expect(redirect.headers.get("X-Request-Id")).toBe("req-redirect");
+  });
+
+  it("runLoggedJob returns values on success and logs redacted errorFields with active jobId before rethrowing", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const ok = await runLoggedJob("job.failed", async () => "done", { fields: { cron: "0 * * * *" } });
+    expect(ok).toBe("done");
+    expect(errSpy).not.toHaveBeenCalled();
+
+    const secret = "plain_secret_token_42";
+    const boom = Object.assign(new Error(`upstream rejected ${secret} for owner@example.com`), { code: "E_UPSTREAM" });
+    await expect(
+      withLogContext({ worker: "offroast-backup", jobId: "job-42" }, () =>
+        runLoggedJob(
+          "job.failed",
+          async () => {
+            throw boom;
+          },
+          { fields: { cron: "15 * * * *" }, extraSecrets: [secret, undefined] },
+        ),
+      ),
+    ).rejects.toBe(boom);
+
+    expect(errSpy).toHaveBeenCalledOnce();
+    const raw = String(errSpy.mock.calls[0]?.[0]);
+    expect(raw).not.toContain(secret);
+    expect(raw).not.toContain("owner@example.com");
+    expect(parseLine(errSpy)).toMatchObject({
+      level: "error",
+      event: "job.failed",
+      worker: "offroast-backup",
+      jobId: "job-42",
+      cron: "15 * * * *",
+      errorName: "Error",
+      errorCode: "E_UPSTREAM",
+      errorMessage: "upstream rejected [redacted] for [address]",
+    });
   });
 });
 

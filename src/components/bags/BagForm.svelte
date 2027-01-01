@@ -15,13 +15,13 @@
   import Picker from "./Picker.svelte";
   import Icon from "../Icon.svelte";
   import {
-    currencyDecimals,
     currencySymbol,
     DEFAULT_CURRENCY,
     formatMoney,
     moneyInput,
-    orderPartsError,
-    parseMoney,
+    moneyInputMode,
+    validateMoneyField,
+    validateOrderMoney,
   } from "../../shared/cost";
   import type { OrderChoices } from "../../lib/db/pricing";
   import type { OrderChoice } from "../../shared/schemas";
@@ -168,9 +168,8 @@
   let orderTax = $state("");
   let orderDiscount = $state("");
   const sym = $derived(currencySymbol(currency));
-  const zeroDecimal = $derived(currencyDecimals(currency) === 0);
-  const moneyInputMode = $derived(zeroDecimal ? "numeric" : "decimal");
-  const moneyPlaceholder = $derived(zeroDecimal ? "0" : "0.00");
+  const inputMode = $derived(moneyInputMode(currency));
+  const moneyPlaceholder = $derived(inputMode === "numeric" ? "0" : "0.00");
   const initialItemPrice = untrack(() => moneyInput(initialOrder.item_cents, currency));
   let itemPrice = $state(initialItemPrice);
   const sellerOptions = $derived((pricing?.sellers ?? []).map((name) => ({ name })));
@@ -804,57 +803,45 @@
           nextErrors.order_date = "Order date can’t be in the future.";
         }
 
-        const maxAmountLabel = formatMoney(10_000_000, { currency, whole: true });
-        const total = parseMoney(orderTotal, currency);
-        if (total == null) {
-          nextErrors.order_total =
-            total === null
-              ? "Enter what the order cost in total."
-              : zeroDecimal
-                ? "Total needs to be a whole amount like 2800, with no minus sign."
-                : "Total needs to be an amount like 64 or 64.50, with no minus sign.";
-        } else if (total > 10_000_000) {
-          nextErrors.order_total = `Total can be at most ${maxAmountLabel}.`;
-        }
-
-        const extras = [orderShipping, orderTax, orderDiscount].map((v) => parseMoney(v, currency));
-        const bad = extras.findIndex((v) => v === undefined);
-        const tooBig = extras.findIndex((v) => typeof v === "number" && v > 10_000_000);
-        if (bad >= 0) {
-          nextErrors.order_extra = zeroDecimal
-            ? `${["Shipping", "Tax", "Discount"][bad]} needs to be a whole amount like 600.`
-            : `${["Shipping", "Tax", "Discount"][bad]} needs to be an amount like 6 or 6.50.`;
-          nextBadExtras = [["shipping", "tax", "discount"][bad]];
-        } else if (tooBig >= 0) {
-          nextErrors.order_extra = `${["Shipping", "Tax", "Discount"][tooBig]} can be at most ${maxAmountLabel}.`;
-          nextBadExtras = [["shipping", "tax", "discount"][tooBig]];
-        } else if (total != null && total <= 10_000_000) {
-          const [shipping, tax, discount] = (extras as (number | null)[]).map((v) => v ?? 0);
-          const parts = orderPartsError(total, shipping, tax, discount);
-          if (parts) {
-            nextErrors.order_extra = parts;
-            nextBadExtras = ["shipping", "tax"];
-          } else if (!nextErrors.order_seller && !nextErrors.order_date) {
+        const money = validateOrderMoney(
+          { total: orderTotal, shipping: orderShipping, tax: orderTax, discount: orderDiscount },
+          currency,
+        );
+        if (money.ok) {
+          if (!nextErrors.order_seller && !nextErrors.order_date) {
             order = {
               kind: "new",
               seller,
               subscription_id: pickedSubscription?.id ?? null,
               ordered_on: effectiveOrderDate,
-              total_cents: total,
-              shipping_cents: shipping,
-              tax_cents: tax,
-              discount_cents: discount,
+              total_cents: money.values.total_cents,
+              shipping_cents: money.values.shipping_cents,
+              tax_cents: money.values.tax_cents,
+              discount_cents: money.values.discount_cents,
             };
+          }
+        } else {
+          if (money.errors.total) nextErrors.order_total = money.errors.total;
+          const extraField = (["shipping", "tax", "discount"] as const).find((f) => money.errors[f]);
+          if (extraField) {
+            nextErrors.order_extra = money.errors[extraField];
+            nextBadExtras = [extraField];
+          } else if (money.errors.parts) {
+            nextErrors.order_extra = money.errors.parts;
+            nextBadExtras = ["shipping", "tax"];
           }
         }
       }
-      itemCents = orderKey === "none" ? null : parseMoney(itemPrice, currency);
-      if (itemCents === undefined) {
-        nextErrors.item_price = zeroDecimal
-          ? "Item price needs to be a whole amount like 2200."
-          : "Item price needs to be an amount like 22 or 22.50.";
-      } else if (itemCents != null && itemCents > 10_000_000) {
-        nextErrors.item_price = `Item price can be at most ${formatMoney(10_000_000, { currency, whole: true })}.`;
+      if (orderKey === "none") {
+        itemCents = null;
+      } else {
+        const item = validateMoneyField(itemPrice, {
+          label: "Item price",
+          currency,
+          example: { decimal: "22 or 22.50", whole: "2200" },
+        });
+        if (!item.ok) nextErrors.item_price = item.error;
+        else itemCents = item.value;
       }
     }
 
@@ -1616,7 +1603,7 @@
               id={`${formId}-order-total`}
               bind:this={totalInput}
               class="field tabular-nums placeholder:normal-nums"
-              inputmode={moneyInputMode}
+              inputmode={inputMode}
               required
               aria-required="true"
               placeholder={moneyPlaceholder}
@@ -1638,9 +1625,9 @@
             {#each [[`Shipping (${sym})`, "shipping"], [`Tax (${sym})`, "tax"], [`Discount (${sym})`, "discount"]] as const as [label, key] (key)}
               <label class="stack content-end">
                 {label}
-                {#if key === "shipping"}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderShipping} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
-                {:else if key === "tax"}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderTax} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
-                {:else}<input class="field tabular-nums placeholder:normal-nums" inputmode={moneyInputMode} bind:value={orderDiscount} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />{/if}
+                {#if key === "shipping"}<input class="field tabular-nums placeholder:normal-nums" inputmode={inputMode} bind:value={orderShipping} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else if key === "tax"}<input class="field tabular-nums placeholder:normal-nums" inputmode={inputMode} bind:value={orderTax} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />
+                {:else}<input class="field tabular-nums placeholder:normal-nums" inputmode={inputMode} bind:value={orderDiscount} placeholder={moneyPlaceholder} aria-invalid={fieldErrors.order_extra && badExtras.includes(key) ? "true" : undefined} aria-describedby={fieldErrors.order_extra && badExtras.includes(key) ? `${formId}-order-extra-error` : undefined} oninput={() => clearFieldError("order_extra")} />{/if}
               </label>
             {/each}
             {#if fieldErrors.order_extra}
@@ -1657,7 +1644,7 @@
             id={`${formId}-item-price`}
             bind:this={itemInput}
             class="field tabular-nums placeholder:normal-nums"
-            inputmode={moneyInputMode}
+            inputmode={inputMode}
             bind:value={itemPrice}
             placeholder={moneyPlaceholder}
             aria-invalid={fieldErrors.item_price ? "true" : undefined}

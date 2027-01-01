@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { daysAgoIso, expect, test } from "./fixtures";
 
 function overlapArea(
   a: { left: number; right: number; top: number; bottom: number },
@@ -19,14 +19,14 @@ test.describe("undo toast duration, route dismissal, and form clearance", () => 
     const { meta } = await worker.db
       .prepare(
         `INSERT INTO bags (user_id, name, roast_date, amount_g, state)
-         VALUES (?, 'Las Flores Sidra', '2026-12-10', 250, 'frozen')`,
+         VALUES (?, 'Las Flores Sidra', ?, 250, 'frozen')`,
       )
-      .bind(userId)
+      .bind(userId, daysAgoIso(20))
       .run();
     const bagId = Number(meta.last_row_id);
     await worker.db
-      .prepare("INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ?, '2026-12-18', 'sealed')")
-      .bind(userId, bagId)
+      .prepare("INSERT INTO freezes (user_id, bag_id, started_on, state_before) VALUES (?, ?, ?, 'sealed')")
+      .bind(userId, bagId, daysAgoIso(12))
       .run();
 
     await page.setViewportSize({ width: 1440, height: 900 });

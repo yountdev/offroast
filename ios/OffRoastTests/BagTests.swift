@@ -108,6 +108,26 @@ struct BagTests {
         #expect(patch.values[.amountG] == .int(340))
     }
 
+    @Test func problemValidatesWeightBounds() {
+        var edit = BagEdit()
+        for valid in [1, 227, 340, 1000, 100_000] {
+            edit.amountG = valid
+            #expect(edit.problem == nil)
+        }
+
+        edit.amountG = nil
+        #expect(edit.problem == String(localized: "Weight needs to be a whole number of grams."))
+
+        edit.amountG = 0
+        #expect(edit.problem == String(localized: "Weight needs to be a whole number of grams."))
+
+        edit.amountG = -25
+        #expect(edit.problem == String(localized: "Weight needs to be a whole number of grams."))
+
+        edit.amountG = 100_001
+        #expect(edit.problem == String(localized: "Weight can be at most 100,000g."))
+    }
+
     @Test func localDateUsesTheGivenTimeZone() throws {
         let instant = try #require(ISO8601DateFormatter().date(from: "2026-12-28T03:00:00Z"))
         #expect(LocalDate.string(from: instant, timeZone: try #require(TimeZone(identifier: "America/New_York"))) == "2026-12-27")

@@ -3,6 +3,7 @@ import { sha256 } from "../auth/crypto";
 import { iso } from "../auth/time";
 import { runWithConcurrency } from "../concurrency";
 import { loadCollection, type Bag } from "../db/bags";
+import { LIMITS } from "../limits";
 import { errorFields, log } from "../log";
 import { DEFAULT_APNS_TIMEOUT_MS, sendAlert, type ApnsAlert, type ApnsConfig, type ApnsEnvironment } from "./apns";
 import { localHourIn, todayIn } from "../../shared/dates";
@@ -105,12 +106,15 @@ export interface SendRestRemindersOptions {
   persistAttempts?: number;
   /** Base backoff delay in ms between D1 write retry attempts. Defaults to 100. */
   persistRetryDelayMs?: number;
+  /** Defensive cap on devices targeted per user. Defaults to LIMITS.devicesPerUser. */
+  maxDevicesPerUser?: number;
 }
 
 const DEFAULT_USER_CONCURRENCY = 4;
 const DEFAULT_APNS_CONCURRENCY = 5;
 const DEFAULT_PERSIST_ATTEMPTS = 3;
 const DEFAULT_PERSIST_RETRY_DELAY_MS = 100;
+const DELETE_CHUNK_SIZE = 50;
 
 function createLimiter(limit: number) {
   const cap = Math.max(1, limit);
@@ -167,10 +171,11 @@ export async function sendRestReminders(
   const timeoutMs = options.timeoutMs ?? DEFAULT_APNS_TIMEOUT_MS;
   const persistAttempts = options.persistAttempts ?? DEFAULT_PERSIST_ATTEMPTS;
   const persistRetryDelayMs = options.persistRetryDelayMs ?? DEFAULT_PERSIST_RETRY_DELAY_MS;
+  const maxDevicesPerUser = Math.max(1, options.maxDevicesPerUser ?? LIMITS.devicesPerUser);
 
   const { results } = await db
     .prepare(
-      "SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ?",
+      "SELECT s.user_id, u.time_zone, d.token, d.environment FROM devices d JOIN sessions s ON s.id_hash = d.session_hash JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY d.last_seen_at DESC, d.token DESC",
     )
     .bind(iso(now))
     .all<DeviceRow>();
@@ -185,8 +190,11 @@ export async function sendRestReminders(
     }
     if (hour === REMIND_AT) devices.push(d);
   }
+  const users = [...Map.groupBy(devices, (d) => d.user_id)].map(
+    ([userId, own]) => [userId, own.slice(0, maxDevicesPerUser)] as const,
+  );
   const totals = {
-    devices: devices.length,
+    devices: users.reduce((sum, [, own]) => sum + own.length, 0),
     reminders: 0,
     delivered: 0,
     invalidTimeZones,
@@ -195,7 +203,6 @@ export async function sendRestReminders(
     unregisteredDevices: 0,
     persistFailures: 0,
   };
-  const users = [...Map.groupBy(devices, (d) => d.user_id)];
   const limitApns = createLimiter(apnsConcurrency);
 
   await runWithConcurrency(users, userConcurrency, async ([userId, own]) => {
@@ -302,8 +309,16 @@ async function remindUser(
       )
       .bind(r.kind, today, userId, r.bag_id),
   );
-  if (gone.length)
-    writes.unshift(db.prepare(`DELETE FROM devices WHERE token IN (${gone.map(() => "?").join(", ")})`).bind(...gone));
+  if (gone.length) {
+    const deleteStmts: D1PreparedStatement[] = [];
+    for (let i = 0; i < gone.length; i += DELETE_CHUNK_SIZE) {
+      const chunk = gone.slice(i, i + DELETE_CHUNK_SIZE);
+      deleteStmts.push(
+        db.prepare(`DELETE FROM devices WHERE token IN (${chunk.map(() => "?").join(", ")})`).bind(...chunk),
+      );
+    }
+    writes.unshift(...deleteStmts);
+  }
   let persistFailures = 0;
   if (writes.length) {
     const persisted = await batchWithRetry(db, writes, delivery.persistAttempts, delivery.persistRetryDelayMs);

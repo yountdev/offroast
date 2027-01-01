@@ -114,14 +114,23 @@ nonisolated enum Rewind {
         return withYear ? "\(day), \(parts.year)" : day
     }
 
-    static func money(_ cents: Int, whole: Bool = false) -> String {
-        Money.format(cents, whole: whole)
+    static func money(_ cents: Int, whole: Bool = false, currency code: String = Money.currency) -> String {
+        Money.format(cents, whole: whole, currency: code)
     }
 
     /// Money to the nearest whole unit of the currency.
-    static func dollars(_ cents: Int) -> String {
-        let factor = Money.factor()
-        return money(rounded(Double(cents) / Double(factor)) * factor, whole: true)
+    static func dollars(_ cents: Int, currency code: String = Money.currency) -> String {
+        let factor = Money.factor(code)
+        return money(rounded(Double(cents) / Double(factor)) * factor, whole: true, currency: code)
+    }
+
+    /// Whole-unit difference above average, or nil when it rounds to zero.
+    static func aboveAverage(_ cents: Double, currency code: String = Money.currency) -> String? {
+        guard cents > 0 else { return nil }
+        let factor = Money.factor(code)
+        let units = rounded(cents / Double(factor))
+        guard units > 0 else { return nil }
+        return "\(money(units * factor, whole: true, currency: code)) above average"
     }
 
     /// `Math.round`, so halves go up as on the website.
@@ -144,29 +153,6 @@ nonisolated enum Rewind {
         return [core, extra, trimmed(bag.roaster?.name), name].first { !$0.isEmpty } ?? "Untitled bag"
     }
 
-    // MARK: Families
-
-    enum Family: String, CaseIterable, Sendable {
-        case pink, red, yellow, stone, tropical
-        case greenFruit = "green_fruit"
-        case green, purple, brown, sweet
-
-        var label: String {
-            switch self {
-            case .pink: "Floral"
-            case .red: "Red fruit"
-            case .yellow: "Citrus"
-            case .stone: "Stone fruit"
-            case .tropical: "Tropical fruit"
-            case .greenFruit: "Green fruit"
-            case .green: "Tea & herbal"
-            case .purple: "Dark fruit"
-            case .brown: "Cocoa & spice"
-            case .sweet: "Sugar"
-            }
-        }
-    }
-
     // MARK: Report
 
     struct Ranked: Identifiable, Equatable, Sendable {
@@ -175,13 +161,13 @@ nonisolated enum Rewind {
         var bags = 0
         var grams = 0
         var share = 0
-        var family: Family? = nil
+        var family: NoteFamily? = nil
     }
 
     struct FamilyEntry: Identifiable, Equatable, Sendable {
-        let family: Family
+        let family: NoteFamily
         let bags: Int
-        var id: Family { family }
+        var id: NoteFamily { family }
     }
 
     struct MonthItem: Identifiable, Equatable, Sendable {
@@ -204,7 +190,7 @@ nonisolated enum Rewind {
     struct Season: Identifiable, Equatable, Sendable {
         let name: String
         let bags: Int
-        let family: Family?
+        let family: NoteFamily?
         var id: String { name }
     }
 
@@ -220,7 +206,7 @@ nonisolated enum Rewind {
     struct Persona: Equatable, Sendable {
         let title: String
         let summary: String
-        let family: Family?
+        let family: NoteFamily?
     }
 
     struct RoastDay: Equatable, Sendable {
@@ -410,7 +396,7 @@ nonisolated enum Rewind {
             for tag in bag[keyPath: pick] {
                 if found[tag.id] == nil {
                     order.append(tag.id)
-                    found[tag.id] = Ranked(id: tag.id, name: tag.name, family: tag.family.flatMap(Family.init))
+                    found[tag.id] = Ranked(id: tag.id, name: tag.name, family: tag.family.flatMap(NoteFamily.init))
                 }
                 found[tag.id]?.bags += 1
             }
@@ -420,9 +406,9 @@ nonisolated enum Rewind {
     }
 
     private static func familyEntries(_ bags: [Bag]) -> [FamilyEntry] {
-        var found: [Family: Set<Int>] = [:]
+        var found: [NoteFamily: Set<Int>] = [:]
         for bag in bags {
-            for family in bag.tastingNotes.compactMap({ $0.family.flatMap(Family.init) }) {
+            for family in bag.tastingNotes.compactMap({ $0.family.flatMap(NoteFamily.init) }) {
                 found[family, default: []].insert(bag.id)
             }
         }
@@ -553,6 +539,24 @@ nonisolated enum Rewind {
             // The website compares against the rounded average.
             let faster = rounded(average(openDays)) - days
             report.fastestFinishBag = highlight(fastest, plural(days, "day"), faster > 0 ? "\(plural(faster, "day")) faster than average" : "")
+        }
+    }
+}
+
+nonisolated extension NoteFamily {
+    /// Sentence-case label used for Rewind sorting, cards and narrative copy.
+    var label: String {
+        switch self {
+        case .pink: "Floral"
+        case .red: "Red fruit"
+        case .yellow: "Citrus"
+        case .stone: "Stone fruit"
+        case .tropical: "Tropical fruit"
+        case .greenFruit: "Green fruit"
+        case .green: "Tea & herbal"
+        case .purple: "Dark fruit"
+        case .brown: "Cocoa & spice"
+        case .sweet: "Sugar"
         }
     }
 }

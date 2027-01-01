@@ -242,3 +242,39 @@ it("keeps warning about unsaved edits when deleting fails", async () => {
   window.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(true);
 });
+
+it("rejects invalid file types, files over 5 MB, and local read failures in BagPhoto without issuing a fetch", async () => {
+  const shrinkMod = await import("../../src/lib/shrink-photo");
+  const fetchMock = vi.spyOn(globalThis, "fetch");
+  try {
+    const { container } = setup(bag({}));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+    await fireEvent.change(fileInput, {
+      target: { files: [new File(["pdf"], "doc.pdf", { type: "application/pdf" })] },
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await fireEvent.change(fileInput, {
+      target: { files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.gif", { type: "image/gif" })] },
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.spyOn(shrinkMod, "shrinkPhoto").mockRejectedValueOnce(new Error("decode crash"));
+    await fireEvent.change(fileInput, {
+      target: { files: [new File([new Uint8Array([0xff, 0xd8])], "bad.jpg", { type: "image/jpeg" })] },
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    fetchMock.mockRestore();
+  }
+});

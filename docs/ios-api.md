@@ -33,7 +33,7 @@ Also: `GET /auth/session`, `POST /auth/signout` (ends the token and its devices)
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/account` | `{ email, time_zone, deleting_at, sessions, activity }` |
+| GET | `/account` | `{ email, time_zone, deleting_at, has_orders, sessions, activity }` |
 | PATCH | `/account` | `{ time_zone }`, an IANA name. Apps send the device's whenever it differs; there is no picker |
 | POST | `/account/email` | `{ email }`. Sends a code to the new address. Recent sign-in |
 | POST | `/account/email/verify` | `{ code }`, from the same session. Signs out the others |

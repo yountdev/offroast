@@ -809,16 +809,22 @@ export async function lastRoastDate(
   return row.roast_date;
 }
 
-/** The sizes on two or more bags, most common first, topped up with the defaults. */
-export async function weightPresets(db: D1Database, userId: number): Promise<number[]> {
-  const { results } = await db
+export const weightPresetsStatement = (db: D1Database, userId: number) =>
+  db
     .prepare(
       "SELECT amount_g FROM bags WHERE user_id = ? GROUP BY amount_g HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 4",
     )
-    .bind(userId)
-    .all<{ amount_g: number }>();
-  const sizes = new Set([...results.map((r) => r.amount_g), ...DEFAULT_WEIGHT_PRESETS]);
+    .bind(userId);
+
+export function formatWeightPresets(rows: { amount_g: number }[]): number[] {
+  const sizes = new Set([...rows.map((r) => r.amount_g), ...DEFAULT_WEIGHT_PRESETS]);
   return [...sizes].slice(0, 4).sort((a, b) => a - b);
+}
+
+/** @internal The sizes on two or more bags, most common first, topped up with the defaults. */
+export async function weightPresets(db: D1Database, userId: number): Promise<number[]> {
+  const { results } = await weightPresetsStatement(db, userId).all<{ amount_g: number }>();
+  return formatWeightPresets(results);
 }
 
 function anchorYearWhere(userId: number, year: number): Where {

@@ -58,4 +58,118 @@ struct PricingTests {
         """.utf8))
         #expect(bag.costPer100GCents == 800)
     }
+
+    @Test func combinesKnownSellersFromOrdersAndSubscriptions() throws {
+        let orders = try APIClient.decoder.decode([OrderSummary].self, from: Data("""
+        [{"id":1,"seller":"Sey","label":"Sey","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-12-02","bags":1,"open":false},
+         {"id":2,"seller":"April","label":"April","summary":"","box":false,"subscription_id":null,"ordered_on":"2026-11-01","bags":1,"open":false}]
+        """.utf8))
+        let subscriptions = try APIClient.decoder.decode([Subscription].self, from: Data("""
+        [{"id":7,"seller":"Sey","name":null,"bags_per_box":2,"price_cents":3000,"shipping_cents":0,"tax_cents":0,"active":true,"ended":false,"box_cents":3000},
+         {"id":8,"seller":"La Cabra","name":null,"bags_per_box":2,"price_cents":3200,"shipping_cents":0,"tax_cents":0,"active":false,"ended":true,"box_cents":3200}]
+        """.utf8))
+        let choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: nil, today: "2026-12-20")
+        #expect(choices.sellers == ["April", "La Cabra", "Sey"])
+    }
+
+    @Test func classifiesSpendErrors() {
+        #expect(SpendLoadState.classify(.server(status: 404, code: "NOT_FOUND", message: "Not found")) == .unavailable)
+        #expect(SpendLoadState.classify(.server(status: 500, code: "INTERNAL", message: "Server error")) == .recoverable("Server error"))
+        #expect(SpendLoadState.classify(.transport("The Internet connection appears to be offline.")) == .recoverable("The Internet connection appears to be offline."))
+        let decoding = APIError.decoding("typeMismatch")
+        #expect(SpendLoadState.classify(decoding) == .recoverable(decoding.localizedDescription))
+    }
+
+    @Test func spendLoadStateResetsOnRetryAndPullToRefresh() {
+        var state = SpendLoadState()
+
+        let first = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Server error"), reload: 0, token: first)
+        #expect(!state.isLoading)
+        #expect(!state.isUnavailable(for: 0))
+        #expect(state.loadError == "Server error")
+
+        let retry = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        state.recordFailure(.server(status: 404, code: "NOT_FOUND", message: "Not found"), reload: 0, token: retry)
+        #expect(!state.isLoading)
+        #expect(state.isUnavailable(for: 0))
+        #expect(state.loadError == nil)
+
+        // Pull-to-refresh increments the reload token and clears unavailability.
+        #expect(!state.isUnavailable(for: 1))
+        let refreshed = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(!state.isUnavailable(for: 1))
+
+        state.recordSuccess(token: refreshed)
+        #expect(!state.isLoading)
+        #expect(!state.isUnavailable(for: 1))
+        #expect(state.loadError == nil)
+    }
+
+    @Test func spendLoadStateIgnoresCancelledAndStaleLoads() {
+        var state = SpendLoadState()
+
+        let first = state.beginLoad()
+        let second = state.beginLoad()
+
+        // Stale failure or cancellation from the first request must not overwrite the second.
+        state.recordFailure(.transport("cancelled"), reload: 0, token: first)
+        state.cancelLoad(token: first)
+        #expect(state.isLoading)
+        #expect(state.loadError == nil)
+
+        // Cancelling the active request stops loading without showing an error.
+        state.cancelLoad(token: second)
+        #expect(!state.isLoading)
+        #expect(state.loadError == nil)
+        #expect(!state.isUnavailable(for: 0))
+    }
+
+    @Test func detectsDecimalBoundarySwitches() {
+        #expect(Money.crossesDecimalBoundary(from: "USD", to: "JPY"))
+        #expect(Money.crossesDecimalBoundary(from: "JPY", to: "USD"))
+        #expect(Money.crossesDecimalBoundary(from: "EUR", to: "KRW"))
+        #expect(!Money.crossesDecimalBoundary(from: "USD", to: "EUR"))
+        #expect(!Money.crossesDecimalBoundary(from: "JPY", to: "KRW"))
+    }
+
+    @Test func decodesSpendReportWithRewindFields() throws {
+        let report = try APIClient.decoder.decode(SpendReport.self, from: Data("""
+        {
+          "years": ["2026"],
+          "spend": {
+            "year": "2026",
+            "total": 5000,
+            "orders": 1,
+            "pricedBags": 2,
+            "per100": 1111,
+            "months": [],
+            "sellers": [{"name": "Shoebox", "cents": 5000}],
+            "roasterSpend": [
+              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+            ],
+            "roasters": [
+              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+            ],
+            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+            "oneOff": {"orders": 1, "bags": 2, "per100": 1111, "extrasShare": 0},
+            "best": {"id": 1, "name": "Value Lot", "cost_cents": 1800, "cost_per_100g_cents": 720},
+            "priciest": {"id": 2, "name": "Reserve Lot", "cost_cents": 3200, "cost_per_100g_cents": 1600}
+          }
+        }
+        """.utf8))
+        #expect(report.spend.best?.costCents == 1800)
+        #expect(report.spend.priciest?.id == 2)
+        #expect(report.spend.priciest?.costCents == 3200)
+        #expect(report.spend.roasterSpend.map(\.cents) == [3200, 1800])
+    }
 }

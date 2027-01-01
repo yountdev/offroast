@@ -1,3 +1,4 @@
+import OSLog
 import PhotosUI
 import SwiftUI
 
@@ -37,12 +38,13 @@ struct PhotoButton: View {
             }
             .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
             .fullScreenCover(isPresented: $isShowingCamera) {
-                CameraPicker { data in upload(data) }
+                CameraPicker { image in upload(image) }
                     .ignoresSafeArea()
             }
             .sheet(isPresented: $isShowingProductPhotos) {
-                ProductPhotosView(bag: bag) { url in
-                    await run { () async throws(APIError) in try await store.setPhoto(from: url, for: bag.id, using: session.client) }
+                ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
+                    try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                    error = nil
                 }
             }
             .confirmationDialog("Remove this photo?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
@@ -69,9 +71,11 @@ struct PhotoButton: View {
     }
 
     private var thumbnail: some View {
-        Group {
+        let clampedWidth = min(width, 120)
+        let clampedHeight = clampedWidth * 4 / 3
+        return Group {
             if hasPhoto {
-                BagPhoto(bag: bag, cornerRadius: 8)
+                BagPhoto(bag: bag, cornerRadius: 8, targetSize: CGSize(width: clampedWidth, height: clampedHeight))
                     .accessibilityHidden(true)
             } else {
                 RoundedRectangle(cornerRadius: 8)
@@ -79,7 +83,7 @@ struct PhotoButton: View {
                     .overlay { Image(systemName: "photo.badge.plus").foregroundStyle(.tint) }
             }
         }
-        .frame(width: min(width, 120), height: min(width, 120) * 4 / 3)
+        .frame(width: clampedWidth, height: clampedHeight)
         .overlay {
             if isWorking {
                 ProgressView().accessibilityLabel("Saving Photo")
@@ -113,27 +117,35 @@ struct PhotoButton: View {
     }
 
     private func upload(_ item: PhotosPickerItem) {
-        upload { () async -> Data? in try? await item.loadTransferable(type: Data.self) }
+        upload { () async throws(PhotoPreparer.Failure) -> Data in
+            let data: Data?
+            do {
+                data = try await item.loadTransferable(type: Data.self)
+            } catch {
+                Log.photos.error("Loading picked photo failed: \(error.localizedDescription, privacy: .private)")
+                throw .unreadable
+            }
+            guard let data else { throw .unreadable }
+            return try await PhotoPreparer.jpeg(from: data)
+        }
     }
 
-    private func upload(_ data: Data) {
-        upload { () async -> Data? in data }
+    private func upload(_ image: UIImage) {
+        upload { () async throws(PhotoPreparer.Failure) -> Data in
+            try await PhotoPreparer.jpeg(from: image)
+        }
     }
 
     /// Shows progress from the moment a photo is picked, since reading and shrinking a large photo takes a moment.
-    private func upload(_ source: @escaping () async -> Data?) {
+    private func upload(_ prepare: @escaping () async throws(PhotoPreparer.Failure) -> Data) {
         guard !isWorking else { return }
         isWorking = true
         error = nil
         Task {
             defer { isWorking = false }
-            guard let data = await source() else {
-                show(String(localized: "That photo couldn't be read."))
-                return
-            }
             let jpeg: Data
             do throws(PhotoPreparer.Failure) {
-                jpeg = try await PhotoPreparer.jpeg(from: data)
+                jpeg = try await prepare()
             } catch {
                 show(error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read."))
                 return

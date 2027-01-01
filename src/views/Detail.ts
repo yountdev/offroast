@@ -1,11 +1,12 @@
 import { pickerLists } from "../components/bags/types";
-import { loadCollection, weightPresets, type Bag } from "../lib/db/bags";
+import { loadCollection, type Bag } from "../lib/db/bags";
 import { DbError } from "../lib/db/errors";
 import { listNotes } from "../lib/db/notes";
 import { listPickerOptions } from "../lib/db/options";
 import { bagPrice, orderChoices } from "../lib/db/pricing";
 import { bagImageSrc } from "../lib/ui";
 import { DEFAULT_CURRENCY } from "../shared/cost";
+import { DEFAULT_WEIGHT_PRESETS } from "../shared/weights";
 
 function parseBagId(idParam: string): number | null {
   const id = Number(idParam);
@@ -72,10 +73,9 @@ export async function loadEditBag(
   image: (bag: Bag) => string | null = bagImageSrc,
 ) {
   const id = parseBagId(idParam);
-  const [{ bag, settings, restConfig }, lists, presets] = await Promise.all([
+  const [{ bag, settings, restConfig }, pickerOptions] = await Promise.all([
     loadBag(db, userId, today, id),
-    id !== null ? listPickerOptions(db, userId).then(pickerLists) : Promise.resolve(null),
-    weightPresets(db, userId),
+    id !== null ? listPickerOptions(db, userId) : Promise.resolve(null),
   ]);
   const currency = settings?.currency ?? DEFAULT_CURRENCY;
   const pricing =
@@ -83,10 +83,10 @@ export async function loadEditBag(
   const imgSrc = bag ? image(bag) : null;
   return {
     bag,
-    lists: bag ? lists : null,
+    lists: bag && pickerOptions ? pickerLists(pickerOptions) : null,
     pricing,
     currency,
-    weightPresets: presets,
+    weightPresets: pickerOptions?.weight_presets ?? DEFAULT_WEIGHT_PRESETS,
     settings,
     today,
     imgSrc,

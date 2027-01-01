@@ -1,10 +1,13 @@
+import OSLog
 import PhotosUI
 import SwiftUI
 
 /// A photo chosen while adding a bag, held until the bag is saved.
 struct StagedPhotoSection: View {
     @Binding var photo: Data?
+    @Environment(\.displayScale) private var displayScale
 
+    @State private var preview: UIImage?
     @State private var pickedItem: PhotosPickerItem?
     @State private var isPicking = false
     @State private var isShowingCamera = false
@@ -13,19 +16,22 @@ struct StagedPhotoSection: View {
 
     var body: some View {
         Section {
-            if let photo, let image = UIImage(data: photo) {
+            if photo != nil, let preview {
                 HStack {
-                    Image(uiImage: image)
+                    Image(uiImage: preview)
                         .resizable()
                         .scaledToFill()
                         .frame(width: 60, height: 80)
                         .clipShape(.rect(cornerRadius: 8))
                         .accessibilityLabel("Chosen photo")
                     Spacer()
-                    Button("Remove", role: .destructive) { self.photo = nil }
-                        .buttonStyle(.borderless)
+                    Button("Remove", role: .destructive) {
+                        self.photo = nil
+                        self.preview = nil
+                    }
+                    .buttonStyle(.borderless)
                 }
-            } else if isPreparing {
+            } else if isPreparing || photo != nil {
                 ProgressView("Reading Photo…")
             } else {
                 if CameraPicker.isAvailable {
@@ -41,29 +47,47 @@ struct StagedPhotoSection: View {
                 Text(problem).foregroundStyle(Color.danger)
             }
         }
+        .task(id: photo) {
+            guard let photo else {
+                preview = nil
+                return
+            }
+            let maxPixelSize = Int((80 * displayScale).rounded(.up))
+            preview = await BagImageLoader.decode(photo, maxPixelSize: maxPixelSize)
+        }
         .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
         .fullScreenCover(isPresented: $isShowingCamera) {
-            CameraPicker { data in prepare { data } }
-                .ignoresSafeArea()
+            CameraPicker { image in
+                prepare { () async throws(PhotoPreparer.Failure) -> Data in
+                    try await PhotoPreparer.jpeg(from: image)
+                }
+            }
+            .ignoresSafeArea()
         }
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
             pickedItem = nil
-            prepare { try? await item.loadTransferable(type: Data.self) }
+            prepare { () async throws(PhotoPreparer.Failure) -> Data in
+                let data: Data?
+                do {
+                    data = try await item.loadTransferable(type: Data.self)
+                } catch {
+                    Log.photos.error("Loading staged photo failed: \(error.localizedDescription, privacy: .private)")
+                    throw .unreadable
+                }
+                guard let data else { throw .unreadable }
+                return try await PhotoPreparer.jpeg(from: data)
+            }
         }
     }
 
-    private func prepare(_ source: @escaping () async -> Data?) {
+    private func prepare(_ work: @escaping () async throws(PhotoPreparer.Failure) -> Data) {
         isPreparing = true
         problem = nil
         Task {
             defer { isPreparing = false }
-            guard let data = await source() else {
-                problem = String(localized: "That photo couldn't be read.")
-                return
-            }
             do throws(PhotoPreparer.Failure) {
-                photo = try await PhotoPreparer.jpeg(from: data)
+                photo = try await work()
             } catch {
                 problem = error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read.")
             }

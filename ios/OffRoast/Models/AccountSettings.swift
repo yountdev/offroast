@@ -47,11 +47,6 @@ nonisolated struct AccountSettingsChange: Encodable, Sendable {
     var currency: String?
 }
 
-nonisolated struct Account: Decodable, Sendable {
-    let email: String
-    let timeZone: String
-}
-
 /// `GET /stats`: what's on hand, how long it lasts, and the account settings.
 nonisolated struct QueueStats: Codable, Equatable, Sendable {
     let gramsOnHand: Int

@@ -18,7 +18,6 @@ struct AddBagView: View {
     @State private var blankOrder: OrderDraft
     private let orderID: Int?
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var error: String?
     /// How many bags this sheet has added, for the Add Another confirmation.
     @State private var added: [String] = []
@@ -38,7 +37,7 @@ struct AddBagView: View {
     }
 
     private var hasEdits: Bool { edit != blank || order != blankOrder || (added.isEmpty && state != .sealed) || photo != nil }
-    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem == nil) }
+    private var isComplete: Bool { edit.isIdentifiable && edit.problem == nil && (!store.tracksPrices || order.problem(currency: store.currency) == nil) }
     private var canSave: Bool { isComplete && !isSaving }
     /// Stays up while saving, so the bar doesn't drop out from under the tap.
     private var showsAddAnother: Bool { isComplete && !typeSize.isAccessibilitySize }
@@ -106,26 +105,15 @@ struct AddBagView: View {
             .animation(.default, value: showsAddAnother)
             .inlineTitleSpacing()
             .navigationTitle("Add Bag")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        if hasEdits { isConfirmingDiscard = true } else { dismiss() }
-                    }
-                    .tint(.primary)
-                    .confirmationDialog("Discard this bag?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm) { save(addAnother: false) }
-                        .confirmButtonStyle()
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("add-save")
-                }
+            .editorToolbar(
+                hasEdits: hasEdits,
+                canSave: canSave,
+                isSaving: isSaving,
+                discardTitle: "Discard this bag?",
+                saveAccessibilityID: "add-save"
+            ) {
+                save(addAnother: false)
             }
-            .interactiveDismissDisabled(isSaving || hasEdits)
             .sensoryFeedback(.success, trigger: added.count)
             .task { await loadNames() }
             .alert("Bag Added", isPresented: Binding(get: { photoProblem != nil }, set: { if !$0 { photoProblem = nil } })) {
@@ -162,8 +150,9 @@ struct AddBagView: View {
             do throws(APIError) {
                 var new = edit.newBag(state: state)
                 if store.tracksPrices, order.selection != .none {
-                    new.order = order.choice
-                    new.itemCents = order.itemCents
+                    let currency = store.currency
+                    new.order = order.choice(currency: currency)
+                    new.itemCents = order.itemCents(currency: currency)
                 }
                 if photo != nil { new.skipImageScrape = true }
                 let generation = store.generation

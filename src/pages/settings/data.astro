@@ -13,7 +13,7 @@ import { todayIn } from "../../shared/dates";
 const { userId, timeZone } = Astro.locals.session!;
 const [passkeys, account, deleted] = await Promise.all([
   listPasskeys(env.DB, userId),
-  accountOverview(env.DB, Astro.locals.session!),
+  accountOverview(env.DB, Astro.locals.session!, Date.now(), { includeHasOrders: false }),
   listDeletedBags(env.DB, userId),
 ]);
 

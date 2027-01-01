@@ -20,7 +20,6 @@ struct NoteEditor: View {
 
     @State private var text: String
     @State private var isSaving = false
-    @State private var isConfirmingDiscard = false
     @State private var saveError: String?
     @Environment(\.typeface) private var typeface
 
@@ -65,25 +64,13 @@ struct NoteEditor: View {
                     footer
                 }
                 .navigationTitle(target == .new ? "New Note" : "Edit Note")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) {
-                            if hasEdits { isConfirmingDiscard = true } else { dismiss() }
-                        }
-                        .tint(.primary)
-                        .confirmationDialog("Discard this note?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                            Button("Discard Changes", role: .destructive) { dismiss() }
-                            Button("Keep Editing", role: .cancel) {}
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", role: .confirm) { save() }
-                            .confirmButtonStyle()
-                            .disabled(!canSave)
-                    }
-                }
-                .interactiveDismissDisabled(hasEdits || isSaving)
+                .editorToolbar(
+                    hasEdits: hasEdits,
+                    canSave: canSave,
+                    isSaving: isSaving,
+                    discardTitle: "Discard this note?",
+                    onSave: save
+                )
                 .presentationBackground(Color.surface)
         }
     }

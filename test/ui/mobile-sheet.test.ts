@@ -82,30 +82,50 @@ describe("mobile modal dialog sheets", () => {
     const showModalSpy = vi.spyOn(dialog, "showModal");
 
     expect(dialog.tagName).toBe("DIALOG");
-    expect(dialog.getAttribute("aria-labelledby")).toBe("help-menu-title");
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("data-sheet-labelledby")).toBe("help-menu-title");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(dialog.dataset.sheetBreakpoint).toBe("64rem");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    let roleDuringShowModal: string | null = "unset";
+    let labelledByDuringShowModal: string | null = null;
+    showModalSpy.mockImplementation(function (this: HTMLDialogElement) {
+      roleDuringShowModal = this.getAttribute("role");
+      labelledByDuringShowModal = this.getAttribute("aria-labelledby");
+      return HTMLDialogElement.prototype.showModal.call(this);
+    });
 
     trigger.click();
 
     expect(showModalSpy).toHaveBeenCalledOnce();
+    expect(roleDuringShowModal).toBeNull();
+    expect(labelledByDuringShowModal).toBe("help-menu-title");
     expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute("role")).toBeNull();
+    expect(dialog.getAttribute("aria-labelledby")).toBe("help-menu-title");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(scrollSpy).toHaveBeenCalledWith({ block: "nearest" });
     expect(document.activeElement).toBe(currentLink);
 
-    // Dismiss via in-sheet close button restores focus to trigger
+    // Dismiss via in-sheet close button restores focus to trigger and neutralizes dialog semantics
     const closeBtn = dialog.querySelector<HTMLButtonElement>("[data-sheet-close]")!;
     closeBtn.click();
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
 
-    // Re-open and dismiss via Escape / native close restores focus to trigger
+    // Re-open and dismiss via Escape / native close restores focus to trigger and neutralizes dialog semantics
     trigger.click();
     expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute("role")).toBeNull();
+    expect(dialog.getAttribute("aria-labelledby")).toBe("help-menu-title");
     dialog.close();
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -137,9 +157,11 @@ describe("mobile modal dialog sheets", () => {
     dialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 250 }));
     expect(dialog.open).toBe(true);
 
-    // Click on backdrop above the bottom sheet closes and restores focus
+    // Click on backdrop above the bottom sheet closes, restores focus, and neutralizes dialog semantics
     dialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -154,32 +176,51 @@ describe("mobile modal dialog sheets", () => {
     const dialog = document.getElementById("help-menu") as HTMLDialogElement;
     const otherLink = dialog.querySelector<HTMLAnchorElement>('a[href="/help"]')!;
 
-    // Link click closes without restoring focus to trigger
+    // Link click closes without restoring focus to trigger and neutralizes dialog semantics
     trigger.click();
     expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute("role")).toBeNull();
+    expect(dialog.getAttribute("aria-labelledby")).toBe("help-menu-title");
     otherLink.addEventListener("click", (e) => e.preventDefault());
     otherLink.click();
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(document.activeElement).not.toBe(trigger);
 
-    // Desktop breakpoint crossing closes without restoring focus
+    // Desktop breakpoint crossing closes without restoring focus and neutralizes dialog semantics
     trigger.click();
     expect(dialog.open).toBe(true);
     media.setMatches(true);
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(document.activeElement).not.toBe(trigger);
 
     // Does not open as modal when already at desktop breakpoint
     trigger.click();
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
 
-    // Back on mobile: astro:before-swap closes open sheet without restoring focus
+    // Back on mobile: astro:before-swap closes open sheet without restoring focus and neutralizes dialog semantics
     media.setMatches(false);
     trigger.click();
     expect(dialog.open).toBe(true);
     document.dispatchEvent(new Event("astro:before-swap"));
     expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
     expect(document.activeElement).not.toBe(trigger);
+
+    // Disposing while a sheet is open also closes and neutralizes dialog semantics
+    trigger.click();
+    expect(dialog.open).toBe(true);
+    disposeSheets();
+    disposeSheets = undefined;
+    expect(dialog.open).toBe(false);
+    expect(dialog.getAttribute("role")).toBe("generic");
+    expect(dialog.getAttribute("aria-labelledby")).toBeNull();
   });
 
   it("focuses the first focusable control when no aria-current link exists", () => {
