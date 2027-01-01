@@ -71,7 +71,7 @@ it("refuses a note that's too long before sending it", async () => {
   expect(actions.notes.add).not.toHaveBeenCalled();
 });
 
-it("edits a note in place, and Cancel puts it back", async () => {
+it("edits a note in place, and asks before discarding changes on Cancel", async () => {
   setup();
   await fireEvent.click(button(/^Edit note/));
   const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
@@ -79,6 +79,11 @@ it("edits a note in place, and Cancel puts it back", async () => {
   await fireEvent.input(edit(), { target: { value: "Changed" } });
   expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed");
   await fireEvent.click(button("Cancel"));
+  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed");
+  expect(edit().value).toBe("Changed");
+  await fireEvent.click(button("Discard"));
   await waitFor(() => expect(document.activeElement).toBe(button(/^Edit note/)));
   expect(localStorage.getItem(`${KEY}:edits`)).toBeNull();
   await fireEvent.click(button(/^Edit note/));
@@ -86,6 +91,108 @@ it("edits a note in place, and Cancel puts it back", async () => {
   await fireEvent.input(edit(), { target: { value: "Changed" } });
   await fireEvent.click(button("Save"));
   expect(actions.notes.update).toHaveBeenCalledWith({ id: 9, body: "Changed" });
+});
+
+it("closes an unchanged note edit on Cancel without prompting", async () => {
+  setup();
+  await fireEvent.click(button(/^Edit note/));
+  const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  await waitFor(() => expect(document.activeElement).toBe(edit()));
+  await fireEvent.click(button("Cancel"));
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(button(/^Edit note/)));
+  expect(screen.queryByLabelText(/^Edit note/, { selector: "textarea" })).toBeNull();
+});
+
+it("dismisses the discard prompt via Keep editing or Escape and restores focus to Cancel", async () => {
+  setup();
+  await fireEvent.click(button(/^Edit note/));
+  const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  await fireEvent.input(edit(), { target: { value: "Changed" } });
+
+  await fireEvent.click(button("Cancel"));
+  await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+  await fireEvent.click(button("Keep editing"));
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
+  expect(edit().value).toBe("Changed");
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed");
+
+  await fireEvent.click(button("Cancel"));
+  await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+  await fireEvent.keyDown(button("Keep editing"), { key: "Escape" });
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
+  expect(edit().value).toBe("Changed");
+});
+
+it("clears the discard prompt when typing new input into the note", async () => {
+  setup();
+  await fireEvent.click(button(/^Edit note/));
+  const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  await fireEvent.input(edit(), { target: { value: "Changed" } });
+  await fireEvent.click(button("Cancel"));
+  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+
+  await fireEvent.input(edit(), { target: { value: "Changed again" } });
+  expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  expect(button("Save")).toBeTruthy();
+  expect(button("Cancel")).toBeTruthy();
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed again");
+});
+
+it("moves the discard prompt to a second modified note without discarding the first", async () => {
+  const notes = [1, 2].map((id) => ({
+    ...note,
+    id,
+    body: `Note ${id}`,
+    created_at: `2026-12-0${id}T09:00:00.000Z`,
+  }));
+  const { container } = setup(notes);
+  await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 1/ }));
+  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 1/, { selector: "textarea" }), {
+    target: { value: "Changed 1" },
+  });
+  await fireEvent.click(screen.getByRole("button", { name: /^Edit note from Dec 2/ }));
+  await fireEvent.input(screen.getByLabelText(/^Edit note from Dec 2/, { selector: "textarea" }), {
+    target: { value: "Changed 2" },
+  });
+
+  const cancelIn = (id: number) => container.querySelector<HTMLButtonElement>(`[data-note="${id}"] [data-cancel]`)!;
+  await fireEvent.click(cancelIn(1));
+  expect(container.querySelector('[data-note="1"] [role="group"]')).toBeTruthy();
+
+  await fireEvent.click(cancelIn(2));
+  expect(container.querySelector('[data-note="1"] [role="group"]')).toBeNull();
+  expect(container.querySelector('[data-note="2"] [role="group"]')).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(button("Keep editing")));
+  expect(screen.getByLabelText<HTMLTextAreaElement>(/^Edit note from Dec 1/, { selector: "textarea" }).value).toBe(
+    "Changed 1",
+  );
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed 1");
+  expect(localStorage.getItem(`${KEY}:edits`)).toContain("Changed 2");
+});
+
+it("disables DiscardConfirm while a save is in progress", async () => {
+  const { call, finish } = slow();
+  actions.notes.add = call;
+  setup();
+  await fireEvent.click(button(/^Edit note/));
+  const edit = () => screen.getByLabelText<HTMLTextAreaElement>(/^Edit note/, { selector: "textarea" });
+  await fireEvent.input(edit(), { target: { value: "Changed" } });
+  await fireEvent.click(button("Cancel"));
+  expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+
+  await fireEvent.input(box(), { target: { value: "New note" } });
+  await fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
+
+  expect(button("Discard").getAttribute("aria-disabled")).toBe("true");
+  expect(button("Keep editing").getAttribute("aria-disabled")).toBe("true");
+  await fireEvent.click(button("Discard"));
+  expect(edit().value).toBe("Changed");
+
+  finish();
+  await waitFor(() => expect(screen.queryByText("Discard unsaved changes?")).toBeNull());
 });
 
 it("asks before deleting", async () => {
