@@ -8,12 +8,7 @@ vi.mock("../../src/lib/confirm-identity.svelte", () => ({ withRecentSignIn: (wor
 
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 
-const KEYS = [
-  "offroast:changelog-seen",
-  "offroast:note-draft:1",
-  "offroast:passkeys-renamed:mine",
-  "offroast:passkeys-renamed:theirs",
-];
+const KEYS = ["offroast:changelog-seen", "offroast:note-draft:1", "offroast:other"];
 
 afterEach(() => {
   cleanup();
@@ -24,9 +19,9 @@ afterEach(() => {
 
 it.each([
   [
-    "clears drafts and passkey codes, stores deletingAt, and redirects to /account-deleted",
+    "clears drafts, stores deletingAt, and redirects to /account-deleted",
     { data: { deletingAt: "2027-01-04T12:00:00.000Z", timeZone: "America/New_York" } },
-    ["offroast:changelog-seen"],
+    ["offroast:changelog-seen", "offroast:other"],
   ],
   ["keeps it when deleting fails", { error: { message: "Try again." } }, KEYS],
 ])("%s", async (_, result, left) => {

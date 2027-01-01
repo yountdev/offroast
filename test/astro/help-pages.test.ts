@@ -13,7 +13,6 @@ vi.mock("../../src/lib/layout", () => ({
   loadAppLayout: async () => ({
     appSettings: { keyboard_shortcuts_enabled: true },
     readOnly: false,
-    passkeyRename: null,
     showRewind: false,
     rewindYear: 2026,
   }),

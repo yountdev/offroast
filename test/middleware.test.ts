@@ -123,7 +123,7 @@ describe("a cookie whose session is gone", () => {
     [...context.cookies.headers()].filter((c) => c.startsWith(SESSION_COOKIE + "="));
   beforeEach(() => void prepare.mockReturnValue({ bind: () => ({ first: async () => null }) }));
 
-  it.each(["/_actions/auth.passkeyAccount", "/_actions/bags.list/"])(
+  it.each(["/_actions/auth.passkeys", "/_actions/bags.list/"])(
     "is left alone by %s, which may finish after a new sign-in",
     async (path) => {
       const { context, next, response } = request(path, { method: "POST", headers: { Cookie } });
