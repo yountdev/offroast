@@ -5,8 +5,23 @@ nonisolated struct AccountDetails: Decodable, Sendable {
     var email: String
     var timeZone: String
     var deletingAt: String?
+    var hasOrders = false
     var sessions: [DeviceSession]
     let activity: [Event]
+
+    private enum CodingKeys: String, CodingKey {
+        case email, timeZone, deletingAt, hasOrders, sessions, activity
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        email = try container.decode(String.self, forKey: .email)
+        timeZone = try container.decode(String.self, forKey: .timeZone)
+        deletingAt = try container.decodeIfPresent(String.self, forKey: .deletingAt)
+        hasOrders = try container.decodeIfPresent(Bool.self, forKey: .hasOrders) ?? false
+        sessions = try container.decode([DeviceSession].self, forKey: .sessions)
+        activity = try container.decode([Event].self, forKey: .activity)
+    }
 
     nonisolated struct DeviceSession: Decodable, Identifiable, Equatable, Sendable {
         let id: String

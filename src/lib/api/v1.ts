@@ -339,11 +339,12 @@ function needsRecentSignIn(call: Call) {
 }
 
 on("GET", "account", async ({ env, session }) => {
-  const { email, timeZone, devices, activity } = await accountOverview(env.DB, session!);
+  const { email, timeZone, hasOrders, devices, activity } = await accountOverview(env.DB, session!);
   return {
     email,
     time_zone: timeZone,
     deleting_at: session!.deletingAt ?? null,
+    has_orders: hasOrders,
     sessions: devices.map((d) => ({
       id: d.id,
       kind: d.kind,
@@ -637,7 +638,7 @@ export async function handleApi(
 
   let userId: number | null = null;
   try {
-    const session = found.route.auth ? await readBearerSession(env.DB, request) : null;
+    const session = found.route.auth ? await readBearerSession(env.DB, request, undefined, defer) : null;
     userId = session?.userId ?? null;
     if (found.route.auth && !session) {
       return errorResponse("UNAUTHORIZED", "Sign in again.", undefined, {

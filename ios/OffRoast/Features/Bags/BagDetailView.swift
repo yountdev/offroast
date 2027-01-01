@@ -299,7 +299,7 @@ struct BagDetailView: View {
     }
 
     private func load() async {
-        if notes.isEmpty { notes = store.cachedNotes(for: initial.id) }
+        if notes.isEmpty { notes = await store.cachedNotes(for: initial.id) }
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
             async let fresh = session.client.bag(initial.id)

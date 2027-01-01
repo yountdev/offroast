@@ -3,7 +3,7 @@ import SwiftData
 
 /// The last `/bags` response, so the list shows at launch and offline.
 @Model
-final class CachedBag {
+nonisolated final class CachedBag {
     @Attribute(.unique) var id: Int
     var position: Int
     var payload: Data

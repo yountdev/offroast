@@ -163,10 +163,9 @@ struct ExportDataView: View {
         defer { isLoading = false }
         error = nil
         do throws(APIError) {
-            let loadedEmail = try await session.client.accountDetails().email
-            let loadedHasOrders = try await session.client.hasOrders()
-            email = loadedEmail
-            hasOrders = loadedHasOrders
+            let account = try await session.client.accountDetails()
+            email = account.email
+            hasOrders = account.hasOrders
         } catch {
             if error.isCancelled { return }
             self.error = error.localizedDescription

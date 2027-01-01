@@ -100,7 +100,7 @@ struct APIClientPricingTests {
     }
 
     @Test func spendSendsOptionalYearQueryParameter() async throws {
-        let spendJSON = #"{"years":["2026"],"spend":{"year":"2026","total":12000,"orders":3,"priced_bags":6,"per100":800,"months":[{"key":"2026-12","label":"Dec","cents":4000}],"sellers":[{"name":"Sey","cents":12000}],"roasters":[{"name":"Sey","per100":800,"bags":6}],"box":{"orders":2,"bags":4,"per100":750,"extras_share":0.1},"one_off":{"orders":1,"bags":2,"per100":900,"extras_share":0.2},"best":{"id":1,"name":"Kamwangi","cost_per_100g_cents":700}}}"#
+        let spendJSON = #"{"years":["2026"],"spend":{"year":"2026","total":12000,"orders":3,"priced_bags":6,"per100":800,"months":[{"key":"2026-12","label":"Dec","cents":4000}],"sellers":[{"name":"Sey","cents":12000}],"roasterSpend":[{"name":"Sey","cents":12000,"per100":800,"bags":6}],"roasters":[{"name":"Sey","cents":12000,"per100":800,"bags":6}],"box":{"orders":2,"bags":4,"per100":750,"extras_share":0.1},"one_off":{"orders":1,"bags":2,"per100":900,"extras_share":0.2},"best":{"id":1,"name":"Kamwangi","cost_cents":1750,"cost_per_100g_cents":700}}}"#
         let (client, stub) = makeClient { _ in .json(spendJSON) }
 
         let allYears = try await client.spend(year: nil)

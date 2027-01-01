@@ -69,7 +69,7 @@ struct PhotoViewer<Actions: View>: View {
                 state = .failed
                 return
             }
-            let image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client)
+            let image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client, maxPixelSize: nil)
             guard !Task.isCancelled else { return }
             if let image {
                 state = .loaded(image)
