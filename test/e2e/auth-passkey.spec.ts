@@ -53,4 +53,47 @@ test.describe("passkey authentication", () => {
       await authenticator.dispose();
     }
   });
+
+  test("warns before passkey removal and refreshes devices and recent activity in place", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
+    await seedAuth();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await worker.db
+      .prepare(
+        "INSERT INTO sessions (id_hash, user_id, method, created_at, expires_at, kind, label) VALUES ('other-device-hash', 1, 'passkey', ?, ?, 'cookie', 'iPhone Safari')",
+      )
+      .bind(now.toISOString(), expiresAt)
+      .run();
+
+    const authenticator = await attachVirtualAuthenticator(page);
+    try {
+      await page.goto("/settings/account");
+      await page.getByRole("button", { name: "Add a passkey" }).click();
+      await expect(page.getByRole("button", { name: /^Remove / })).toBeVisible();
+
+      const devicesSection = page.locator("#devices");
+      await expect(devicesSection.getByText("iPhone Safari")).toBeVisible();
+
+      await page.getByRole("button", { name: /^Remove / }).click();
+      await expect(page.getByText("Remove this passkey? This signs out your other devices.")).toBeVisible();
+
+      await page.getByRole("button", { name: "Yes, remove" }).click();
+
+      await expect(page.locator("[data-toast-title]").filter({ hasText: /Removed passkey ".+"/ })).toBeVisible();
+      await expect(
+        page.locator("[data-toast-description]").filter({ hasText: "Your other devices were signed out." }),
+      ).toBeVisible();
+      await expect(page.locator("#passkeys").getByText("No passkeys yet.")).toBeVisible();
+      await expect(devicesSection.getByText("iPhone Safari")).toHaveCount(0);
+
+      await devicesSection.getByText("Show recent activity").click();
+      await expect(devicesSection.getByText("Removed a passkey")).toBeVisible();
+    } finally {
+      await authenticator.dispose();
+    }
+  });
 });
