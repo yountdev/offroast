@@ -1056,4 +1056,124 @@ describe("AddBag staged photo upload", () => {
       expect(within(container).getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
     });
   });
+
+  it("guards unsaved changes when only a photo is staged without writing a sessionStorage draft", async () => {
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo-only-1");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const confirmMock = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmMock);
+
+    try {
+      const { container } = render(AddBag, {
+        props: {
+          lists: initialLists,
+          today: TODAY,
+          pricing: null,
+        },
+      });
+      const user = userEvent.setup();
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "solo.jpg", { type: "image/jpeg" });
+      await user.upload(fileInput, file);
+      await vi.waitFor(() => {
+        expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy();
+      });
+
+      const unloadEvent = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(unloadEvent);
+      expect(unloadEvent.defaultPrevented).toBe(true);
+      expect(canLeaveDemo()).toBe(false);
+      expect(confirmMock).toHaveBeenCalledWith("Discard unsaved changes?");
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+      expect(navigateMock).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event("pagehide"));
+      expect(sessionStorage.getItem("offroast:add-draft")).toBeNull();
+
+      // Removing the staged photo clears the unsaved guard and allows immediate cancel.
+      await user.click(screen.getByRole("button", { name: "Remove image" }));
+      expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
+      expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+
+      const cleanUnload = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(cleanUnload);
+      expect(cleanUnload.defaultPrevented).toBe(false);
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(navigateMock).toHaveBeenCalledWith("/", undefined);
+    } finally {
+      installNavigation(async () => {});
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("notes a dropped photo on draft restore, clears the note on re-select, and clears the staged photo on Clear draft", async () => {
+    let urlCounter = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:draft-photo-${++urlCounter}`);
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container } = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Name"), "El Paraiso Pink Bourbon");
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const firstFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "first.jpg", { type: "image/jpeg" });
+    await user.upload(fileInput, firstFile);
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" })).toBeTruthy();
+    });
+
+    // Simulate leaving / reloading the page.
+    cleanup();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:draft-photo-1");
+    expect(JSON.parse(sessionStorage.getItem("offroast:add-draft")!).hadExtra).toBe(true);
+
+    // Remount AddBag: draft is restored with the photo-dropped note.
+    const restored = render(AddBag, {
+      props: {
+        lists: initialLists,
+        today: TODAY,
+        pricing: null,
+      },
+    });
+    const liveStatus = restored.container.querySelector(
+      'form span[role="status"][aria-live="polite"][aria-atomic="true"]',
+    ) as HTMLElement;
+    const clearDraftBtn = screen.getByRole("button", { name: "Clear draft" });
+    expect(liveStatus.textContent).toBe("Unfinished bag restored. Select your photo again.");
+    expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored. Select your photo again.");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("El Paraiso Pink Bourbon");
+
+    // Re-selecting a photo clears the stale photo note from the banner and LiveStatus.
+    const restoredFileInput = restored.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const secondFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "second.jpg", { type: "image/jpeg" });
+    await user.upload(restoredFileInput, secondFile);
+    await vi.waitFor(() => {
+      expect(screen.getByRole("img", { name: "Selected bag preview" }).getAttribute("src")).toBe("blob:draft-photo-2");
+    });
+    expect(liveStatus.textContent).toBe("Unfinished bag restored.");
+    expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored.");
+    expect(clearDraftBtn.parentElement?.textContent).not.toContain("Select your photo again.");
+
+    // Confirming Clear draft resets the form and removes the newly staged photo.
+    await user.click(screen.getByRole("button", { name: "Clear draft" }));
+    await user.click(screen.getByRole("button", { name: "Yes, clear" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
+    expect(screen.getByText("Upload photo")).toBeTruthy();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:draft-photo-2");
+    expect(sessionStorage.getItem("offroast:add-draft")).toBeNull();
+    expect(liveStatus.textContent).toBe("Draft cleared.");
+  });
 });
