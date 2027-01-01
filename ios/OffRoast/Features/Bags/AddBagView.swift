@@ -16,11 +16,20 @@ struct AddBagView: View {
     @State private var saved = SavedNames.empty
     @State private var order: OrderDraft
     @State private var blankOrder: OrderDraft
+
+    private enum SaveAction {
+        case save
+        case addAnother
+    }
+
     private let orderID: Int?
-    @State private var isSaving = false
+    @State private var savingAction: SaveAction?
     @State private var error: String?
     /// How many bags this sheet has added, for the Add Another confirmation.
     @State private var added: [String] = []
+
+    private var isSaving: Bool { savingAction != nil }
+    private var isSavingAnother: Bool { savingAction == .addAnother }
 
     /// The roast date on the most recently added bag, for the Last Bag shortcut.
     private var lastRoastDate: Date? {
@@ -75,9 +84,19 @@ struct AddBagView: View {
                     // At accessibility sizes a pinned bar would cover half the form, so the button ends it instead.
                     if typeSize.isAccessibilitySize {
                         Section {
-                            Button("Save and Add Another") { save(addAnother: true) }
-                                .disabled(!canSave)
-                                .accessibilityIdentifier("add-another")
+                            Button {
+                                save(addAnother: true)
+                            } label: {
+                                HStack {
+                                    Text("Save and Add Another")
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if isSavingAnother {
+                                        ProgressView().accessibilityLabel("Saving")
+                                    }
+                                }
+                            }
+                            .disabled(!canSave)
+                            .accessibilityIdentifier("add-another")
                         }
                     }
 
@@ -96,8 +115,15 @@ struct AddBagView: View {
                     Button {
                         save(addAnother: true)
                     } label: {
-                        Text("Save and Add Another")
-                            .frame(maxWidth: .infinity)
+                        ZStack {
+                            Text("Save and Add Another")
+                                .opacity(isSavingAnother ? 0 : 1)
+                                .accessibilityHidden(isSavingAnother)
+                            if isSavingAnother {
+                                ProgressView().accessibilityLabel("Saving")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.large)
@@ -153,10 +179,10 @@ struct AddBagView: View {
     }
 
     private func save(addAnother: Bool) {
-        isSaving = true
+        savingAction = addAnother ? .addAnother : .save
         error = nil
         Task {
-            defer { isSaving = false }
+            defer { savingAction = nil }
             do throws(APIError) {
                 var new = edit.newBag(state: state)
                 if store.tracksPrices, order.selection != .none {
