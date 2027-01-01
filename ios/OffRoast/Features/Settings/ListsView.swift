@@ -20,6 +20,18 @@ struct OptionListView: View {
         return query.isEmpty ? all : all.filter { $0.name.localizedStandardContains(query) }
     }
 
+    private var showsEmptySearch: Bool {
+        guard let options, errorMessage == nil else { return false }
+        return !options.isEmpty && !query.isEmpty && matches.isEmpty
+    }
+
+    private var showsMainSection: Bool {
+        if errorMessage != nil { return true }
+        guard let options else { return true }
+        if options.isEmpty { return query.isEmpty }
+        return !matches.isEmpty
+    }
+
     var body: some View {
         Form {
             Group {
@@ -30,35 +42,42 @@ struct OptionListView: View {
                         }
                     }
                 }
-                Section {
-                    if let options {
-                        if options.isEmpty {
-                            Text("Nothing here yet. Names are added from a bag.")
-                                .foregroundStyle(Color.inkMuted)
-                        }
-                        if list == .tastingNotes, !options.isEmpty {
-                            Toggle("Group by Family", isOn: $groupsByFamily)
-                        }
-                        if list == .tastingNotes, groupsByFamily {
-                            ForEach(families, id: \.family) { group in
-                                familyGroup(group.family, group.options)
+                if showsMainSection {
+                    Section {
+                        if let options {
+                            if options.isEmpty, query.isEmpty {
+                                Text("Nothing here yet. Names are added from a bag.")
+                                    .foregroundStyle(Color.inkMuted)
                             }
-                        } else {
-                            ForEach(matches) { row($0) }
+                            if list == .tastingNotes, !matches.isEmpty {
+                                Toggle("Group by Family", isOn: $groupsByFamily)
+                            }
+                            if list == .tastingNotes, groupsByFamily {
+                                ForEach(families, id: \.family) { group in
+                                    familyGroup(group.family, group.options)
+                                }
+                            } else {
+                                ForEach(matches) { row($0) }
+                            }
+                        } else if errorMessage == nil {
+                            ProgressView().frame(maxWidth: .infinity)
                         }
-                    } else if errorMessage == nil {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                    if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(Color.inkMuted)
-                        Button("Try Again") { Task { await load() } }
+                        if let errorMessage {
+                            Label(errorMessage, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(Color.inkMuted)
+                            Button("Try Again") { Task { await load() } }
+                        }
                     }
                 }
             }
             .warmRows()
         }
         .warmBackground()
+        .overlay {
+            if showsEmptySearch {
+                EmptySearch(query: query)
+            }
+        }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(Text(list.title))
         .toolbarTitleDisplayMode(.inline)
@@ -167,6 +186,7 @@ private struct OptionEditView: View {
     @State private var family: NoteFamily?
     @State private var restDays: Int?
     @State private var mergeTarget: ListOption?
+    @State private var isConfirmingMerge = false
     @State private var isConfirmingDelete = false
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -266,6 +286,7 @@ private struct OptionEditView: View {
                 }
             }
             .warmRows()
+            .disabled(isSaving)
         }
         .warmBackground()
         .navigationTitle(option.name)
@@ -278,17 +299,31 @@ private struct OptionEditView: View {
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save() }
-                    .disabled(isSaving || trimmedName.isEmpty || !isChanged)
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Button("Save") { save() }
+                        .disabled(trimmedName.isEmpty || !isChanged)
+                }
             }
+        }
+        .onChange(of: mergeTarget) {
+            if mergeTarget != nil { isConfirmingMerge = true }
+        }
+        .onChange(of: isConfirmingMerge) {
+            if !isConfirmingMerge { mergeTarget = nil }
         }
         .confirmationDialog(
             "Merge \(option.name) into \(mergeTarget?.name ?? "")?",
-            isPresented: Binding(get: { mergeTarget != nil && !isSaving }, set: { if !$0 { mergeTarget = nil } }),
+            isPresented: $isConfirmingMerge,
             titleVisibility: .visible,
             presenting: mergeTarget
         ) { target in
-            Button("Merge", role: .destructive) { merge(into: target) }
+            Button("Merge", role: .destructive) {
+                isConfirmingMerge = false
+                mergeTarget = nil
+                merge(into: target)
+            }
         }
     }
 
@@ -317,6 +352,7 @@ private struct OptionEditView: View {
     }
 
     private func perform(undo: @escaping () -> MergeUndo? = { nil }, _ work: @escaping () async throws -> Void) {
+        guard !isSaving else { return }
         isSaving = true
         errorMessage = nil
         Task {
