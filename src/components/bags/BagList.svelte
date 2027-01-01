@@ -200,13 +200,13 @@
     <td data-bag-cell="process" class={td}>{#if hasProcess(bag)}<div class="chips-fit min-w-[9.5rem] max-w-[11rem]" data-tag-clamp data-tag-singular="process" data-tag-plural="processes">
           {@render processChips(bag)}
         </div>{/if}</td>
-    <td data-bag-cell="variety" class={`${td}${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[6.75rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
+    <td data-bag-cell="variety" class={`${td} xl:px-4${coffeeName ? " hidden xl:table-cell" : ""}`}>{#if bag.varietals.length > 0}<div class="chips-fit w-[6.75rem]" data-tag-clamp data-tag-singular="variety" data-tag-plural="varieties">
           <TagChips tags={bag.varietals} />
         </div>{/if}</td>
-    <td data-bag-cell="notes" class={td}>{#if bag.tasting_notes.length > 0}<div class="w-[9.5rem] xl:w-[11.5rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
+    <td data-bag-cell="notes" class={`${td} xl:px-4`}>{#if bag.tasting_notes.length > 0}<div class="w-[9.5rem] xl:w-[11.5rem]" data-tag-clamp data-tag-singular="tasting note" data-tag-plural="tasting notes">
           <TagChips tags={bag.tasting_notes} colored />
         </div>{/if}</td>
-    <td data-bag-cell="roasted" class={`${td} whitespace-nowrap text-muted`}>
+    <td data-bag-cell="roasted" class={`${td} xl:px-4 whitespace-nowrap text-muted`}>
       <div class="grid gap-0.5 leading-snug">{@render roastMeta(bag)}</div>
     </td>
     {#if menu}<td data-bag-cell="actions" class={`${tdBase} sticky right-0 z-[1] bg-surface pr-2 pl-1.5 text-right`}>
@@ -238,10 +238,10 @@
         <th scope="col" class={th}>{coffeeName ? "Coffee / Roaster" : "Origin / Roaster"}</th>
         <th scope="col" class={th}>Rested</th>
         {#if coffeeName}<th scope="col" class={th}>Origin</th>{/if}
-        <th scope="col" class={`${th} w-[10rem] xl:w-[11rem]`}>Process</th>
-        <th scope="col" class={`${th}${coffeeName ? " hidden w-[7.75rem] xl:table-cell" : " w-[7.75rem]"}`}>Variety</th>
-        <th scope="col" class={`${th} w-[10.5rem] xl:w-[12.5rem]`}>Tasting notes</th>
-        <th scope="col" class={th}>Roasted</th>
+        <th scope="col" class={`${th} w-[10rem] xl:w-[9.5rem]`}>Process</th>
+        <th scope="col" class={`${th} xl:px-4${coffeeName ? " hidden w-[7.75rem] xl:table-cell" : " w-[7.75rem]"}`}>Variety</th>
+        <th scope="col" class={`${th} w-[10.5rem] xl:w-[13.5rem] xl:px-4`}>Tasting notes</th>
+        <th scope="col" class={`${th} xl:px-4`}>Roasted</th>
         {#if menu}<th scope="col" data-bag-cell="actions" class={`${thBase} right-0 z-20 pr-2 pl-1.5`}>
             <span class="sr-only">Actions</span>
           </th>{/if}
