@@ -22,6 +22,7 @@ interface WorkflowStep {
 
 const ci = parse(await readFile(".github/workflows/ci.yml", "utf8"));
 const audit = parse(await readFile(".github/workflows/audit.yml", "utf8"));
+const ios = parse(await readFile(".github/workflows/ios.yml", "utf8"));
 const changesSteps: WorkflowStep[] = ci.jobs.changes.steps;
 const verifySteps: WorkflowStep[] = ci.jobs.verify.steps;
 const e2eSteps: WorkflowStep[] = ci.jobs.e2e.steps;
@@ -320,6 +321,91 @@ describe("audit workflow path filtering", () => {
     expect(Array.isArray(audit.on.schedule)).toBe(true);
     expect(audit.on.schedule.length).toBeGreaterThan(0);
     expect("workflow_dispatch" in audit.on).toBe(true);
+  });
+});
+
+describe("ios workflow label gating", () => {
+  it("gates pull_request runs on the ios/iOS label while keeping push to main and manual dispatch", () => {
+    expect(ios.on.pull_request?.types).toEqual(["opened", "synchronize", "reopened", "labeled"]);
+    expect(ios.on.pull_request?.paths).toBeUndefined();
+    expect(ios.on.push).toEqual({
+      branches: ["main"],
+      paths: ["ios/**", ".github/workflows/ios.yml"],
+    });
+    expect("workflow_dispatch" in ios.on).toBe(true);
+
+    // Concurrency must live on the job so skipped `labeled` runs don't cancel in-progress iOS CI.
+    expect(ios.concurrency).toBeUndefined();
+    expect(ios.jobs.test.concurrency).toEqual({
+      group: "ios-ci-" + "$" + "{{ github.event.pull_request.number || github.ref }}",
+      "cancel-in-progress": "$" + "{{ github.event_name == 'pull_request' }}",
+    });
+
+    const evaluateIf = (
+      expr: string,
+      ctx: { eventName: string; action?: string; labels?: string[]; label?: string },
+    ): boolean => {
+      const js = expr
+        .replaceAll("contains(github.event.pull_request.labels.*.name, 'ios')", 'labels.includes("ios")')
+        .replaceAll("contains(github.event.pull_request.labels.*.name, 'iOS')", 'labels.includes("iOS")')
+        .replaceAll("github.event_name", "eventName")
+        .replaceAll("github.event.action", "action")
+        .replaceAll("github.event.label.name", "label");
+      return Boolean(
+        new Function("eventName", "action", "labels", "label", `return (${js});`)(
+          ctx.eventName,
+          ctx.action ?? "",
+          ctx.labels ?? [],
+          ctx.label ?? "",
+        ),
+      );
+    };
+
+    const testIf: string = ios.jobs.test.if ?? "";
+    expect(testIf).toContain("'ios'");
+    expect(testIf).toContain("'iOS'");
+
+    const cases: Array<{
+      eventName: string;
+      action?: string;
+      labels?: string[];
+      label?: string;
+      expected: boolean;
+    }> = [
+      { eventName: "push", expected: true },
+      { eventName: "workflow_dispatch", expected: true },
+      { eventName: "pull_request", action: "opened", labels: [], expected: false },
+      { eventName: "pull_request", action: "opened", labels: ["preview"], expected: false },
+      { eventName: "pull_request", action: "opened", labels: ["ios"], expected: true },
+      { eventName: "pull_request", action: "opened", labels: ["iOS"], expected: true },
+      { eventName: "pull_request", action: "synchronize", labels: [], expected: false },
+      { eventName: "pull_request", action: "synchronize", labels: ["ios"], expected: true },
+      { eventName: "pull_request", action: "synchronize", labels: ["iOS"], expected: true },
+      { eventName: "pull_request", action: "reopened", labels: [], expected: false },
+      { eventName: "pull_request", action: "reopened", labels: ["ios"], expected: true },
+      { eventName: "pull_request", action: "reopened", labels: ["iOS"], expected: true },
+      { eventName: "pull_request", action: "labeled", labels: ["ios"], label: "ios", expected: true },
+      { eventName: "pull_request", action: "labeled", labels: ["iOS"], label: "iOS", expected: true },
+      { eventName: "pull_request", action: "labeled", labels: ["preview"], label: "preview", expected: false },
+      {
+        eventName: "pull_request",
+        action: "labeled",
+        labels: ["ios", "no-changelog"],
+        label: "no-changelog",
+        expected: false,
+      },
+      {
+        eventName: "pull_request",
+        action: "labeled",
+        labels: ["iOS", "preview"],
+        label: "preview",
+        expected: false,
+      },
+    ];
+
+    for (const c of cases) {
+      expect(evaluateIf(testIf, c), JSON.stringify(c)).toBe(c.expected);
+    }
   });
 });
 
