@@ -347,16 +347,17 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     await newNoteInput.fill("Blackcurrant acidity with a clean syrupy finish.");
     await page.getByRole("button", { name: "Save note" }).click();
 
-    await expect(page.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
+    const savedNote = page.locator("[data-note]");
+    await expect(savedNote.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
     await page.reload();
-    await expect(page.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
+    await expect(savedNote.getByText("Blackcurrant acidity with a clean syrupy finish.")).toBeVisible();
 
     // Edit the saved note.
-    await page.locator("[data-note] [data-edit]").first().click();
-    const editNoteBox = page.locator("[data-note] textarea").first();
+    await savedNote.locator("[data-edit]").click();
+    const editNoteBox = savedNote.locator("textarea");
     await editNoteBox.fill("Blackcurrant and bergamot, sweeter as it cools.");
-    await page.locator("[data-note]").first().getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Blackcurrant and bergamot, sweeter as it cools.")).toBeVisible();
+    await savedNote.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(savedNote.getByText("Blackcurrant and bergamot, sweeter as it cools.")).toBeVisible();
 
     const noteRow = await worker.db
       .prepare("SELECT body FROM bag_notes WHERE bag_id = ?")

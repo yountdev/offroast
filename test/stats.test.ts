@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, freezeBag, loadCollection, thawBag, updateBagForAction } from "../src/lib/db/bags";
+import { loadSpendYear, orderYearsStatement, parseOrderYears } from "../src/lib/db/pricing";
 import { getStats, rewindAvailable, updateSettings } from "../src/lib/db/stats";
 import { summarizeOpening } from "../src/lib/opening";
 import { bagYear } from "../src/lib/rewind";
@@ -423,13 +424,164 @@ describe("loadStats SQL aggregates", () => {
       expect(selected.spend?.orders).toBe(1);
     }
 
-    // Verify orderYearsStatement uses the covering index orders_user_ordered_on
-    const plan = await db()
-      .prepare(
-        "EXPLAIN QUERY PLAN SELECT DISTINCT substr(ordered_on, 1, 4) AS year FROM orders WHERE user_id = ? ORDER BY year DESC",
-      )
+    // Verify orderYearsStatement uses the covering index orders_user_ordered_on with no temp B-tree
+    let orderYearsSql = "";
+    const captureDb = new Proxy(db(), {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            orderYearsSql = sql;
+            return target.prepare(sql);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    orderYearsStatement(captureDb, OWNER_ID);
+    const plan = await db().prepare(`EXPLAIN QUERY PLAN ${orderYearsSql}`).bind(OWNER_ID).all<{ detail: string }>();
+    const planText = plan.results.map((r) => r.detail).join("\n");
+    expect(planText).toMatch(/USING COVERING INDEX orders_user_ordered_on/);
+    expect(planText).not.toMatch(/USE TEMP B-TREE FOR DISTINCT/);
+  });
+
+  it("skip-scans order years in O(years) rows and batches loadSpendYear in one round trip", async () => {
+    const rawDb = db();
+    // Seed 120 orders across 5 years (24 orders per year, 2021-2025) for OWNER_ID
+    const inserts: D1PreparedStatement[] = [];
+    for (let y = 2021; y <= 2025; y++) {
+      for (let i = 0; i < 24; i++) {
+        const month = String((i % 12) + 1).padStart(2, "0");
+        const day = i < 12 ? "05" : "20";
+        inserts.push(
+          rawDb
+            .prepare("INSERT INTO orders (user_id, ordered_on, total_cents) VALUES (?, ?, 2000)")
+            .bind(OWNER_ID, `${y}-${month}-${day}`),
+        );
+      }
+    }
+    // Seed another user's order in 2020 to verify strict user isolation
+    inserts.push(
+      rawDb.prepare(
+        "INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (2, 'other-skip@example.com', X'04', '', '')",
+      ),
+      rawDb.prepare("INSERT INTO orders (user_id, ordered_on, total_cents) VALUES (2, '2020-07-01', 3000)"),
+    );
+    await rawDb.batch(inserts);
+
+    // Verify skip-scan rows_read scales with distinct years (5 years -> ~13 rows) rather than total orders (120 -> 240)
+    const yearsResult120 = await orderYearsStatement(rawDb, OWNER_ID).all();
+    expect(parseOrderYears(yearsResult120)).toEqual(["2025", "2024", "2023", "2022", "2021"]);
+    expect(yearsResult120.meta.rows_read).toBeLessThanOrEqual(20);
+
+    const moreInserts: D1PreparedStatement[] = [];
+    for (let y = 2021; y <= 2025; y++) {
+      for (let i = 0; i < 24; i++) {
+        const month = String((i % 12) + 1).padStart(2, "0");
+        const day = i < 12 ? "10" : "25";
+        moreInserts.push(
+          rawDb
+            .prepare("INSERT INTO orders (user_id, ordered_on, total_cents) VALUES (?, ?, 1000)")
+            .bind(OWNER_ID, `${y}-${month}-${day}`),
+        );
+      }
+    }
+    await rawDb.batch(moreInserts);
+    const yearsResult240 = await orderYearsStatement(rawDb, OWNER_ID).all();
+    expect(parseOrderYears(yearsResult240)).toEqual(["2025", "2024", "2023", "2022", "2021"]);
+    expect(yearsResult240.meta.rows_read).toBe(yearsResult120.meta.rows_read);
+
+    // Helper to count D1 round trips and queries for loadSpendYear
+    let batchCalls = 0;
+    let directCalls = 0;
+    const queries: string[] = [];
+    const stmtMap = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+    const wrapStmt = (stmt: D1PreparedStatement): D1PreparedStatement => {
+      const proxy = new Proxy(stmt, {
+        get(target, prop, receiver) {
+          if (prop === "bind") {
+            return (...args: unknown[]) => wrapStmt(target.bind(...args));
+          }
+          if (prop === "all" || prop === "first" || prop === "run" || prop === "raw") {
+            return (...args: unknown[]) => {
+              directCalls++;
+              return (target[prop] as (...a: unknown[]) => unknown)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtMap.set(proxy, stmt);
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            queries.push(sql);
+            return wrapStmt(target.prepare(sql));
+          };
+        }
+        if (prop === "batch") {
+          return (stmts: D1PreparedStatement[]) => {
+            batchCalls++;
+            return target.batch(stmts.map((s) => stmtMap.get(s) ?? s));
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const resetCounts = () => {
+      batchCalls = 0;
+      directCalls = 0;
+      queries.length = 0;
+    };
+
+    // 1. Explicit year: single db.batch round trip, zero standalone calls
+    resetCounts();
+    const explicit = await loadSpendYear(trackedDb, OWNER_ID, "2026-01-10", "2023");
+    expect(batchCalls).toBe(1);
+    expect(directCalls).toBe(0);
+    expect(explicit.years).toEqual(["2026", "2025", "2024", "2023", "2022", "2021"]);
+    expect(explicit.spend.year).toBe("2023");
+    expect(explicit.spend.orders).toBe(48);
+    expect(explicit.spend.total).toBe(72000);
+
+    // 2. Omitted year when current year (2026) has no orders: falls back to 2025 in 2 batches, reusing settings lookup
+    resetCounts();
+    const fallback = await loadSpendYear(trackedDb, OWNER_ID, "2026-01-10");
+    expect(batchCalls).toBe(2);
+    expect(directCalls).toBe(0);
+    expect(queries.filter((q) => q.includes("coffee_name_enabled"))).toHaveLength(1);
+    expect(fallback.years).toEqual(["2026", "2025", "2024", "2023", "2022", "2021"]);
+    expect(fallback.spend.year).toBe("2025");
+    expect(fallback.spend.orders).toBe(48);
+
+    // 3. Omitted year when current year (2026) has orders: single db.batch round trip
+    await rawDb
+      .prepare("INSERT INTO orders (user_id, ordered_on, total_cents) VALUES (?, '2026-01-05', 3500)")
       .bind(OWNER_ID)
-      .all<{ detail: string }>();
-    expect(plan.results.map((r) => r.detail).join("\n")).toMatch(/USING COVERING INDEX orders_user_ordered_on/);
+      .run();
+    resetCounts();
+    const currentHit = await loadSpendYear(trackedDb, OWNER_ID, "2026-01-10");
+    expect(batchCalls).toBe(1);
+    expect(directCalls).toBe(0);
+    expect(currentHit.years).toEqual(["2026", "2025", "2024", "2023", "2022", "2021"]);
+    expect(currentHit.spend.year).toBe("2026");
+    expect(currentHit.spend.orders).toBe(1);
+    expect(currentHit.spend.total).toBe(3500);
+
+    // 4. Omitted year with zero orders for another user: single db.batch round trip, empty years
+    await rawDb
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (3, 'empty-skip@example.com', X'05', '', '')",
+      )
+      .run();
+    resetCounts();
+    const empty = await loadSpendYear(trackedDb, 3, "2026-01-10");
+    expect(batchCalls).toBe(1);
+    expect(directCalls).toBe(0);
+    expect(empty.years).toEqual([]);
+    expect(empty.spend.year).toBe("2026");
+    expect(empty.spend.orders).toBe(0);
   });
 });

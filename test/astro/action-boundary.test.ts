@@ -4,7 +4,7 @@ import { ActionError, getActionContext } from "astro:actions";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isSafeAction } from "../../src/actions/boundary";
 import { hashUserId, SERVER_ERROR_MESSAGE } from "../../src/lib/server-error";
-import { makeActionContext, makeSession, makeStaleSession } from "../helpers/action-context";
+import { makeActionContext, makeApiContext, makeSession, makeStaleSession } from "../helpers/action-context";
 import { cloudflareWorkers, type LocalD1, startD1Workers } from "./d1-container";
 
 vi.mock("cloudflare:workers", async () => (await import("./d1-container")).cloudflareWorkers);
@@ -25,7 +25,9 @@ async function invokeRealAction(
   if (options.requestId) ctx.locals.requestId = options.requestId;
   Reflect.set(ctx as object, ACTION_API_CONTEXT_SYMBOL, true);
   const result = await (action as CallableAstroAction).call(ctx, input);
-  const serialized = getActionContext(ctx as never).serializeActionResult(result as never);
+  // The handler already ran. Use a fresh context so Astro doesn't try to dispatch the form again.
+  const { serializeActionResult } = getActionContext(makeApiContext().ctx);
+  const serialized = serializeActionResult(result as never);
   return { result, serialized };
 }
 

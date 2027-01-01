@@ -143,14 +143,16 @@ struct BagDetailView: View {
                                 .accessibilityHidden(isRunning)
                             if isRunning {
                                 ProgressView()
+                                    .tint(BagState.frozen.tone.foreground)
                                     .accessibilityLabel("Thaw Doses")
                             }
                         }
                         .brandFont(.body, weight: .semibold)
                         .frame(maxWidth: .infinity)
+                        .foregroundStyle(BagState.frozen.tone.foreground)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.purple)
+                    .buttonStyle(.borderedProminent)
+                    .tint(BagState.frozen.tone.background)
                     .disabled(isPending)
                     .accessibilityIdentifier("thaw-doses")
                 }
@@ -299,7 +301,7 @@ struct BagDetailView: View {
     }
 
     private func load() async {
-        if notes.isEmpty { notes = store.cachedNotes(for: initial.id) }
+        if notes.isEmpty { notes = await store.cachedNotes(for: initial.id) }
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
             async let fresh = session.client.bag(initial.id)

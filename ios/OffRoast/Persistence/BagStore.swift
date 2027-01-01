@@ -1,13 +1,15 @@
-import OSLog
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 
 @Observable
 final class BagStore {
     /// The last orders and subscriptions loaded, so Prices opens with them while it refreshes.
     var priceLists: (orders: [OrderSummary], subscriptions: [Subscription])?
-    private(set) var bags: [Bag] = []
+    private(set) var bags: [Bag] = [] {
+        didSet { invalidateDerivedCaches() }
+    }
     private(set) var lastError: APIError?
     private(set) var hasLoaded = false
     /// When the app last heard from the server. Nil until the first sync.
@@ -21,16 +23,56 @@ final class BagStore {
     /// The account's currency code, observed by price and Rewind views.
     private(set) var currency = "USD"
 
-    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored let cache: BagCacheActor
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let persistsCursor: Bool
-    @ObservationIgnored private let saveContext: () throws -> Void
     @ObservationIgnored private let imageLoader: BagImageLoader
     @ObservationIgnored private let today: () -> String
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var syncForcesRefresh = false
+    @ObservationIgnored private var hydrationTask: Task<Void, Never>?
+    @ObservationIgnored private var persistenceTask: Task<Void, Never>?
+    @ObservationIgnored private var hasMutatedBags = false
     /// Moves on every `clear()`, so a response that was already on its way can't refill the cache.
     @ObservationIgnored private(set) var generation = 0
+    @ObservationIgnored private var cachedFinishedBags: [Bag]?
+    @ObservationIgnored private var cachedHistoryFilterChoices: [HistoryFilter.Kind: [String]]?
+    @ObservationIgnored private var cachedBagStats: BagStats?
+
+    /// Finished bags, most recently finished first. Bags without a date come last.
+    var finishedBags: [Bag] {
+        let currentBags = bags
+        if let cachedFinishedBags { return cachedFinishedBags }
+        let finished = currentBags
+            .filter { $0.state == .empty }
+            .sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
+        cachedFinishedBags = finished
+        return finished
+    }
+
+    /// Distinct History filter choices for every filter kind, derived from `finishedBags`.
+    var historyFilterChoices: [HistoryFilter.Kind: [String]] {
+        _ = bags
+        if let cachedHistoryFilterChoices { return cachedHistoryFilterChoices }
+        let choices = HistoryFilter.choicesByKind(in: finishedBags)
+        cachedHistoryFilterChoices = choices
+        return choices
+    }
+
+    /// All-time bag statistics for the Stats tab.
+    var bagStats: BagStats {
+        let currentBags = bags
+        if let cachedBagStats { return cachedBagStats }
+        let computed = BagStats(bags: currentBags)
+        cachedBagStats = computed
+        return computed
+    }
+
+    private func invalidateDerivedCaches() {
+        cachedFinishedBags = nil
+        cachedHistoryFilterChoices = nil
+        cachedBagStats = nil
+    }
 
     private static let cursorKey = "syncCursor"
     private static let lastSyncedKey = "lastSynced"
@@ -38,27 +80,51 @@ final class BagStore {
     private static let statsKey = "stats"
     private static let currencyKey = "currency"
 
-    init(
-        context: ModelContext,
+    convenience init(
+        container: ModelContainer,
         defaults: UserDefaults = .standard,
         persistsCursor: Bool = true,
-        saveContext: (() throws -> Void)? = nil,
+        saveContext: (@Sendable () throws -> Void)? = nil,
         imageLoader: BagImageLoader = .shared,
         today: @escaping () -> String = { LocalDate.today }
     ) {
-        self.context = context
+        self.init(
+            cache: BagCacheActor(modelContainer: container, saveContext: saveContext),
+            defaults: defaults,
+            persistsCursor: persistsCursor,
+            imageLoader: imageLoader,
+            today: today
+        )
+    }
+
+    init(
+        cache: BagCacheActor,
+        defaults: UserDefaults = .standard,
+        persistsCursor: Bool = true,
+        imageLoader: BagImageLoader = .shared,
+        today: @escaping () -> String = { LocalDate.today }
+    ) {
+        self.cache = cache
         self.defaults = defaults
         self.persistsCursor = persistsCursor
-        self.saveContext = saveContext ?? { try context.save() }
         self.imageLoader = imageLoader
         self.today = today
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         lastHydratedDate = defaults.string(forKey: Self.lastHydratedDateKey)
         stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
         currency = defaults.string(forKey: Self.currencyKey) ?? stats?.settings.currency ?? "USD"
-        let cached = (try? context.fetch(FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)]))) ?? []
-        bags = cached.compactMap(\.bag)
-        hasLoaded = !bags.isEmpty
+        let initialGeneration = generation
+        hydrationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.hydrate(generation: initialGeneration)
+        }
+    }
+
+    private func hydrate(generation: Int) async {
+        let cached = await cache.loadBags()
+        guard generation == self.generation, !hasMutatedBags else { return }
+        bags = cached
+        hasLoaded = !cached.isEmpty
     }
 
     @discardableResult
@@ -70,8 +136,10 @@ final class BagStore {
             guard generation == self.generation else { return false }
             bags = fresh
             hasLoaded = true
+            hasMutatedBags = true
             isOffline = false
-            let saved = save(fresh)
+            let saved = await enqueuePersistenceReturning { await $0.syncBags(fresh, generation: generation) }
+            guard generation == self.generation else { return false }
             if saved {
                 lastHydratedDate = requestDate
                 defaults.set(requestDate, forKey: Self.lastHydratedDateKey)
@@ -131,6 +199,8 @@ final class BagStore {
 
     private func performSync(using client: APIClient, forceRefresh: Bool) async throws(APIError) {
         let generation = generation
+        await hydrationTask?.value
+        guard generation == self.generation else { return }
         let cursor = persistsCursor ? defaults.string(forKey: Self.cursorKey) : nil
         let changes: ChangeSet
         do {
@@ -149,7 +219,7 @@ final class BagStore {
             persisted = try await refresh(using: client)
         }
         guard generation == self.generation else { return }
-        let applied = apply(changes)
+        let applied = await apply(changes)
         persisted = persisted && applied
         // Totals and settings are cheap, and any change can move them.
         do throws(APIError) {
@@ -167,6 +237,8 @@ final class BagStore {
             Log.app.error("Loading stats during sync failed: \(error)")
         }
         guard generation == self.generation else { return }
+        await waitForPersistence()
+        guard generation == self.generation else { return }
         if persisted {
             if persistsCursor {
                 defaults.set(changes.cursor, forKey: Self.cursorKey)
@@ -180,36 +252,12 @@ final class BagStore {
     }
 
     @discardableResult
-    func apply(_ changes: ChangeSet) -> Bool {
-        do {
-            if changes.full {
-                try context.delete(model: CachedNote.self)
-            }
-            for id in changes.deletedNoteIDs {
-                try context.delete(model: CachedNote.self, where: #Predicate { $0.id == id })
-            }
-            for row in changes.notes {
-                let id = row.id
-                if let existing = try context.fetch(FetchDescriptor<CachedNote>(predicate: #Predicate { $0.id == id })).first {
-                    existing.bagID = row.bagId
-                    existing.body = row.body
-                    existing.createdAt = row.createdAt
-                } else {
-                    context.insert(CachedNote(row.note, bagID: row.bagId))
-                }
-            }
-            // A deleted bag's notes go with it.
-            if hasLoaded || !bags.isEmpty {
-                let known = Set(bags.map(\.id))
-                for note in try context.fetch(FetchDescriptor<CachedNote>()) where !known.contains(note.bagID) {
-                    context.delete(note)
-                }
-            }
-            try saveContext()
-            return true
-        } catch {
-            Log.app.error("Applying changes failed: \(error)")
-            return false
+    func apply(_ changes: ChangeSet) async -> Bool {
+        let generation = generation
+        let knownBagIDs = Set(bags.map(\.id))
+        let pruneOrphans = hasLoaded || !bags.isEmpty
+        return await enqueuePersistenceReturning {
+            await $0.apply(changes, knownBagIDs: knownBagIDs, pruneOrphans: pruneOrphans, generation: generation)
         }
     }
 
@@ -239,23 +287,15 @@ final class BagStore {
     }
 
     /// Saved notes for a bag, newest first, for showing before the network answers.
-    func cachedNotes(for bagID: Bag.ID) -> [BagNote] {
-        let descriptor = FetchDescriptor<CachedNote>(
-            predicate: #Predicate { $0.bagID == bagID },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.id, order: .reverse)]
-        )
-        return ((try? context.fetch(descriptor)) ?? []).map(\.note)
+    func cachedNotes(for bagID: Bag.ID) async -> [BagNote] {
+        await waitForPersistence()
+        return await cache.cachedNotes(for: bagID)
     }
 
     /// Replaces a bag's saved notes with what the server just returned or the member just changed.
     func cacheNotes(_ notes: [BagNote], for bagID: Bag.ID) {
-        do {
-            try context.delete(model: CachedNote.self, where: #Predicate { $0.bagID == bagID })
-            for note in notes { context.insert(CachedNote(note, bagID: bagID)) }
-            try context.save()
-        } catch {
-            Log.app.error("Caching notes for bag \(bagID) failed: \(error)")
-        }
+        let generation = generation
+        enqueuePersistence { await $0.cacheNotes(notes, for: bagID, generation: generation) }
     }
 
     /// The last action, so the list can say what happened and offer an undo.
@@ -359,30 +399,45 @@ final class BagStore {
     }
 
     func remove(_ id: Bag.ID) {
-        bags.removeAll { $0.id == id }
-        save(bags)
+        guard let index = bags.firstIndex(where: { $0.id == id }) else { return }
+        bags.remove(at: index)
+        hasMutatedBags = true
+        let generation = generation
+        enqueuePersistence { await $0.removeBag(id: id, removedPosition: index, generation: generation) }
     }
 
     /// Adds a new bag, or updates it if a sync already brought it in. A bag listed twice crashes the list.
     func insert(_ bag: Bag) {
+        hasMutatedBags = true
+        let generation = generation
         if let index = bags.firstIndex(where: { $0.id == bag.id }) {
+            guard bags[index] != bag else { return }
             bags[index] = bag
+            enqueuePersistence { await $0.replaceBag(bag, at: index, generation: generation) }
         } else {
             bags.insert(bag, at: 0)
+            let orderedIDs = bags.map(\.id)
+            enqueuePersistence { await $0.insertBag(bag, orderedIDs: orderedIDs, generation: generation) }
         }
-        save(bags)
     }
 
     func replace(_ bag: Bag) {
         guard let index = bags.firstIndex(where: { $0.id == bag.id }) else { return }
+        guard bags[index] != bag else { return }
         bags[index] = bag
-        save(bags)
+        hasMutatedBags = true
+        let generation = generation
+        enqueuePersistence { await $0.replaceBag(bag, at: index, generation: generation) }
     }
 
     func clear() {
         generation += 1
+        let generation = generation
         syncTask = nil
         syncForcesRefresh = false
+        hydrationTask?.cancel()
+        hydrationTask = nil
+        hasMutatedBags = false
         lastChange = nil
         pendingActions = [:]
         undoingChangeID = nil
@@ -399,28 +454,52 @@ final class BagStore {
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
         setCurrency("USD")
-        do {
-            try context.delete(model: CachedBag.self)
-            try context.delete(model: CachedNote.self)
-            try context.save()
-        } catch {
-            Log.app.error("Clearing the bag cache failed: \(error)")
+        enqueuePersistence { await $0.clear(generation: generation) }
+    }
+
+    /// Waits for startup hydration and all queued background persistence operations to complete.
+    func waitForPersistence() async {
+        if let hydrationTask {
+            await hydrationTask.value
+        }
+        while let task = persistenceTask {
+            await task.value
+            if persistenceTask == task { break }
         }
     }
 
-    @discardableResult
-    private func save(_ bags: [Bag]) -> Bool {
-        do {
-            try context.delete(model: CachedBag.self)
-            for (position, bag) in bags.enumerated() {
-                context.insert(CachedBag(id: bag.id, position: position, payload: try APIClient.encoder.encode(bag)))
-            }
-            try saveContext()
-            return true
-        } catch {
-            Log.app.error("Saving the bag cache failed: \(error)")
-            return false
+    func cacheMetrics() async -> BagCacheActor.Metrics {
+        await waitForPersistence()
+        return await cache.metrics
+    }
+
+    func resetCacheMetrics() async {
+        await waitForPersistence()
+        await cache.resetMetrics()
+    }
+
+    private func enqueuePersistence(_ operation: @escaping @Sendable (BagCacheActor) async -> Void) {
+        let previous = persistenceTask
+        let cache = cache
+        persistenceTask = Task.detached {
+            await previous?.value
+            await operation(cache)
         }
+    }
+
+    private func enqueuePersistenceReturning<T: Sendable>(
+        _ operation: @escaping @Sendable (BagCacheActor) async -> T
+    ) async -> T {
+        let previous = persistenceTask
+        let cache = cache
+        let task = Task.detached { () -> T in
+            await previous?.value
+            return await operation(cache)
+        }
+        persistenceTask = Task.detached {
+            _ = await task.value
+        }
+        return await task.value
     }
 }
 

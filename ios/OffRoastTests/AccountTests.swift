@@ -8,9 +8,16 @@ struct AccountTests {
         let json = #"{"email":"a@b.example","time_zone":"America/New_York","deleting_at":null,"sessions":[{"id":"x","kind":"bearer","label":null,"last_used_at":"2026-12-14T16:03:26.074Z","current":true}],"activity":[{"kind":"email_changed","label":null,"at":"2026-12-14T16:03:26.074Z"}]}"#
         let account = try APIClient.decoder.decode(AccountDetails.self, from: Data(json.utf8))
         #expect(account.deletingAt == nil)
+        #expect(!account.hasOrders)
         #expect(account.sessions.first?.current == true)
         #expect(account.activity.first?.title == "Changed email")
         #expect(AccountDetails.parse("2026-12-14T16:03:26.074Z") != nil)
+    }
+
+    @Test func decodesHasOrdersWhenPresent() throws {
+        let json = #"{"email":"a@b.example","time_zone":"America/New_York","deleting_at":null,"has_orders":true,"sessions":[],"activity":[]}"#
+        let account = try APIClient.decoder.decode(AccountDetails.self, from: Data(json.utf8))
+        #expect(account.hasOrders)
     }
 
     @Test func onlyForbiddenAsksForARecentSignIn() {

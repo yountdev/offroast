@@ -89,8 +89,34 @@
   let allowUnload = $state(false);
   let busy = $state(false);
   let error = $state("");
+  let errorSubId = $state<number | null>(null);
   let invalid = $state<"seller" | "bags" | "price" | "shipping" | "tax" | null>(null);
+  const EXPANDED_BOXES_KEY = "offroast:expanded-sub-boxes";
+  function readExpandedBoxes(): Record<number, boolean> {
+    if (typeof sessionStorage === "undefined") return {};
+    try {
+      const raw = sessionStorage.getItem(EXPANDED_BOXES_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function toggleExpandedBoxes(id: number) {
+    expandedBoxes = { ...expandedBoxes, [id]: !expandedBoxes[id] };
+    try {
+      sessionStorage.setItem(EXPANDED_BOXES_KEY, JSON.stringify(expandedBoxes));
+    } catch {
+      // Ignore storage quota or private-mode errors.
+    }
+  }
+
   let confirmDelete = $state<number | null>(null);
+  let confirmEnd = $state<number | null>(null);
+  let openMenu = $state<number | null>(null);
+  let expandedBoxes = $state<Record<number, boolean>>(readExpandedBoxes());
+  let busyAction = $state<{ id: number; kind: "pause" | "end" | "delete" } | null>(null);
   let formEl = $state<HTMLFormElement>();
   let subsListEl = $state<HTMLUListElement>();
   let addSubBtn = $state<HTMLButtonElement>();
@@ -129,13 +155,27 @@
   const hasPricingData = $derived(
     loadedSubs.length > 0 || loadedOrders.length > 0 || loadedSubBoxes.length > 0 || hasMore || hasPricedBags,
   );
-  const subBoxes = (sub: PricesSubscription): OrderListItem[] =>
+  const INLINE_BOX_CAP = 6;
+  const allSubBoxes = (sub: PricesSubscription): OrderListItem[] =>
     "boxIds" in sub
-      ? sub.boxIds.slice(0, 6).flatMap((id) => {
+      ? sub.boxIds.flatMap((id) => {
           const box = ordersById.get(id);
           return box ? [box] : [];
         })
-      : sub.boxes.slice(0, 6);
+      : sub.boxes;
+  const subBoxes = (sub: PricesSubscription): { visible: OrderListItem[]; hiddenCount: number; total: number; overflowCount: number } => {
+    const all = allSubBoxes(sub);
+    const open = all.filter((b) => b.open);
+    const closed = all.filter((b) => !b.open);
+    if (expandedBoxes[sub.id]) {
+      const visible = all.slice(0, Math.max(open.length, INLINE_BOX_CAP));
+      return { visible, hiddenCount: 0, total: all.length, overflowCount: Math.max(0, all.length - visible.length) };
+    }
+    const previewCount = Math.max(open.length, 2);
+    const visible = [...open, ...closed.slice(0, Math.max(0, previewCount - open.length))];
+    const hiddenCount = Math.max(0, all.length - visible.length);
+    return { visible, hiddenCount, total: all.length, overflowCount: 0 };
+  };
   const hasBoxes = (sub: PricesSubscription) => ("boxIds" in sub ? sub.boxIds.length > 0 : sub.boxes.length > 0);
   const orderFilterSellers = $derived(
     [
@@ -162,6 +202,7 @@
   const current = $derived(loadedSubs.filter((s) => !s.ended));
   const ended = $derived(loadedSubs.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
+  const openMenuSub = $derived(openMenu === null ? null : (shownSubs.find((s) => s.id === openMenu) ?? null));
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
   const showEmptyOrdersError = $derived(
     shownOrders.length === 0 && !creatingOrder && loadedOrders.length > 0 && !loadingMoreOrders && Boolean(ordersLoadError),
@@ -503,6 +544,8 @@
     error = "";
     invalid = null;
     confirmDelete = null;
+    confirmEnd = null;
+    openMenu = null;
     pending = null;
     allowUnload = false;
     editing = sub ? sub.id : "new";
@@ -567,6 +610,8 @@
 
   function requestDelete(id: number) {
     if (busy) return;
+    openMenu = null;
+    confirmEnd = null;
     confirmDelete = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
   }
@@ -577,20 +622,45 @@
     void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-remove-sub="${id}"]`));
   }
 
+  function requestEnd(id: number) {
+    if (busy) return;
+    openMenu = null;
+    confirmDelete = null;
+    confirmEnd = id;
+    void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-end-keep="${id}"]`));
+  }
+
+  function cancelEnd(id: number) {
+    if (busy) return;
+    confirmEnd = null;
+    void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-end-sub="${id}"]`) ?? subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${id}"]`));
+  }
+
   function onConfirmKeydown(event: KeyboardEvent, id: number) {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    void cancelDelete(id);
+    if (confirmEnd === id) void cancelEnd(id);
+    else void cancelDelete(id);
   }
 
-  async function run(work: () => Promise<{ error?: { message: string } }>, message: string) {
+  function viewSellerOrders(seller: string) {
+    orderQuery = "";
+    orderSeller = seller;
+    ordersSectionEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function run(work: () => Promise<{ error?: { message: string } }>, message: string, action?: { id: number; kind: "pause" | "end" | "delete" }) {
     if (busy) return;
     busy = true;
+    busyAction = action ?? null;
     error = "";
+    errorSubId = null;
     const res = await work();
     busy = false;
+    busyAction = null;
     if (res.error) {
       error = res.error.message;
+      errorSubId = action?.id ?? null;
       return;
     }
     pending = null;
@@ -598,9 +668,32 @@
     reloadWithToast({ message });
   }
 
+  function toggleMenu(id: number) {
+    openMenu = openMenu === id ? null : id;
+  }
+
+  function closeMenu(id?: number) {
+    const prev = id ?? openMenu;
+    openMenu = null;
+    if (prev !== null) void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${prev}"]`));
+  }
+
+  $effect(() => {
+    if (openMenu === null) return;
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeMenu();
+    };
+    document.addEventListener("keydown", onKeydown);
+    return () => document.removeEventListener("keydown", onKeydown);
+  });
+
   function changeSub(...args: Parameters<typeof run>) {
     if (busy) return;
     confirmDelete = null;
+    confirmEnd = null;
+    openMenu = null;
     return run(...args);
   }
 
@@ -758,27 +851,76 @@
   <h2>Subscriptions</h2>
   <p class="settings-intro">Fills in a box’s price when you add a bag from it. Price changes only affect future boxes.</p>
   <ul bind:this={subsListEl} class="settings-panel">
-    {#each shownSubs as sub (sub.id)}{const boxes = $derived(subBoxes(sub))}<li class="settings-row settings-row-wrap">
+    {#each shownSubs as sub, index (sub.id)}{const boxes = $derived(subBoxes(sub))}{#if showEnded && sub.ended && (index === 0 || !shownSubs[index - 1]?.ended)}<li class="border-t border-line bg-sunken/60 px-4 py-1.5 text-micro font-semibold text-muted first:border-t-0 sm:px-5">Ended</li>{/if}<li class="settings-row settings-row-wrap">
         {#if editing === sub.id}{@render form()}{:else}
           <div class="settings-row-text">
-            <span class="settings-row-title">
-              {title(sub)}{#if !sub.active}<span class="muted font-normal">, {sub.ended ? "ended" : "paused"}</span>{/if}
-            </span>
-            <span class="settings-row-hint">{billing(sub)}</span>
-            {#if boxes.length > 0}<span class="mt-1 flex flex-wrap gap-x-4 text-label">
-                {#each boxes as box (box.id)}<a
+            <div class="flex items-start justify-between gap-2">
+              <div class="grid min-w-0 gap-0.5">
+                <span class="settings-row-title flex flex-wrap items-center gap-2">
+                  {title(sub)}{#if !sub.active}<span class="rounded border border-line bg-sunken px-1.5 py-0.5 text-micro font-normal text-muted">{sub.ended ? "Ended" : "Paused"}</span>{/if}
+                </span>
+                <span class="settings-row-hint">{billing(sub)}</span>
+              </div>
+              {#if confirmDelete !== sub.id && confirmEnd !== sub.id}
+                <div class="shrink-0 sm:hidden">
+                  <button
+                    type="button"
+                    class="inline-flex size-8 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors duration-100 hover:border-muted hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 aria-disabled:opacity-50 motion-reduce:transition-none pointer-coarse:size-11"
+                    aria-haspopup="dialog"
+                    aria-expanded={openMenu === sub.id}
+                    aria-disabled={busy || undefined}
+                    aria-label={`Actions for ${title(sub)}`}
+                    data-sub-menu={sub.id}
+                    onclick={() => !busy && toggleMenu(sub.id)}
+                  >
+                    <Icon name="dots-three" size={20} />
+                  </button>
+                </div>
+              {/if}
+            </div>
+            {#if boxes.visible.length > 0}<div class="mt-2 flex flex-wrap items-center gap-1.5 text-label">
+                {#each boxes.visible as box (box.id)}<a
                     href={route(`/orders/${box.id}`)}
                     title={orderSummaryText(box)}
-                    class="inline-flex min-h-7 items-center text-ink pointer-coarse:min-h-11"
+                    class={[
+                      "inline-flex min-h-8 items-center gap-1.5 rounded border px-2.5 no-underline transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11",
+                      box.open
+                        ? "border-accent/40 bg-accent/10 font-medium text-ink hover:border-accent/60 hover:bg-accent/15"
+                        : "border-line bg-surface text-muted hover:border-muted hover:bg-sunken hover:text-ink",
+                    ]}
                   >
-                    {box.label.replace(/^.*, /, "")}{box.open ? " (open)" : ""}
+                    {#if box.open}<span class="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true"></span>{/if}
+                    <span>{box.label.replace(/^.*, /, "")}</span>{#if box.open && box.expected > 0}<span class="text-micro font-normal text-muted tabular-nums" aria-hidden="true">{box.bags}/{box.expected}</span><span class="sr-only">, {box.bags} of {box.expected} bags logged, open</span>{:else if box.open}<span class="sr-only">, open</span>{/if}
                   </a>{/each}
-              </span>{/if}
+                {#if boxes.hiddenCount > 0 || expandedBoxes[sub.id]}
+                  <button
+                    type="button"
+                    class="inline-flex min-h-8 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 font-ui text-label font-medium text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11"
+                    aria-expanded={Boolean(expandedBoxes[sub.id])}
+                    onclick={() => toggleExpandedBoxes(sub.id)}
+                  >
+                    {expandedBoxes[sub.id] ? "Fewer" : `${boxes.hiddenCount} older`}
+                  </button>
+                {/if}
+                {#if expandedBoxes[sub.id] && boxes.overflowCount > 0}
+                  <span class="text-micro text-muted">Latest {boxes.visible.length} of {boxes.total}</span>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-8 cursor-pointer items-center rounded border border-transparent px-2 font-ui text-label font-medium text-accent transition-colors duration-100 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11"
+                    onclick={() => viewSellerOrders(sub.seller)}
+                  >
+                    All {sub.seller} orders
+                  </button>
+                {/if}
+              </div>{/if}
           </div>
           <div
-            class="settings-row-control max-w-full flex-wrap justify-end"
-            role={confirmDelete === sub.id ? "group" : undefined}
-            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : undefined}
+            class={[
+              "settings-row-control max-w-full flex-wrap justify-end",
+              confirmDelete === sub.id || confirmEnd === sub.id ? "max-sm:w-full max-sm:justify-start" : "max-sm:hidden",
+            ]}
+            role={confirmDelete === sub.id || confirmEnd === sub.id ? "group" : undefined}
+            aria-labelledby={confirmDelete === sub.id ? `confirm-remove-${sub.id}` : confirmEnd === sub.id ? `confirm-end-${sub.id}` : undefined}
           >
             {#if confirmDelete === sub.id}
               <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
@@ -787,10 +929,10 @@
                 class="btn btn-small btn-danger"
                 aria-disabled={busy || undefined}
                 aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`), e.currentTarget)}
+                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
               >
-                {busy ? "Removing…" : "Yes, remove"}
+                {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
               </button>
               <button
                 type="button"
@@ -803,29 +945,62 @@
               >
                 Keep
               </button>
+            {:else if confirmEnd === sub.id}
+              <span id={`confirm-end-${sub.id}`} class="text-ui text-muted">End {title(sub)}? Past boxes stay in Orders.</span>
+              <button
+                type="button"
+                class="btn btn-small btn-danger"
+                aria-disabled={busy || undefined}
+                aria-describedby={`confirm-end-${sub.id}`}
+                onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
+              </button>
+              <button
+                type="button"
+                class="btn btn-small btn-quiet"
+                aria-disabled={busy || undefined}
+                data-confirm-end-keep={sub.id}
+                aria-describedby={`confirm-end-${sub.id}`}
+                onclick={() => cancelEnd(sub.id)}
+                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+              >
+                Keep
+              </button>
             {:else}
-              <RowActionButton label="Edit" context={title(sub)} data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
+              <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
-                label={sub.active ? "Pause" : "Resume"}
+                label={busy && busyAction?.id === sub.id && busyAction.kind === "pause" ? (sub.active ? "Pausing…" : "Resuming…") : sub.active ? "Pause" : "Resume"}
                 context={title(sub)}
+                title={sub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}
                 class="row-action min-w-[4.75rem] justify-center"
                 aria-disabled={busy || undefined}
                 onclick={(e) =>
-                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`), e.currentTarget)}
+                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`, { id: sub.id, kind: "pause" }), e.currentTarget)}
               />
               {#if !sub.ended}<RowActionButton
                   label="End"
                   context={title(sub)}
+                  title="Hides it here; past boxes stay in Orders"
+                  class="row-action row-action-danger"
+                  data-end-sub={sub.id}
                   aria-disabled={busy || undefined}
-                  onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`), e.currentTarget)}
+                  onclick={() => requestEnd(sub.id)}
                 />{/if}
               {#if !hasBoxes(sub)}
-                <RowActionButton label="Remove" context={title(sub)} aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
+                <RowActionButton label="Remove" context={title(sub)} class="row-action row-action-danger" aria-disabled={busy || undefined} data-remove-sub={sub.id} onclick={() => requestDelete(sub.id)} />
               {:else if shownSubs.some((s) => !hasBoxes(s) && s.id !== editing)}
                 <span class="row-action invisible" aria-hidden="true">Remove</span>
               {/if}
             {/if}
           </div>
+          <LiveStatus
+            message={editing === null && errorSubId === sub.id ? error : ""}
+            politeness="alert"
+            visibility="visible"
+            class="note note-error block w-full empty:hidden"
+          />
         {/if}
       </li>{/each}
     <li class="settings-row settings-row-wrap">
@@ -839,16 +1014,87 @@
       {/if}
     </li>
   </ul>
+  {#if openMenuSub}
+    <button
+      type="button"
+      class="fixed inset-0 z-40 border-0 bg-ink/30 p-0 sm:hidden"
+      aria-label="Close actions menu"
+      onclick={() => closeMenu(openMenuSub.id)}
+    ></button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`sub-sheet-title-${openMenuSub.id}`}
+      class="fixed inset-x-0 bottom-0 z-50 rounded-t-[0.9rem] border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:hidden"
+    >
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <h3 id={`sub-sheet-title-${openMenuSub.id}`} class="m-0 font-ui text-panel font-semibold text-ink">{title(openMenuSub)}</h3>
+        <button
+          type="button"
+          aria-label="Close actions menu"
+          class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          onclick={() => closeMenu(openMenuSub.id)}
+        >
+          <Icon name="x" size={18} />
+        </button>
+      </div>
+      <div class="grid gap-1">
+        <button
+          type="button"
+          class="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left font-ui text-body font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+          aria-disabled={busy || undefined}
+          onclick={() => edit(openMenuSub)}
+        >
+          Edit
+        </button>
+        <button
+          type="button"
+          class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+          aria-disabled={busy || undefined}
+          onclick={(e) =>
+            rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: openMenuSub.id, active: !openMenuSub.active }), openMenuSub.active ? `Paused ${title(openMenuSub)}.` : `Resumed ${title(openMenuSub)}.`, { id: openMenuSub.id, kind: "pause" }), e.currentTarget)}
+        >
+          <span class="text-body font-medium text-ink">
+            {busy && busyAction?.id === openMenuSub.id && busyAction.kind === "pause" ? (openMenuSub.active ? "Pausing…" : "Resuming…") : openMenuSub.active ? "Pause" : "Resume"}
+          </span>
+          <span class="text-label text-muted">{openMenuSub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}</span>
+        </button>
+        {#if !openMenuSub.ended}
+          <button
+            type="button"
+            class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            onclick={() => requestEnd(openMenuSub.id)}
+          >
+            <span class="text-body font-medium text-danger">End</span>
+            <span class="text-label text-muted">Hides it here; past boxes stay in Orders</span>
+          </button>
+        {/if}
+        {#if !hasBoxes(openMenuSub)}
+          <button
+            type="button"
+            class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            onclick={() => requestDelete(openMenuSub.id)}
+          >
+            <span class="text-body font-medium text-danger">Remove</span>
+            <span class="text-label text-muted">Deletes this subscription</span>
+          </button>
+        {/if}
+      </div>
+    </div>
+  {/if}
   {#if ended.length > 0}<button
       bind:this={toggleEndedBtn}
       type="button"
       class="row-action mt-2"
+      aria-expanded={showEnded}
       onclick={toggleEnded}
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
   <LiveStatus
-    message={editing === null ? error : ""}
+    message={editing === null && errorSubId === null ? error : ""}
     politeness="alert"
     visibility="visible"
     class="note note-error mt-2 block empty:hidden"
@@ -1060,6 +1306,7 @@
         options={sellerOptions}
         placeholder="Shoebox, Airworks…"
         required
+        openOnFocus={editing === "new"}
         invalid={Boolean(error) && invalid === "seller"}
         describedBy={Boolean(error) && invalid === "seller" ? errorId : undefined}
         bind:value={draft.seller}
