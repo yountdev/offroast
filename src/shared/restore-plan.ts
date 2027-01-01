@@ -27,7 +27,7 @@ export interface RestorePlan {
   orders: { new: PlanItem[]; same: number };
   subscriptions: { new: PlanItem[]; same: number };
   settings: PlanSetting[];
-  lists: { label: string; names: string[] }[];
+  lists: { label: string; names: string[]; standalone?: string[] }[];
   problems: { title: string; reason: string }[];
 }
 

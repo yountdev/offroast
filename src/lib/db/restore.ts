@@ -1,6 +1,7 @@
 import type { ValidatedBackup } from "../../shared/backup";
 import { conflict } from "./errors";
 import { formatMoney } from "../../shared/cost";
+import { type LevelWindow, ROAST_LEVEL_LABEL, ROAST_LEVELS, type RoastLevel } from "../../shared/rest-window";
 import type { PlanDifference, PlanItem, RestoreChoices, RestorePlan } from "../../shared/restore-plan";
 import { parseSettingsAndRest, REST_KEYS } from "./rest";
 
@@ -101,6 +102,8 @@ export interface RestoreCounts {
   freezes: number;
   notes: number;
   orders: number;
+  subscriptions: number;
+  sellers: number;
   settings: number;
 }
 
@@ -413,6 +416,8 @@ function planRestore(
     freezes: 0,
     notes: 0,
     orders: 0,
+    subscriptions: 0,
+    sellers: 0,
     settings: 0,
   };
   const skipped: Omit<RestoreCounts, "settings"> = {
@@ -423,6 +428,8 @@ function planRestore(
     freezes: 0,
     notes: 0,
     orders: 0,
+    subscriptions: 0,
+    sellers: 0,
   };
 
   const statements: D1PreparedStatement[] = [];
@@ -557,6 +564,18 @@ function planRestore(
     ),
   };
 
+  const allBags = backup.bags ?? [];
+  const allBagIds = new Set(allBags.map((b) => b.id));
+  const referenced = {
+    roasters: new Set(allBags.map((b) => b.roaster_id)),
+    origins: new Set(allBags.map((b) => b.origin_id)),
+    tags: new Set((backup.bag_tags ?? []).filter((t) => allBagIds.has(t.bag_id)).map((t) => t.tag_id)),
+    sellers: new Set([
+      ...(backup.subscriptions ?? []).map((s) => s.seller_id),
+      ...(backup.orders ?? []).map((o) => o.seller_id),
+    ]),
+  };
+
   /** Adds the rows whose names are new and returns backup id to database id. */
   function lookup<T extends Named>(
     table: "roasters" | "origins" | "tags" | "sellers",
@@ -564,28 +583,31 @@ function planRestore(
     existing: Named[],
     keyOf: (row: Named) => string,
     columns: (row: T) => Row,
-    count?: "roasters" | "origins" | "tags",
+    count?: "roasters" | "origins" | "tags" | "sellers",
   ) {
     const ids = idsByKey(existing, keyOf, account.nextId[table]);
     const map = new Map<number, number>();
     const fresh: Row[] = [];
     const seen = new Set<string>();
     const newNames: string[] = [];
+    const standaloneKeys = new Set(rows.filter((r) => !referenced[table].has(r.id)).map(keyOf));
+    const standaloneNames: string[] = [];
     for (const row of rows) {
       if (ids.existing(row) === undefined && unwanted[table].has(row.id)) continue;
       const { id, isNew } = ids.claim(row);
       map.set(row.id, id);
+      const key = keyOf(row);
       if (isNew) {
         fresh.push({ id, ...columns(row) });
         newNames.push(row.name);
+        if (standaloneKeys.has(key)) standaloneNames.push(row.name);
       }
-      const key = keyOf(row);
       if (count && !seen.has(key)) (isNew ? added : skipped)[count] += 1;
       seen.add(key);
     }
     statements.push(...inserts(db, userId, table, fresh));
     const label = { roasters: "Roasters", origins: "Origins", tags: "Tags", sellers: "Sellers" }[table];
-    if (newNames.length) plan.lists.push({ label, names: newNames });
+    if (newNames.length) plan.lists.push({ label, names: newNames, standalone: standaloneNames });
     return map;
   }
 
@@ -608,7 +630,14 @@ function planRestore(
     (t) => ({ kind: t.kind, name: t.name, family: t.family }),
     "tags",
   );
-  const sellerIds = lookup("sellers", backup.sellers ?? [], account.sellers, named, (s) => ({ name: s.name }));
+  const sellerIds = lookup(
+    "sellers",
+    backup.sellers ?? [],
+    account.sellers,
+    named,
+    (s) => ({ name: s.name }),
+    "sellers",
+  );
 
   const subscriptionIds = new Map<number, number>();
   const matchSubscription = matcher(account.subscriptions, subscriptionKey);
@@ -635,9 +664,11 @@ function planRestore(
       newSubscriptions.push({ id, ...row });
     } else {
       plan.subscriptions.same += 1;
+      skipped.subscriptions += 1;
     }
     subscriptionIds.set(backupId, id);
   }
+  added.subscriptions = newSubscriptions.length;
   statements.push(...inserts(db, userId, "subscriptions", newSubscriptions));
 
   const orderIds = new Map<number, number>();
@@ -841,10 +872,16 @@ function planRestore(
   };
   const mine = flat(account.settings);
   const theirs = flat([...account.settings, ...entries]);
+  const formatWindows = (windows: Record<RoastLevel, LevelWindow>, levels: RoastLevel[]) =>
+    levels
+      .map((level) => {
+        const w = windows[level];
+        return `${ROAST_LEVEL_LABEL[level]}: ready ${w.ready}d, peak ${w.peak_start}–${w.peak_end}d`;
+      })
+      .join("; ");
   const value = (key: string, v: unknown) => {
     if (typeof v === "boolean") return v ? "On" : "Off";
-    if (key === REST_KEYS.decaf) return `${(v as { start: number }).start} days`;
-    if (key === REST_KEYS.windows) return "Custom lengths";
+    if (key === REST_KEYS.decaf) return `${(v as { start: number }).start}%`;
     return key === "weekly_grams" ? `${v}g` : String(v);
   };
   const chosenSettings: Row[] = [];
@@ -857,8 +894,23 @@ function planRestore(
     const byDefault = fresh && !saved.has(entry.key);
     const take = choices.settings?.[entry.key] ?? byDefault;
     if (differs) {
-      const yours = value(entry.key, before);
-      const other = entry.key === REST_KEYS.windows ? "Backup’s lengths" : value(entry.key, after);
+      let yours: string;
+      let other: string;
+      if (entry.key === REST_KEYS.windows) {
+        const prev = before as Record<RoastLevel, LevelWindow>;
+        const next = after as Record<RoastLevel, LevelWindow>;
+        const changedLevels = ROAST_LEVELS.filter(
+          (level) =>
+            prev[level].ready !== next[level].ready ||
+            prev[level].peak_start !== next[level].peak_start ||
+            prev[level].peak_end !== next[level].peak_end,
+        );
+        yours = formatWindows(prev, changedLevels);
+        other = formatWindows(next, changedLevels);
+      } else {
+        yours = value(entry.key, before);
+        other = value(entry.key, after);
+      }
       plan.settings.push({ key: entry.key, label, yours, backup: other, take: byDefault });
     }
     if (differs && take) chosenSettings.push(entry);

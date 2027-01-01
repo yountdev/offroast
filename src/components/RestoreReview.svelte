@@ -64,9 +64,15 @@
   const sentence = (parts: (string | 0)[]) => new Intl.ListFormat("en-US").format(parts.filter((p) => p !== 0));
   const newNames = $derived(plan.lists.length > 0);
   const hasOrderOrSub = $derived(plan.orders.new.length > 0 || plan.subscriptions.new.length > 0);
-  // Names tied to skippable items come and go with them, so they only count on their own when none are listed.
+  // Names tied to skippable items come and go with them; standalone names stay mergeable even if all items are skipped.
   const listsOnly = $derived(
-    plan.lists.some((list) => (list.label === "Sellers" ? !hasOrderOrSub : !plan.bags.new.length)),
+    plan.lists.some((list) =>
+      list.standalone !== undefined
+        ? list.standalone.length > 0
+        : list.label === "Sellers"
+          ? !hasOrderOrSub
+          : !plan.bags.new.length,
+    ),
   );
   const nothingNew = $derived(!additions.length && !plan.bags.changed.length && !plan.settings.length && !newNames);
   const summary = $derived.by(() => {
@@ -113,6 +119,7 @@
   const tally = $derived({
     adds: total - updating - settingCount,
     overwrites: updating,
+    settings: settingCount,
     keeps: plan.bags.changed.length - updating,
   });
 
@@ -375,15 +382,20 @@
 {#if plan.lists.length || same}
   <div class="grid gap-1.5 border-t border-line pt-3 text-label text-muted">
     {#each plan.lists as list (list.label)}
+      {const tied = $derived(
+        list.standalone !== undefined
+          ? list.standalone.length < list.names.length
+          : list.label === "Sellers"
+            ? hasOrderOrSub
+            : plan.bags.new.length > 0,
+      )}
       <p class="m-0 wrap-anywhere">
         <span class="font-semibold text-ink">
-          New {list.label.toLowerCase()}{list.label === "Sellers"
-            ? hasOrderOrSub
+          New {list.label.toLowerCase()}{tied
+            ? list.label === "Sellers"
               ? ", if their orders or subscriptions are added"
-              : ""
-            : plan.bags.new.length
-              ? ", if their bags are added"
-              : ""}:
+              : ", if their bags are added"
+            : ""}:
         </span>
         {list.names.join(", ")}
       </p>
@@ -406,7 +418,8 @@
     {#if plan.bags.changed.length}
       <p class="m-0 mr-auto text-label text-muted tabular-nums">
         Adds {tally.adds},
-        <span class={tally.overwrites ? "font-semibold text-ink" : ""}>overwrites {tally.overwrites}</span>,
+        <span class={tally.overwrites ? "font-semibold text-ink" : ""}>overwrites {tally.overwrites}</span>{#if tally.settings},
+        changes {plural(tally.settings, "setting")}{/if},
         keeps {tally.keeps}
       </p>
     {/if}
