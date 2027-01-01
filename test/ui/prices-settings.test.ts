@@ -269,10 +269,12 @@ describe("PricesSettings delete confirmation", () => {
     expect(within(airworksRow).queryByText("Remove Airworks?")).toBeNull();
     expect(pricing.updateSubscription).toHaveBeenCalledWith({ id: 1, active: false });
 
-    // Clicking End on another row clears confirmation.
+    // Clicking End on another row switches to End confirmation and clears Remove confirmation.
     await user.click(within(airworksRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(shoeboxRow).getByRole("button", { name: /^End\b/ }));
     expect(within(airworksRow).queryByText("Remove Airworks?")).toBeNull();
+    expect(within(shoeboxRow).getByText("End Shoebox Decaf? Past boxes stay in Orders.")).toBeTruthy();
+    await user.click(within(shoeboxRow).getByRole("button", { name: "End subscription" }));
     expect(pricing.updateSubscription).toHaveBeenCalledWith({ id: 1, ended: true });
 
     // Clicking Edit on another row clears confirmation.
@@ -1439,5 +1441,25 @@ describe("PricesSettings button hierarchy", () => {
     expect(newOrderTrigger.classList.contains("btn-quiet")).toBe(true);
     expect((newOrderTrigger as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Add subscription" }).classList.contains("btn-quiet")).toBe(true);
+  });
+
+  it("keeps the Seller suggestions closed on initial focus when editing an existing subscription", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Edit\b/ }));
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+
+    expect(screen.getByRole("listbox")).toBeTruthy();
   });
 });
