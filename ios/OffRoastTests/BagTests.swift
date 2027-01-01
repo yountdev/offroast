@@ -40,6 +40,23 @@ struct BagTests {
         #expect(details["finished"] == "16 days rested")
     }
 
+    @Test func historyDetailsCountARunningFreezeUpToToday() throws {
+        let url = try #require(Bundle(for: BundleToken.self).url(forResource: "bag", withExtension: "json"))
+        var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["roast_date"] = "2026-09-01"
+        object["opened_on"] = "2026-09-11"
+        object["days_open"] = 19
+        let today = try #require(LocalDate.parse("2026-09-30"))
+        func detail(mode: String) throws -> String? {
+            object["freezes"] = [["id": 1, "mode": mode, "started_on": "2026-09-21", "ended_on": NSNull()]]
+            let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+            let freeze = try #require(bag.freezes?.first)
+            return HistoryEntry.details([.freeze(freeze)], in: bag, today: today)["freeze-1"]
+        }
+        #expect(try detail(mode: "doses") == "9 days so far")
+        #expect(try detail(mode: "bag") == "9 days so far\nStarted at 20 days rested")
+    }
+
     @Test func decodesAServerBag() throws {
         let bag = try fixture()
         #expect(bag.id == 1)
