@@ -2,6 +2,7 @@
   import FieldStatus from "./FieldStatus.svelte";
   import { guardUnsavedChanges } from "../lib/unsaved";
   import { actions } from "../lib/client";
+  import { SETTING_BOUNDS } from "../shared/settings";
   import { untrack } from "svelte";
 
   type Key = "weekly_grams" | "other_threshold";
@@ -11,6 +12,7 @@
     hint: string;
     unit: string;
     min: number;
+    max: number;
     invalid: string;
   }
 
@@ -22,16 +24,16 @@
       label: "Grams per week",
       hint: "For the runway estimate on Queue.",
       unit: "g",
-      min: 1,
-      invalid: "Enter a whole number above 0.",
+      ...SETTING_BOUNDS.weekly_grams,
+      invalid: `Enter a whole number from ${SETTING_BOUNDS.weekly_grams.min.toLocaleString("en-US")} to ${SETTING_BOUNDS.weekly_grams.max.toLocaleString("en-US")}.`,
     },
     {
       key: "other_threshold",
       label: "Roasters chart cutoff",
       hint: "Roasters with this many bags or fewer fold away. 0 shows all.",
       unit: "bags",
-      min: 0,
-      invalid: "Enter a whole number, 0 or more.",
+      ...SETTING_BOUNDS.other_threshold,
+      invalid: `Enter a whole number from ${SETTING_BOUNDS.other_threshold.min.toLocaleString("en-US")} to ${SETTING_BOUNDS.other_threshold.max.toLocaleString("en-US")}.`,
     },
   ];
   const fields = allFields.filter((f) => untrack(() => f.key in initial));
@@ -56,7 +58,7 @@
     const { key } = field;
     if (status[key] === "saving") return;
     const value = values[key];
-    if (!Number.isInteger(value) || value < field.min) {
+    if (!Number.isInteger(value) || value < field.min || value > field.max) {
       status[key] = "error";
       errors[key] = field.invalid;
       return;
@@ -103,6 +105,7 @@
             class="field w-24 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
             type="number"
             min={field.min}
+            max={field.max}
             step="1"
             inputmode="numeric"
             aria-invalid={s === "error"}

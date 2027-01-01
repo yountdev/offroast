@@ -250,7 +250,7 @@ describe("Settings row grid vs stacked layout classes", () => {
     const gramsInput = screen.getByLabelText(/Grams per week/) as unknown as HTMLInputElement;
     await fireEvent.input(gramsInput, { target: { value: "0" } });
     await fireEvent.change(gramsInput);
-    const gramsError = await screen.findByText("Enter a whole number above 0.", {
+    const gramsError = await screen.findByText("Enter a whole number from 1 to 10,000.", {
       selector: '#weekly_grams-error[role="alert"]',
     });
     expect(gramsError.parentElement).toBe(formRows[0]);
@@ -289,5 +289,80 @@ describe("Settings row grid vs stacked layout classes", () => {
     });
     const subRow = screen.getByText("SEY", { selector: ".settings-row-title" }).closest("li")!;
     expect(subRow.classList.contains("settings-row-wrap")).toBe(true);
+  });
+});
+
+describe("SettingsForm numeric bounds validation", () => {
+  it("renders min and max attributes and blocks out-of-range values with inline range errors", async () => {
+    const update = vi.fn().mockResolvedValue({});
+    actions.settings = { update };
+
+    render(SettingsForm, {
+      initial: { weekly_grams: 200, other_threshold: 2 },
+    });
+
+    const gramsInput = screen.getByLabelText(/Grams per week/) as unknown as HTMLInputElement;
+    const cutoffInput = screen.getByLabelText(/Roasters chart cutoff/) as unknown as HTMLInputElement;
+
+    expect(gramsInput.getAttribute("min")).toBe("1");
+    expect(gramsInput.getAttribute("max")).toBe("10000");
+    expect(cutoffInput.getAttribute("min")).toBe("0");
+    expect(cutoffInput.getAttribute("max")).toBe("100");
+
+    for (const badGrams of ["0", "10001"]) {
+      await fireEvent.input(gramsInput, { target: { value: badGrams } });
+      await fireEvent.change(gramsInput);
+      const gramsError = await screen.findByText("Enter a whole number from 1 to 10,000.", {
+        selector: '#weekly_grams-error[role="alert"]',
+      });
+      expect(gramsError).toBeTruthy();
+      expect(gramsInput.getAttribute("aria-invalid")).toBe("true");
+      expect(gramsInput.getAttribute("aria-describedby")).toBe("weekly_grams-error");
+    }
+
+    for (const badCutoff of ["-1", "101"]) {
+      await fireEvent.input(cutoffInput, { target: { value: badCutoff } });
+      await fireEvent.change(cutoffInput);
+      const cutoffError = await screen.findByText("Enter a whole number from 0 to 100.", {
+        selector: '#other_threshold-error[role="alert"]',
+      });
+      expect(cutoffError).toBeTruthy();
+      expect(cutoffInput.getAttribute("aria-invalid")).toBe("true");
+      expect(cutoffInput.getAttribute("aria-describedby")).toBe("other_threshold-error");
+    }
+
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("saves valid boundary values for weekly_grams and other_threshold", async () => {
+    const update = vi.fn().mockResolvedValue({});
+    actions.settings = { update };
+
+    render(SettingsForm, {
+      initial: { weekly_grams: 200, other_threshold: 2 },
+    });
+
+    const gramsInput = screen.getByLabelText(/Grams per week/) as unknown as HTMLInputElement;
+    const cutoffInput = screen.getByLabelText(/Roasters chart cutoff/) as unknown as HTMLInputElement;
+
+    for (const val of [1, 10000]) {
+      await fireEvent.input(gramsInput, { target: { value: String(val) } });
+      await fireEvent.change(gramsInput);
+      await waitFor(() => {
+        expect(update).toHaveBeenCalledWith({ weekly_grams: val });
+      });
+      expect(gramsInput.getAttribute("aria-invalid")).toBe("false");
+    }
+
+    for (const val of [0, 100]) {
+      await fireEvent.input(cutoffInput, { target: { value: String(val) } });
+      await fireEvent.change(cutoffInput);
+      await waitFor(() => {
+        expect(update).toHaveBeenCalledWith({ other_threshold: val });
+      });
+      expect(cutoffInput.getAttribute("aria-invalid")).toBe("false");
+    }
+
+    expect(update).toHaveBeenCalledTimes(4);
   });
 });
