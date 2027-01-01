@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { NETWORK_ERROR } from "../../src/lib/client";
+import { NETWORK_ERROR, onNavFailed } from "../../src/lib/client";
 import { dismissToasts, queueToast, saveScroll } from "../../src/lib/toast";
 
 vi.mock("../../src/lib/preload-bag-image", () => ({
@@ -107,164 +107,259 @@ it("clears data-navigating and motion attributes and shows a deduplicated error 
   vi.useFakeTimers();
   mountToastHost();
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
-  document.documentElement.setAttribute("data-skip-nav-motion", "");
-  document.documentElement.setAttribute("data-side-motion", "");
+  const navFailed = vi.fn();
+  const unsubscribe = onNavFailed(navFailed);
+  try {
+    document.documentElement.setAttribute("data-skip-nav-motion", "");
+    document.documentElement.setAttribute("data-side-motion", "");
 
-  let rejectLoader!: (err: unknown) => void;
+    let rejectLoader!: (err: unknown) => void;
+    const controller = new AbortController();
+    const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/board", "https://offroast.app"),
+      newDocument: undefined,
+      signal: controller.signal,
+      loader: () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectLoader = reject;
+        }),
+    });
+
+    document.dispatchEvent(event);
+    const pending = event.loader();
+    vi.advanceTimersByTime(600);
+    expect(document.documentElement.hasAttribute("data-navigating")).toBe(true);
+
+    rejectLoader(new TypeError("Failed to fetch"));
+    await Promise.resolve();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+    expect(navFailed).toHaveBeenCalledTimes(1);
+    expect(navFailed.mock.calls[0][0].to.href).toBe("https://offroast.app/board");
+
+    const toasts = document.querySelectorAll<HTMLLIElement>("[data-toast]");
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].dataset.toastId).toBe("nav-offline");
+    expect(toasts[0].classList.contains("offroast-toast-error")).toBe(true);
+    expect(toasts[0].querySelector("[data-toast-description]")?.textContent).toBe(NETWORK_ERROR);
+    expect(toasts[0].querySelector("[data-toast-action]")).toBeNull();
+
+    // Repeated offline clicks abort the prior held transition and replace the existing nav-offline toast instead of stacking.
+    controller.abort();
+    await pending;
+
+    const retryController = new AbortController();
+    const retry = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/stats", "https://offroast.app"),
+      newDocument: undefined,
+      signal: retryController.signal,
+      loader: () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    document.dispatchEvent(retry);
+    const retryPending = retry.loader();
+    await Promise.resolve();
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(1);
+    expect(navFailed).toHaveBeenCalledTimes(2);
+    expect(navFailed.mock.calls[1][0].to.href).toBe("https://offroast.app/stats");
+    retryController.abort();
+    await retryPending;
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("consolidates a queued post-mutation toast with a Retry action and emits offroast:nav-failed on offline failure", async () => {
+  mountToastHost();
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const navFailed = vi.fn();
+  const unsubscribe = onNavFailed(navFailed);
+  try {
+    queueToast({ message: "Ethiopia opened." });
+    saveScroll();
+    document.documentElement.setAttribute("data-skip-nav-motion", "");
+    document.documentElement.setAttribute("data-side-motion", "");
+
+    const controller = new AbortController();
+    const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/settings", "https://offroast.app"),
+      newDocument: document,
+      signal: controller.signal,
+      loader: async () => {
+        event.preventDefault();
+      },
+    });
+
+    document.dispatchEvent(event);
+    const pending = event.loader();
+    await Promise.resolve();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("offroast-toast")).toBeNull();
+    expect(sessionStorage.getItem("bag-actions-scroll")).toBeNull();
+    expect(navFailed).toHaveBeenCalledTimes(1);
+    expect(navFailed.mock.calls[0][0].to.href).toBe("https://offroast.app/settings");
+
+    const toasts = [...document.querySelectorAll<HTMLLIElement>("[data-toast]")];
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].dataset.toastId).toBe("nav-offline");
+    expect(toasts[0].classList.contains("offroast-toast-open")).toBe(true);
+    expect(toasts[0].querySelector("[data-toast-title]")?.textContent).toBe("Opened");
+    expect(toasts[0].querySelector("[data-toast-description]")?.textContent).toBe(
+      "Ethiopia — saved, but couldn’t refresh the page.",
+    );
+
+    const retryBtn = toasts[0].querySelector<HTMLButtonElement>("[data-toast-action]");
+    expect(retryBtn?.textContent).toBe("Retry");
+    retryBtn?.click();
+    expect(assign).toHaveBeenCalledWith("/settings");
+
+    controller.abort();
+    await pending;
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("keeps Undo beside a separate Retry toast when the refresh fails", async () => {
+  mountToastHost();
+  queueToast({ message: "Deleted Kii AA.", undo: { type: "restore", id: 7 } });
+
   const controller = new AbortController();
   const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
-    from: new URL("/", "https://offroast.app"),
-    to: new URL("/board", "https://offroast.app"),
+    from: new URL("/bags/7", "https://offroast.app"),
+    to: new URL("/all", "https://offroast.app"),
     newDocument: undefined,
     signal: controller.signal,
-    loader: () =>
-      new Promise<void>((_resolve, reject) => {
-        rejectLoader = reject;
-      }),
-  });
-
-  document.dispatchEvent(event);
-  const pending = event.loader();
-  vi.advanceTimersByTime(600);
-  expect(document.documentElement.hasAttribute("data-navigating")).toBe(true);
-
-  rejectLoader(new TypeError("Failed to fetch"));
-  await Promise.resolve();
-
-  expect(event.defaultPrevented).toBe(true);
-  expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
-  expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
-  expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
-  expect(assign).not.toHaveBeenCalled();
-
-  const toasts = document.querySelectorAll<HTMLLIElement>("[data-toast]");
-  expect(toasts).toHaveLength(1);
-  expect(toasts[0].dataset.toastId).toBe("nav-offline");
-  expect(toasts[0].classList.contains("offroast-toast-error")).toBe(true);
-  expect(toasts[0].querySelector("[data-toast-description]")?.textContent).toBe(NETWORK_ERROR);
-
-  // Repeated offline clicks abort the prior held transition and replace the existing nav-offline toast instead of stacking.
-  controller.abort();
-  await pending;
-
-  const retryController = new AbortController();
-  const retry = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
-    from: new URL("/", "https://offroast.app"),
-    to: new URL("/stats", "https://offroast.app"),
-    newDocument: undefined,
-    signal: retryController.signal,
     loader: () => Promise.reject(new TypeError("Failed to fetch")),
   });
-  document.dispatchEvent(retry);
-  const retryPending = retry.loader();
+  document.dispatchEvent(event);
+  const pending = event.loader();
   await Promise.resolve();
-  expect(document.querySelectorAll("[data-toast]")).toHaveLength(1);
-  retryController.abort();
-  await retryPending;
+
+  const buttons = [...document.querySelectorAll("[data-toast-action]")].map((button) => button.textContent);
+  expect(buttons.sort()).toEqual(["Retry", "Undo"]);
+
+  controller.abort();
+  await pending;
 });
 
-it("flushes queued toasts, clears saved scroll, and shows an error toast when loader calls preventDefault on offline failure", async () => {
+it("retries same-page post-mutation refresh via reload when Retry is clicked", async () => {
   mountToastHost();
-  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
-  queueToast({ message: "Ethiopia opened." });
-  saveScroll();
-  document.documentElement.setAttribute("data-skip-nav-motion", "");
-  document.documentElement.setAttribute("data-side-motion", "");
+  const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+  queueToast({ message: "Roast date saved." });
 
   const controller = new AbortController();
   const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
     from: new URL("/", "https://offroast.app"),
-    to: new URL("/settings", "https://offroast.app"),
-    newDocument: document,
+    to: new URL("/", "https://offroast.app"),
+    newDocument: undefined,
     signal: controller.signal,
-    loader: async () => {
-      event.preventDefault();
-    },
+    loader: () => Promise.reject(new TypeError("Failed to fetch")),
   });
 
   document.dispatchEvent(event);
   const pending = event.loader();
   await Promise.resolve();
 
-  expect(event.defaultPrevented).toBe(true);
-  expect(document.documentElement.hasAttribute("data-navigating")).toBe(false);
-  expect(document.documentElement.hasAttribute("data-skip-nav-motion")).toBe(false);
-  expect(document.documentElement.hasAttribute("data-side-motion")).toBe(false);
-  expect(assign).not.toHaveBeenCalled();
-  expect(sessionStorage.getItem("offroast-toast")).toBeNull();
-  expect(sessionStorage.getItem("bag-actions-scroll")).toBeNull();
-
   const toasts = [...document.querySelectorAll<HTMLLIElement>("[data-toast]")];
-  expect(toasts).toHaveLength(2);
-  expect(toasts[0].querySelector("[data-toast-title]")?.textContent).toBe("Opened");
-  expect(toasts[0].querySelector("[data-toast-description]")?.textContent).toBe("Ethiopia");
-  expect(toasts[1].dataset.toastId).toBe("nav-offline");
-  expect(toasts[1].querySelector("[data-toast-description]")?.textContent).toBe(NETWORK_ERROR);
+  expect(toasts).toHaveLength(1);
+  expect(toasts[0].querySelector("[data-toast-title]")?.textContent).toBe("Roast date saved.");
+  expect(toasts[0].querySelector("[data-toast-description]")?.textContent).toBe(
+    "Saved, but couldn’t refresh the page.",
+  );
+
+  toasts[0].querySelector<HTMLButtonElement>("[data-toast-action]")?.click();
+  expect(reload).toHaveBeenCalledTimes(1);
 
   controller.abort();
   await pending;
 });
 
-it("does not show an offline error toast when Astro calls preventDefault for a loaded non-ClientRouter page", async () => {
+it("does not show an offline error toast or emit nav-failed when Astro calls preventDefault for a loaded non-ClientRouter page", async () => {
   mountToastHost();
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
-  const fetched = document.implementation.createHTMLDocument();
+  const navFailed = vi.fn();
+  const unsubscribe = onNavFailed(navFailed);
+  try {
+    const fetched = document.implementation.createHTMLDocument();
 
-  const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
-    from: new URL("/", "https://offroast.app"),
-    to: new URL("/guidelines", "https://offroast.app"),
-    newDocument: document,
-    signal: new AbortController().signal,
-    loader: async () => {
-      event.newDocument = fetched;
-      event.preventDefault();
-    },
-  });
+    const event = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/guidelines", "https://offroast.app"),
+      newDocument: document,
+      signal: new AbortController().signal,
+      loader: async () => {
+        event.newDocument = fetched;
+        event.preventDefault();
+      },
+    });
 
-  document.dispatchEvent(event);
-  await event.loader();
+    document.dispatchEvent(event);
+    await event.loader();
 
-  expect(event.defaultPrevented).toBe(true);
-  expect(document.querySelectorAll("[data-toast]")).toHaveLength(0);
-  expect(assign).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(0);
+    expect(assign).not.toHaveBeenCalled();
+    expect(navFailed).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
 });
 
-it("suppresses error toast and fallback navigation when the load signal is aborted", async () => {
+it("suppresses error toast, nav-failed, and fallback navigation when the load signal is aborted", async () => {
   mountToastHost();
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
-  queueToast({ message: "Ethiopia opened." });
+  const navFailed = vi.fn();
+  const unsubscribe = onNavFailed(navFailed);
+  try {
+    queueToast({ message: "Ethiopia opened." });
 
-  const thrownAbort = new AbortController();
-  const thrownEvent = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
-    from: new URL("/", "https://offroast.app"),
-    to: new URL("/board", "https://offroast.app"),
-    newDocument: undefined,
-    signal: thrownAbort.signal,
-    loader: async () => {
-      thrownAbort.abort();
-      throw new DOMException("Aborted", "AbortError");
-    },
-  });
-  document.dispatchEvent(thrownEvent);
-  await thrownEvent.loader();
+    const thrownAbort = new AbortController();
+    const thrownEvent = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/board", "https://offroast.app"),
+      newDocument: undefined,
+      signal: thrownAbort.signal,
+      loader: async () => {
+        thrownAbort.abort();
+        throw new DOMException("Aborted", "AbortError");
+      },
+    });
+    document.dispatchEvent(thrownEvent);
+    await thrownEvent.loader();
 
-  const cancelledAbort = new AbortController();
-  const cancelledEvent = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
-    from: new URL("/", "https://offroast.app"),
-    to: new URL("/settings", "https://offroast.app"),
-    newDocument: undefined,
-    signal: cancelledAbort.signal,
-    loader: async () => {
-      cancelledAbort.abort();
-      cancelledEvent.preventDefault();
-    },
-  });
-  document.dispatchEvent(cancelledEvent);
-  await cancelledEvent.loader();
+    const cancelledAbort = new AbortController();
+    const cancelledEvent = Object.assign(new Event("astro:before-preparation", { cancelable: true }), {
+      from: new URL("/", "https://offroast.app"),
+      to: new URL("/settings", "https://offroast.app"),
+      newDocument: undefined,
+      signal: cancelledAbort.signal,
+      loader: async () => {
+        cancelledAbort.abort();
+        cancelledEvent.preventDefault();
+      },
+    });
+    document.dispatchEvent(cancelledEvent);
+    await cancelledEvent.loader();
 
-  expect(document.querySelectorAll("[data-toast]")).toHaveLength(0);
-  expect(assign).not.toHaveBeenCalled();
-  expect(sessionStorage.getItem("offroast-toast")).not.toBeNull();
+    expect(document.querySelectorAll("[data-toast]")).toHaveLength(0);
+    expect(assign).not.toHaveBeenCalled();
+    expect(navFailed).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("offroast-toast")).not.toBeNull();
+  } finally {
+    unsubscribe();
+  }
 });
 
 it("falls back to location.assign when no toast host exists", async () => {

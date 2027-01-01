@@ -1,7 +1,7 @@
-import { NETWORK_ERROR } from "../lib/client";
+import { notifyNavFailed } from "../lib/client";
 import { pageMotion } from "../lib/motion";
 import { installBagImagePreload, preloadBagImage } from "../lib/preload-bag-image";
-import { clearSavedScroll, flushQueuedToast, showToast } from "../lib/toast";
+import { clearSavedScroll, showNavFailureToast } from "../lib/toast";
 
 installBagImagePreload();
 
@@ -54,8 +54,8 @@ function holdUntilAborted(signal: AbortSignal) {
 function handleLoadFailure(to: URL): boolean {
   clearSavedScroll();
   if (document.querySelector("[data-toast-host]") && !isDemoPath(to.pathname)) {
-    flushQueuedToast();
-    showToast(NETWORK_ERROR, { id: "nav-offline", error: true });
+    notifyNavFailed(to);
+    showNavFailureToast(to);
     return true;
   }
   location.assign(to.href);
