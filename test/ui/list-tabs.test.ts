@@ -225,20 +225,11 @@ describe("Demo Roasters rest-window hint", () => {
       reset: vi.fn(),
     }));
     vi.doMock("../../src/demo/load", () => ({
-      DEMO_LOADERS: [],
       load: vi.fn().mockResolvedValue(mockSettingsScreen(list, restEnabled)),
     }));
     vi.doMock("../../src/demo/actions", () => ({
       connect: vi.fn(),
-      loadActionDefinitions: () => Promise.resolve(),
     }));
-    vi.doMock("../../src/demo/preload", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("../../src/demo/preload")>();
-      return {
-        ...actual,
-        scheduleDemoPreload: vi.fn(() => () => {}),
-      };
-    });
 
     const [{ render: renderDynamic }, { default: Demo }] = await Promise.all([
       import("@testing-library/svelte"),

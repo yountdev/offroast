@@ -97,6 +97,30 @@ extension Rewind {
         )
     }
 
+    /// Maps the server's year-scoped `/spend` payload into Rewind's display model, matching bags for navigation.
+    nonisolated static func spend(from spend: SpendReport.Spend, bags: [Bag]) -> Spend? {
+        guard spend.pricedBags > 0 else { return nil }
+        let bagsByID = Dictionary(bags.map { ($0.id, $0) }) { first, _ in first }
+        func priced(_ item: SpendReport.Spend.Best?) -> PricedBag? {
+            guard let item, let bag = bagsByID[item.id] else { return nil }
+            return PricedBag(bag: bag, name: item.name, cents: item.costCents, per100: item.costPer100GCents)
+        }
+        let ranked = spend.roasterSpend
+        let average = ranked.count > 1 ? Double(ranked.reduce(0) { $0 + $1.cents }) / Double(ranked.count) : 0
+        let top = ranked.first
+        return Spend(
+            total: spend.total,
+            orders: spend.orders,
+            pricedBags: spend.pricedBags,
+            per100: spend.per100,
+            best: priced(spend.best),
+            priciest: priced(spend.priciest),
+            topRoaster: top?.name,
+            topRoasterCents: top?.cents ?? 0,
+            aboveAverageCents: average > 0 ? Double(top?.cents ?? 0) - average : nil
+        )
+    }
+
     // MARK: Receipt
 
     nonisolated struct Line: Hashable, Sendable {

@@ -18,14 +18,13 @@
   import { open, reset } from "./database";
   import { SEED_DAY, shiftDates, type QueueSnapshot } from "./snapshot";
   import { rewindAvailable } from "../lib/db/stats";
-  import { DEMO_LOADERS, load } from "./load";
-  import { connect, loadActionDefinitions } from "./actions";
+  import { load } from "./load";
+  import { connect } from "./actions";
   import {
     classifyDemoError,
     OFFLINE_SCREEN_ERROR,
     OFFLINE_VIEW_DESCRIPTION,
     OFFLINE_VIEW_TITLE,
-    scheduleDemoPreload,
   } from "./preload";
   import { canLeaveDemo } from "../lib/unsaved";
   import { focusElement } from "../lib/focus";
@@ -137,16 +136,6 @@
   let dispose = () => {};
   let disposed = false;
   let restoredHash: string | undefined;
-  let preloadStarted = false;
-  let cancelPreload = () => {};
-  function startPreload() {
-    if (disposed || preloadStarted) return;
-    preloadStarted = true;
-    const views = Object.values(lazy).filter(
-      (loader) => loader !== lazy.RewindDeck && loader !== lazy.RewindUnavailable,
-    );
-    cancelPreload = scheduleDemoPreload([...DEMO_LOADERS, ...views, loadActionDefinitions]);
-  }
   function attach(view: string) {
     const cleanup = view === "Board" ? mods.board!.initBoard() : view === "History" || view === "Queue" ? initBagRowTags() : undefined;
     const tableScroll = view === "History" || view === "Queue" ? initBagTableScroll() : undefined;
@@ -338,11 +327,9 @@
           updateTitle(current.page.view);
           screenData = { ...current, rewindOn: ready };
           previewing = false;
-          startPreload();
           return;
         }
         await render();
-        if (screenData && !error) startPreload();
       })
       .catch(async (e) => {
         console.error(e);
@@ -374,7 +361,6 @@
     return () => {
       disposed = true;
       version++;
-      cancelPreload();
       dispose();
       disposeNav();
       disposeSheets();

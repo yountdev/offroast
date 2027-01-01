@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { options as optionActions, type ImageStore } from "../src/actions/definitions";
 import { pickerLists } from "../src/components/bags/types";
 import { OWNER_ID } from "../src/lib/auth/users";
-import { createBag } from "../src/lib/db/bags";
+import { createBag, weightPresets, weightPresetsStatement } from "../src/lib/db/bags";
 import { listOptions, listPickerOptions } from "../src/lib/db/options";
 import { setRestEnabled, setRoasterRest } from "../src/lib/db/rest";
 import { updateSettings } from "../src/lib/db/stats";
@@ -333,11 +334,171 @@ describe("loadAddBag", () => {
 
     const full = await measureRowsRead((db) => listOptions(db, OWNER_ID));
     const picker = await measureRowsRead((db) => listPickerOptions(db, OWNER_ID));
+    const presetsRes = await weightPresetsStatement(d1.db, OWNER_ID).all<{ amount_g: number }>();
 
     expect(pickerLists(picker.result)).toEqual(pickerLists(full.result));
-    expect(picker.rowsRead).toBeGreaterThanOrEqual(600 + 30 + 20 + 50);
-    expect(picker.rowsRead).toBeLessThanOrEqual(750);
+    expect(picker.result.weight_presets).toEqual(full.result.weight_presets);
+    expect(presetsRes.meta?.rows_read).toBeLessThanOrEqual(606);
+    expect(picker.rowsRead).toBeGreaterThanOrEqual(600 + 600 + 30 + 20 + 50);
+    expect(picker.rowsRead).toBeLessThanOrEqual(1350);
     expect(full.rowsRead).toBeLessThanOrEqual(5000);
     expect(picker.rowsRead).toBeLessThan(full.rowsRead);
+  });
+
+  it("uses covering index bags_user_amount and batches weight presets in loadAddBag, loadEditBag, and options.list", async () => {
+    const isolated = await localD1({ isolated: true });
+    try {
+      await isolated.db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 600)
+           INSERT INTO bags (id, user_id, name, amount_g, state)
+           SELECT n, ?, printf('Bag %03d', n),
+                  CASE (n - 1) % 6
+                    WHEN 0 THEN 125
+                    WHEN 1 THEN 200
+                    WHEN 2 THEN 250
+                    WHEN 3 THEN 300
+                    WHEN 4 THEN 340
+                    ELSE 500
+                  END,
+                  'sealed'
+           FROM seq`,
+        )
+        .bind(OWNER_ID)
+        .run();
+
+      const directPresets = await weightPresetsStatement(isolated.db, OWNER_ID).all<{ amount_g: number }>();
+      expect(directPresets.meta?.rows_read).toBeLessThanOrEqual(606);
+
+      await isolated.db.batch([
+        isolated.db.prepare(
+          "INSERT INTO users (id, email, webauthn_user_id, time_zone, created_at, verified_at) VALUES (2, 'other@example.com', CAST('other' AS BLOB), 'UTC', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+        ),
+        // Other user's dominant weight (999g) must not leak into OWNER_ID's presets.
+        isolated.db.prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 20)
+           INSERT INTO bags (user_id, name, amount_g, state)
+           SELECT 2, printf('Other %02d', n), 999, 'sealed' FROM seq`,
+        ),
+      ]);
+
+      const explainPresetPlan = async () => {
+        const { results } = await isolated.db
+          .prepare(
+            "EXPLAIN QUERY PLAN SELECT amount_g FROM bags WHERE user_id = ? GROUP BY amount_g HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 4",
+          )
+          .bind(OWNER_ID)
+          .all<{ detail: string }>();
+        return results.map((r) => r.detail).join("\n");
+      };
+
+      const assertPlan = (plan: string, phase: string) => {
+        expect(plan, phase).toMatch(/SEARCH bags USING COVERING INDEX bags_user_amount \(user_id=\?\)/);
+        expect(plan, phase).not.toMatch(/USE TEMP B-TREE FOR GROUP BY/);
+      };
+
+      assertPlan(await explainPresetPlan(), "before ANALYZE");
+      await isolated.db.prepare("ANALYZE").run();
+      assertPlan(await explainPresetPlan(), "after ANALYZE");
+
+      const expectedPresets = await weightPresets(isolated.db, OWNER_ID);
+      expect(expectedPresets).toEqual([250, 300, 340, 500]);
+
+      const traceDb = (rawDb: D1Database) => {
+        const batchedSql: string[] = [];
+        const directSql: string[] = [];
+        let batchCalls = 0;
+        let directCalls = 0;
+        const stmtMeta = new WeakMap<object, { raw: D1PreparedStatement; sql: string }>();
+
+        const wrapStmt = (raw: D1PreparedStatement, sql: string): D1PreparedStatement => {
+          const proxy = new Proxy(raw, {
+            get(target, prop, receiver) {
+              if (prop === "bind") {
+                return (...args: unknown[]) => wrapStmt(target.bind(...args), sql);
+              }
+              if (prop === "all" || prop === "first" || prop === "run" || prop === "raw") {
+                return (...args: unknown[]) => {
+                  directCalls += 1;
+                  directSql.push(sql);
+                  return (target[prop] as (...a: unknown[]) => unknown)(...args);
+                };
+              }
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          });
+          stmtMeta.set(proxy, { raw, sql });
+          return proxy;
+        };
+
+        const traced = new Proxy(rawDb, {
+          get(target, prop, receiver) {
+            if (prop === "prepare") {
+              return (sql: string) => wrapStmt(target.prepare(sql), sql);
+            }
+            if (prop === "batch") {
+              return (stmts: D1PreparedStatement[]) => {
+                batchCalls += 1;
+                const raws = stmts.map((s) => {
+                  const meta = stmtMeta.get(s);
+                  if (meta) batchedSql.push(meta.sql);
+                  return meta?.raw ?? s;
+                });
+                return target.batch(raws);
+              };
+            }
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+
+        return {
+          traced,
+          batchedSql,
+          directSql,
+          get batchCalls() {
+            return batchCalls;
+          },
+          get directCalls() {
+            return directCalls;
+          },
+        };
+      };
+
+      const isPresetQuery = (sql: string) => /\bGROUP BY amount_g\b/i.test(sql);
+
+      const addTrace = traceDb(isolated.db);
+      const addData = await loadAddBag(addTrace.traced, OWNER_ID, TODAY, new URLSearchParams());
+      expect(addData.weightPresets).toEqual(expectedPresets);
+      expect(addTrace.batchedSql.filter(isPresetQuery)).toHaveLength(1);
+      expect(addTrace.directSql.filter(isPresetQuery)).toHaveLength(0);
+
+      const editTrace = traceDb(isolated.db);
+      const editData = await loadEditBag(editTrace.traced, OWNER_ID, TODAY, "1");
+      expect(editData.weightPresets).toEqual(expectedPresets);
+      expect(editTrace.batchedSql.filter(isPresetQuery)).toHaveLength(1);
+      expect(editTrace.directSql.filter(isPresetQuery)).toHaveLength(0);
+
+      const invalidEditTrace = traceDb(isolated.db);
+      const invalidEditData = await loadEditBag(invalidEditTrace.traced, OWNER_ID, TODAY, "not-an-id");
+      expect(invalidEditData.bag).toBeNull();
+      expect(invalidEditTrace.batchedSql.filter(isPresetQuery)).toHaveLength(0);
+      expect(invalidEditTrace.directSql.filter(isPresetQuery)).toHaveLength(0);
+
+      const optionsTrace = traceDb(isolated.db);
+      const optionsData = await optionActions.list.handler(undefined, {
+        db: optionsTrace.traced,
+        userId: OWNER_ID,
+        images: {} as ImageStore,
+        today: () => TODAY,
+      });
+      expect(optionsData.weight_presets).toEqual(expectedPresets);
+      expect(optionsTrace.batchCalls).toBe(1);
+      expect(optionsTrace.directCalls).toBe(0);
+      expect(optionsTrace.batchedSql.filter(isPresetQuery)).toHaveLength(1);
+    } finally {
+      await isolated.dispose();
+    }
   });
 });

@@ -32,7 +32,7 @@ struct OffRoastApp: App {
             defaults = UserDefaults(suiteName: "app.offroast.ios.ephemeral.\(UUID().uuidString)") ?? .standard
             persistsCursor = false
         }
-        _bags = State(initialValue: BagStore(context: container.mainContext, defaults: defaults, persistsCursor: persistsCursor))
+        _bags = State(initialValue: BagStore(container: container, defaults: defaults, persistsCursor: persistsCursor))
     }
 
     var body: some Scene {

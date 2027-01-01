@@ -73,7 +73,7 @@ struct BagStoreCurrencyTests {
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let defaults = try #require(UserDefaults(suiteName: "CurrencyAndRewindTests-\(UUID())"))
-        let store = BagStore(context: container.mainContext, defaults: defaults)
+        let store = BagStore(container: container, defaults: defaults)
 
         #expect(store.stats == nil)
         #expect(store.currency == "USD")
@@ -87,7 +87,7 @@ struct BagStoreCurrencyTests {
         #expect(store.currency == "JPY")
         #expect(defaults.string(forKey: "currency") == "JPY")
 
-        let reloaded = BagStore(context: container.mainContext, defaults: defaults)
+        let reloaded = BagStore(container: container, defaults: defaults)
         #expect(reloaded.currency == "JPY")
 
         store.clear()

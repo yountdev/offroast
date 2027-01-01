@@ -95,13 +95,17 @@ struct APIClientAccountTests {
         #expect(try stub.requests[0].jsonObject()["email"] as? String == "a@b.example")
     }
 
-    @Test func hasOrdersReflectsWhetherOrdersArrayIsEmpty() async throws {
-        let (emptyClient, emptyStub) = makeClient { _ in .json("[]") }
-        #expect(try await emptyClient.hasOrders() == false)
-        #expect(emptyStub.requests.first?.path == "/api/v1/orders")
+    @Test func accountDetailsDecodesHasOrdersFlag() async throws {
+        let (emptyClient, emptyStub) = makeClient { _ in
+            .json(#"{"email":"a@b.example","time_zone":"UTC","has_orders":false,"sessions":[],"activity":[]}"#)
+        }
+        #expect(try await emptyClient.accountDetails().hasOrders == false)
+        #expect(emptyStub.requests.first?.path == "/api/v1/account")
 
-        let (nonEmptyClient, _) = makeClient { _ in .json("[{}]") }
-        #expect(try await nonEmptyClient.hasOrders() == true)
+        let (nonEmptyClient, _) = makeClient { _ in
+            .json(#"{"email":"a@b.example","time_zone":"UTC","has_orders":true,"sessions":[],"activity":[]}"#)
+        }
+        #expect(try await nonEmptyClient.accountDetails().hasOrders == true)
     }
 
     @Test func exportSendsOptionalQueryParamsAuthHeaderAndExtractsFilename() async throws {
