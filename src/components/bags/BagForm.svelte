@@ -66,6 +66,12 @@
     dockBottom?: boolean;
     /** More section cards after the form's own, listed in the section navigation. */
     extraSections?: ExtraSection[];
+    /** True when external content in extraSections has unsaved state (e.g. a staged photo). */
+    extraDirty?: boolean;
+    /** Called when the user clears a restored draft so external sections can reset too. */
+    onClearDraft?: () => void;
+    /** Appended to the draft-restored notice when the saved draft had external state that could not be persisted. */
+    extraRestoreNote?: string;
     footerRight?: Snippet;
   }
 
@@ -84,6 +90,9 @@
     draftKey = null,
     dockBottom = false,
     extraSections = [],
+    extraDirty = false,
+    onClearDraft,
+    extraRestoreNote,
     footerRight,
     pricing = null,
     currency = DEFAULT_CURRENCY,
@@ -127,8 +136,12 @@
   let skipRoastDate = false;
   let pendingAddAnother = false;
   let draftRestored = $state(false);
+  let draftHadExtra = $state(false);
   let draftReady = $state(false);
   let draftCleared = $state(false);
+  const restoreMessage = $derived(
+    draftHadExtra && extraRestoreNote ? `Unfinished bag restored. ${extraRestoreNote}` : "Unfinished bag restored.",
+  );
 
   let formEl: HTMLFormElement;
   let navListEl = $state<HTMLDivElement>();
@@ -476,7 +489,7 @@
   const initialAgtron = untrack(() => (initial.agtron == null ? "" : String(initial.agtron)));
   const initialRestDays = untrack(() => (initial.rest_days == null ? "" : String(initial.rest_days)));
 
-  const dirty = $derived(
+  const fieldsDirty = $derived(
     values.name !== initial.name ||
       values.state !== initial.state ||
       values.caffeine !== initial.caffeine ||
@@ -500,6 +513,8 @@
       freezeOnArrival,
   );
 
+  const dirty = $derived(fieldsDirty || extraDirty);
+
   const DRAFT_WRITE_DELAY_MS = 300;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let hasPendingDraft = false;
@@ -515,6 +530,7 @@
       agtron,
       restDays,
       freezeOnArrival,
+      ...(extraDirty || draftHadExtra ? { hadExtra: true } : {}),
       ...(pricing && {
         orderKey,
         orderSeller,
@@ -542,7 +558,7 @@
   function flushPendingDraft() {
     if (!hasPendingDraft) return;
     cancelPendingDraft();
-    if (!draftReady || !draftKey || !dirty) return;
+    if (!draftReady || !draftKey || !fieldsDirty) return;
     writeDraft();
   }
 
@@ -580,8 +596,10 @@
     fieldErrors = {};
     badExtras = [];
     draftRestored = false;
+    draftHadExtra = false;
     draftCleared = true;
     clearStoredDraft();
+    onClearDraft?.();
     void focusAfterTick(() => nameInput ?? firstFocusable(identityBox) ?? firstFocusable(formEl));
   }
 
@@ -623,8 +641,9 @@
                 if (typeof saved.itemPrice === "string") itemPrice = saved.itemPrice;
               }
             }
-            if (dirty || coffeeName) {
+            if (fieldsDirty || coffeeName) {
               draftRestored = true;
+              draftHadExtra = saved.hadExtra === true;
               restored = true;
             } else {
               clearStoredDraft();
@@ -651,7 +670,7 @@
 
   $effect(() => {
     if (!draftReady || !draftKey) return;
-    if (!dirty) {
+    if (!fieldsDirty) {
       clearStoredDraft();
       return;
     }
@@ -678,6 +697,7 @@
     void agtron;
     void restDays;
     void freezeOnArrival;
+    void extraDirty;
     if (pricing) {
       void orderKey;
       void orderSeller;
@@ -702,10 +722,15 @@
   });
 
   $effect(() => {
+    if (extraDirty && draftHadExtra) draftHadExtra = false;
+  });
+
+  $effect(() => {
     if (!dirty) {
       confirmDiscard = false;
       confirmClearDraft = false;
       draftRestored = false;
+      draftHadExtra = false;
     } else {
       draftCleared = false;
     }
@@ -997,7 +1022,7 @@
   </nav>
 
   <div class="grid min-w-0 gap-5">
-  <LiveStatus message={draftRestored ? "Unfinished bag restored." : draftCleared ? "Draft cleared." : ""} />
+  <LiveStatus message={draftRestored ? restoreMessage : draftCleared ? "Draft cleared." : ""} />
   {#if draftRestored}
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2 font-ui text-label text-muted"
@@ -1017,7 +1042,7 @@
           </button>
         </div>
       {:else}
-        <span>Unfinished bag restored.</span>
+        <span>{restoreMessage}</span>
         <button
           bind:this={clearDraftBtn}
           type="button"

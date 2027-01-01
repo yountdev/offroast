@@ -1264,3 +1264,135 @@ it("skips horizontal nav scrolling when there is no overflow and respects prefer
     matchMediaSpy.mockRestore();
   }
 });
+
+it("guards unsaved changes for extraDirty without writing an empty sessionStorage draft", async () => {
+  await withFakeTimers(async () => {
+    const key = "offroast:test-extra-only-draft";
+    sessionStorage.removeItem(key);
+    const navigateMock = vi.fn().mockResolvedValue(undefined);
+    installNavigation(navigateMock);
+
+    try {
+      const { rerender } = render(BagForm, {
+        props: {
+          initial: NEW_BAG,
+          lists,
+          today: "2026-12-16",
+          adding: true,
+          draftKey: key,
+          extraDirty: true,
+          submitLabel: "Add bag",
+          submit: vi.fn(async () => null),
+          cancelHref: "/",
+        },
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      expect(hasUnsavedChanges()).toBe(true);
+      const unloadEvent = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(unloadEvent);
+      expect(unloadEvent.defaultPrevented).toBe(true);
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByText("Discard unsaved changes?")).toBeTruthy();
+      expect(navigateMock).not.toHaveBeenCalled();
+
+      // Photo-only state must not persist an empty draft to sessionStorage.
+      await vi.advanceTimersByTimeAsync(350);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(sessionStorage.getItem(key)).toBeNull();
+
+      // Clearing extraDirty makes the form clean and dismisses the discard prompt.
+      await rerender({ extraDirty: false });
+      expect(hasUnsavedChanges()).toBe(false);
+      expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(navigateMock).toHaveBeenCalledWith("/", undefined);
+    } finally {
+      installNavigation(async () => {});
+      sessionStorage.removeItem(key);
+    }
+  });
+});
+
+it("persists hadExtra in drafts, appends extraRestoreNote until extraDirty returns, and calls onClearDraft", async () => {
+  await withFakeTimers(async () => {
+    const key = "offroast:test-extra-restore-draft";
+    sessionStorage.removeItem(key);
+
+    try {
+      const { rerender } = render(BagForm, {
+        props: {
+          initial: NEW_BAG,
+          lists,
+          today: "2026-12-16",
+          adding: true,
+          draftKey: key,
+          extraDirty: false,
+          extraRestoreNote: "Select your photo again.",
+          submitLabel: "Add bag",
+          submit: vi.fn(async () => null),
+        },
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      await user.type(screen.getByLabelText("Name"), "Gesha Village");
+      await vi.advanceTimersByTimeAsync(350);
+      expect(JSON.parse(sessionStorage.getItem(key)!).hadExtra).toBeUndefined();
+
+      // Toggling extraDirty on updates the draft with hadExtra: true.
+      await rerender({ extraDirty: true });
+      await vi.advanceTimersByTimeAsync(350);
+      expect(JSON.parse(sessionStorage.getItem(key)!).hadExtra).toBe(true);
+
+      // Toggling extraDirty off before reload clears hadExtra from the draft.
+      await rerender({ extraDirty: false });
+      await vi.advanceTimersByTimeAsync(350);
+      expect(JSON.parse(sessionStorage.getItem(key)!).hadExtra).toBeUndefined();
+
+      // Re-enable extraDirty and flush on unmount to simulate reload with a staged photo.
+      await rerender({ extraDirty: true });
+      cleanup();
+      expect(JSON.parse(sessionStorage.getItem(key)!).hadExtra).toBe(true);
+
+      // Remount with extraDirty: false -> banner and LiveStatus include extraRestoreNote.
+      const onClearDraft = vi.fn();
+      const restored = render(BagForm, {
+        props: {
+          initial: NEW_BAG,
+          lists,
+          today: "2026-12-16",
+          adding: true,
+          draftKey: key,
+          extraDirty: false,
+          onClearDraft,
+          extraRestoreNote: "Select your photo again.",
+          submitLabel: "Add bag",
+          submit: vi.fn(async () => null),
+        },
+      });
+      const liveStatus = restored.container.querySelector(
+        'span[role="status"][aria-live="polite"][aria-atomic="true"]',
+      ) as HTMLElement;
+      const clearDraftBtn = screen.getByRole("button", { name: "Clear draft" });
+      expect(liveStatus.textContent).toBe("Unfinished bag restored. Select your photo again.");
+      expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored. Select your photo again.");
+
+      // Selecting a new photo (extraDirty: true) clears the stale restore note.
+      await restored.rerender({ extraDirty: true });
+      expect(liveStatus.textContent).toBe("Unfinished bag restored.");
+      expect(clearDraftBtn.parentElement?.textContent).toContain("Unfinished bag restored.");
+      expect(clearDraftBtn.parentElement?.textContent).not.toContain("Select your photo again.");
+
+      // Confirming Clear draft invokes onClearDraft and resets the draft.
+      await user.click(screen.getByRole("button", { name: "Clear draft" }));
+      await user.click(screen.getByRole("button", { name: "Yes, clear" }));
+      expect(onClearDraft).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(key)).toBeNull();
+      expect(liveStatus.textContent).toBe("Draft cleared.");
+    } finally {
+      sessionStorage.removeItem(key);
+    }
+  });
+});
