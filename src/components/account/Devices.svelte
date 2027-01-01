@@ -38,12 +38,13 @@
       if (shouldFocus) void restoreFocus(() => findSignOutButton(device.id), () => listEl);
       return;
     }
+    const alreadySignedOut = result.error?.code === "NOT_FOUND";
     const removable = devices.filter((d) => !d.current);
     const idx = removable.findIndex((d) => d.id === device.id);
     const remainingRemovable = removable.filter((d) => d.id !== device.id);
     const nextDevice = remainingRemovable[idx] ?? remainingRemovable[idx - 1] ?? null;
     devices = devices.filter((d) => d.id !== device.id);
-    showToast("Signed out", { description: device.label ?? "Unknown device" });
+    showToast(alreadySignedOut ? "Already signed out" : "Signed out", { description: device.label ?? "Unknown device" });
     if (!shouldFocus) return;
     void restoreFocus(
       () => (nextDevice ? findSignOutButton(nextDevice.id) : null),

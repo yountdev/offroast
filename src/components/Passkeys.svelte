@@ -4,7 +4,7 @@
   import { actions } from "../lib/client";
   import { setHasPasskey, withRecentSignIn } from "../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../lib/focus";
-  import { showToast } from "../lib/toast";
+  import { reloadWithToast, showToast } from "../lib/toast";
   import { guardUnsavedChanges } from "../lib/unsaved";
   import DiscardConfirm from "./DiscardConfirm.svelte";
   import LiveStatus from "./LiveStatus.svelte";
@@ -29,7 +29,7 @@
 
   let passkeys = $state<Passkey[]>(untrack(() => [...initial]));
   let supported = $state(true);
-  let busyAction = $state<"add" | "remove" | null>(null);
+  let busyAction = $state<"add" | "rename" | "remove" | null>(null);
   let error = $state("");
   let renameError = $state("");
   let editing = $state<string | null>(null);
@@ -82,6 +82,7 @@
   }
 
   function cancelRename(id: string) {
+    if (busyAction !== null) return;
     if (dirty && editing === id) {
       pendingDiscard = { kind: "cancel", id };
       void focusAfterTick(() => keepEditingBtn);
@@ -172,10 +173,21 @@
   }
 
   async function rename(id: string) {
+    if (busyAction !== null) return;
     const name = draft.trim();
-    if (!name) return;
+    if (!name) {
+      renameError = "Enter a passkey name.";
+      void focusAfterTick(() => renameInput);
+      return;
+    }
+    busyAction = "rename";
     renameError = "";
-    const result = await actions.auth.renamePasskey({ id, name });
+    let result: Awaited<ReturnType<typeof actions.auth.renamePasskey>>;
+    try {
+      result = await actions.auth.renamePasskey({ id, name });
+    } finally {
+      busyAction = null;
+    }
     if (result.error) {
       if (editing === id && draft.trim() === name) renameError = result.error.message;
       return;
@@ -207,11 +219,23 @@
     passkeys = remaining;
     setHasPasskey(remaining.length > 0);
     // Lets the password manager drop it too, where the browser supports that.
-    (window.PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined)
-      ?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: passkey.id })
-      .catch(() => {});
+    try {
+      const pkc = window.PublicKeyCredential as unknown as
+        | { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> }
+        | undefined;
+      void Promise.resolve(pkc?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: passkey.id })).catch(
+        () => {},
+      );
+    } catch {
+      // Ignore unsupported or synchronous errors from signalUnknownCredential.
+    }
     confirmRemove = null;
-    showToast(`Removed passkey "${passkey.name}" and signed out your other devices.`);
+    editing = null;
+    pendingDiscard = null;
+    reloadWithToast({
+      message: `Removed passkey "${passkey.name}"`,
+      description: "Your other devices were signed out.",
+    });
     void restoreFocus(
       () => (nextPasskey ? findRowControl("data-passkey-rename", nextPasskey.id) : null),
       () => addBtn ?? listEl,
@@ -258,8 +282,10 @@
               bind:keepEditingBtn
             />
           {:else}
-            <button class="btn" type="submit">Save</button>
-            <button bind:this={cancelRenameBtn} class="btn btn-quiet" type="button" onclick={() => cancelRename(passkey.id)}>Cancel</button>
+            <button class="btn" type="submit" disabled={busyAction !== null}>
+              {busyAction === "rename" ? "Saving…" : "Save"}
+            </button>
+            <button bind:this={cancelRenameBtn} class="btn btn-quiet" type="button" disabled={busyAction !== null} onclick={() => cancelRename(passkey.id)}>Cancel</button>
           {/if}
         </form>
       {:else}
@@ -271,7 +297,7 @@
         </div>
         <div class="settings-row-control flex-wrap justify-end">
           {#if confirmRemove === passkey.id}
-            <span class="text-ui text-muted">Remove this passkey?</span>
+            <span class="text-ui text-muted">Remove this passkey? This signs out your other devices.</span>
             <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>
               {busyAction === "remove" ? "Removing…" : "Yes, remove"}
             </button>

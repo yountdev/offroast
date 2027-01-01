@@ -2,8 +2,18 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ registerOptions: vi.fn(), register: vi.fn(), deletePasskey: vi.fn() }));
+const auth = vi.hoisted(() => ({
+  registerOptions: vi.fn(),
+  register: vi.fn(),
+  renamePasskey: vi.fn(),
+  deletePasskey: vi.fn(),
+}));
+const toast = vi.hoisted(() => ({
+  reloadWithToast: vi.fn(),
+  showToast: vi.fn(),
+}));
 vi.mock("astro:actions", () => ({ actions: { auth } }));
+vi.mock("../../src/lib/toast", () => toast);
 vi.mock("@simplewebauthn/browser", () => ({
   browserSupportsWebAuthn: () => true,
   startRegistration: async () => ({ id: "k1" }),
@@ -14,11 +24,17 @@ import Passkeys from "../../src/components/Passkeys.svelte";
 const key = { id: "k1", name: "Mac", createdAt: "2026-12-23T10:00:00.000Z", lastUsedAt: null };
 
 beforeEach(() => {
-  auth.registerOptions.mockResolvedValue({ data: {} });
-  auth.register.mockResolvedValue({ data: key });
-  auth.deletePasskey.mockResolvedValue({ data: { ok: true } });
+  auth.registerOptions.mockReset().mockResolvedValue({ data: {} });
+  auth.register.mockReset().mockResolvedValue({ data: key });
+  auth.renamePasskey.mockReset().mockResolvedValue({ data: { ok: true } });
+  auth.deletePasskey.mockReset().mockResolvedValue({ data: { ok: true } });
+  toast.reloadWithToast.mockReset();
+  toast.showToast.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("shows the account's passkey name only while there is a passkey", async () => {
   const user = userEvent.setup();
@@ -29,6 +45,7 @@ it("shows the account's passkey name only while there is a passkey", async () =>
   expect(await screen.findByText("Off Roast 7KQ2")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+  expect(screen.getByText(/signs out your other devices/i)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Yes, remove" }));
   expect(await screen.findByText("No passkeys yet.")).toBeTruthy();
   expect(screen.queryByText("Off Roast 7KQ2")).toBeNull();
@@ -49,4 +66,90 @@ it("gives each passkey row Rename and Remove buttons unique accessible names", (
   expect(removeMac.querySelector(".sr-only")?.textContent?.trim()).toBe("Mac");
   expect(renamePhone.querySelector(".sr-only")?.textContent?.trim()).toBe("iPhone");
   expect(removePhone.querySelector(".sr-only")?.textContent?.trim()).toBe("iPhone");
+});
+
+it("warns upfront, signals unknown credential before refreshing, and queues the removal toast", async () => {
+  const user = userEvent.setup();
+  const order: string[] = [];
+  const signalUnknownCredential = vi.fn(() => {
+    order.push("signal");
+    return Promise.resolve();
+  });
+  vi.stubGlobal("PublicKeyCredential", { signalUnknownCredential });
+  toast.reloadWithToast.mockImplementation(() => {
+    order.push("reload");
+  });
+
+  render(Passkeys, { initial: [key], accountName: "Off Roast 7KQ2" });
+
+  await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+  expect(screen.getByText("Remove this passkey? This signs out your other devices.")).toBeTruthy();
+  expect(auth.deletePasskey).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Yes, remove" }));
+  expect(auth.deletePasskey).toHaveBeenCalledWith({ id: "k1" });
+  expect(signalUnknownCredential).toHaveBeenCalledWith({ rpId: location.hostname, credentialId: "k1" });
+  expect(toast.reloadWithToast).toHaveBeenCalledWith({
+    message: 'Removed passkey "Mac"',
+    description: "Your other devices were signed out.",
+  });
+  expect(toast.showToast).not.toHaveBeenCalled();
+  expect(order).toEqual(["signal", "reload"]);
+});
+
+it("still refreshes with toast when signalUnknownCredential is unsupported or fails", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("PublicKeyCredential", {
+    signalUnknownCredential: vi.fn(() => Promise.reject(new Error("unsupported"))),
+  });
+
+  render(Passkeys, { initial: [key], accountName: "Off Roast 7KQ2" });
+  await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+  await user.click(screen.getByRole("button", { name: "Yes, remove" }));
+
+  expect(toast.reloadWithToast).toHaveBeenCalledWith({
+    message: 'Removed passkey "Mac"',
+    description: "Your other devices were signed out.",
+  });
+});
+
+it("shows inline validation error on blank rename and disables Save/Cancel while rename is in flight", async () => {
+  const user = userEvent.setup();
+  let finishRename!: (value: { data: { ok: boolean } }) => void;
+  auth.renamePasskey.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishRename = resolve;
+      }),
+  );
+
+  const { container } = render(Passkeys, { initial: [key], accountName: "Off Roast 7KQ2" });
+
+  await user.click(screen.getByRole("button", { name: "Rename Mac" }));
+  const input = screen.getByLabelText("Passkey name") as HTMLInputElement;
+  await user.clear(input);
+  await user.type(input, "   ");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  const alert = container.querySelector("#rename-error")!;
+  expect(alert.textContent).toBe("Enter a passkey name.");
+  expect(alert.classList.contains("sr-only")).toBe(false);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.getAttribute("aria-describedby")).toBe("rename-error");
+  expect(auth.renamePasskey).not.toHaveBeenCalled();
+
+  await user.clear(input);
+  await user.type(input, "Work Mac");
+  expect(alert.textContent).toBe("");
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const savingBtn = screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement;
+  const cancelBtn = screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+  expect(savingBtn.disabled).toBe(true);
+  expect(cancelBtn.disabled).toBe(true);
+  expect(auth.renamePasskey).toHaveBeenCalledTimes(1);
+
+  finishRename({ data: { ok: true } });
+  expect(await screen.findByText("Work Mac", { selector: ".settings-row-title" })).toBeTruthy();
+  expect(toast.showToast).toHaveBeenCalledWith('Renamed passkey to "Work Mac".');
 });
