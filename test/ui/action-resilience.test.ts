@@ -10,7 +10,7 @@ import BagEditor from "../../src/components/bags/BagEditor.svelte";
 import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import DeleteBag from "../../src/components/bags/DeleteBag.svelte";
 import DosesBand from "../../src/components/bags/DosesBand.svelte";
-import { NETWORK_ERROR, actions as clientActions } from "../../src/lib/client";
+import { NETWORK_ERROR, actions as clientActions, notifyNavFailed } from "../../src/lib/client";
 import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identity.svelte";
 import type { Bag } from "../../src/lib/db/bags";
 import { dismissToasts, initToastHost, showToast } from "../../src/lib/toast";
@@ -528,5 +528,159 @@ describe("toast Undo click handler", () => {
     } finally {
       process.off("unhandledRejection", unhandled);
     }
+  });
+});
+
+describe("bag control recovery on offline navigation failure", () => {
+  it("bag-actions.ts keeps Up Next button disabled on success, then unlocks and restores labels on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: { id: 42, state: "open" } });
+
+    const host = document.createElement("div");
+    host.dataset.upNext = "";
+    host.innerHTML = `
+      <button type="button" data-bag-action="open" data-id="42" data-prev-state="sealed" data-bag-name="Bukeye" data-up-next-action>
+        <span data-action-label>Open bag</span>
+        <span data-action-busy aria-hidden="true">Saving…</span>
+      </button>
+    `;
+    document.body.appendChild(host);
+
+    const btn = host.querySelector("button")!;
+    const label = host.querySelector("[data-action-label]")!;
+    const busy = host.querySelector("[data-action-busy]")!;
+
+    btn.click();
+    await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    // Preserves double-click protection while waiting for refresh.
+    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("aria-busy")).toBe("true");
+    expect(label.getAttribute("aria-hidden")).toBe("true");
+    expect(busy.hasAttribute("aria-hidden")).toBe(false);
+
+    notifyNavFailed(new URL("/", "https://offroast.app"));
+
+    expect(btn.disabled).toBe(false);
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    expect(label.hasAttribute("aria-hidden")).toBe(false);
+    expect(busy.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("bag-actions.ts restores menu button children and hides open bag menu popover on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.freeze = vi.fn().mockResolvedValue({ data: {} });
+
+    const menu = document.createElement("div");
+    menu.setAttribute("data-bag-menu", "");
+    const hidePopover = vi.fn();
+    menu.hidePopover = hidePopover;
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">
+        <svg data-icon="snowflake"></svg>Freeze
+      </button>
+    `;
+    document.body.appendChild(menu);
+
+    const btn = menu.querySelector("button")!;
+    btn.click();
+    await vi.waitFor(() => expect(rawActions.bags.freeze).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    expect(btn.disabled).toBe(true);
+    expect(btn.textContent).toBe("Saving…");
+
+    notifyNavFailed(new URL("/", "https://offroast.app"));
+
+    expect(btn.disabled).toBe(false);
+    expect(btn.hasAttribute("aria-busy")).toBe(false);
+    expect(btn.querySelector('[data-icon="snowflake"]')).not.toBeNull();
+    expect(btn.textContent?.trim()).toBe("Freeze");
+    expect(hidePopover).toHaveBeenCalledOnce();
+  });
+
+  it("BagEditor unlocks lifecycle and history controls and restores menu focus on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.freeze = vi.fn().mockResolvedValue({ data: {} });
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: {} });
+
+    render(BagEditor, {
+      props: {
+        bag: makeBag({ state: "open", opened_on: "2026-11-20" }),
+        today: "2026-12-10",
+      },
+    });
+
+    const trigger = screen.getByRole("button", { name: "Actions for Kamwangi AA" }) as HTMLButtonElement;
+    const menu = screen.getByRole("menu", { name: "Kamwangi AA" });
+    const toggleEvent = Object.assign(new Event("toggle"), { newState: "open", oldState: "closed" });
+    menu.dispatchEvent(toggleEvent);
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"));
+
+    const freezeBtn = screen.getByRole("menuitem", { name: "Freeze bag" }) as HTMLButtonElement;
+    await fireEvent.click(freezeBtn);
+    await vi.waitFor(() => expect(rawActions.bags.freeze).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    expect(trigger.disabled).toBe(true);
+    expect(freezeBtn.disabled).toBe(true);
+
+    notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
+
+    await vi.waitFor(() => expect(trigger.disabled).toBe(false));
+    expect(freezeBtn.disabled).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+
+    // History date edit also unlocks on nav failure.
+    await fireEvent.click(screen.getByRole("button", { name: "Edit Opened date" }));
+    const saveBtn = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    await fireEvent.click(saveBtn);
+    await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+    expect(saveBtn.disabled).toBe(true);
+
+    notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
+    await vi.waitFor(() => expect(saveBtn.disabled).toBe(false));
+  });
+
+  it("DosesBand keeps Thaw doses disabled on success, then unlocks on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.thaw = vi.fn().mockResolvedValue({ data: {} });
+
+    render(DosesBand, { props: { id: 42, name: "Red Fruits", since: "2026-11-16", today: "2026-12-10" } });
+    const btn = screen.getByRole("button", { name: "Thaw doses" }) as HTMLButtonElement;
+
+    await fireEvent.click(btn);
+    await vi.waitFor(() => expect(rawActions.bags.thaw).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+    expect(btn.disabled).toBe(true);
+
+    notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+  });
+
+  it("DeleteBag transitions to a post-delete /all recovery link without re-enabling Yes, delete on nav failure", async () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    rawActions.bags.delete = vi.fn().mockResolvedValue({ data: { ok: true, deletedId: 77 } });
+
+    render(DeleteBag, { props: { id: 42, title: "Kamwangi AA" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Delete bag" }));
+    const confirmBtn = screen.getByRole("button", { name: "Yes, delete" }) as HTMLButtonElement;
+    await fireEvent.click(confirmBtn);
+    await vi.waitFor(() => expect(rawActions.bags.delete).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+    expect(confirmBtn.disabled).toBe(true);
+
+    notifyNavFailed(new URL("/all", "https://offroast.app"));
+
+    const recoveryLink = await screen.findByRole("link", { name: "Go to All bags" });
+    expect(recoveryLink.getAttribute("href")).toBe("/all");
+    expect(screen.queryByRole("button", { name: "Yes, delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete bag" })).toBeNull();
+
+    assign.mockClear();
+    await fireEvent.click(recoveryLink);
+    expect(assign).toHaveBeenCalledWith("/all");
   });
 });

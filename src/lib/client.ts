@@ -49,6 +49,24 @@ export function navigate(path: string, options?: { history: "replace" }) {
 
 export const NETWORK_ERROR = "Couldn't reach Off Roast. Check your connection and try again.";
 
+const NAV_FAILED_EVENT = "offroast:nav-failed";
+type NavFailedDetail = { to: URL };
+
+export function notifyNavFailed(to: URL) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<NavFailedDetail>(NAV_FAILED_EVENT, { detail: { to } }));
+}
+
+export function onNavFailed(handler: (detail: NavFailedDetail) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<NavFailedDetail | undefined>).detail;
+    handler(detail ?? { to: new URL(location.href) });
+  };
+  window.addEventListener(NAV_FAILED_EVENT, listener);
+  return () => window.removeEventListener(NAV_FAILED_EVENT, listener);
+}
+
 type DemoActions = Pick<typeof live, "bags" | "notes" | "settings" | "options" | "stats" | "pricing">;
 type Actions = DemoActions & Pick<typeof live, "auth" | "account">;
 

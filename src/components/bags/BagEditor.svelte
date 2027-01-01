@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import { NETWORK_ERROR, actions, route } from "../../lib/client";
+  import { NETWORK_ERROR, actions, onNavFailed, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
@@ -42,6 +42,18 @@
   let menuEl = $state<HTMLDivElement>();
   let menuButtonEl = $state<HTMLButtonElement>();
   let menuOpen = $state(false);
+  let returnFocusToMenu = false;
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (!busy) return;
+      busy = false;
+      if (returnFocusToMenu) {
+        returnFocusToMenu = false;
+        void focusAfterTick(() => menuButtonEl);
+      }
+    }),
+  );
 
   const doses = $derived(hasFrozenDoses(bag));
   const title = $derived(bagTitle(bag, coffeeName));
@@ -67,6 +79,7 @@
   );
 
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
+    returnFocusToMenu = false;
     busy = true;
     error = "";
     let succeeded = false;
@@ -88,6 +101,7 @@
 
   async function runLifecycle(action: BagLifecycleAction) {
     const fromMenu = menuOpen;
+    returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();
     busy = true;
     error = "";
@@ -115,6 +129,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
+        returnFocusToMenu = false;
         if (fromMenu) void focusAfterTick(() => menuButtonEl);
       }
     }

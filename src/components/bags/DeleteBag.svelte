@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NETWORK_ERROR, actions, demo, navigate } from "../../lib/client";
+  import { NETWORK_ERROR, actions, demo, navigate, onNavFailed, route } from "../../lib/client";
   import { tick } from "svelte";
   import { queueToast } from "../../lib/toast";
 
@@ -7,9 +7,24 @@
 
   let confirming = $state(false);
   let busy = $state(false);
+  let deleted = $state(false);
+  let navFailed = $state(false);
   let error = $state("");
   let trigger = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
+  let leaveLink = $state<HTMLAnchorElement>();
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (!busy && !deleted) return;
+      busy = false;
+      if (deleted) {
+        confirming = false;
+        navFailed = true;
+        void tick().then(() => leaveLink?.focus());
+      }
+    }),
+  );
 
   async function remove() {
     busy = true;
@@ -22,6 +37,7 @@
         return;
       }
       succeeded = true;
+      deleted = true;
       onDeleted?.();
       const deletedId = res.data?.deletedId;
       queueToast({
@@ -44,7 +60,22 @@
 
 <section class="mt-5 grid gap-3 rounded-md border border-line bg-surface p-5 sm:p-6" aria-labelledby="delete-bag-heading">
   <h2 id="delete-bag-heading" class="panel-heading">Delete bag</h2>
-  {#if confirming}
+  {#if deleted && navFailed}
+    <p class="m-0 font-ui text-ui text-muted">This bag was deleted, but we couldn’t open All bags while offline.</p>
+    <div>
+      <a
+        bind:this={leaveLink}
+        class="btn btn-quiet no-underline"
+        href={route("/all")}
+        onclick={(e) => {
+          e.preventDefault();
+          navigate("/all");
+        }}
+      >
+        Go to All bags
+      </a>
+    </div>
+  {:else if confirming}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="flex flex-wrap items-center gap-2 font-ui text-ui" onkeydown={(e) => e.key === "Escape" && keep()}>
       <span class="text-muted">Delete this bag?</span>
