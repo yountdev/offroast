@@ -19,18 +19,29 @@ interface AlertEnv {
   DUMPS: R2Bucket;
 }
 
-/** Sends at most once a day per kind. Saved last, so a failed email is sent again an hour later. */
-async function alert(db: D1Database, kind: string, now: number, notify: Notify, subject: string, text: string) {
-  const key = `alert_sent:${kind}`;
-  const sent = await db.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?").bind(key).first("value");
-  if (typeof sent === "string" && now - Date.parse(sent) < COOLDOWN) return;
+const saved = (db: D1Database, kind: string) =>
+  db
+    .prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
+    .bind(`alert_sent:${kind}`)
+    .first<string>("value");
+
+/** Saved last, so a failed email is sent again an hour later. */
+async function send(db: D1Database, kind: string, value: string, notify: Notify, subject: string, text: string) {
   await notify(subject, text);
   await db
     .prepare(
       "INSERT INTO settings (user_id, key, value) VALUES (0, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
     )
-    .bind(key, new Date(now).toISOString())
+    .bind(`alert_sent:${kind}`, value)
     .run();
+}
+
+/** At most once a day per kind. False while it's too soon to send another. */
+async function alert(db: D1Database, kind: string, now: number, notify: Notify, subject: string, text: string) {
+  const sent = await saved(db, kind);
+  if (sent && now - Date.parse(sent) < COOLDOWN) return false;
+  await send(db, kind, new Date(now).toISOString(), notify, subject, text);
+  return true;
 }
 
 const LOGS = "Check the offroast Worker's logs in Cloudflare.";
@@ -38,11 +49,12 @@ const LOGS = "Check the offroast Worker's logs in Cloudflare.";
 async function checkDump(env: AlertEnv, now: number, notify: Notify) {
   const due = new Date(now).getUTCHours() >= DUMP_DUE_HOUR ? now : now - DAY;
   const key = dumpKeys(new Date(due))[0]!;
-  if (await env.DUMPS.head(key)) return;
-  await alert(
+  // Once per missing dump, so one night can't hold back the next one's alert.
+  if ((await env.DUMPS.head(key)) || (await saved(env.DB, "missing_dump")) === key) return;
+  await send(
     env.DB,
     "missing_dump",
-    now,
+    key,
     notify,
     "Off Roast is missing a nightly backup",
     `There is no database dump at ${key}.\n\nCheck the offroast-backup Worker's logs and cron triggers in Cloudflare.`,
@@ -50,17 +62,21 @@ async function checkDump(env: AlertEnv, now: number, notify: Notify) {
 }
 
 async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify) {
-  // The worst full hour not yet dealt with, so a failed alert is sent again.
-  const count = await worstFailedSignInHour(DB, now);
-  if (count >= FAILED_SIGNINS_AT)
-    await alert(
+  const worst = await worstFailedSignInHour(DB, now);
+  // Hours are kept until they're reported, so neither a failed email nor an earlier alert can hide a bigger one.
+  if (
+    worst &&
+    worst.count >= FAILED_SIGNINS_AT &&
+    !(await alert(
       DB,
       "failed_signins",
       now,
       notify,
       "Off Roast has many failed sign-ins",
-      `${count} sign-ins failed in one hour.\n\n${LOGS}`,
-    );
+      `${worst.count} sign-ins failed in the hour from ${worst.hour}:00 UTC.\n\n${LOGS}`,
+    ))
+  )
+    return;
   await pruneFailedSignIns(DB, now);
 }
 

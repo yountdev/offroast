@@ -586,3 +586,23 @@ test("people are told when the day's emails have run out, whoever they are", asy
 test("sign-in and invite codes in links stay out of Worker logs", () => {
   expect(appConfig().observability?.redactQueryString).toBe(true);
 });
+
+test("counts refused passkeys and codes, but not successful sign-ins", async () => {
+  const failures = async () =>
+    (await db()
+      .prepare("SELECT sum(value) AS n FROM settings WHERE user_id = 0 AND key LIKE 'failed_signins:%'")
+      .first<number>("n")) ?? 0;
+  expect(await redeemLoginCode(db(), "ZZZZZZZZ", "no-such-browser")).toBe("expired");
+  expect(await failures()).toBe(1);
+  const issued = await issueLoginToken(
+    db(),
+    { email: "counted@example.com", purpose: "signin", inviteHash: null },
+    "counted",
+  );
+  expect(await redeemLoginCode(db(), "ZZZZZZZZ", "counted")).toBe("wrong");
+  expect(await failures()).toBe(2);
+  expect(await redeemLoginCode(db(), issued!.code, "counted")).toMatchObject({ email: "counted@example.com" });
+  expect(await failures()).toBe(2);
+  expect(await verifyPasskey(db(), rp, { id: "no-such-passkey" } as never)).toBeNull();
+  expect(await failures()).toBe(3);
+});
