@@ -235,9 +235,13 @@ test("reports later sign-ups, app settings and spent invites", async () => {
   invite(restored, 0);
   invite(before, 1);
   restored.exec("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')");
+  before.exec(
+    "INSERT INTO settings (user_id, key, value) VALUES (0, 'failed_signins:2027-01-01T09', '4'), (0, 'alert_sent:email_use', '')",
+  );
   const { text } = await scrub(restored, { before, purged: new Set() });
   expect(text).toContain("accounts created after the backup aren't in it: 1 (account 2)");
   expect(text).toContain("signup_mode is open. It was not set");
+  expect(text).not.toMatch(/failed_signins|alert_sent/);
   expect(all(restored, "SELECT uses FROM invites")).toEqual([{ uses: 1 }]);
 });
 
