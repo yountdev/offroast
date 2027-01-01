@@ -222,6 +222,25 @@ export function moneyInput(cents: number | null | undefined, currency: string = 
   return (cents / entry.factor).toFixed(entry.decimals).replace(new RegExp(`\\.${"0".repeat(entry.decimals)}$`), "");
 }
 
+/** Rescales a non-negative minor-unit integer across currency decimal precision boundaries, preserving face value with half-up rounding. */
+export function rescaleMinorUnits(amount: number, fromCurrency: string, toCurrency: string): number {
+  const fromDecimals = currencyDecimals(fromCurrency);
+  const toDecimals = currencyDecimals(toCurrency);
+  if (fromDecimals === toDecimals) return amount;
+  if (toDecimals > fromDecimals) {
+    return amount * 10 ** (toDecimals - fromDecimals);
+  }
+  const factor = 10 ** (fromDecimals - toDecimals);
+  return Math.floor((amount + factor / 2) / factor);
+}
+
+/** Reformats a money form string from one currency to another, leaving empty or unparseable text unchanged. */
+export function reformatMoneyInput(text: string, fromCurrency: string, toCurrency: string): string {
+  const parsed = parseMoney(text, fromCurrency);
+  if (parsed === null || parsed === undefined) return text;
+  return moneyInput(rescaleMinorUnits(parsed, fromCurrency, toCurrency), toCurrency);
+}
+
 export function formatOrderSummary(
   added: number,
   expected: number,

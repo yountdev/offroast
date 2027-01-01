@@ -26,7 +26,7 @@ struct SettingsView: View {
                     NavigationLink {
                         PricesView()
                     } label: {
-                        SettingsLabel("Prices", systemImage: "dollarsign.circle")
+                        SettingsLabel("Prices", systemImage: "tag")
                     }
                     NavigationLink {
                         CoffeeListsView()
@@ -304,11 +304,19 @@ private struct SharedSettingsView: View {
         }
     }
 
+    private var hasRewindHistory: Bool {
+        Rewind.hasHistory(firstRoast: store.bags.compactMap(\.roastDate).min(), today: LocalDate.today)
+    }
+
     @ViewBuilder private func appSections(_ settings: AccountSettings) -> some View {
         Section {
             Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
                 Text("Yearly Rewind")
-                Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
+                if hasRewindHistory {
+                    Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
+                } else {
+                    Text("Your year-in-coffee recap. It appears once your oldest bag was roasted over a month ago.").foregroundStyle(Color.inkMuted)
+                }
             }
         } header: {
             SectionTitle(title: "Rewind")

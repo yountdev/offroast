@@ -95,6 +95,7 @@ test.describe("account export and deletion recovery", () => {
     await page.goto("/settings/account");
     const deleteSection = page.locator("#delete-account");
     await deleteSection.scrollIntoViewIfNeeded();
+    await expect(deleteSection.locator("astro-island:not([ssr])")).toHaveCount(1);
 
     await deleteSection.getByRole("button", { name: "Delete account" }).click();
     await deleteSection.getByLabel("Type owner@example.com to confirm").fill("owner@example.com");

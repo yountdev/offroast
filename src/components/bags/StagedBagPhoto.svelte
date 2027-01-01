@@ -1,7 +1,6 @@
 <script lang="ts">
   import { restoreFocus } from "../../lib/focus";
-  import { shrinkPhoto } from "../../lib/shrink-photo";
-  import { PHOTO_ACCEPT, validatePhotoFile } from "../../lib/upload-photo";
+  import { PHOTO_ACCEPT, preparePhotoFile } from "../../lib/upload-photo";
   import LiveStatus from "../LiveStatus.svelte";
 
   let {
@@ -40,16 +39,13 @@
     error = "";
     status = "";
     try {
-      const file = await shrinkPhoto(picked);
-      const invalid = validatePhotoFile(file);
-      if (invalid) {
-        error = invalid;
+      const prepared = await preparePhotoFile(picked);
+      if (!prepared.ok) {
+        error = prepared.error;
         return;
       }
-      onSelect(file);
+      onSelect(prepared.file);
       status = replacing ? "Photo replaced." : "Photo ready.";
-    } catch {
-      error = "Couldn’t read that image. Try another file.";
     } finally {
       preparing = false;
       input.value = "";

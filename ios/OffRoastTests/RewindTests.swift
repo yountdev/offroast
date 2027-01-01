@@ -31,6 +31,33 @@ struct RewindTests {
         #expect(try Rewind.offer(bags: [bag(1, roasted: "2026-03-01")], enabled: true, today: "2026-06-01") == nil)
     }
 
+    @Test func promptShowsLockedStateUntilRewindUnlocks() throws {
+        let today = "2026-12-28"
+        let todayDate = try #require(LocalDate.parse(today))
+
+        let undated = try [bag(1, roasted: nil)]
+        let undatedLock = try #require(RewindLock(bags: undated, today: todayDate))
+        #expect(undatedLock.daysRemaining == nil)
+        #expect(RewindPromptKind.resolve(bags: undated, enabled: true, today: today) == .locked(undatedLock))
+        #expect(RewindPromptKind.resolve(bags: undated, enabled: false, today: today) == nil)
+
+        let thirtyDays = try [bag(1, roasted: "2026-11-28")]
+        let locked = try #require(RewindLock(bags: thirtyDays, today: todayDate))
+        #expect(locked.daysRemaining == 1)
+        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today) == .locked(locked))
+        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: false, today: today) == nil)
+        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today, isDismissable: true, dismissedLocked: true) == nil)
+        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today, isDismissable: false, dismissedLocked: true) == .locked(locked))
+
+        let thirtyOneDays = try [bag(1, roasted: "2026-11-27")]
+        let offer = Rewind.Offer(title: "2026 Rewind", year: 2026)
+        #expect(RewindPromptKind.resolve(bags: thirtyOneDays, enabled: true, today: today, dismissedLocked: true) == .offer(offer))
+        #expect(RewindPromptKind.resolve(bags: thirtyOneDays, enabled: false, today: today) == nil)
+
+        #expect(RewindPromptKind.resolve(bags: [], enabled: true, today: today) == nil)
+        #expect(try RewindPromptKind.resolve(bags: [bag(1, roasted: "2026-03-01")], enabled: true, today: "2026-06-01") == nil)
+    }
+
     @Test func countsTheYearByRoastDateOrDateAdded() throws {
         let bags = try [
             bag(1, roasted: "2026-12-28", grams: 340),

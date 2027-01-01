@@ -39,8 +39,19 @@ struct SyncTests {
         #expect(changes.deletedNoteIDs == [7])
     }
 
-    @Test func noteAndSettingsChangesDoNotTouchBags() throws {
-        #expect(try decode(examplePayload).touchesBags == false)
+    @Test func noteAndUnrelatedTableChangesDoNotTouchBags() throws {
+        let payload = #"{"cursor":"c","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}],"sellers":[{"id":1}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
+        #expect(try decode(payload).touchesBags == false)
+    }
+
+    @Test func settingsChangesTouchBags() throws {
+        #expect(try decode(examplePayload).touchesBags)
+
+        let settingsOnly = try decode(#"{"cursor":"c","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]}}"#)
+        #expect(settingsOnly.touchesBags)
+
+        let deletedSetting = try decode(#"{"cursor":"c","full":false,"changes":{},"deleted":[{"table":"settings","key":"decaf_offset","deleted_at":"x"}]}"#)
+        #expect(deletedSetting.touchesBags)
     }
 
     @Test func bagTableChangesTouchBags() throws {
@@ -122,4 +133,147 @@ struct SyncTests {
         #expect(store.bags.filter { $0.id == 42 }.count == 1)
         store.clear()
     }
+}
+
+@MainActor
+@Suite("Session sync", .serialized)
+struct SessionSyncTests {
+    private let base = URL(string: "https://api.test/")!
+    private let container: ModelContainer
+    private let defaults: UserDefaults
+
+    nonisolated final class TokenBox: @unchecked Sendable { var token: String? }
+
+    init() throws {
+        container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defaults = try #require(UserDefaults(suiteName: "SessionSyncTests-\(UUID())"))
+    }
+
+    private func makeSession(token: String?) -> (session: SessionStore, box: TokenBox) {
+        let box = TokenBox()
+        box.token = token
+        let session = SessionStore(storage: TokenStorage(read: { box.token }, write: { box.token = $0 }), readsLaunchToken: false)
+        return (session, box)
+    }
+
+    private func makeStore() -> BagStore {
+        BagStore(context: container.mainContext, defaults: defaults)
+    }
+
+    @Test func syncInSignedOutSessionSkipsNetwork() async {
+        let (session, _) = makeSession(token: nil)
+        let store = makeStore()
+        let client = APIClient(baseURL: base, token: nil, session: SyncStubProtocol.install { _ in
+            .response(status: 200, body: Data("{}".utf8))
+        })
+
+        await store.sync(in: session, using: client)
+
+        #expect(SyncStubProtocol.requests.isEmpty)
+        #expect(!store.hasLoaded)
+    }
+
+    @Test func syncInSessionSignsOutOnUnauthorizedError() async {
+        let token = "expired-\(UUID())"
+        let (session, box) = makeSession(token: token)
+        let store = makeStore()
+        let body = Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
+        let client = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { _ in
+            .response(status: 401, body: body)
+        })
+
+        await store.sync(in: session, using: client)
+
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+    }
+
+    @Test func syncInSessionMarksOfflineOnTransportErrorAndClearsOnRecovery() async {
+        let token = "valid-\(UUID())"
+        let (session, box) = makeSession(token: token)
+        let store = makeStore()
+        let offlineClient = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { _ in
+            .failure(URLError(.notConnectedToInternet))
+        })
+
+        await store.sync(in: session, using: offlineClient)
+
+        #expect(session.isSignedIn)
+        #expect(box.token == token)
+        #expect(store.hasLoaded)
+        #expect(store.isOffline)
+        #expect(store.lastError != nil)
+
+        let onlineClient = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { request in
+            let path = request.url?.path() ?? ""
+            if path.hasSuffix("/changes") {
+                return .response(status: 200, body: Data(#"{"cursor":"c1","full":false,"changes":{}}"#.utf8))
+            }
+            if path.hasSuffix("/bags") {
+                return .response(status: 200, body: Data("[]".utf8))
+            }
+            return .response(status: 404, body: Data())
+        })
+
+        await store.sync(in: session, using: onlineClient)
+
+        #expect(session.isSignedIn)
+        #expect(store.hasLoaded)
+        #expect(!store.isOffline)
+        #expect(store.lastError == nil)
+        #expect(store.lastSynced != nil)
+    }
+}
+
+private nonisolated final class SyncStubProtocol: URLProtocol, @unchecked Sendable {
+    enum Outcome: Sendable {
+        case response(status: Int, body: Data)
+        case failure(any Error)
+    }
+
+    typealias Handler = @Sendable (URLRequest) -> Outcome
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var handler: Handler?
+    nonisolated(unsafe) private static var seen: [URLRequest] = []
+
+    static func install(_ handler: @escaping Handler) -> URLSession {
+        lock.withLock {
+            SyncStubProtocol.handler = handler
+            SyncStubProtocol.seen = []
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SyncStubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    static var requests: [URLRequest] {
+        lock.withLock { seen }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let current = SyncStubProtocol.lock.withLock { () -> Handler? in
+            SyncStubProtocol.seen.append(request)
+            return SyncStubProtocol.handler
+        }
+        guard let current, let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        switch current(request) {
+        case .response(let status, let body):
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        case .failure(let error):
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

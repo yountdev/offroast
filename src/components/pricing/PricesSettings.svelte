@@ -6,6 +6,7 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
     CURRENCIES,
+    currencyDecimals,
     currencyOptionLabel,
     currencySymbol,
     DEFAULT_CURRENCY,
@@ -14,6 +15,8 @@
     isCurrencyCode,
     moneyInput,
     moneyInputMode,
+    reformatMoneyInput,
+    rescaleMinorUnits,
     validateMoneyField,
     validateOrderMoney,
     type CurrencyCode,
@@ -45,6 +48,7 @@
     hasMoreOrders = false,
     nextOrdersCursor = null,
     sellers,
+    hasPricedBags = false,
     tracking: trackingInitial,
     currency: currencyInitial = DEFAULT_CURRENCY,
     today = localToday(),
@@ -56,6 +60,7 @@
     hasMoreOrders?: boolean;
     nextOrdersCursor?: OrdersCursor | null;
     sellers: string[];
+    hasPricedBags?: boolean;
     tracking: boolean;
     currency?: CurrencyCode;
     today?: string;
@@ -64,9 +69,12 @@
   const hydrated = untrack(() => trackingInitial);
   let tracking = $state(untrack(() => trackingInitial));
   let currency = $state<CurrencyCode>(untrack(() => currencyInitial));
+  let pendingCurrency = $state<CurrencyCode | null>(null);
+  let savingCurrency = $state<CurrencyCode | null>(null);
   let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
   let currencyError = $state("");
   let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelCurrencyBtn = $state<HTMLButtonElement>();
   const sym = $derived(currencySymbol(currency));
   const inputMode = $derived(moneyInputMode(currency));
 
@@ -105,7 +113,9 @@
   let toggleAllOrdersBtn = $state<HTMLButtonElement>();
   let retryOrdersBtn = $state<HTMLButtonElement>();
 
+  let loadedSubs = $state<PricesSubscription[]>(untrack(() => subscriptions));
   let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
+  let loadedSubBoxes = $state<OrderListItem[]>(untrack(() => subscriptionBoxes));
   let hasMore = $state(untrack(() => hasMoreOrders));
   let ordersCursor = $state<OrdersCursor | null>(untrack(() => nextOrdersCursor));
   let loadingMoreOrders = $state(false);
@@ -115,7 +125,10 @@
   let orderSeller = $state(untrack(() => initialSeller.trim()));
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
-  const ordersById = $derived(new Map([...subscriptionBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const ordersById = $derived(new Map([...loadedSubBoxes, ...loadedOrders].map((o) => [o.id, o])));
+  const hasPricingData = $derived(
+    loadedSubs.length > 0 || loadedOrders.length > 0 || loadedSubBoxes.length > 0 || hasMore || hasPricedBags,
+  );
   const subBoxes = (sub: PricesSubscription): OrderListItem[] =>
     "boxIds" in sub
       ? sub.boxIds.slice(0, 6).flatMap((id) => {
@@ -146,8 +159,8 @@
     });
   });
   let showEnded = $state(false);
-  const current = $derived(subscriptions.filter((s) => !s.ended));
-  const ended = $derived(subscriptions.filter((s) => s.ended));
+  const current = $derived(loadedSubs.filter((s) => !s.ended));
+  const ended = $derived(loadedSubs.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
   const showEmptyOrdersError = $derived(
@@ -159,29 +172,126 @@
       refresh();
       return;
     }
+    if (!on) pendingCurrency = null;
     tracking = on;
+  }
+
+  function rescaleOrderItem(order: OrderListItem, prev: CurrencyCode, next: CurrencyCode): OrderListItem {
+    return {
+      ...order,
+      total_cents: rescaleMinorUnits(order.total_cents, prev, next),
+      shipping_cents: rescaleMinorUnits(order.shipping_cents, prev, next),
+    };
+  }
+
+  function rescaleSub(sub: PricesSubscription, prev: CurrencyCode, next: CurrencyCode): PricesSubscription {
+    const price_cents = rescaleMinorUnits(sub.price_cents, prev, next);
+    const shipping_cents = rescaleMinorUnits(sub.shipping_cents, prev, next);
+    const tax_cents = rescaleMinorUnits(sub.tax_cents, prev, next);
+    const box_cents = price_cents + shipping_cents + tax_cents;
+    if ("boxes" in sub) {
+      return {
+        ...sub,
+        price_cents,
+        shipping_cents,
+        tax_cents,
+        box_cents,
+        boxes: sub.boxes.map((box) => rescaleOrderItem(box, prev, next)),
+      };
+    }
+    return { ...sub, price_cents, shipping_cents, tax_cents, box_cents };
+  }
+
+  function reformatDraft(d: Draft, prev: CurrencyCode, next: CurrencyCode): Draft {
+    return {
+      ...d,
+      price: reformatMoneyInput(d.price, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+    };
+  }
+
+  function reformatOrderDraft(d: OrderDraft, prev: CurrencyCode, next: CurrencyCode): OrderDraft {
+    return {
+      ...d,
+      total: reformatMoneyInput(d.total, prev, next),
+      shipping: reformatMoneyInput(d.shipping, prev, next),
+      tax: reformatMoneyInput(d.tax, prev, next),
+      discount: reformatMoneyInput(d.discount, prev, next),
+    };
   }
 
   async function handleCurrencyChange(select: HTMLSelectElement) {
     const { value } = select;
-    if (!isCurrencyCode(value) || value === currency || currencyStatus === "saving") {
-      select.value = currency;
+    if (!isCurrencyCode(value) || currencyStatus === "saving") {
+      select.value = savingCurrency ?? pendingCurrency ?? currency;
       return;
     }
+    if (value === currency) {
+      pendingCurrency = null;
+      return;
+    }
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(currency);
+    if (crossesBoundary && hasPricingData) {
+      currencyError = "";
+      pendingCurrency = value;
+      void focusAfterTick(() => cancelCurrencyBtn);
+      return;
+    }
+    pendingCurrency = null;
+    await commitCurrencyChange(value);
+  }
+
+  function cancelCurrencyChange() {
+    if (currencyStatus === "saving") return;
+    pendingCurrency = null;
+    void restoreFocus(() => document.getElementById("currency-select"));
+  }
+
+  function onCurrencyConfirmKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancelCurrencyChange();
+  }
+
+  async function confirmCurrencyChange() {
+    if (!pendingCurrency || currencyStatus === "saving") return;
+    await commitCurrencyChange(pendingCurrency);
+  }
+
+  async function commitCurrencyChange(value: CurrencyCode) {
     const prev = currency;
+    const crossesBoundary = currencyDecimals(value) !== currencyDecimals(prev);
     clearTimeout(currencyTimer);
-    currency = value;
+    savingCurrency = value;
     currencyStatus = "saving";
     currencyError = "";
     try {
       const { error: err } = await actions.settings.update({ currency: value });
       if (err) throw new Error(err.message);
+      currency = value;
+      pendingCurrency = null;
+      savingCurrency = null;
+      if (crossesBoundary) {
+        loadedSubs = loadedSubs.map((sub) => rescaleSub(sub, prev, value));
+        loadedOrders = loadedOrders.map((order) => rescaleOrderItem(order, prev, value));
+        loadedSubBoxes = loadedSubBoxes.map((box) => rescaleOrderItem(box, prev, value));
+      }
+      if (editing !== null) {
+        draft = reformatDraft(draft, prev, value);
+        initialDraft = reformatDraft(initialDraft, prev, value);
+      }
+      if (creatingOrder) {
+        orderDraft = reformatOrderDraft(orderDraft, prev, value);
+        initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
+      }
       currencyStatus = "saved";
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
-      currency = prev;
+      savingCurrency = null;
+      pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
     }
@@ -572,7 +682,7 @@
         <div class="settings-row-text">
           <label for="currency-select" class="settings-row-title">Currency</label>
           <span id="currency-hint" class="settings-row-hint">
-            Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts.
+            Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
         <div class="settings-row-control relative max-sm:w-full">
@@ -584,7 +694,7 @@
           <select
             id="currency-select"
             class="field w-full max-sm:pr-12 sm:w-52"
-            value={currency}
+            value={savingCurrency ?? pendingCurrency ?? currency}
             aria-disabled={currencyStatus === "saving" || undefined}
             {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
             onchange={(e) => void handleCurrencyChange(e.currentTarget)}
@@ -594,6 +704,44 @@
             {/each}
           </select>
         </div>
+        {#if pendingCurrency}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken/60 px-3 py-2.5 font-ui text-ui"
+            role="group"
+            aria-labelledby="currency-confirm-label"
+            onkeydown={onCurrencyConfirmKeydown}
+          >
+            <span id="currency-confirm-label" class="min-w-0 flex-[1_1_16rem] text-muted">
+              {#if currencyDecimals(pendingCurrency) === 0}
+                Switch to {pendingCurrency}? Existing prices will keep their face value and fractional cents will round to whole units.
+              {:else}
+                Switch to {pendingCurrency}? Existing prices will keep their face value as whole amounts in {pendingCurrency}.
+              {/if}
+            </span>
+            <span class="flex flex-nowrap items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-small"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={() => void confirmCurrencyChange()}
+              >
+                {currencyStatus === "saving" ? "Switching…" : `Switch to ${pendingCurrency}`}
+              </button>
+              <button
+                bind:this={cancelCurrencyBtn}
+                type="button"
+                class="btn btn-small btn-quiet"
+                aria-disabled={currencyStatus === "saving" || undefined}
+                aria-describedby="currency-confirm-label"
+                onclick={cancelCurrencyChange}
+              >
+                Cancel
+              </button>
+            </span>
+          </div>
+        {/if}
         <LiveStatus
           id="currency-error"
           message={currencyError}

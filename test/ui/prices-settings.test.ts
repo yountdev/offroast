@@ -888,7 +888,9 @@ describe("PricesSettings currency selector", () => {
     expect(select.classList.contains("field")).toBe(true);
     expect(select.classList.contains("field-small")).toBe(false);
     expect(
-      screen.getByText("Used for order forms, bag costs, Stats, and Rewind. Changing it relabels existing amounts."),
+      screen.getByText(
+        "Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.",
+      ),
     ).toBeTruthy();
   });
 
@@ -1214,6 +1216,185 @@ describe("PricesSettings currency selector", () => {
     expect(select.getAttribute("aria-describedby")).toBe("currency-hint");
     expect(document.activeElement).toBe(select);
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("confirms decimal-boundary switches with existing pricing data and restores selection on cancel without writing", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { currency: "JPY" } });
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [makeSub({ id: 1, seller: "Shoebox", price_cents: 3600, box_cents: 3600 })],
+      orders: [boxOrder],
+      sellers: ["Shoebox", "SEY"],
+      tracking: true,
+      currency: "USD",
+      today: "2026-12-10",
+    });
+
+    const select = screen.getByLabelText("Currency");
+    await user.selectOptions(select, "JPY");
+
+    expect(update).not.toHaveBeenCalled();
+    const confirmGroup = screen.getByRole("group", { name: /Switch to JPY\?/ });
+    expect(confirmGroup.textContent).toContain("face value");
+    expect(confirmGroup.textContent).toContain("round to whole units");
+    const cancelBtn = within(confirmGroup).getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // Clicking Cancel restores USD, moves focus back to the select, and skips the backend write.
+    await user.click(cancelBtn);
+    expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    expect((select as unknown as HTMLSelectElement).value).toBe("USD");
+    expect(document.activeElement).toBe(select);
+    expect(update).not.toHaveBeenCalled();
+
+    // Pressing Escape also cancels and restores USD.
+    await user.selectOptions(select, "JPY");
+    expect(screen.getByRole("group", { name: /Switch to JPY\?/ })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    expect((select as unknown as HTMLSelectElement).value).toBe("USD");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("rescales displayed subscriptions and orders after confirming USD <-> JPY switches", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { currency: "JPY" } });
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [makeSub({ id: 1, seller: "Shoebox", price_cents: 2000, shipping_cents: 450, box_cents: 2450 })],
+      orders: [
+        {
+          ...boxOrder,
+          total_cents: 2000,
+          shipping_cents: 400,
+        },
+      ],
+      sellers: ["Shoebox", "SEY"],
+      tracking: true,
+      currency: "USD",
+      today: "2026-12-10",
+    });
+
+    expect(screen.getByText(/\$20 plus \$4\.50 shipping/)).toBeTruthy();
+    expect(screen.getByText("2 bags, $20 incl. $4 shipping")).toBeTruthy();
+
+    const select = screen.getByLabelText("Currency");
+    await user.selectOptions(select, "JPY");
+    await user.click(screen.getByRole("button", { name: "Switch to JPY" }));
+
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ currency: "JPY" });
+    });
+    expect((select as unknown as HTMLSelectElement).value).toBe("JPY");
+    expect(screen.getByText(/¥20 plus ¥5 shipping/)).toBeTruthy();
+    expect(screen.getByText("2 bags, ¥20 incl. ¥4 shipping")).toBeTruthy();
+
+    // Switch back JPY -> USD: confirms and rescales 20 -> $20, 4 -> $4.
+    update.mockResolvedValueOnce({ data: { currency: "USD" } });
+    await user.selectOptions(select, "USD");
+    expect(screen.getByRole("group", { name: /Switch to USD\?/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Switch to USD" }));
+
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ currency: "USD" });
+    });
+    expect((select as unknown as HTMLSelectElement).value).toBe("USD");
+    expect(screen.getByText(/\$20 plus \$5 shipping/)).toBeTruthy();
+    expect(screen.getByText("2 bags, $20 incl. $4 shipping")).toBeTruthy();
+  });
+
+  it("confirms when hasPricedBags is true even without orders or subscriptions, and saves immediately when no pricing data exists", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { currency: "JPY" } });
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      hasPricedBags: true,
+      tracking: true,
+      currency: "USD",
+    });
+
+    await user.selectOptions(screen.getByLabelText("Currency"), "JPY");
+    expect(screen.getByRole("group", { name: /Switch to JPY\?/ })).toBeTruthy();
+    expect(update).not.toHaveBeenCalled();
+    cleanup();
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      hasPricedBags: false,
+      tracking: true,
+      currency: "USD",
+    });
+
+    await user.selectOptions(screen.getByLabelText("Currency"), "JPY");
+    expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ currency: "JPY" });
+    });
+  });
+
+  it("reformats open subscription and order drafts on USD -> JPY switch without validation errors", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn().mockResolvedValue({ data: { currency: "JPY" } });
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: ["Shoebox"],
+      tracking: true,
+      currency: "USD",
+      today: "2026-12-10",
+    });
+
+    // Open subscription form and enter "32.50" and "6"
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+    await user.type(screen.getByPlaceholderText("Shoebox, Airworks…"), "Shoebox");
+    const subPrice = screen.getByLabelText("Box price ($)") as HTMLInputElement;
+    const subShipping = screen.getByLabelText("Shipping ($)") as HTMLInputElement;
+    await user.type(subPrice, "32.50");
+    await user.type(subShipping, "6");
+
+    // Also open new order form and enter "32.50" and "32"
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    const orderTotal = screen.getByLabelText("Total ($)") as HTMLInputElement;
+    const orderShipping = screen.getByLabelText("Shipping ($)", {
+      selector: "#new-order-shipping",
+    }) as HTMLInputElement;
+    await user.type(orderTotal, "32.50");
+    await user.type(orderShipping, "32");
+
+    // Switch USD -> JPY (no saved pricing data, so saves immediately)
+    await user.selectOptions(screen.getByLabelText("Currency"), "JPY");
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ currency: "JPY" });
+    });
+
+    // Both drafts reformatted cleanly: "32.50" -> "33", "6" -> "6", "32" -> "32"
+    expect((screen.getByLabelText("Box price (¥)") as HTMLInputElement).value).toBe("33");
+    expect((screen.getByLabelText("Shipping (¥)", { selector: "#sub-shipping" }) as HTMLInputElement).value).toBe("6");
+    expect((screen.getByLabelText("Total (¥)") as HTMLInputElement).value).toBe("33");
+    expect((screen.getByLabelText("Shipping (¥)", { selector: "#new-order-shipping" }) as HTMLInputElement).value).toBe(
+      "32",
+    );
+
+    // Submitting the reformatted subscription draft succeeds with 33 and 6 (not 3300 or validation error)
+    await user.click(screen.getByRole("button", { name: "Add subscription" }));
+    // Because order form is also dirty, confirm discarding the order draft
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await vi.waitFor(() => {
+      expect(pricing.createSubscription).toHaveBeenCalledWith(
+        expect.objectContaining({ seller: "Shoebox", price_cents: 33, shipping_cents: 6 }),
+      );
+    });
   });
 });
 

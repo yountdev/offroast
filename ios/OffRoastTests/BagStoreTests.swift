@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import Synchronization
 import Testing
 import UIKit
 @testable import OffRoast
@@ -22,9 +23,18 @@ struct BagStoreTests {
     private func makeStore(
         persistsCursor: Bool = true,
         saveContext: (() throws -> Void)? = nil,
-        imageLoader: BagImageLoader = .shared
+        imageLoader: BagImageLoader = .shared,
+        today: @escaping () -> String = { "2026-12-30" }
     ) -> (store: BagStore, container: ModelContainer, defaults: UserDefaults) {
-        (BagStore(context: container.mainContext, defaults: defaults, persistsCursor: persistsCursor, saveContext: saveContext, imageLoader: imageLoader), container, defaults)
+        (BagStore(context: container.mainContext, defaults: defaults, persistsCursor: persistsCursor, saveContext: saveContext, imageLoader: imageLoader, today: today), container, defaults)
+    }
+
+    private func bagsJSON(id: Int = 1, name: String = "Kamwangi") -> Data {
+        Data(#"[{"id":\#(id),"name":"\#(name)","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}]"#.utf8)
+    }
+
+    private func emptyChangesJSON(cursor: String = "c2") -> Data {
+        Data(#"{"cursor":"\#(cursor)","full":false,"changes":{},"deleted":[]}"#.utf8)
     }
 
     private func makeClient(answering handler: @escaping BagStoreStubProtocol.Handler) -> APIClient {
@@ -153,6 +163,10 @@ struct BagStoreTests {
         """
     }
 
+    private func makeBagData(id: Int, name: String = "Kamwangi", state: String = "sealed", freezes: [[String: Any]]? = nil) throws -> Data {
+        try bagData(id: id, name: name, state: state, freezes: freezes)
+    }
+
     private func decode(_ json: String) throws -> ChangeSet {
         try APIClient.decoder.decode(ChangeSet.self, from: Data(json.utf8))
     }
@@ -212,19 +226,21 @@ struct BagStoreTests {
     }
 
     @Test func clearEmptiesBagsAndTheSyncCursor() throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-        Money.currency = "EUR"
-
-        let (store, container, defaults) = makeStore()
         defaults.set("abc", forKey: "syncCursor")
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
+        defaults.set("EUR", forKey: "currency")
+        let (store, container, defaults) = makeStore()
+        #expect(store.currency == "EUR")
         store.insert(try makeBag(id: 1))
         store.clear()
         #expect(store.bags.isEmpty)
         #expect(store.hasLoaded == false)
+        #expect(store.lastHydratedDate == nil)
         #expect(try cachedBagCount(container) == 0)
         #expect(defaults.string(forKey: "syncCursor") == nil)
-        #expect(Money.currency == "USD")
+        #expect(defaults.string(forKey: "lastHydratedDate") == nil)
+        #expect(store.currency == "USD")
+        #expect(defaults.string(forKey: "currency") == "USD")
     }
 
     @Test func applyDropsNotesForBagsThatAreNotKnown() throws {
@@ -369,8 +385,9 @@ struct BagStoreTests {
         let (initial, container, defaults) = makeStore()
         initial.insert(try makeBag(id: 1))
         defaults.set("c0", forKey: "syncCursor")
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
 
-        let store = BagStore(context: container.mainContext, defaults: defaults, saveContext: { throw SaveFailure() })
+        let store = BagStore(context: container.mainContext, defaults: defaults, saveContext: { throw SaveFailure() }, today: { "2026-12-30" })
         let statsData = try encodedStats()
         let client = makeClient { request in
             switch request.url?.path {
@@ -595,9 +612,6 @@ struct BagStoreTests {
     }
 
     @Test func syncFetchesChangesBagsAndStatsAndPersistsCursorAndCurrency() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         let bagsPayload = "[\(try bagJSON(id: 1, name: "Synced"))]"
         let statsPayload = statsJSON(currency: "GBP", weeklyGrams: 200)
@@ -626,17 +640,16 @@ struct BagStoreTests {
         #expect(store.isOffline == false)
         #expect(store.lastError == nil)
         #expect(defaults.string(forKey: "syncCursor") == "c-10")
-        #expect(Money.currency == "GBP")
+        #expect(store.currency == "GBP")
+        #expect(defaults.string(forKey: "currency") == "GBP")
     }
 
     @Test func incrementalSyncNotTouchingBagsSkipsBagsFetch() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         store.insert(try makeBag(id: 1, name: "Cached"))
         defaults.set("c-10", forKey: "syncCursor")
-        let reloaded = BagStore(context: container.mainContext, defaults: defaults)
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
+        let reloaded = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
         let statsPayload = statsJSON(currency: "USD")
 
         let (client, stub) = makeClient { request in
@@ -660,9 +673,6 @@ struct BagStoreTests {
     }
 
     @Test func concurrentSyncCallsCoalesceIntoOneRequest() async throws {
-        let previousCurrency = Money.currency
-        defer { Money.currency = previousCurrency }
-
         let (store, _, defaults) = makeStore()
         let gate = AsyncGate()
         let bagsPayload = "[\(try bagJSON(id: 1, name: "Once"))]"
@@ -1079,9 +1089,371 @@ struct BagStoreTests {
         #expect(await loader.cached(key) == nil)
         #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["PUT /api/v1/bags/21/image"])
     }
+
+    // MARK: - Day rollover & forced refresh
+
+    @Test func syncRefreshesBagsOnDayRolloverEvenWhenChangesAreEmpty() async throws {
+        let (seed, container, defaults) = makeStore(today: { "2026-12-29" })
+        seed.insert(try makeBag(id: 1, name: "Yesterday"))
+        defaults.set("2026-12-29", forKey: "lastHydratedDate")
+
+        let store = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        #expect(store.lastHydratedDate == "2026-12-29")
+
+        let changesBody = emptyChangesJSON()
+        let bagsBody = bagsJSON(id: 1, name: "Today")
+        let statsBody = try encodedStats()
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/bags": (200, [:], bagsBody)
+            case "/api/v1/stats": (200, [:], statsBody)
+            default: (404, [:], Data())
+            }
+        }
+
+        try await store.sync(using: client)
+
+        #expect(BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
+        #expect(store.bags.map(\.name) == ["Today"])
+        #expect(store.lastHydratedDate == "2026-12-30")
+        #expect(defaults.string(forKey: "lastHydratedDate") == "2026-12-30")
+
+        let reloaded = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        #expect(reloaded.lastHydratedDate == "2026-12-30")
+    }
+
+    @Test func syncSkipsBagsOnSameDayWhenNothingChanged() async throws {
+        let (seed, container, defaults) = makeStore(today: { "2026-12-30" })
+        seed.insert(try makeBag(id: 1, name: "Cached"))
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
+
+        let store = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        let changesBody = emptyChangesJSON()
+        let statsBody = try encodedStats()
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/stats": (200, [:], statsBody)
+            default: (500, [:], Data())
+            }
+        }
+
+        try await store.sync(using: client)
+
+        #expect(!BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
+        #expect(store.bags.map(\.name) == ["Cached"])
+        #expect(store.lastHydratedDate == "2026-12-30")
+    }
+
+    @Test func offlineSyncAfterMidnightKeepsYesterdaysHydratedDateAndRetriesOnline() async throws {
+        let (seed, container, defaults) = makeStore(today: { "2026-12-29" })
+        seed.insert(try makeBag(id: 1, name: "Yesterday"))
+        defaults.set("2026-12-29", forKey: "lastHydratedDate")
+
+        let store = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        let changesBody = emptyChangesJSON()
+        let offlineClient = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/bags": throw URLError(.notConnectedToInternet)
+            default: (404, [:], Data())
+            }
+        }
+
+        do {
+            try await store.sync(using: offlineClient)
+            Issue.record("Expected offline sync to throw.")
+        } catch {
+            #expect(error.isOffline)
+        }
+        #expect(store.isOffline)
+        #expect(store.lastHydratedDate == "2026-12-29")
+        #expect(defaults.string(forKey: "lastHydratedDate") == "2026-12-29")
+
+        let bagsBody = bagsJSON(id: 1, name: "Fresh")
+        let statsBody = try encodedStats()
+        let onlineClient = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/bags": (200, [:], bagsBody)
+            case "/api/v1/stats": (200, [:], statsBody)
+            default: (404, [:], Data())
+            }
+        }
+
+        try await store.sync(using: onlineClient)
+
+        #expect(BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
+        #expect(store.bags.map(\.name) == ["Fresh"])
+        #expect(store.lastHydratedDate == "2026-12-30")
+        #expect(defaults.string(forKey: "lastHydratedDate") == "2026-12-30")
+        #expect(!store.isOffline)
+    }
+
+    @Test func syncRefreshesBagsWhenOnlySettingsChanged() async throws {
+        let (seed, container, defaults) = makeStore(today: { "2026-12-30" })
+        seed.insert(try makeBag(id: 1, name: "Before"))
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
+
+        let store = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        let changesBody = Data(#"{"cursor":"c2","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]},"deleted":[]}"#.utf8)
+        let bagsBody = bagsJSON(id: 1, name: "Rehydrated")
+        let statsBody = try encodedStats()
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/bags": (200, [:], bagsBody)
+            case "/api/v1/stats": (200, [:], statsBody)
+            default: (404, [:], Data())
+            }
+        }
+
+        try await store.sync(using: client)
+
+        #expect(BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
+        #expect(store.bags.map(\.name) == ["Rehydrated"])
+    }
+
+    @Test func forcedSyncRefreshesBagsOnSameDayWhenChangesAreEmpty() async throws {
+        let (seed, container, defaults) = makeStore(today: { "2026-12-30" })
+        seed.insert(try makeBag(id: 1, name: "Cached"))
+        defaults.set("2026-12-30", forKey: "lastHydratedDate")
+
+        let store = BagStore(context: container.mainContext, defaults: defaults, today: { "2026-12-30" })
+        let changesBody = emptyChangesJSON()
+        let bagsBody = bagsJSON(id: 1, name: "Manual")
+        let statsBody = try encodedStats()
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes": (200, [:], changesBody)
+            case "/api/v1/bags": (200, [:], bagsBody)
+            case "/api/v1/stats": (200, [:], statsBody)
+            default: (404, [:], Data())
+            }
+        }
+
+        try await store.sync(using: client, forceRefresh: true)
+
+        #expect(BagStoreStubProtocol.requests.contains { $0.url?.path == "/api/v1/bags" })
+        #expect(store.bags.map(\.name) == ["Manual"])
+    }
+
+    @Test func performTracksPendingActionIgnoresDuplicatesAndClearsOnCompletion() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let gate = AsyncGate()
+        let client = makeClient { _ in
+            await gate.enterAndWait()
+            return (200, [:], openedData)
+        }
+
+        let first = Task { try await store.perform(.open, on: sealed, using: client) }
+        await gate.waitUntilEntered()
+
+        #expect(store.pendingActions[1] == .open)
+        // A duplicate call for the same bag ID while in flight is ignored without issuing a second request.
+        try await store.perform(.finish, on: sealed, using: client)
+        #expect(BagStoreStubProtocol.requests.count == 1)
+        #expect(store.pendingActions[1] == .open)
+
+        await gate.release()
+        try await first.value
+
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.bags.first?.state == .open)
+        #expect(store.lastChange?.action == .open)
+    }
+
+    @Test func performClearsPendingActionOnError() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        store.insert(sealed)
+
+        let body = Data(#"{"error":{"code":"SERVER_ERROR","message":"Try again."}}"#.utf8)
+        let client = makeClient { _ in (500, ["Content-Type": "application/json"], body) }
+
+        await #expect(throws: APIError.self) {
+            try await store.perform(.open, on: sealed, using: client)
+        }
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.lastChange == nil)
+    }
+
+    @Test func undoKeepsLastChangeOnFailureAndClearsUndoingState() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let change = try #require(store.lastChange)
+
+        let gate = AsyncGate()
+        let errorBody = Data(#"{"error":{"code":"OFFLINE","message":"Couldn't reach server."}}"#.utf8)
+        let failingClient = makeClient { _ in
+            await gate.enterAndWait()
+            return (503, ["Content-Type": "application/json"], errorBody)
+        }
+
+        let undoTask = Task { try await store.undo(change, using: failingClient) }
+        await gate.waitUntilEntered()
+        #expect(store.undoingChangeID == change.id)
+        #expect(store.lastChange == change)
+
+        await gate.release()
+        await #expect(throws: APIError.self) {
+            try await undoTask.value
+        }
+
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == change)
+    }
+
+    @Test func undoClearsLastChangeAndUndoingStateOnSuccess() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let sealedData = try makeBagData(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        store.insert(sealed)
+
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let change = try #require(store.lastChange)
+
+        let gate = AsyncGate()
+        let undoClient = makeClient { _ in
+            await gate.enterAndWait()
+            return (200, [:], sealedData)
+        }
+
+        let undoTask = Task { try await store.undo(change, using: undoClient) }
+        await gate.waitUntilEntered()
+        #expect(store.undoingChangeID == change.id)
+        #expect(store.lastChange == change)
+
+        await gate.release()
+        try await undoTask.value
+
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+        #expect(store.bags.first?.state == .sealed)
+    }
+
+    @Test func freezeUndoKeepsLastChangeWhenDeleteFreezeFailsAndClearsOnRetry() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed", freezes: [])
+        let frozenData = try makeBagData(
+            id: 1,
+            state: "frozen",
+            freezes: [["id": 99, "started_on": "2026-12-30", "state_before": "sealed"]]
+        )
+        let thawedWithFreezeData = try makeBagData(
+            id: 1,
+            state: "sealed",
+            freezes: [["id": 99, "started_on": "2026-12-30", "ended_on": "2026-12-30", "state_before": "sealed"]]
+        )
+        let cleanedData = try makeBagData(id: 1, state: "sealed", freezes: [])
+        store.insert(sealed)
+
+        let freezeClient = makeClient { _ in (200, [:], frozenData) }
+        try await store.perform(.freeze, on: sealed, using: freezeClient)
+        let change = try #require(store.lastChange)
+
+        let errorBody = Data(#"{"error":{"code":"SERVER_ERROR","message":"Delete failed."}}"#.utf8)
+        let partialFailClient = makeClient { request in
+            if request.httpMethod == "DELETE" {
+                return (500, ["Content-Type": "application/json"], errorBody)
+            }
+            return (200, [:], thawedWithFreezeData)
+        }
+
+        await #expect(throws: APIError.self) {
+            try await store.undo(change, using: partialFailClient)
+        }
+        #expect(store.lastChange == change)
+        #expect(store.undoingChangeID == nil)
+
+        let retryClient = makeClient { request in
+            if request.httpMethod == "DELETE" {
+                return (200, [:], cleanedData)
+            }
+            return (200, [:], thawedWithFreezeData)
+        }
+        try await store.undo(change, using: retryClient)
+        #expect(store.lastChange == nil)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.bags.first?.freezes?.isEmpty == true)
+    }
+
+    @Test func clearResetsPendingAndUndoingStateAndIgnoresStaleResponses() async throws {
+        let (store, _, _) = makeStore()
+        let sealed = try makeBag(id: 1, state: "sealed")
+        let openedData = try makeBagData(id: 1, state: "open")
+        let sealedData = try makeBagData(id: 1, state: "sealed")
+        store.insert(sealed)
+
+        // 1. In-flight perform interrupted by clear()
+        let performGate = AsyncGate()
+        let performClient = makeClient { _ in
+            await performGate.enterAndWait()
+            return (200, [:], openedData)
+        }
+
+        let performTask = Task { try await store.perform(.open, on: sealed, using: performClient) }
+        await performGate.waitUntilEntered()
+        #expect(store.pendingActions[1] == .open)
+
+        store.clear()
+        #expect(store.pendingActions.isEmpty)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+
+        await performGate.release()
+        try await performTask.value
+        #expect(store.bags.isEmpty)
+        #expect(store.lastChange == nil)
+        #expect(store.pendingActions.isEmpty)
+
+        // 2. In-flight undo interrupted by clear() must not dismiss a newer banner or restore stale bags
+        store.insert(sealed)
+        let openClient = makeClient { _ in (200, [:], openedData) }
+        try await store.perform(.open, on: sealed, using: openClient)
+        let staleChange = try #require(store.lastChange)
+
+        let undoGate = AsyncGate()
+        let undoClient = makeClient { _ in
+            await undoGate.enterAndWait()
+            return (200, [:], sealedData)
+        }
+
+        let undoTask = Task { try await store.undo(staleChange, using: undoClient) }
+        await undoGate.waitUntilEntered()
+        #expect(store.undoingChangeID == staleChange.id)
+
+        store.clear()
+        #expect(store.undoingChangeID == nil)
+        #expect(store.lastChange == nil)
+
+        let newerBag = try makeBag(id: 2, name: "Newer", state: "sealed")
+        let newerOpenedData = try makeBagData(id: 2, name: "Newer", state: "open")
+        store.insert(newerBag)
+        let newerClient = makeClient { _ in (200, [:], newerOpenedData) }
+        try await store.perform(.open, on: newerBag, using: newerClient)
+        let newerChange = try #require(store.lastChange)
+
+        await undoGate.release()
+        try await undoTask.value
+
+        #expect(store.lastChange == newerChange)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.bags.map(\.id) == [2])
+    }
 }
-
-
 
 private nonisolated struct SaveFailure: Error {}
 
@@ -1089,46 +1461,28 @@ private nonisolated final class TokenBox: @unchecked Sendable {
     var token: String?
 }
 
-private nonisolated final class BagStoreStubProtocol: URLProtocol, @unchecked Sendable {
-    typealias Handler = @Sendable (URLRequest) -> (status: Int, headers: [String: String], body: Data)
+private nonisolated enum BagStoreStubProtocol {
+    nonisolated struct RequestSnapshot: Sendable {
+        let url: URL?
+        let httpMethod: String?
+    }
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var handler: Handler?
-    nonisolated(unsafe) private static var seen: [URLRequest] = []
+    typealias Handler = @Sendable (RequestSnapshot) async throws -> (status: Int, headers: [String: String], body: Data)
+
+    private static let seen = Mutex<[RequestSnapshot]>([])
 
     static func install(_ handler: @escaping Handler) -> URLSession {
-        lock.withLock {
-            Self.handler = handler
-            Self.seen = []
+        seen.withLock { $0 = [] }
+        let stub = StubSession { recorded in
+            let snapshot = RequestSnapshot(url: recorded.url, httpMethod: recorded.method)
+            seen.withLock { $0.append(snapshot) }
+            let (status, headers, body) = try await handler(snapshot)
+            return StubResponse(status: status, headers: headers, body: body)
         }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [Self.self]
-        return URLSession(configuration: configuration)
+        return stub.session
     }
 
-    static var requests: [URLRequest] {
-        lock.withLock { seen }
+    static var requests: [RequestSnapshot] {
+        seen.withLock { $0 }
     }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let current = Self.lock.withLock { () -> Handler? in
-            Self.seen.append(request)
-            return Self.handler
-        }
-        guard let current, let url = request.url else {
-            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
-            return
-        }
-        let (status, headers, body) = current(request)
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }

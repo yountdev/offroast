@@ -8,7 +8,7 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: StatsRoute?
     @State private var part = Part.overview
-    @State private var spendRefreshID = 0
+    @State private var spendReload = 0
 
     private enum Part: Hashable { case overview, coffee, flavors, spending }
 
@@ -30,7 +30,7 @@ struct StatsView: View {
                 case .flavors:
                     StatsSections(stats: stats, part: .flavors, route: $route)
                 case .spending:
-                    SpendSections(refreshID: spendRefreshID).warmRows()
+                    SpendSections(reload: spendReload).warmRows()
                 }
             }
         }
@@ -41,7 +41,7 @@ struct StatsView: View {
                 ProgressView()
             } else if store.bags.isEmpty, let error = store.lastError {
                 LoadErrorView("Couldn't Load Stats", message: error.localizedDescription) {
-                    await store.sync(with: session)
+                    await store.sync(in: session)
                 }
             } else if store.bags.isEmpty {
                 ContentUnavailableView {
@@ -58,8 +58,10 @@ struct StatsView: View {
         .navigationDestination(item: $route) { destination($0) }
         .navigationDestination(for: Bag.self) { BagDetailView(initial: $0) }
         .refreshable {
-            spendRefreshID += 1
-            await store.sync(with: session)
+            await store.sync(in: session)
+            if shownPart == .spending {
+                spendReload += 1
+            }
         }
     }
 

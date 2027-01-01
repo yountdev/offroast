@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import OSLog
 import SwiftData
@@ -90,6 +91,7 @@ struct RootView: View {
         .environment(\.typeface, typeface)
         .task { await connectivity.monitor() }
         .task(id: session.isSignedIn) { await session.followDeviceTimeZone() }
+        .task(id: session.isSignedIn) { await bags.sync(in: session) }
         .onChange(of: connectivity.isConnected) { _, connected in
             if connected, bags.isOffline { sync() }
         }
@@ -110,6 +112,13 @@ struct RootView: View {
                 break
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            sync()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) { _ in
+            sync()
+            Task { await session.followDeviceTimeZone() }
+        }
         // Also at launch: a restored phone brings the cache but not the sign-in.
         // Skip wiping caches if reading the Keychain failed transiently (e.g., locked-device wake).
         .onChange(of: !session.isSignedIn && !session.hasUnreadableSession, initial: true) { _, shouldClearCaches in
@@ -126,7 +135,6 @@ struct RootView: View {
 
 extension RootView {
     private func sync() {
-        guard session.isSignedIn else { return }
-        Task { await bags.sync(with: session) }
+        Task { await bags.sync(in: session) }
     }
 }

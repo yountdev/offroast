@@ -5,6 +5,7 @@ import { showToast } from "./toast";
 
 const MAX_UPLOAD_ERROR_LENGTH = 200;
 const UPLOAD_FAILED = "Upload failed.";
+const UNREADABLE_PHOTO_ERROR = "Couldn’t read that image. Try another file.";
 
 export const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -14,6 +15,18 @@ export function validatePhotoFile(file: File): string | null {
   if (file.type && !PHOTO_TYPE_RE.test(file.type)) return "Choose a JPEG, PNG, WebP, AVIF, or GIF image.";
   if (file.size > MAX_PHOTO_BYTES) return "Choose an image under 5 MB.";
   return null;
+}
+
+export async function preparePhotoFile(picked: File): Promise<{ ok: true; file: File } | { ok: false; error: string }> {
+  let file: File;
+  try {
+    file = await shrinkPhoto(picked);
+  } catch {
+    return { ok: false, error: UNREADABLE_PHOTO_ERROR };
+  }
+  const invalid = validatePhotoFile(file);
+  if (invalid) return { ok: false, error: invalid };
+  return { ok: true, file };
 }
 
 async function readUploadError(res: Response): Promise<string> {
@@ -86,13 +99,17 @@ export function createBagPhotoUploadHandler(options: BagPhotoUploadHandlerOption
     options.setBusy(true);
     options.setError("");
     try {
-      const file = await shrinkPhoto(picked);
-      const res = await uploadBagPhoto(bagId, file);
+      const prepared = await preparePhotoFile(picked);
+      if (!prepared.ok) {
+        options.setError(prepared.error);
+        return;
+      }
+      const res = await uploadBagPhoto(bagId, prepared.file);
       if (!res.ok) {
         options.setError(res.error);
         return;
       }
-      const previewUrl = options.objectUrl.replace(file);
+      const previewUrl = options.objectUrl.replace(prepared.file);
       options.onUploaded({ previewUrl, imageKey: res.imageKey });
       showToast("Photo uploaded.", { tone: "open" });
     } catch {

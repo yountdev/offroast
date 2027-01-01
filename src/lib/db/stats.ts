@@ -3,7 +3,7 @@ import { summarizeOpening, type OpeningBag, type OpeningSummary } from "../openi
 import { familySql } from "./family";
 import { aggregateRegions, aggregateTextValues } from "./provenance";
 import { onHandStateSql } from "./states";
-import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from "../../shared/cost";
+import { currencyDecimals, DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from "../../shared/cost";
 import { byName, sameText } from "../../shared/text-values";
 import { daysOpen, restAtOpen, type BagState, type FreezeMode, type FreezePeriod } from "../../shared/rest";
 import type { RoastLevel } from "../../shared/rest-window";
@@ -107,20 +107,119 @@ export async function rewindAvailable(
   return bags ? bags.some((bag) => hasRewindHistory(bag.roast_date, today)) : rewindReady(db, userId, today);
 }
 
+function currencyRescaleStatements(
+  db: D1Database,
+  userId: number,
+  prevDecimals: number,
+  nextDecimals: number,
+): D1PreparedStatement[] {
+  if (prevDecimals === nextDecimals) return [];
+  const syncNow = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+  if (nextDecimals > prevDecimals) {
+    const factor = 10 ** (nextDecimals - prevDecimals);
+    return [
+      db
+        .prepare(
+          `UPDATE orders
+              SET items_cents    = CASE WHEN items_cents IS NULL THEN NULL ELSE items_cents * ? END,
+                  shipping_cents = shipping_cents * ?,
+                  tax_cents      = tax_cents * ?,
+                  discount_cents = discount_cents * ?,
+                  total_cents    = total_cents * ?,
+                  changed_at     = ${syncNow}
+            WHERE user_id = ?`,
+        )
+        .bind(factor, factor, factor, factor, factor, userId),
+      db
+        .prepare(
+          `UPDATE subscriptions
+              SET price_cents    = price_cents * ?,
+                  shipping_cents = shipping_cents * ?,
+                  tax_cents      = tax_cents * ?,
+                  changed_at     = ${syncNow}
+            WHERE user_id = ?`,
+        )
+        .bind(factor, factor, factor, userId),
+      db
+        .prepare(
+          `UPDATE bags
+              SET item_cents = item_cents * ?,
+                  changed_at = ${syncNow}
+            WHERE user_id = ? AND item_cents IS NOT NULL`,
+        )
+        .bind(factor, userId),
+    ];
+  }
+  const factor = 10 ** (prevDecimals - nextDecimals);
+  const half = factor / 2;
+  const round = (col: string) => `((${col} + ${half}) / ${factor})`;
+  const cap = `(${round("total_cents")} + ${round("discount_cents")})`;
+  const shipping = `MIN(${round("shipping_cents")}, ${cap})`;
+  const tax = `MIN(${round("tax_cents")}, ${cap} - ${shipping})`;
+  return [
+    db
+      .prepare(
+        `UPDATE orders
+            SET items_cents    = CASE WHEN items_cents IS NULL THEN NULL ELSE ${round("items_cents")} END,
+                shipping_cents = ${shipping},
+                tax_cents      = ${tax},
+                discount_cents = ${round("discount_cents")},
+                total_cents    = ${round("total_cents")},
+                changed_at     = ${syncNow}
+          WHERE user_id = ?`,
+      )
+      .bind(userId),
+    db
+      .prepare(
+        `UPDATE subscriptions
+            SET price_cents    = ${round("price_cents")},
+                shipping_cents = ${round("shipping_cents")},
+                tax_cents      = ${round("tax_cents")},
+                changed_at     = ${syncNow}
+          WHERE user_id = ?`,
+      )
+      .bind(userId),
+    db
+      .prepare(
+        `UPDATE bags
+            SET item_cents = ${round("item_cents")},
+                changed_at = ${syncNow}
+          WHERE user_id = ? AND item_cents IS NOT NULL`,
+      )
+      .bind(userId),
+  ];
+}
+
 export async function updateSettings(db: D1Database, userId: number, patch: SettingsUpdate): Promise<Settings> {
   const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
-  if (entries.length) {
-    await db.batch(
-      entries.map(([key, value]) =>
-        db
-          .prepare(
-            "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
-          )
-          .bind(userId, key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
-      ),
+  if (!entries.length) return getSettings(db, userId);
+
+  let rescaleStmts: D1PreparedStatement[] = [];
+  if (patch.currency !== undefined) {
+    const current = await db
+      .prepare("SELECT value FROM settings WHERE user_id = ? AND key = 'currency'")
+      .bind(userId)
+      .first<{ value: string }>();
+    rescaleStmts = currencyRescaleStatements(
+      db,
+      userId,
+      currencyDecimals(current?.value),
+      currencyDecimals(patch.currency),
     );
   }
-  return getSettings(db, userId);
+
+  const results = await db.batch([
+    ...entries.map(([key, value]) =>
+      db
+        .prepare(
+          "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(userId, key, typeof value === "boolean" ? (value ? "1" : "0") : String(value)),
+    ),
+    ...rescaleStmts,
+    settingsQuery(db, userId),
+  ]);
+  return parseSettings(results.at(-1)!.results as unknown as { key: string; value: string }[]);
 }
 
 export type StateCounts = Record<BagState, number>;
