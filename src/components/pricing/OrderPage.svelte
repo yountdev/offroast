@@ -13,6 +13,7 @@
     moneyInput,
     moneyInputMode,
     safeOrderReturnPath,
+    validateMoneyField,
     validateOrderMoney,
   } from "../../shared/cost";
   import type { OrderView, UnlinkedBag } from "../../lib/db/pricing";
@@ -24,6 +25,8 @@
   import RowActionButton from "../RowActionButton.svelte";
 
   const errorId = "order-error";
+  const bagErrorId = "order-bag-error";
+  const attachPriceId = "order-attach-item-price";
 
   let {
     order,
@@ -46,6 +49,9 @@
   let currentOrder = $state(untrack(() => order));
   let availableBags = $state(untrack(() => unlinkedBags));
   let selectedBagId = $state("");
+  let attachItemPrice = $state("");
+  let attachPriceInvalid = $state(false);
+  let confirmSplitFallback = $state(false);
   let bagBusy = $state(false);
   let bagError = $state("");
   $effect(() => {
@@ -75,6 +81,8 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
+  let attachPriceInput = $state<HTMLInputElement>();
+  let cancelSplitFallbackBtn = $state<HTMLButtonElement>();
   // The Workers types merge into Element, so a select no longer counts as an HTMLElement.
   const attachTarget = () => attachSelect as HTMLElement | undefined;
   let addBagLink = $state<HTMLAnchorElement>();
@@ -228,12 +236,54 @@
     navigate(safeOrderReturnPath(returnTo));
   }
 
+  function handleAttachBagChange() {
+    confirmSplitFallback = false;
+    bagError = "";
+    attachPriceInvalid = false;
+    if (!selectedBagId) attachItemPrice = "";
+  }
+
+  function handleAttachPriceInput() {
+    if (bagError) bagError = "";
+    if (attachPriceInvalid) attachPriceInvalid = false;
+    if (confirmSplitFallback) {
+      const parsed = validateMoneyField(attachItemPrice, {
+        label: "Item price",
+        currency,
+        example: { decimal: "22 or 22.50", whole: "2200" },
+      });
+      if (parsed.ok && parsed.value !== null) confirmSplitFallback = false;
+    }
+  }
+
+  function handleAttachPriceKeydown(event: KeyboardEvent) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void attachBag();
+    }
+  }
+
+  function dismissSplitFallback() {
+    if (busy || bagBusy) return;
+    confirmSplitFallback = false;
+    void restoreFocus(() => attachPriceInput, attachTarget);
+  }
+
+  function handleSplitConfirmKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dismissSplitFallback();
+    }
+  }
+
   async function unlinkBag(bag: OrderView["bags"][number]) {
     if (!currentOrder || bagBusy || busy) return;
     const index = currentOrder.bags.findIndex((b) => b.id === bag.id);
     const selectHadFocus = document.activeElement === attachTarget();
     bagBusy = true;
     bagError = "";
+    attachPriceInvalid = false;
+    confirmSplitFallback = false;
     const res = await actions.bags.update({ id: bag.id, order: { kind: "none" }, item_cents: null });
     if (res.error) {
       bagBusy = false;
@@ -262,14 +312,36 @@
     reloadWithToast({ message: `Unlinked ${bag.name}.` });
   }
 
-  async function attachBag() {
+  async function attachBag(confirmWeightSplit = false) {
     const bagId = Number(selectedBagId);
     if (!currentOrder || !Number.isInteger(bagId) || bagId <= 0 || bagBusy || busy) return;
+    const item = validateMoneyField(attachItemPrice, {
+      label: "Item price",
+      currency,
+      example: { decimal: "22 or 22.50", whole: "2200" },
+    });
+    if (!item.ok) {
+      bagError = item.error;
+      attachPriceInvalid = true;
+      confirmSplitFallback = false;
+      attachPriceInput?.focus();
+      return;
+    }
+    const wasItemPrice = currentOrder.split === "item price";
+    if (wasItemPrice && item.value === null && !confirmWeightSplit) {
+      bagError = "";
+      attachPriceInvalid = false;
+      confirmSplitFallback = true;
+      void focusAfterTick(() => cancelSplitFallbackBtn);
+      return;
+    }
     const picked = availableBags.find((b) => b.id === bagId);
     const selectHadFocus = document.activeElement === attachTarget();
     bagBusy = true;
     bagError = "";
-    const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: null });
+    attachPriceInvalid = false;
+    confirmSplitFallback = false;
+    const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: item.value });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
@@ -278,15 +350,19 @@
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
     bagBusy = false;
+    const baseToast = picked ? `Added ${picked.name} to this order.` : "Added bag to this order.";
     if (refreshed && "data" in refreshed && refreshed.data) {
+      const switchedToWeight = wasItemPrice && refreshed.data.split === "weight";
       currentOrder = refreshed.data;
       availableBags = availableBags.filter((b) => b.id !== bagId);
       selectedBagId = "";
-      showToast(picked ? `Added ${picked.name} to this order.` : "Added bag to this order.");
+      attachItemPrice = "";
+      showToast(switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast);
       void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
-    reloadWithToast({ message: picked ? `Added ${picked.name} to this order.` : "Added bag to this order." });
+    const switchedToWeight = wasItemPrice && item.value === null;
+    reloadWithToast({ message: switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast });
   }
 </script>
 
@@ -371,30 +447,79 @@
         </div>
       {/if}
       <LiveStatus
+        id={bagErrorId}
         message={bagError}
         politeness="alert"
         visibility="visible"
         class="note note-error mx-5 mb-3 block empty:hidden"
       />
-      {#if currentOrder.missing > 0 || !currentOrder.box}<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
-          <a bind:this={addBagLink} href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
-          {#if availableBags.length > 0}
-            <div class="flex max-w-full flex-wrap items-center gap-2">
-              <select
-                bind:this={attachSelect}
-                class="field field-small w-auto max-w-full text-muted sm:max-w-[24rem]"
-                aria-label="Attach existing bag"
-                disabled={busy || bagBusy}
-                bind:value={selectedBagId}
-              >
-                <option value="">Attach existing bag…</option>
-                {#each sortedAvailableBags as bag (bag.id)}
-                  <option value={String(bag.id)}>
-                    {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)}, {formatDate(bag.roast_date)})
-                  </option>
-                {/each}
-              </select>
-              <button type="button" class="btn btn-small btn-quiet" aria-disabled={busy || bagBusy || !selectedBagId || undefined} onclick={attachBag}>Attach</button>
+      {#if currentOrder.missing > 0 || !currentOrder.box}<div class="grid gap-3 border-t border-line px-5 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <a bind:this={addBagLink} href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>
+            {#if availableBags.length > 0}
+              <div class="flex max-w-full flex-wrap items-center gap-2">
+                <select
+                  bind:this={attachSelect}
+                  class="field field-small w-auto max-w-full text-muted sm:max-w-[24rem]"
+                  aria-label="Attach existing bag"
+                  disabled={busy || bagBusy}
+                  bind:value={selectedBagId}
+                  onchange={handleAttachBagChange}
+                >
+                  <option value="">Attach existing bag…</option>
+                  {#each sortedAvailableBags as bag (bag.id)}
+                    <option value={String(bag.id)}>
+                      {bag.name}{bag.roaster && bag.name !== bag.roaster ? ` — ${bag.roaster}` : ""} ({formatGrams(bag.amount_g)}, {formatDate(bag.roast_date)})
+                    </option>
+                  {/each}
+                </select>
+                {#if selectedBagId}
+                  <div class="flex items-center gap-1.5">
+                    <label for={attachPriceId} class="text-label whitespace-nowrap text-muted">Item price ({sym})</label>
+                    <input
+                      id={attachPriceId}
+                      bind:this={attachPriceInput}
+                      class="field field-small w-24 tabular-nums placeholder:normal-nums"
+                      inputmode={inputMode}
+                      disabled={busy || bagBusy}
+                      placeholder="Optional"
+                      bind:value={attachItemPrice}
+                      oninput={handleAttachPriceInput}
+                      onkeydown={handleAttachPriceKeydown}
+                      {...fieldErrorAttrs(attachPriceInvalid, bagErrorId)}
+                    />
+                  </div>
+                {/if}
+                <button type="button" class="btn btn-small btn-quiet" aria-disabled={busy || bagBusy || !selectedBagId || undefined} onclick={() => attachBag()}>Attach</button>
+              </div>
+            {/if}
+          </div>
+          {#if confirmSplitFallback}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2.5 text-ui max-sm:flex-col max-sm:items-stretch"
+              role="group"
+              aria-labelledby="attach-split-confirm-label"
+              onkeydown={handleSplitConfirmKeydown}
+            >
+              <span id="attach-split-confirm-label" class="text-ink">
+                Attaching without a price will switch all bags in this order to weight splitting.
+              </span>
+              <span class="flex flex-wrap items-stretch gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small max-sm:flex-1"
+                  aria-disabled={busy || bagBusy || undefined}
+                  onclick={() => attachBag(true)}
+                >Attach &amp; split by weight</button>
+                <button
+                  bind:this={cancelSplitFallbackBtn}
+                  type="button"
+                  class="btn btn-small btn-quiet max-sm:flex-1"
+                  aria-disabled={busy || bagBusy || undefined}
+                  onclick={dismissSplitFallback}
+                >Enter price</button>
+              </span>
             </div>
           {/if}
         </div>{/if}

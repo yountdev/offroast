@@ -81,4 +81,92 @@ test.describe("price tracking and orders", () => {
       .first<{ order_id: number | null }>();
     expect(linkedBag?.order_id).toBe(orderId);
   });
+
+  test("attaches a priced bag keeping item-price split and confirms before switching an item-price order to weight", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
+    await seedAuth();
+
+    await worker.db
+      .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (1, 'price_tracking', '1')")
+      .run();
+
+    const seller = await worker.db
+      .prepare("INSERT INTO sellers (user_id, name) VALUES (1, 'Sey Coffee') RETURNING id")
+      .first<{ id: number }>();
+
+    const order = await worker.db
+      .prepare(
+        "INSERT INTO orders (user_id, seller_id, ordered_on, total_cents, shipping_cents) VALUES (1, ?, ?, 5000, 600) RETURNING id",
+      )
+      .bind(seller!.id, daysAgoIso(5))
+      .first<{ id: number }>();
+    const orderId = order!.id;
+
+    await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, order_id, item_cents, updated_at) VALUES (1, 'Kamwangi', 'sealed', ?, 250, ?, 2000, ?)",
+      )
+      .bind(daysAgoIso(6), orderId, isoTimestampDaysAgo(6))
+      .run();
+
+    const pricedBag = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Kii AA', 'sealed', ?, 250, ?) RETURNING id",
+      )
+      .bind(daysAgoIso(5), isoTimestampDaysAgo(5))
+      .first<{ id: number }>();
+
+    const unpricedBag = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Worka Sakaro', 'sealed', ?, 250, ?) RETURNING id",
+      )
+      .bind(daysAgoIso(4), isoTimestampDaysAgo(4))
+      .first<{ id: number }>();
+
+    await page.goto(`/orders/${orderId}`);
+    await expect(page.getByText("1 bag, split by item price")).toBeVisible();
+
+    // 1. Attach with an item price -> keeps item-price splitting and persists item_cents.
+    await page.getByLabel("Attach existing bag").selectOption(String(pricedBag!.id));
+    await page.getByLabel("Item price ($)").fill("24.00");
+    await page.getByRole("button", { name: "Attach", exact: true }).click();
+
+    await expect(page.getByText("2 bags, split by item price")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Kii AA" })).toBeVisible();
+    await expect(page.getByText("$24.00").filter({ visible: true })).toBeVisible();
+
+    const savedPriced = await worker.db
+      .prepare("SELECT order_id, item_cents FROM bags WHERE id = ?")
+      .bind(pricedBag!.id)
+      .first<{ order_id: number | null; item_cents: number | null }>();
+    expect(savedPriced).toEqual({ order_id: orderId, item_cents: 2400 });
+
+    // 2. Attach without an item price -> pauses with inline warning, then confirms switch to weight splitting.
+    await page.getByLabel("Attach existing bag").selectOption(String(unpricedBag!.id));
+    await page.getByRole("button", { name: "Attach", exact: true }).click();
+
+    const confirmGroup = page.getByRole("group", {
+      name: "Attaching without a price will switch all bags in this order to weight splitting.",
+    });
+    await expect(confirmGroup).toBeVisible();
+
+    await confirmGroup.getByRole("button", { name: "Attach & split by weight" }).click();
+
+    await expect(
+      page.getByRole("status").filter({
+        hasText: "Worka Sakaro to this order. Order now splits by weight",
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("3 bags, split by weight")).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Price" })).toHaveCount(0);
+
+    const savedUnpriced = await worker.db
+      .prepare("SELECT order_id, item_cents FROM bags WHERE id = ?")
+      .bind(unpricedBag!.id)
+      .first<{ order_id: number | null; item_cents: number | null }>();
+    expect(savedUnpriced).toEqual({ order_id: orderId, item_cents: null });
+  });
 });
