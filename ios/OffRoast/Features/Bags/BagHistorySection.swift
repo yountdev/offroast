@@ -22,15 +22,15 @@ struct BagHistorySection: View {
     var body: some View {
         if !entries.isEmpty {
             Section {
-                let gaps = HistoryEntry.gaps(entries, in: bag)
-                // One row, as on the website: the days between two events are written on the line that divides them.
+                let details = HistoryEntry.details(entries, in: bag, today: Calendar.current.startOfDay(for: .now))
+                // One row, so the lines between events are the website's.
                 VStack(spacing: 0) {
                     ForEach(entries) { entry in
-                        if entry.id != entries.first?.id { divider(gaps[entry.id]?.text) }
+                        if entry.id != entries.first?.id { Rectangle().fill(Color(.separator)).frame(height: 0.5) }
                         Button {
                             editing = entry
                         } label: {
-                            row(entry)
+                            row(entry, detail: details[entry.id])
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("history-\(entry.id)")
@@ -51,7 +51,7 @@ struct BagHistorySection: View {
         }
     }
 
-    private func row(_ entry: HistoryEntry) -> some View {
+    private func row(_ entry: HistoryEntry, detail: String?) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
@@ -71,11 +71,7 @@ struct BagHistorySection: View {
                 } else {
                     Text("Not recorded").brandFont(.subheadline).foregroundStyle(Color.inkMuted)
                 }
-                if case .freeze(let freeze) = entry, let count = length(freeze), count > 0 { detail(BagStatus.days(count)) }
-                // Under Opened, not on a trailing line with nothing below it.
-                if entry == .opened, bag.state == .open, let open = bag.daysOpen, open > 0 {
-                    detail(String(localized: "\(BagStatus.days(open)) open"))
-                }
+                if let detail { Text(detail).brandFont(.footnote).foregroundStyle(Color.inkMuted) }
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Text(date(entry) == nil ? "Add Date" : "Edit")
@@ -85,13 +81,6 @@ struct BagHistorySection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
         .contentShape(.rect)
-    }
-
-    private func divider(_ label: String?) -> some View {
-        HStack(spacing: 8) {
-            if let label { detail(label) }
-            Rectangle().fill(Color(.separator)).frame(height: 0.5)
-        }
     }
 
     private func date(_ entry: HistoryEntry) -> String? {
@@ -104,18 +93,8 @@ struct BagHistorySection: View {
         }
     }
 
-    private func detail(_ text: String) -> some View {
-        Text(text).brandFont(.footnote).foregroundStyle(Color.inkMuted)
-    }
-
     private func day(_ value: String?) -> String? {
         value.flatMap(LocalDate.parse)?.formatted(.dateTime.month().day().year())
-    }
-
-    private func length(_ freeze: Freeze) -> Int? {
-        guard let start = LocalDate.parse(freeze.startedOn) else { return nil }
-        let end = freeze.endedOn.flatMap(LocalDate.parse) ?? Calendar.current.startOfDay(for: .now)
-        return Calendar.current.dateComponents([.day], from: start, to: end).day
     }
 
     private func sortKey(_ entry: HistoryEntry) -> String {
@@ -143,40 +122,44 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Days from the end of one event to the start of the next, keyed by the later one. Before the bag is
-    /// opened they count as rest, after it as time open. Time frozen is the freeze's own.
-    static func gaps(_ entries: [HistoryEntry], in bag: Bag) -> [String: Gap] {
-        var found: [String: Gap] = [:]
-        var since: Date?
-        var isOpen = false
-        for entry in entries {
-            let (start, end) = entry.span(in: bag)
-            let startDate = start.flatMap(LocalDate.parse)
-            if let since, let startDate, let days = Calendar.current.dateComponents([.day], from: since, to: startDate).day, days > 0 {
-                found[entry.id] = Gap(days: days, isOpen: isOpen)
+    /// What each entry's dates add up to, written under them, as on the website.
+    static func details(_ entries: [HistoryEntry], in bag: Bag, today: Date) -> [String: String] {
+        func days(from: Date, to: Date) -> Int { Calendar.current.dateComponents([.day], from: from, to: to).day ?? 0 }
+        // Days from roast to a date, leaving out the days frozen before it.
+        func rested(at value: String?) -> Int? {
+            guard let roasted = bag.roastDate.flatMap(LocalDate.parse), let date = value.flatMap(LocalDate.parse) else { return nil }
+            let frozen = (bag.freezes ?? []).reduce(0) { total, freeze in
+                guard let start = LocalDate.parse(freeze.startedOn) else { return total }
+                let end = freeze.endedOn.flatMap(LocalDate.parse) ?? today
+                return total + max(0, days(from: max(start, roasted), to: min(end, date)))
             }
-            if entry == .opened, start != nil { isOpen = true }
-            since = end.flatMap(LocalDate.parse)
+            return days(from: roasted, to: date) - frozen
+        }
+        func restedText(_ count: Int) -> String { String(localized: "\(BagStatus.days(count)) rested") }
+
+        var found: [String: String] = [:]
+        for entry in entries {
+            switch entry {
+            case .roasted:
+                break
+            case .freeze(let freeze):
+                guard let start = LocalDate.parse(freeze.startedOn) else { continue }
+                var length = BagStatus.days(days(from: start, to: freeze.endedOn.flatMap(LocalDate.parse) ?? today))
+                if freeze.endedOn == nil { length = String(localized: "\(length) so far") }
+                if freeze.mode != "doses", let count = rested(at: freeze.startedOn) {
+                    length = String(localized: "\(length)\nStarted at \(restedText(count))")
+                }
+                found[entry.id] = length
+            case .opened:
+                guard bag.openedOn != nil else { continue }
+                var parts = rested(at: bag.openedOn).map { [restedText($0)] } ?? []
+                if let open = bag.daysOpen, open > 0 { parts.append(String(localized: "Open for \(BagStatus.days(open))")) }
+                if !parts.isEmpty { found[entry.id] = parts.joined(separator: "\n") }
+            case .finished:
+                found[entry.id] = rested(at: bag.emptiedOn).map(restedText)
+            }
         }
         return found
-    }
-
-    private func span(in bag: Bag) -> (String?, String?) {
-        switch self {
-        case .roasted: (bag.roastDate, bag.roastDate)
-        case .opened: (bag.openedOn, bag.openedOn)
-        case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
-        case .finished: (bag.emptiedOn, bag.emptiedOn)
-        }
-    }
-
-    struct Gap: Equatable {
-        let days: Int
-        let isOpen: Bool
-
-        var text: String {
-            isOpen ? String(localized: "\(BagStatus.days(days)) open") : String(localized: "\(BagStatus.days(days)) rested")
-        }
     }
 
     /// The website's "Dec 13 to 27, 2026": month and year are only repeated when they differ.

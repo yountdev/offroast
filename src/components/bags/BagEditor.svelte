@@ -15,7 +15,7 @@
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
   import RowActionButton from "../RowActionButton.svelte";
-  import { hasFrozenDoses } from "../../shared/rest";
+  import { hasFrozenDoses, restAtEmpty, restAtOpen } from "../../shared/rest";
 
   let {
     bag,
@@ -186,9 +186,9 @@
   const frozenFrom = $derived(bag.state === "frozen" ? bag.freezes.find((f) => f.ended_on === null)?.state_before : undefined);
   const showOpened = $derived(Boolean(bag.opened_on) || bag.state === "open" || bag.state === "empty" || frozenFrom === "open");
   const showEmptied = $derived(bag.state === "empty");
-  const gapLabel = "absolute -translate-y-1/2 bg-surface px-1.5 text-micro leading-none text-muted tabular-nums";
   const linkButton =
     "relative inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-muted hover:text-ink after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']";
+  const rowDetail = "m-0 mt-0.5 whitespace-pre-line text-label text-muted tabular-nums";
   const rowActions =
     "col-start-3 flex items-center justify-end text-label";
   const freezeContext = (f: Freeze) =>
@@ -227,17 +227,22 @@
     bag.roast_date && events.length ? [{ kind: "roasted", key: "roasted", label: "Roasted", tone: "brown", value: bag.roast_date }, ...events] : events,
   );
 
-  // Days between one row and the next, written on the line that divides them.
-  const gaps = $derived.by(() => {
+  // What each row's dates add up to, written under them.
+  const details = $derived.by(() => {
     const found = new Map<string, string>();
-    let since: string | null = null;
-    let word = "rested";
     for (const entry of history) {
-      const start = entry.kind === "freeze" ? entry.freeze.started_on : entry.value;
-      const end = entry.kind === "freeze" ? entry.freeze.ended_on : entry.value;
-      if (since && start && start > since) found.set(entry.key, `${plural(daysBetween(since, start), "day")} ${word}`);
-      if (entry.kind === "opened" && start) word = "open";
-      since = end;
+      if (entry.kind === "freeze") {
+        const { mode, started_on, ended_on } = entry.freeze;
+        const length = `${plural(daysBetween(started_on, ended_on ?? today), "day")}${ended_on ? "" : " so far"}`;
+        const rested = restAtOpen({ ...bag, opened_on: started_on }, today);
+        found.set(entry.key, mode === "doses" || rested === null ? length : `${length}\nStarted at ${plural(rested, "day")} rested`);
+      } else if (entry.kind !== "roasted" && entry.value) {
+        const rested =
+          entry.kind === "opened" ? restAtOpen(bag, today) : restAtEmpty(bag, today);
+        const parts = rested === null ? [] : [`${plural(rested, "day")} rested`];
+        if (entry.kind === "opened" && bag.days_open) parts.push(`Open for ${plural(bag.days_open, "day")}`);
+        if (parts.length) found.set(entry.key, parts.join("\n"));
+      }
     }
     return found;
   });
@@ -369,7 +374,6 @@
       <ul bind:this={historyEl} class="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 p-0 font-ui text-ui">
         {#each history as entry (entry.key)}
           <li class="relative col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-            {#if gaps.has(entry.key)}<span class="{gapLabel} -top-px left-3">{gaps.get(entry.key)}</span>{/if}
             {#if entry.kind === "freeze"}
               {const f = $derived(entry.freeze)}
               {#if editingFreeze === f.id}
@@ -436,6 +440,7 @@
                   <p class="m-0 text-ink">
                     <span class="whitespace-nowrap">{formatRange(f.started_on, f.ended_on)}</span>
                   </p>
+                  <p class={rowDetail}>{details.get(entry.key)}</p>
                 </div>
                 <span class={rowActions}>
                   <RowActionButton label="Edit" context={freezeContext(f)} class={linkButton} data-freeze-edit={f.id} onclick={() => startEditFreeze(f)} />
@@ -471,6 +476,7 @@
                 {:else}
                   <p class="m-0 text-muted">Not recorded</p>
                 {/if}
+                {#if details.has(entry.key)}<p class={rowDetail}>{details.get(entry.key)}</p>{/if}
               </div>
               <span class={rowActions}>
                 <RowActionButton label={entry.value ? "Edit" : "Add date"} context={entry.value ? `${entry.label} date` : `for ${entry.label}`} class={linkButton} data-date-edit={entry.kind} onclick={() => startEditDate(entry.kind)} />
@@ -479,11 +485,6 @@
           </li>
         {/each}
       </ul>
-      {#if bag.state === "open" && bag.days_open}
-        <div class="relative mt-3 border-t border-line pt-2">
-          <span class="{gapLabel} left-3 top-0">{plural(bag.days_open, "day")} open</span>
-        </div>
-      {/if}
     </section>
   {/if}
 {/snippet}
