@@ -1,3 +1,4 @@
+import OSLog
 import PhotosUI
 import SwiftUI
 
@@ -41,8 +42,9 @@ struct PhotoButton: View {
                     .ignoresSafeArea()
             }
             .sheet(isPresented: $isShowingProductPhotos) {
-                ProductPhotosView(bag: bag) { url in
-                    await run { () async throws(APIError) in try await store.setPhoto(from: url, for: bag.id, using: session.client) }
+                ProductPhotosView(bag: bag) { (url: URL) async throws(APIError) in
+                    try await store.setPhoto(from: url, for: bag.id, using: session.client)
+                    error = nil
                 }
             }
             .confirmationDialog("Remove this photo?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
@@ -116,7 +118,14 @@ struct PhotoButton: View {
 
     private func upload(_ item: PhotosPickerItem) {
         upload { () async throws(PhotoPreparer.Failure) -> Data in
-            guard let data = try? await item.loadTransferable(type: Data.self) else { throw .unreadable }
+            let data: Data?
+            do {
+                data = try await item.loadTransferable(type: Data.self)
+            } catch {
+                Log.photos.error("Loading picked photo failed: \(error.localizedDescription, privacy: .private)")
+                throw .unreadable
+            }
+            guard let data else { throw .unreadable }
             return try await PhotoPreparer.jpeg(from: data)
         }
     }

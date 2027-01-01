@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "./fixtures";
+import { daysAgoIso, expect, isoTimestampDaysAgo, test } from "./fixtures";
 
 test.describe("account export and deletion recovery", () => {
   test("exports account data as JSON containing seeded bags", async ({ page, worker, seedAuth }) => {
@@ -7,8 +7,9 @@ test.describe("account export and deletion recovery", () => {
 
     await worker.db
       .prepare(
-        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Worka Sakaro', 'open', '2026-12-15', 250, '2026-12-20T00:00:00.000Z')",
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, updated_at) VALUES (1, 'Worka Sakaro', 'open', ?, 250, ?)",
       )
+      .bind(daysAgoIso(15), isoTimestampDaysAgo(10))
       .run();
 
     await page.goto("/settings/data");
@@ -41,10 +42,12 @@ test.describe("account export and deletion recovery", () => {
 
     await page.getByRole("button", { name: "Restore" }).click();
 
+    const backupDate = daysAgoIso(2);
+    const backupFilename = `offroast-${backupDate}.json`;
     const sampleBackup = {
       format: "offroast",
       version: 1,
-      exported_at: "2026-12-28T00:00:00.000Z",
+      exported_at: isoTimestampDaysAgo(2),
       roasters: [{ id: 1, name: "Sey", rest_min_days: 10 }],
       origins: [{ id: 1, name: "Ethiopia" }],
       tags: [{ id: 1, kind: "processing", name: "Washed", family: null }],
@@ -56,24 +59,24 @@ test.describe("account export and deletion recovery", () => {
           amount_g: 250,
           roaster_id: 1,
           origin_id: 1,
-          roast_date: "2026-12-15",
+          roast_date: daysAgoIso(15),
         },
       ],
       bag_tags: [{ bag_id: 1, tag_id: 1, position: null }],
       freezes: [],
-      bag_notes: [{ id: 1, bag_id: 1, body: "Floral and clean", created_at: "2026-12-18T12:00:00.000Z" }],
+      bag_notes: [{ id: 1, bag_id: 1, body: "Floral and clean", created_at: isoTimestampDaysAgo(12, "12:00:00.000Z") }],
       orders: [],
       settings: { weekly_grams: 300 },
     };
 
     const fileInput = page.getByLabel("Backup JSON file");
     await fileInput.setInputFiles({
-      name: "offroast-2026-12-28.json",
+      name: backupFilename,
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(sampleBackup, null, 2)),
     });
 
-    await expect(page.getByText("offroast-2026-12-28.json")).toBeVisible();
+    await expect(page.getByText(backupFilename)).toBeVisible();
     await expect(page.getByRole("checkbox", { name: /New bags/ })).toBeChecked();
     await page.getByRole("button", { name: "Show new bags" }).click();
     await expect(page.getByRole("checkbox", { name: /Worka Sakaro/ })).toBeChecked();

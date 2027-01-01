@@ -1,6 +1,8 @@
 // The data actions, written once against a plain database and image store. The server wraps them in
 // Astro actions (src/actions/data.ts); the demo runs the same handlers in the browser (src/demo/actions.ts).
 import { z } from "astro/zod";
+import { deferLogged } from "../lib/defer";
+import { errorFields, log } from "../lib/log";
 import {
   type Bag,
   createBag,
@@ -144,7 +146,9 @@ async function setImageScrapeError(db: D1Database, userId: number, bagId: number
     )
     .bind(reason, userId, bagId, productUrl)
     .run()
-    .catch(() => {});
+    .catch((err) => {
+      log.error("bag.image_scrape_error_update_failed", { bagId, ...errorFields(err) });
+    });
 }
 
 async function clearImageScrapeError(db: D1Database, userId: number, bagId: number) {
@@ -152,7 +156,9 @@ async function clearImageScrapeError(db: D1Database, userId: number, bagId: numb
     .prepare("UPDATE bags SET image_scrape_error = NULL WHERE user_id = ? AND id = ?")
     .bind(userId, bagId)
     .run()
-    .catch(() => {});
+    .catch((err) => {
+      log.error("bag.image_scrape_error_clear_failed", { bagId, ...errorFields(err) });
+    });
 }
 
 async function scrapeBagImage<T extends Bag>(
@@ -161,32 +167,45 @@ async function scrapeBagImage<T extends Bag>(
   productUrl: string,
   oldKey: string | null,
 ): Promise<T> {
-  const work = ctx.images
-    .scrape(ctx.db, ctx.userId, bag.id, productUrl, oldKey, {
-      productUrl: bag.product_url,
-      imageKey: bag.image_key,
-    })
-    .then(async (res) => {
+  const runScrape = async (): Promise<ImageResult> => {
+    try {
+      const res = await ctx.images.scrape(ctx.db, ctx.userId, bag.id, productUrl, oldKey, {
+        productUrl: bag.product_url,
+        imageKey: bag.image_key,
+      });
       if (res.ok) {
         if (bag.image_scrape_error) {
           await clearImageScrapeError(ctx.db, ctx.userId, bag.id);
         }
-      } else if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
-        await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
+      } else {
+        log.warn("bag.image_scrape_failed", {
+          bagId: bag.id,
+          kind: res.kind ?? (res.reason === SCRAPE_CHANGED_REASON ? "bag_changed" : "scrape_failed"),
+          reason: res.reason,
+        });
+        if (!bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
+          await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, res.reason);
+        }
       }
       return res;
-    })
-    .catch(async () => {
+    } catch (err) {
       if (!bag.image_key) {
         await setImageScrapeError(ctx.db, ctx.userId, bag.id, productUrl, SCRAPE_FALLBACK_ERROR);
       }
-      return null;
-    });
+      throw err;
+    }
+  };
   if (ctx.defer) {
-    ctx.defer(work);
+    deferLogged(ctx.defer, "bag.image_scrape_error", runScrape, { bagId: bag.id });
     return bag;
   }
-  const res = await work;
+  let res: ImageResult | null;
+  try {
+    res = await runScrape();
+  } catch (err) {
+    log.error("bag.image_scrape_error", { bagId: bag.id, ...errorFields(err) });
+    res = null;
+  }
   if (res?.ok) return { ...bag, image_key: res.key, image_scrape_error: null };
   if (res && !res.ok && !bag.image_key && res.reason !== SCRAPE_CHANGED_REASON) {
     return { ...bag, image_scrape_error: res.reason };

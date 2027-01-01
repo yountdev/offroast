@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe("EmailLink", () => {
-  it("switches from checking to missing on mount when no hash or query token is present", async () => {
+  it("switches from checking to missing on mount when no hash token is present", async () => {
     render(EmailLink, { props: { initialView: "checking", initialSignup: true } });
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Open the link or use the code" })).toBeTruthy());
@@ -108,15 +108,6 @@ describe("EmailLink", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Finish creating your account" })).toBeTruthy());
     expect(checkEmailLink).toHaveBeenNthCalledWith(2, { token: "signup-token" });
     expect(window.location.hash).toBe("");
-  });
-
-  it("scrubs legacy ?t= links on mount without discarding server-verified state", async () => {
-    history.replaceState(null, "", "/login/email?t=legacy-token");
-    render(EmailLink, { props: { initialView: "sign-in", initialToken: "legacy-token" } });
-
-    await waitFor(() => expect(window.location.search).toBe(""));
-    expect(screen.getByRole("heading", { name: "Confirm sign-in" })).toBeTruthy();
-    expect(checkEmailLink).not.toHaveBeenCalled();
   });
 
   it("scrubs the URL again when the same link is reopened in the tab", async () => {

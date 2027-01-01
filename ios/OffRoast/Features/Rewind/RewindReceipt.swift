@@ -1,35 +1,6 @@
 import SwiftUI
 import UIKit
 
-nonisolated extension Rewind.Family {
-    /// The website's `--tone-bar` for the family, light and dark.
-    var barHex: (light: UInt32, dark: UInt32) {
-        switch self {
-        case .pink: (0xC94FA6, 0xD968BB)
-        case .red: (0xD6453D, 0xE46057)
-        case .yellow: (0xE36A25, 0xEA8048)
-        case .stone: (0xC97512, 0xF0AB52)
-        case .tropical: (0xA88500, 0xE0BA34)
-        case .greenFruit: (0x759624, 0x98BC40)
-        case .green: (0x3C9A62, 0x52B378)
-        case .purple: (0x8B60CC, 0x9F78DB)
-        case .brown: (0x8F5C3E, 0xA97657)
-        case .sweet: (0x7D8A96, 0xB0BCC8)
-        }
-    }
-
-    var barColor: Color {
-        let hex = barHex
-        return Color(uiColor: UIColor { @Sendable in UIColor(hex: $0.userInterfaceStyle == .dark ? hex.dark : hex.light) })
-    }
-}
-
-extension UIColor {
-    nonisolated convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
 /// The receipt is always light paper, so its colors don't follow the appearance. They match `rewind-card.ts`.
 nonisolated enum Paper {
     static let paper = UIColor(hex: 0xFFFDF8)
@@ -40,7 +11,7 @@ nonisolated enum Paper {
     static let pen = UIColor(hex: 0xBD4223)
 
     /// The mat behind the exported paper: the top note's family mixed into the sunken gray.
-    static func mat(_ family: Rewind.Family?) -> UIColor {
+    static func mat(_ family: NoteFamily?) -> UIColor {
         guard let bar = family?.barHex.light else { return sunken }
         let channel = { (shift: UInt32) -> CGFloat in
             (CGFloat(bar >> shift & 0xFF) * 0.24 + CGFloat(UInt32(0xF2F1EE) >> shift & 0xFF) * 0.76).rounded() / 255

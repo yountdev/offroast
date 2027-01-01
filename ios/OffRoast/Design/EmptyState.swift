@@ -33,3 +33,58 @@ struct EmptySearch: View {
         }
     }
 }
+
+/// A failed load with a retry button and optional secondary actions.
+struct LoadErrorView<ExtraActions: View>: View {
+    let title: LocalizedStringKey
+    let message: Text
+    let retry: () async -> Void
+    @ViewBuilder let extraActions: () -> ExtraActions
+
+    init(
+        _ title: LocalizedStringKey,
+        message: String,
+        retry: @escaping () async -> Void,
+        @ViewBuilder extraActions: @escaping () -> ExtraActions
+    ) {
+        self.title = title
+        self.message = Text(verbatim: message)
+        self.retry = retry
+        self.extraActions = extraActions
+    }
+
+    init(
+        _ title: LocalizedStringKey,
+        description: LocalizedStringKey,
+        retry: @escaping () async -> Void,
+        @ViewBuilder extraActions: @escaping () -> ExtraActions
+    ) {
+        self.title = title
+        self.message = Text(description)
+        self.retry = retry
+        self.extraActions = extraActions
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            EmptyTitle(title, systemImage: "wifi.exclamationmark")
+        } description: {
+            message
+                .brandFont(.subheadline)
+                .foregroundStyle(Color.inkMuted)
+        } actions: {
+            Button("Try Again") { Task { await retry() } }
+            extraActions()
+        }
+    }
+}
+
+extension LoadErrorView where ExtraActions == EmptyView {
+    init(_ title: LocalizedStringKey, message: String, retry: @escaping () async -> Void) {
+        self.init(title, message: message, retry: retry) { EmptyView() }
+    }
+
+    init(_ title: LocalizedStringKey, description: LocalizedStringKey, retry: @escaping () async -> Void) {
+        self.init(title, description: description, retry: retry) { EmptyView() }
+    }
+}

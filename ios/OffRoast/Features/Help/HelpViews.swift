@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 /// Shows the saved copy of a file at once, then the server's. Offers the website when there's neither.
@@ -15,13 +16,9 @@ private struct HelpLoader<Value, Content: View>: View {
             if let value {
                 content(value)
             } else if failed {
-                ContentUnavailableView {
-                    EmptyTitle("Couldn't Load This Page", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("Check your connection and try again.").foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
-                } actions: {
-                    Button("Try Again") { Task { await load() } }
+                LoadErrorView("Couldn't Load This Page", description: "Check your connection and try again.") {
+                    await load()
+                } extraActions: {
                     Link("Open on the Website", destination: APIClient.configuredBaseURL.appending(path: webPath))
                         // Past the in-app routing, which would bring the reader back here.
                         .environment(\.openURL, OpenURLAction { _ in .systemAction })
@@ -39,8 +36,13 @@ private struct HelpLoader<Value, Content: View>: View {
         let library = HelpLibrary()
         failed = false
         if value == nil { value = library.saved(path).flatMap(parse) }
-        if let data = try? await library.fetch(path), let fresh = parse(data) {
-            value = fresh
+        do {
+            let data = try await library.fetch(path)
+            if let fresh = parse(data) {
+                value = fresh
+            }
+        } catch {
+            Log.help.error("Fetching help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
         }
         failed = value == nil
     }
@@ -64,7 +66,12 @@ private struct HelpLinks: ViewModifier {
 struct HelpListView: View {
     var body: some View {
         HelpLoader(path: HelpLibrary.indexPath, webPath: "help") { data in
-            try? JSONDecoder().decode(HelpIndex.self, from: data)
+            do {
+                return try JSONDecoder().decode(HelpIndex.self, from: data)
+            } catch {
+                Log.help.error("Decoding help index failed: \(String(describing: error), privacy: .private)")
+                return nil
+            }
         } content: { index in
             List {
                 ForEach(index.groups, id: \.label) { group in
@@ -85,7 +92,7 @@ struct HelpListView: View {
             }
         }
         .navigationTitle("Help")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -99,7 +106,7 @@ struct HelpPageView: View {
         } content: { document in
             HelpDocumentView(document: document, showsSummary: page == .privacy)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .modifier(HelpLinks())
     }
 }

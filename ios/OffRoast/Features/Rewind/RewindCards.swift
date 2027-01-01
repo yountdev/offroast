@@ -142,7 +142,7 @@ struct RewindGrid<Content: View>: View {
 }
 
 struct FamilyChip: View {
-    let family: Rewind.Family?
+    let family: NoteFamily?
     let text: String
     var count: Int?
 
@@ -491,11 +491,11 @@ private struct PassportCard: View {
 private struct FlavorsCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let report: Rewind.Report
-    @State private var pinned: Rewind.Family?
+    @State private var pinned: NoteFamily?
 
     /// Rainbow order, as on the website.
     private var families: [Rewind.FamilyEntry] {
-        Rewind.Family.allCases.compactMap { family in report.flavorFamilies.first { $0.family == family } }
+        NoteFamily.allCases.compactMap { family in report.flavorFamilies.first { $0.family == family } }
     }
 
     var body: some View {
@@ -599,7 +599,7 @@ private struct FlavorsCard: View {
         }
     }
 
-    private func toggle(_ family: Rewind.Family) {
+    private func toggle(_ family: NoteFamily) {
         pinned = pinned == family ? nil : family
     }
 }

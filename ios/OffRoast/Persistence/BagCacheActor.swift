@@ -4,8 +4,7 @@ import SwiftData
 
 /// Background SwiftData persistence coordinator for cached bags and notes.
 /// Keeps JSON coding, fetches, incremental row updates, and saves off `@MainActor`.
-@ModelActor
-actor BagCacheActor {
+actor BagCacheActor: ModelActor {
     nonisolated struct Metrics: Sendable, Equatable {
         var bagEncodes = 0
         var bagSaves = 0
@@ -15,12 +14,31 @@ actor BagCacheActor {
 
     private static let predicateBatchSize = 500
 
+    nonisolated let modelExecutor: any ModelExecutor
+    nonisolated let modelContainer: ModelContainer
+
     /// Lowest generation accepted for writes. Advanced by `clear(generation:)` so stale writes
     /// queued before sign-out can never refill the cache.
     private var minGeneration = 0
     /// In-memory mirror of persisted `Bag` values so full-refresh diffing avoids re-decoding unchanged rows.
     private var lastPersistedBags: [Int: Bag] = [:]
+    private let saveHook: (@Sendable () throws -> Void)?
     private(set) var metrics = Metrics()
+
+    init(modelContainer: ModelContainer, saveContext: (@Sendable () throws -> Void)? = nil) {
+        let modelContext = ModelContext(modelContainer)
+        self.modelExecutor = DefaultSerialModelExecutor(modelContext: modelContext)
+        self.modelContainer = modelContainer
+        self.saveHook = saveContext
+    }
+
+    private func saveModelContext() throws {
+        if let saveHook {
+            try saveHook()
+        } else {
+            try modelContext.save()
+        }
+    }
 
     func resetMetrics() {
         metrics = Metrics()
@@ -59,7 +77,7 @@ actor BagCacheActor {
             } else {
                 modelContext.insert(CachedBag(id: bag.id, position: position, payload: payload))
             }
-            try modelContext.save()
+            try saveModelContext()
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
@@ -87,7 +105,7 @@ actor BagCacheActor {
             if !updatedExisting {
                 modelContext.insert(CachedBag(id: bag.id, position: positions[bag.id] ?? 0, payload: payload))
             }
-            try modelContext.save()
+            try saveModelContext()
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
@@ -106,7 +124,7 @@ actor BagCacheActor {
             for row in shifted {
                 row.position -= 1
             }
-            try modelContext.save()
+            try saveModelContext()
             lastPersistedBags.removeValue(forKey: id)
             metrics.bagSaves += 1
         } catch {
@@ -115,8 +133,9 @@ actor BagCacheActor {
     }
 
     /// Diffs a full `/bags` refresh against persisted rows, touching only added, changed, moved, or removed rows.
-    func syncBags(_ fresh: [Bag], generation: Int) {
-        guard generation >= minGeneration else { return }
+    @discardableResult
+    func syncBags(_ fresh: [Bag], generation: Int) -> Bool {
+        guard generation >= minGeneration else { return false }
         do {
             let existing = try modelContext.fetch(FetchDescriptor<CachedBag>())
             var existingByID = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -153,18 +172,22 @@ actor BagCacheActor {
             }
 
             if didChange {
-                try modelContext.save()
+                try saveModelContext()
                 metrics.bagSaves += 1
             }
+            return true
         } catch {
             Log.app.error("Syncing the bag cache failed: \(error)")
+            return false
         }
     }
 
     /// Applies note changes from `/changes`. Full syncs skip existence queries; incremental syncs
     /// batch-fetch matching note IDs and prune orphan notes in one pass.
-    func apply(_ changes: ChangeSet, knownBagIDs: Set<Int>, generation: Int) {
-        guard generation >= minGeneration else { return }
+    @discardableResult
+    func apply(_ changes: ChangeSet, knownBagIDs: Set<Int>, pruneOrphans: Bool = false, generation: Int) -> Bool {
+        guard generation >= minGeneration else { return false }
+        let shouldPruneOrphans = pruneOrphans || !knownBagIDs.isEmpty
         do {
             if changes.full {
                 try modelContext.delete(model: CachedNote.self)
@@ -172,16 +195,16 @@ actor BagCacheActor {
                 var latestByID: [Int: ChangeSet.NoteRow] = [:]
                 latestByID.reserveCapacity(changes.notes.count)
                 for row in changes.notes where !deletedIDs.contains(row.id) {
-                    if knownBagIDs.isEmpty || knownBagIDs.contains(row.bagId) {
+                    if !shouldPruneOrphans || knownBagIDs.contains(row.bagId) {
                         latestByID[row.id] = row
                     }
                 }
                 for row in latestByID.values {
                     modelContext.insert(CachedNote(row.note, bagID: row.bagId))
                 }
-                try modelContext.save()
+                try saveModelContext()
                 metrics.noteSaves += 1
-                return
+                return true
             }
 
             let deletedIDs = changes.deletedNoteIDs
@@ -193,20 +216,24 @@ actor BagCacheActor {
             }
 
             // A deleted bag's notes go with it. Prune persisted orphans in one pass before upserting.
-            if !knownBagIDs.isEmpty {
-                let knownList = Array(knownBagIDs)
-                if knownList.count <= Self.predicateBatchSize {
-                    try modelContext.delete(model: CachedNote.self, where: #Predicate { !knownList.contains($0.bagID) })
+            if shouldPruneOrphans {
+                if knownBagIDs.isEmpty {
+                    try modelContext.delete(model: CachedNote.self)
                 } else {
-                    for note in try modelContext.fetch(FetchDescriptor<CachedNote>()) where !knownBagIDs.contains(note.bagID) {
-                        modelContext.delete(note)
+                    let knownList = Array(knownBagIDs)
+                    if knownList.count <= Self.predicateBatchSize {
+                        try modelContext.delete(model: CachedNote.self, where: #Predicate { !knownList.contains($0.bagID) })
+                    } else {
+                        for note in try modelContext.fetch(FetchDescriptor<CachedNote>()) where !knownBagIDs.contains(note.bagID) {
+                            modelContext.delete(note)
+                        }
                     }
                 }
             }
 
-            let eligibleNotes = knownBagIDs.isEmpty
-                ? changes.notes
-                : changes.notes.filter { knownBagIDs.contains($0.bagId) }
+            let eligibleNotes = shouldPruneOrphans
+                ? changes.notes.filter { knownBagIDs.contains($0.bagId) }
+                : changes.notes
 
             if !eligibleNotes.isEmpty {
                 let incomingIDs = Array(Set(eligibleNotes.map(\.id)))
@@ -234,10 +261,12 @@ actor BagCacheActor {
                 }
             }
 
-            try modelContext.save()
+            try saveModelContext()
             metrics.noteSaves += 1
+            return true
         } catch {
             Log.app.error("Applying changes failed: \(error)")
+            return false
         }
     }
 
@@ -266,7 +295,7 @@ actor BagCacheActor {
             for note in notes {
                 modelContext.insert(CachedNote(note, bagID: bagID))
             }
-            try modelContext.save()
+            try saveModelContext()
             metrics.noteSaves += 1
         } catch {
             Log.app.error("Caching notes for bag \(bagID) failed: \(error)")

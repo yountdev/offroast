@@ -61,7 +61,7 @@ struct OptionListView: View {
         .warmBackground()
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(Text(list.title))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .task { await load() }
         .onChange(of: query) { expanded = [:] }
     }
@@ -130,6 +130,7 @@ struct OptionListView: View {
             if list == .roasters { restEnabled = try await session.client.restWindowsEnabled() }
             options = try await session.client.listOptions().options(in: list)
         } catch {
+            if error.isCancelled { return }
             errorMessage = error.localizedDescription
             session.handle(error)
         }
@@ -260,7 +261,7 @@ private struct OptionEditView: View {
         }
         .warmBackground()
         .navigationTitle(option.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if isTypingDays {

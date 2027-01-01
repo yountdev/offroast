@@ -3,9 +3,13 @@
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
-  import { shrinkPhoto } from "../../lib/shrink-photo";
   import { bagImageSrc } from "../../lib/ui";
-  import { PHOTO_ACCEPT, uploadBagPhoto } from "../../lib/upload-photo";
+  import {
+    PHOTO_ACCEPT,
+    createBagPhotoUploadHandler,
+    createImageWatcher,
+    createObjectUrlOwner,
+  } from "../../lib/upload-photo";
   import type { Bag } from "../../lib/db/bags";
 
   let {
@@ -29,36 +33,18 @@
   let uploadInput = $state<HTMLInputElement>();
   let removeTrigger = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
-  let ownedObjectUrl: string | null = null;
+  const objectUrl = createObjectUrlOwner();
   const busy = $derived(busyAction !== null);
   const photoAlt = $derived(alt || bag.name || "Bag photo");
 
-  function revokeOwnedUrl() {
-    if (ownedObjectUrl) {
-      URL.revokeObjectURL(ownedObjectUrl);
-      ownedObjectUrl = null;
-    }
-  }
+  onDestroy(objectUrl.revoke);
 
-  onDestroy(revokeOwnedUrl);
-
-  function watchImage(img: HTMLImageElement) {
-    const onLoad = () => {
-      imgStatus = "loaded";
-    };
-    const onError = () => {
-      imgStatus = "failed";
-    };
-    img.addEventListener("load", onLoad);
-    img.addEventListener("error", onError);
-    if (img.complete && img.naturalWidth > 0) imgStatus = "loaded";
-    // An image that failed before hydration never fires error again.
-    else if (img.complete) img.decode?.().catch(() => img.isConnected && onError());
-    return () => {
-      img.removeEventListener("load", onLoad);
-      img.removeEventListener("error", onError);
-    };
-  }
+  const watchImage = createImageWatcher({
+    completeCheck: "decode",
+    onStatus(status) {
+      imgStatus = status;
+    },
+  });
 
   async function pickProductImage() {
     busyAction = "pick";
@@ -94,7 +80,7 @@
         error = saved.error.message;
         return;
       }
-      revokeOwnedUrl();
+      objectUrl.revoke();
       imageKey = saved.data.image_key;
       previewSrc = bagImageSrc({ id: bag.id, image_key: saved.data.image_key });
       imgStatus = "loading";
@@ -108,33 +94,22 @@
     }
   }
 
-  async function uploadPhoto(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const picked = input.files?.[0];
-    if (!picked) return;
-    busyAction = "upload";
-    error = "";
-    try {
-      const file = await shrinkPhoto(picked);
-      const res = await uploadBagPhoto(bag.id, file);
-      if (!res.ok) {
-        error = res.error;
-        return;
-      }
-      revokeOwnedUrl();
-      ownedObjectUrl = URL.createObjectURL(file);
-      previewSrc = ownedObjectUrl;
+  const uploadPhoto = createBagPhotoUploadHandler({
+    getBagId: () => bag.id,
+    objectUrl,
+    setBusy: (isBusy) => {
+      busyAction = isBusy ? "upload" : null;
+    },
+    setError: (message) => {
+      error = message;
+    },
+    onUploaded: ({ previewUrl, imageKey: nextKey }) => {
+      previewSrc = previewUrl;
       imgStatus = "loading";
-      imageKey = res.imageKey;
+      imageKey = nextKey;
       imageChoices = [];
-      showToast("Photo uploaded.", { tone: "open" });
-    } catch {
-      error = NETWORK_ERROR;
-    } finally {
-      busyAction = null;
-      input.value = "";
-    }
-  }
+    },
+  });
 
   async function removePhoto() {
     busyAction = "remove";
@@ -145,7 +120,7 @@
         error = res.error.message;
         return;
       }
-      revokeOwnedUrl();
+      objectUrl.revoke();
       imageKey = null;
       previewSrc = null;
       imgStatus = "loading";

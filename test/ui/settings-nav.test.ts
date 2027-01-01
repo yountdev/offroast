@@ -72,3 +72,18 @@ test("shows current values, and a way back only on a page", () => {
   expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
   expect(screen.getByRole("link", { name: "Rest windows" }).getAttribute("aria-current")).toBe("page");
 });
+
+test("every settings nav row insets focus outlines and aligns boundary corner radii on phones", () => {
+  render(SettingsNav, { props: { page: null } });
+
+  const nav = screen.getByRole("navigation", { name: "Settings" });
+  const links = nav.querySelectorAll<HTMLAnchorElement>("a");
+  expect(links.length).toBeGreaterThan(0);
+
+  for (const link of links) {
+    expect(link.classList.contains("max-md:focus-visible:-outline-offset-2")).toBe(true);
+    expect(link.classList.contains("max-md:focus-visible:rounded-none")).toBe(true);
+    expect(link.classList.contains("max-md:first:focus-visible:rounded-t-[5px]")).toBe(true);
+    expect(link.classList.contains("max-md:last:focus-visible:rounded-b-[5px]")).toBe(true);
+  }
+});
