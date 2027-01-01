@@ -9,7 +9,7 @@ export const DEMO_ASSETS = "demo-assets.json";
 const STATIC_IMPORT = /(?:^|[;}\n])\s*(?:import|export)\s*(?:[^"'();]*?\bfrom\s*)?["']\.\/([\w.-]+\.js)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*["'`]\.\/([\w.-]+\.js)["'`]\s*\)/g;
 const CSS_FILENAME = /[\w.-]+\.css/g;
-const EXCLUDED_DEMO_ASSET = /^Rewind(?:Deck|Unavailable)\.[\w-]+\.(?:js|css)$/;
+const EXCLUDED_DEMO_ASSET = /^Rewind(?:Deck|Unavailable)(?:-[\w-]+)?\.[\w-]+\.(?:js|css)$/;
 
 /** @param {string} code */
 export function staticImports(code) {
@@ -96,7 +96,7 @@ export function moduleGraph() {
           // Defer RewindDeck CSS until the visitor navigates to #/rewind.
           const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
           html = html.replace(
-            new RegExp(`<link rel="stylesheet" href="(${escapedBase}RewindDeck\\.[\\w-]+\\.css)"\\s*/?>`),
+            new RegExp(`<link rel="stylesheet" href="(${escapedBase}RewindDeck(?:-[\\w-]+)?\\.[\\w-]+\\.css)"\\s*/?>`),
             '<meta name="demo-rewind-css" content="$1">',
           );
           const htmlCss = [

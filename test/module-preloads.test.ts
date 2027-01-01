@@ -35,7 +35,7 @@ describe("module graph", () => {
         "RewindDeck.4.js": ["RewindDeck.4.css"],
         "RewindUnavailable.6.js": ["RewindUnavailable.6.css"],
       },
-      htmlCss: ["demo.1.css", "Demo.2.css", "RewindDeck.4.css"],
+      htmlCss: ["demo.1.css", "Demo.2.css", "RewindDeck.4.css", "RewindDeck-336ef8e8.DszAWXbE.css"],
       base: "/_astro/",
     });
 
