@@ -549,4 +549,320 @@ describe("OrderPage inline bag linking and delete return path", () => {
     expect(pricing.updateOrder).not.toHaveBeenCalled();
     expect(reloadWithToast).not.toHaveBeenCalled();
   });
+
+  async function selectAttachBag(user: ReturnType<typeof userEvent.setup>, value: string) {
+    const select = screen.getByRole("combobox", { name: "Attach existing bag" });
+    select.querySelector("option")?.setAttribute("disabled", "");
+    await user.selectOptions(select, value);
+    return select;
+  }
+
+  it("attaches a bag with a valid item price to an item-price order and keeps item-price splitting", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    const afterAttach = makeOrder({
+      expected: 2,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 1890,
+          cost_per_100g_cents: 756,
+        },
+        {
+          id: 3,
+          name: "Kii AA",
+          roaster: "Sey",
+          roaster_id: 2,
+          amount_g: 250,
+          roast_date: "2026-12-10",
+          item_cents: 2200,
+          order_id: 10,
+          cost_cents: 2310,
+          cost_per_100g_cents: 924,
+        },
+      ],
+    });
+    pricing.getOrder.mockResolvedValue({ data: afterAttach });
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    expect(screen.queryByLabelText("Item price ($)")).toBeNull();
+    await selectAttachBag(user, "3");
+
+    const priceInput = screen.getByLabelText("Item price ($)");
+    expect(priceInput.getAttribute("inputmode")).toBe("decimal");
+    await user.type(priceInput, "22.00");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+
+    expect(bags.update).toHaveBeenCalledWith({
+      id: 3,
+      order: { kind: "existing", id: 10 },
+      item_cents: 2200,
+    });
+    expect(showToast).toHaveBeenCalledWith("Added Kii AA to this order.");
+    expect(screen.getByText("2 bags, split by item price")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Price" })).toBeTruthy();
+    expect(within(screen.getByRole("table")).getByText("$22.00")).toBeTruthy();
+  });
+
+  it("validates the inline attach item price with validateMoneyField before calling bags.update", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    await selectAttachBag(user, "3");
+    const priceInput = screen.getByLabelText("Item price ($)");
+
+    // Invalid format
+    await user.type(priceInput, "abc");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+
+    const alert = document.getElementById("order-bag-error")!;
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toBe("Item price needs to be an amount like 22 or 22.50.");
+    expect(priceInput.getAttribute("aria-invalid")).toBe("true");
+    expect(priceInput.getAttribute("aria-describedby")).toBe("order-bag-error");
+    expect(document.activeElement).toBe(priceInput);
+    expect(bags.update).not.toHaveBeenCalled();
+
+    // Out of range
+    await user.clear(priceInput);
+    expect(alert.textContent).toBe("");
+    await user.type(priceInput, "100000.01");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(alert.textContent).toBe("Item price can be at most $100,000.");
+    expect(bags.update).not.toHaveBeenCalled();
+
+    // Zero-decimal currency uses numeric inputmode and whole-unit copy
+    cleanup();
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "JPY" },
+    });
+    await selectAttachBag(user, "3");
+    const jpInput = screen.getByLabelText("Item price (¥)");
+    expect(jpInput.getAttribute("inputmode")).toBe("numeric");
+    await user.type(jpInput, "2200.5");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(document.getElementById("order-bag-error")?.textContent).toBe(
+      "Item price needs to be a whole amount like 2200.",
+    );
+    expect(bags.update).not.toHaveBeenCalled();
+  });
+
+  it("requires confirmation before attaching an unpriced bag to an item-price order and announces the weight-split switch", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    const afterSwitch = makeOrder({
+      expected: 2,
+      split: "weight",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 2100,
+          cost_per_100g_cents: 840,
+        },
+        {
+          id: 3,
+          name: "Kii AA",
+          roaster: "Sey",
+          roaster_id: 2,
+          amount_g: 250,
+          roast_date: "2026-12-10",
+          item_cents: null,
+          order_id: 10,
+          cost_cents: 2100,
+          cost_per_100g_cents: 840,
+        },
+      ],
+    });
+    pricing.getOrder.mockResolvedValue({ data: afterSwitch });
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    await selectAttachBag(user, "3");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+
+    expect(bags.update).not.toHaveBeenCalled();
+    const confirmGroup = screen.getByRole("group", {
+      name: "Attaching without a price will switch all bags in this order to weight splitting.",
+    });
+    expect(confirmGroup).toBeTruthy();
+    expect(document.activeElement).toBe(within(confirmGroup).getByRole("button", { name: "Enter price" }));
+
+    await user.click(within(confirmGroup).getByRole("button", { name: "Attach & split by weight" }));
+
+    expect(bags.update).toHaveBeenCalledWith({
+      id: 3,
+      order: { kind: "existing", id: 10 },
+      item_cents: null,
+    });
+    expect(showToast).toHaveBeenCalledWith("Added Kii AA to this order. Order now splits by weight.");
+    expect(screen.getByText("2 bags, split by weight")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Price" })).toBeNull();
+  });
+
+  it("dismisses split-fallback confirmation and clears errors when changing bag, entering a valid price, or pressing Escape", async () => {
+    const user = userEvent.setup();
+    const twoUnlinked: UnlinkedBag[] = [
+      { id: 3, name: "Kii AA", roaster: "Sey", amount_g: 250, roast_date: "2026-12-10" },
+      { id: 4, name: "Worka Sakaro", roaster: "Sey", amount_g: 250, roast_date: "2026-12-11" },
+    ];
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+
+    render(OrderPage, {
+      props: {
+        order: initialOrder,
+        sellers: ["La Cabra"],
+        unlinkedBags: twoUnlinked,
+        today: "2026-12-20",
+        currency: "USD",
+      },
+    });
+
+    await selectAttachBag(user, "3");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(
+      screen.getByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeTruthy();
+
+    // Pressing Escape dismisses confirmation and focuses Item price input
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Item price ($)"));
+
+    // Entering a valid item price dismisses confirmation
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(
+      screen.getByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeTruthy();
+    await user.type(screen.getByLabelText("Item price ($)"), "20");
+    expect(
+      screen.queryByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeNull();
+
+    // Changing selected bag clears stale validation error and dismisses confirmation
+    const priceInput = screen.getByLabelText("Item price ($)");
+    await user.clear(priceInput);
+    await user.type(priceInput, "bad");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(document.getElementById("order-bag-error")?.textContent).toContain("Item price needs to be an amount");
+
+    await selectAttachBag(user, "4");
+    expect(document.getElementById("order-bag-error")?.textContent).toBe("");
+    expect((screen.getByLabelText("Item price ($)") as HTMLInputElement).value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+    expect(
+      screen.getByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeTruthy();
+
+    await selectAttachBag(user, "3");
+    expect(
+      screen.queryByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeNull();
+    expect(bags.update).not.toHaveBeenCalled();
+  });
 });
