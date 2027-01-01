@@ -1,3 +1,4 @@
+import { countFailedSignIn } from "./failed-signins";
 import { log } from "../log";
 import {
   generateAuthenticationOptions,
@@ -213,6 +214,17 @@ export async function verifyPasskey(
   rp: RelyingParty,
   response: AuthenticationResponseJSON,
   now = Date.now(),
+): Promise<number | null> {
+  const userId = await checkPasskey(db, rp, response, now);
+  if (userId === null) await countFailedSignIn(db, now);
+  return userId;
+}
+
+async function checkPasskey(
+  db: D1Database,
+  rp: RelyingParty,
+  response: AuthenticationResponseJSON,
+  now: number,
 ): Promise<number | null> {
   const row = await db
     .prepare("SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ? AND user_id IS NOT NULL")

@@ -23,6 +23,7 @@ You must be at least 13 to have an account. If a child under 13 has one, email u
 - For each passkey, its name and public key. Your fingerprint, face or screen lock never leaves your device.
 - For each signed-in device, a label such as “Safari on iPhone” and when it was last used.
 - Sign-ins and changes to your account, for 90 days.
+- A count of failed sign-ins each hour, with nothing about who tried, to spot break-in attempts.
 
 Location and camera details are removed from JPEG, PNG and WebP photos when you add them.
 
