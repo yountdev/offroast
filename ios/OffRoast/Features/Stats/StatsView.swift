@@ -46,7 +46,8 @@ struct StatsView: View {
                 ContentUnavailableView {
                     EmptyTitle("No Stats Yet", systemImage: "chart.bar")
                 } description: {
-                    Text("Charts of your roasters, origins and flavors appear once you add a bag in Queue.").foregroundStyle(Color.inkMuted)
+                    Text("Charts of your roasters, origins and flavors appear once you add a bag in Queue.")
+                        .foregroundStyle(Color.inkMuted)
                         .brandFont(.subheadline)
                 }
             }
@@ -93,7 +94,8 @@ struct StatsView: View {
     private var summary: some View {
         Group {
             Section {
-                let layout = typeSize.isAccessibilitySize
+                let layout =
+                    typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
@@ -126,7 +128,10 @@ struct StatsView: View {
             } header: {
                 SectionTitle(title: "Last 30 Days")
             } footer: {
-                SectionNote(store.bags.count == 1 ? "Everything else covers your 1 bag, all time." : "Everything else covers all \(store.bags.count) bags, all time.")
+                SectionNote(
+                    store.bags.count == 1
+                        ? "Everything else covers your 1 bag, all time."
+                        : "Everything else covers all \(store.bags.count) bags, all time.")
             }
         }
         .warmRows()

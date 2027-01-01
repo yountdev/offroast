@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit
+
 @testable import OffRoast
 
 @Suite("Bag image cache", .serialized)
@@ -179,7 +180,8 @@ struct BagImageLoaderTests {
             session: ImageStubProtocol.install { _ in (304, [:], Data()) }
         )
         let loader304 = BagImageLoader(directory: directory)
-        let image304 = try #require(await loader304.image(for: 5, key: key, client: notModifiedClient, maxPixelSize: 128))
+        let image304 = try #require(
+            await loader304.image(for: 5, key: key, client: notModifiedClient, maxPixelSize: 128))
         let cg304 = try #require(image304.cgImage)
         #expect(max(cg304.width, cg304.height) <= 128)
 
@@ -189,7 +191,8 @@ struct BagImageLoaderTests {
             session: ImageStubProtocol.install { _ in (500, [:], Data()) }
         )
         let loaderOffline = BagImageLoader(directory: directory)
-        let imageOffline = try #require(await loaderOffline.image(for: 5, key: key, client: failingClient, maxPixelSize: 128))
+        let imageOffline = try #require(
+            await loaderOffline.image(for: 5, key: key, client: failingClient, maxPixelSize: 128))
         let cgOffline = try #require(imageOffline.cgImage)
         #expect(max(cgOffline.width, cgOffline.height) <= 128)
     }

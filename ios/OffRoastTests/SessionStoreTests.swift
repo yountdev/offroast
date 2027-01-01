@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Testing
 import UIKit
+
 @testable import OffRoast
 
 @Suite("Session errors")
@@ -67,7 +68,9 @@ struct SessionStoreStateTests {
         )
     }
 
-    private func makeStore(_ box: Box = Box(), _ handler: @escaping StubProtocol.Handler) -> (session: SessionStore, stub: StubSession) {
+    private func makeStore(_ box: Box = Box(), _ handler: @escaping StubProtocol.Handler) -> (
+        session: SessionStore, stub: StubSession
+    ) {
         let stub = StubSession(handler)
         return (store(box, session: stub.session), stub)
     }
@@ -79,7 +82,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func readsAStoredToken() {
-        let box = Box(); box.token = "abc"
+        let box = Box()
+        box.token = "abc"
         let session = store(box)
         #expect(session.isSignedIn)
         #expect(!session.hasUnreadableSession)
@@ -96,7 +100,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func unauthorizedErrorSignsOut() {
-        let box = Box(); box.token = "unauth-\(UUID())"
+        let box = Box()
+        box.token = "unauth-\(UUID())"
         let session = store(box)
         session.handle(.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again"))
         #expect(!session.isSignedIn)
@@ -118,7 +123,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func otherErrorsKeepTheSession() {
-        let box = Box(); box.token = "other-\(UUID())"
+        let box = Box()
+        box.token = "other-\(UUID())"
         let expected = box.token
         let session = store(box)
         session.handle(.server(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Oops"))
@@ -139,7 +145,10 @@ struct SessionStoreStateTests {
 
         #expect(stub.requests.first?.method == "GET")
         #expect(stub.requests.first?.path == "/api/v1/auth/signup")
-        #expect(options == SignUpOptions(mode: .invite, paused: true, pausedUntil: "2027-01-01T00:00:00Z", siteKey: "turnstile-key"))
+        #expect(
+            options
+                == SignUpOptions(
+                    mode: .invite, paused: true, pausedUntil: "2027-01-01T00:00:00Z", siteKey: "turnstile-key"))
     }
 
     @Test func requestCodeSendsEmailAndSignUpPayload() async throws {
@@ -191,7 +200,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func followDeviceTimeZoneSkipsPatchWhenAlreadyMatching() async {
-        let box = Box(); box.token = "tz-match-\(UUID())"
+        let box = Box()
+        box.token = "tz-match-\(UUID())"
         let device = TimeZone.current.identifier
         let (session, stub) = makeStore(box) { _ in
             .json(#"{"email":"a@b.example","time_zone":"\#(device)","deleting_at":null,"sessions":[],"activity":[]}"#)
@@ -203,27 +213,31 @@ struct SessionStoreStateTests {
     }
 
     @Test func followDeviceTimeZonePatchesWhenDifferent() async throws {
-        let box = Box(); box.token = "tz-diff-\(UUID())"
+        let box = Box()
+        box.token = "tz-diff-\(UUID())"
         let device = TimeZone.current.identifier
         let other = device == "UTC" ? "America/New_York" : "UTC"
         let (session, stub) = makeStore(box) { request in
             if request.method == "GET" {
-                return .json(#"{"email":"a@b.example","time_zone":"\#(other)","deleting_at":null,"sessions":[],"activity":[]}"#)
+                return .json(
+                    #"{"email":"a@b.example","time_zone":"\#(other)","deleting_at":null,"sessions":[],"activity":[]}"#)
             }
             return .json(#"{"time_zone":"\#(device)"}"#)
         }
 
         await session.followDeviceTimeZone()
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "GET /api/v1/account",
-            "PATCH /api/v1/account",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/account",
+                "PATCH /api/v1/account",
+            ])
         #expect(try stub.requests.last?.jsonObject()["time_zone"] as? String == device)
     }
 
     @Test func followDeviceTimeZoneSignsOutOnUnauthorized() async {
-        let box = Box(); box.token = "tz-401-\(UUID())"
+        let box = Box()
+        box.token = "tz-401-\(UUID())"
         let oldToken = box.token!
         let (session, _) = makeStore(box) { _ in
             .json(#"{"error":{"code":"UNAUTHORIZED","message":"Expired"}}"#, status: 401)
@@ -237,7 +251,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func signOutPostsSignOutClearsStorageAndRetiresToken() async {
-        let box = Box(); box.token = "signout-\(UUID())"
+        let box = Box()
+        box.token = "signout-\(UUID())"
         let oldToken = box.token!
         let (session, stub) = makeStore(box) { _ in .empty(status: 204) }
 
@@ -252,7 +267,8 @@ struct SessionStoreStateTests {
     }
 
     @Test func signOutStillClearsLocalSessionWhenServerFails() async {
-        let box = Box(); box.token = "signout-fail-\(UUID())"
+        let box = Box()
+        box.token = "signout-fail-\(UUID())"
         let oldToken = box.token!
         let (session, _) = makeStore(box) { _ in throw URLError(.notConnectedToInternet) }
 
@@ -281,10 +297,11 @@ struct SessionStoreStateTests {
         #expect(box.token == newToken)
         #expect(RetiredTokens.contains(oldToken))
         #expect(!RetiredTokens.contains(newToken))
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/auth/email/verify",
-            "POST /api/v1/auth/signout",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/auth/email/verify",
+                "POST /api/v1/auth/signout",
+            ])
         #expect(stub.requests.last?.header("Authorization") == "Bearer \(oldToken)")
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("API client account")
@@ -14,7 +15,9 @@ struct APIClientAccountTests {
     @Test func fetchesAccountDetailsAndUpdatesTimeZone() async throws {
         let (client, stub) = makeClient { request in
             if request.method == "GET" {
-                return .json(#"{"email":"a@b.example","time_zone":"America/New_York","deleting_at":null,"sessions":[{"id":"s1","label":"iPhone","last_used_at":"2026-12-28T00:00:00.000Z","current":true}],"activity":[]}"#)
+                return .json(
+                    #"{"email":"a@b.example","time_zone":"America/New_York","deleting_at":null,"sessions":[{"id":"s1","label":"iPhone","last_used_at":"2026-12-28T00:00:00.000Z","current":true}],"activity":[]}"#
+                )
             }
             return .json(#"{"time_zone":"Europe/London"}"#)
         }
@@ -25,10 +28,11 @@ struct APIClientAccountTests {
         #expect(details.email == "a@b.example")
         #expect(details.sessions.map(\.id) == ["s1"])
         #expect(savedZone == "Europe/London")
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "GET /api/v1/account",
-            "PATCH /api/v1/account",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/account",
+                "PATCH /api/v1/account",
+            ])
         #expect(try stub.requests.last?.jsonObject()["time_zone"] as? String == "Europe/London")
     }
 
@@ -38,10 +42,11 @@ struct APIClientAccountTests {
         try await client.requestEmailChange(to: "new@b.example")
         try await client.confirmEmailChange(code: "654321")
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/account/email",
-            "POST /api/v1/account/email/verify",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/account/email",
+                "POST /api/v1/account/email/verify",
+            ])
         #expect(try stub.requests[0].jsonObject()["email"] as? String == "new@b.example")
         #expect(try stub.requests[1].jsonObject()["code"] as? String == "654321")
     }
@@ -57,10 +62,11 @@ struct APIClientAccountTests {
         try await client.endDeviceSession("s-active")
         try await client.endDeviceSession("missing")
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "DELETE /api/v1/account/sessions/s-active",
-            "DELETE /api/v1/account/sessions/missing",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "DELETE /api/v1/account/sessions/s-active",
+                "DELETE /api/v1/account/sessions/missing",
+            ])
     }
 
     @Test func endDeviceSessionRethrowsNon404Errors() async {
@@ -88,10 +94,11 @@ struct APIClientAccountTests {
         try await client.keepAccount()
 
         #expect(deletingAt == "2027-01-30T00:00:00.000Z")
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "DELETE /api/v1/account",
-            "POST /api/v1/account/keep",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "DELETE /api/v1/account",
+                "POST /api/v1/account/keep",
+            ])
         #expect(try stub.requests[0].jsonObject()["email"] as? String == "a@b.example")
     }
 
@@ -133,10 +140,11 @@ struct APIClientAccountTests {
         let partial = try await client.export(picked)
         #expect(partial.data == body)
         #expect(partial.filename == "offroast.json")
-        #expect(stub.requests[1].queryItems == [
-            URLQueryItem(name: "scoped", value: "1"),
-            URLQueryItem(name: "include", value: "tags"),
-        ])
+        #expect(
+            stub.requests[1].queryItems == [
+                URLQueryItem(name: "scoped", value: "1"),
+                URLQueryItem(name: "include", value: "tags"),
+            ])
     }
 
     @Test func exportMapsTransportAndHTTPErrors() async {

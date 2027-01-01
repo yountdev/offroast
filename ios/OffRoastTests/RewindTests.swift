@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 /// Expected values follow `src/lib/rewind.ts` and `buildSpend` in `src/lib/db/pricing.ts`.
@@ -46,16 +47,25 @@ struct RewindTests {
         #expect(locked.daysRemaining == 1)
         #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today) == .locked(locked))
         #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: false, today: today) == nil)
-        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today, isDismissable: true, dismissedLocked: true) == nil)
-        #expect(RewindPromptKind.resolve(bags: thirtyDays, enabled: true, today: today, isDismissable: false, dismissedLocked: true) == .locked(locked))
+        #expect(
+            RewindPromptKind.resolve(
+                bags: thirtyDays, enabled: true, today: today, isDismissable: true, dismissedLocked: true) == nil)
+        #expect(
+            RewindPromptKind.resolve(
+                bags: thirtyDays, enabled: true, today: today, isDismissable: false, dismissedLocked: true)
+                == .locked(locked))
 
         let thirtyOneDays = try [bag(1, roasted: "2026-11-27")]
         let offer = Rewind.Offer(title: "2026 Rewind", year: 2026)
-        #expect(RewindPromptKind.resolve(bags: thirtyOneDays, enabled: true, today: today, dismissedLocked: true) == .offer(offer))
+        #expect(
+            RewindPromptKind.resolve(bags: thirtyOneDays, enabled: true, today: today, dismissedLocked: true)
+                == .offer(offer))
         #expect(RewindPromptKind.resolve(bags: thirtyOneDays, enabled: false, today: today) == nil)
 
         #expect(RewindPromptKind.resolve(bags: [], enabled: true, today: today) == nil)
-        #expect(try RewindPromptKind.resolve(bags: [bag(1, roasted: "2026-03-01")], enabled: true, today: "2026-06-01") == nil)
+        #expect(
+            try RewindPromptKind.resolve(bags: [bag(1, roasted: "2026-03-01")], enabled: true, today: "2026-06-01")
+                == nil)
     }
 
     @Test func countsTheYearByRoastDateOrDateAdded() throws {
@@ -102,8 +112,10 @@ struct RewindTests {
 
     @Test func spendNeedsAPricedBag() throws {
         let orders = [Rewind.Order(id: 1, orderedOn: "2026-05-01", totalCents: 2000)]
-        #expect(try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1)], year: 2026, coffeeName: true) == nil)
-        let priced = try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1, extra: ["order_id": 1])], year: 2026, coffeeName: true)
+        #expect(
+            try Rewind.spend(orders: orders, subscriptions: [], bags: [bag(1)], year: 2026, coffeeName: true) == nil)
+        let priced = try Rewind.spend(
+            orders: orders, subscriptions: [], bags: [bag(1, extra: ["order_id": 1])], year: 2026, coffeeName: true)
         #expect(priced?.total == 2000)
         #expect(priced?.per100 == 800)
     }
@@ -113,38 +125,44 @@ struct RewindTests {
             bag(1, grams: 250, extra: ["order_id": 1, "item_cents": 1800, "roaster": ["id": 1, "name": "Alpha"]]),
             bag(2, grams: 200, extra: ["order_id": 1, "item_cents": 3200, "roaster": ["id": 2, "name": "Beta"]]),
         ]
-        let emptyReport = try APIClient.decoder.decode(SpendReport.self, from: Data("""
-        {
-          "years": [],
-          "spend": {
-            "year": "2026", "total": 0, "orders": 0, "pricedBags": 0, "per100": 0,
-            "months": [], "sellers": [], "roasterSpend": [], "roasters": [],
-            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
-            "oneOff": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
-            "best": null, "priciest": null
-          }
-        }
-        """.utf8))
+        let emptyReport = try APIClient.decoder.decode(
+            SpendReport.self,
+            from: Data(
+                """
+                {
+                  "years": [],
+                  "spend": {
+                    "year": "2026", "total": 0, "orders": 0, "pricedBags": 0, "per100": 0,
+                    "months": [], "sellers": [], "roasterSpend": [], "roasters": [],
+                    "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+                    "oneOff": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+                    "best": null, "priciest": null
+                  }
+                }
+                """.utf8))
         #expect(Rewind.spend(from: emptyReport.spend, bags: bags) == nil)
 
-        let report = try APIClient.decoder.decode(SpendReport.self, from: Data("""
-        {
-          "years": ["2026"],
-          "spend": {
-            "year": "2026", "total": 5000, "orders": 1, "pricedBags": 2, "per100": 1111,
-            "months": [], "sellers": [],
-            "roasterSpend": [
-              {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
-              {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
-            ],
-            "roasters": [],
-            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
-            "oneOff": {"orders": 1, "bags": 2, "per100": 1111, "extrasShare": 0},
-            "best": {"id": 1, "name": "Bag 1", "cost_cents": 1800, "cost_per_100g_cents": 720},
-            "priciest": {"id": 2, "name": "Bag 2", "cost_cents": 3200, "cost_per_100g_cents": 1600}
-          }
-        }
-        """.utf8))
+        let report = try APIClient.decoder.decode(
+            SpendReport.self,
+            from: Data(
+                """
+                {
+                  "years": ["2026"],
+                  "spend": {
+                    "year": "2026", "total": 5000, "orders": 1, "pricedBags": 2, "per100": 1111,
+                    "months": [], "sellers": [],
+                    "roasterSpend": [
+                      {"roaster_id": 2, "name": "Beta", "cents": 3200, "per100": 1600, "bags": 1},
+                      {"roaster_id": 1, "name": "Alpha", "cents": 1800, "per100": 720, "bags": 1}
+                    ],
+                    "roasters": [],
+                    "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+                    "oneOff": {"orders": 1, "bags": 2, "per100": 1111, "extrasShare": 0},
+                    "best": {"id": 1, "name": "Bag 1", "cost_cents": 1800, "cost_per_100g_cents": 720},
+                    "priciest": {"id": 2, "name": "Bag 2", "cost_cents": 3200, "cost_per_100g_cents": 1600}
+                  }
+                }
+                """.utf8))
         let mapped = Rewind.spend(from: report.spend, bags: bags)
         let local = Rewind.spend(
             orders: [Rewind.Order(id: 1, orderedOn: "2026-05-01", totalCents: 5000)],
@@ -167,23 +185,28 @@ struct RewindTests {
         #expect(receipt.lead == "Your 2026 so far")
         #expect(receipt.items.map(\.label) == ["Bag logged", "Bag finished"])
         #expect(receipt.totals.map(\.value) == ["250g", "$20"])
-        #expect(Rewind.summary(for: report).hasPrefix("Off Roast Rewind 2026: The Steady Rotation\n1 bag, 250g, ~17 cups"))
+        #expect(
+            Rewind.summary(for: report).hasPrefix("Off Roast Rewind 2026: The Steady Rotation\n1 bag, 250g, ~17 cups"))
     }
 
     @Test func snapshotMatchesDirectRewindComputations() throws {
         let today = "2026-12-28"
         let now = try #require(LocalDate.parse(today))
         let bags = try [
-            bag(1, roasted: "2026-01-15", grams: 250, extra: [
-                "order_id": 10,
-                "roaster": ["id": 1, "name": "Sey"],
-                "origin": ["id": 2, "name": "Ethiopia"],
-                "tasting_notes": [["id": 9, "name": "Peach", "family": "stone"]],
-            ]),
-            bag(2, roasted: "2026-06-20", grams: 300, extra: [
-                "order_id": 11,
-                "roaster": ["id": 2, "name": "Dak"],
-            ]),
+            bag(
+                1, roasted: "2026-01-15", grams: 250,
+                extra: [
+                    "order_id": 10,
+                    "roaster": ["id": 1, "name": "Sey"],
+                    "origin": ["id": 2, "name": "Ethiopia"],
+                    "tasting_notes": [["id": 9, "name": "Peach", "family": "stone"]],
+                ]),
+            bag(
+                2, roasted: "2026-06-20", grams: 300,
+                extra: [
+                    "order_id": 11,
+                    "roaster": ["id": 2, "name": "Dak"],
+                ]),
         ]
         let spendSummary = try spendReport(year: "2026", total: 5200, orders: 2, pricedBags: 2, per100: 945)
         let input = RewindSnapshot.Input(
@@ -212,14 +235,18 @@ struct RewindTests {
         let today = "2026-12-28"
         let now = try #require(LocalDate.parse(today))
         let bags2026 = try [
-            bag(1, roasted: "2026-02-10", grams: 250, extra: [
-                "order_id": 1,
-                "roaster": ["id": 1, "name": "Roaster A"],
-                "origin": ["id": 1, "name": "Kenya"],
-            ]),
-            bag(2, roasted: "2025-04-10", grams: 250, extra: [
-                "roaster": ["id": 2, "name": "Roaster B"],
-            ]),
+            bag(
+                1, roasted: "2026-02-10", grams: 250,
+                extra: [
+                    "order_id": 1,
+                    "roaster": ["id": 1, "name": "Roaster A"],
+                    "origin": ["id": 1, "name": "Kenya"],
+                ]),
+            bag(
+                2, roasted: "2025-04-10", grams: 250,
+                extra: [
+                    "roaster": ["id": 2, "name": "Roaster B"]
+                ]),
         ]
         let spendSummary = try spendReport(year: "2026", total: 2200, orders: 1, pricedBags: 1, per100: 880)
 
@@ -342,12 +369,17 @@ struct RewindTests {
                     let monthText = String(format: "%02d", month)
                     let dayText = String(format: "%02d", min(28, 3 + index * 5))
                     let date = "\(year)-\(monthText)-\(dayText)"
-                    bags.append(try bag(bagID, roasted: date, grams: 250 + index * 25, extra: [
-                        "order_id": orderID,
-                        "roaster": ["id": (bagID % 12) + 1, "name": "Roaster \((bagID % 12) + 1)"],
-                        "origin": ["id": (bagID % 8) + 1, "name": "Origin \((bagID % 8) + 1)"],
-                        "tasting_notes": [["id": (bagID % 10) + 1, "name": "Note \((bagID % 10) + 1)", "family": "stone"]],
-                    ]))
+                    bags.append(
+                        try bag(
+                            bagID, roasted: date, grams: 250 + index * 25,
+                            extra: [
+                                "order_id": orderID,
+                                "roaster": ["id": (bagID % 12) + 1, "name": "Roaster \((bagID % 12) + 1)"],
+                                "origin": ["id": (bagID % 8) + 1, "name": "Origin \((bagID % 8) + 1)"],
+                                "tasting_notes": [
+                                    ["id": (bagID % 10) + 1, "name": "Note \((bagID % 10) + 1)", "family": "stone"]
+                                ],
+                            ]))
                     bagID += 1
                     orderID += 1
                 }
@@ -393,8 +425,10 @@ struct RewindTests {
         #expect(cachedDuration < uncachedDuration)
     }
 
-    private func bag(_ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
-                     grams: Int = 250, extra: [String: Any] = [:]) throws -> Bag {
+    private func bag(
+        _ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
+        grams: Int = 250, extra: [String: Any] = [:]
+    ) throws -> Bag {
         var json: [String: Any] = [
             "id": id, "name": "Bag \(id)", "state": "sealed", "caffeine": "regular", "amount_g": grams,
             "created_at": created, "processing": [Any](), "varietals": [Any](), "tasting_notes": [Any](),
@@ -404,19 +438,21 @@ struct RewindTests {
         return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    private func spendReport(year: String, total: Int, orders: Int, pricedBags: Int, per100: Int) throws -> SpendReport.Spend {
+    private func spendReport(year: String, total: Int, orders: Int, pricedBags: Int, per100: Int) throws
+        -> SpendReport.Spend
+    {
         let json = """
-        {
-          "years": ["\(year)"],
-          "spend": {
-            "year": "\(year)", "total": \(total), "orders": \(orders), "pricedBags": \(pricedBags), "per100": \(per100),
-            "months": [], "sellers": [], "roasterSpend": [], "roasters": [],
-            "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
-            "oneOff": {"orders": \(orders), "bags": \(pricedBags), "per100": \(per100), "extrasShare": 0},
-            "best": null, "priciest": null
-          }
-        }
-        """
+            {
+              "years": ["\(year)"],
+              "spend": {
+                "year": "\(year)", "total": \(total), "orders": \(orders), "pricedBags": \(pricedBags), "per100": \(per100),
+                "months": [], "sellers": [], "roasterSpend": [], "roasters": [],
+                "box": {"orders": 0, "bags": 0, "per100": 0, "extrasShare": 0},
+                "oneOff": {"orders": \(orders), "bags": \(pricedBags), "per100": \(per100), "extrasShare": 0},
+                "best": null, "priciest": null
+              }
+            }
+            """
         return try APIClient.decoder.decode(SpendReport.self, from: Data(json.utf8)).spend
     }
 }

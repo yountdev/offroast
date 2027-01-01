@@ -22,12 +22,16 @@ nonisolated enum RewindSlide: String, Identifiable, Sendable {
 
     static func deck(for report: Rewind.Report, spend: Rewind.Spend?) -> [RewindSlide] {
         guard report.totalBags > 0 else { return [] }
-        let highlights = [report.firstBag, report.latestBag, report.heaviestBag, report.smallestBag, report.longestRestedBag,
-                          report.deepestFreezeBag, report.fastestFinishBag, report.mostComplexBag].compactMap(\.self).count
+        let highlights = [
+            report.firstBag, report.latestBag, report.heaviestBag, report.smallestBag, report.longestRestedBag,
+            report.deepestFreezeBag, report.fastestFinishBag, report.mostComplexBag,
+        ].compactMap(\.self).count
         var slides: [RewindSlide] = [.cover]
         if report.activeMonths > 0 { slides.append(.rhythm) }
         if !report.topRoasters.isEmpty { slides.append(.roasters) }
-        if !(report.topOrigins.isEmpty && report.topProcesses.isEmpty && report.topVarietals.isEmpty) { slides.append(.passport) }
+        if !(report.topOrigins.isEmpty && report.topProcesses.isEmpty && report.topVarietals.isEmpty) {
+            slides.append(.passport)
+        }
         if !(report.flavorFamilies.isEmpty && report.topNotes.isEmpty) { slides.append(.flavors) }
         slides.append(.vault)
         if spend != nil { slides.append(.spend) }
@@ -125,7 +129,8 @@ struct RewindView: View {
                             // Cards fade out under the chapter bar instead of being cut off.
                             .mask {
                                 VStack(spacing: 0) {
-                                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(
+                                        height: 12)
                                     Color.black
                                 }
                                 .ignoresSafeArea(edges: .bottom)
@@ -188,7 +193,9 @@ struct RewindView: View {
             HStack(spacing: 6) {
                 ForEach(report.availableYears, id: \.self) { other in
                     let isCurrent = other == report.year
-                    Button { year = other } label: {
+                    Button {
+                        year = other
+                    } label: {
                         Text(verbatim: String(other))
                             .brandFont(.subheadline, weight: isCurrent ? .semibold : nil, monospacedDigits: true)
                             .foregroundStyle(isCurrent ? Color.primary : Color.inkMuted)
@@ -215,9 +222,15 @@ struct RewindView: View {
     private func progress(_ slides: [RewindSlide], index: Int) -> some View {
         HStack(spacing: 6) {
             ForEach(Array(slides.enumerated()), id: \.element) { position, item in
-                Button { go(to: item) } label: {
+                Button {
+                    go(to: item)
+                } label: {
                     Capsule()
-                        .fill(position < index ? AnyShapeStyle(Color.primary) : position == index ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.hairline))
+                        .fill(
+                            position < index
+                                ? AnyShapeStyle(Color.primary)
+                                : position == index ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.hairline)
+                        )
                         .frame(height: 3)
                         .frame(minHeight: 44)
                         .contentShape(.rect)
@@ -234,7 +247,9 @@ struct RewindView: View {
     private func controls(_ slides: [RewindSlide], index: Int) -> some View {
         let isLast = index == slides.count - 1
         return HStack(spacing: 12) {
-            Button { go(to: slides[index - 1]) } label: {
+            Button {
+                go(to: slides[index - 1])
+            } label: {
                 Label("Previous", systemImage: "chevron.left").brandFont(.subheadline, weight: .semibold)
             }
             .buttonStyle(.glass)
@@ -260,7 +275,9 @@ struct RewindView: View {
                 .buttonStyle(.glass)
                 .shown(isLast)
 
-                Button { go(to: slides[min(index + 1, slides.count - 1)]) } label: {
+                Button {
+                    go(to: slides[min(index + 1, slides.count - 1)])
+                } label: {
                     Label("Next", systemImage: "chevron.right")
                         .labelStyle(TrailingIconLabelStyle())
                         .brandFont(.subheadline, weight: .semibold)
@@ -285,8 +302,12 @@ struct RewindView: View {
         } description: {
             VStack(spacing: 12) {
                 if let remaining = lock.daysRemaining {
-                    Text("It opens once your oldest bag's roast date is more than \(RewindLock.minimumDays) days old. \(Rewind.plural(remaining, "day")) to go.")
-                    ProgressView(value: Double(RewindLock.minimumDays + 1 - remaining), total: Double(RewindLock.minimumDays + 1))
+                    Text(
+                        "It opens once your oldest bag's roast date is more than \(RewindLock.minimumDays) days old. \(Rewind.plural(remaining, "day")) to go."
+                    )
+                    ProgressView(
+                        value: Double(RewindLock.minimumDays + 1 - remaining), total: Double(RewindLock.minimumDays + 1)
+                    )
                 } else {
                     Text("Add a bag with a roast date to start the clock.")
                 }
@@ -302,9 +323,11 @@ struct RewindView: View {
         ContentUnavailableView {
             EmptyTitle("No bags logged in \(String(report.year))", systemImage: "book.closed")
         } description: {
-            Text("Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from \(String(report.year)) or switch to another year to see its Rewind.")
-                .foregroundStyle(Color.inkMuted)
-                .brandFont(.subheadline)
+            Text(
+                "Off Roast Rewind builds your year from roast dates (or log dates when a roast date isn't set). Add a bag from \(String(report.year)) or switch to another year to see its Rewind."
+            )
+            .foregroundStyle(Color.inkMuted)
+            .brandFont(.subheadline)
         } actions: {
             Button("Add bag") { isAdding = true }
             ForEach(report.availableYears.filter { $0 != report.year }, id: \.self) { other in
@@ -315,7 +338,8 @@ struct RewindView: View {
 
     private func load() async {
         let targetYear = year
-        let shouldLoadSpend = tracksPrices && spendByYear[targetYear] == nil && loadingSpendYears.insert(targetYear).inserted
+        let shouldLoadSpend =
+            tracksPrices && spendByYear[targetYear] == nil && loadingSpendYears.insert(targetYear).inserted
         defer { if shouldLoadSpend { loadingSpendYears.remove(targetYear) } }
         // `async let` doesn't carry typed throws, so this catch is untyped.
         do {
@@ -340,7 +364,9 @@ struct RewindView: View {
     }
 
     private func loadSpend(for targetYear: Int) async {
-        guard tracksPrices, spendByYear[targetYear] == nil, loadingSpendYears.insert(targetYear).inserted else { return }
+        guard tracksPrices, spendByYear[targetYear] == nil, loadingSpendYears.insert(targetYear).inserted else {
+            return
+        }
         defer { loadingSpendYears.remove(targetYear) }
         do throws(APIError) {
             spendByYear[targetYear] = try await session.client.spend(year: String(targetYear)).spend
@@ -370,12 +396,14 @@ nonisolated struct RewindSnapshot: Equatable, Sendable {
 
     init(input: Input, today: String = LocalDate.today, now: Date = .now) {
         let currentYear = Rewind.dateParts(today)?.year ?? input.year
-        let report = Rewind.report(bags: input.bags, year: input.year, currentYear: currentYear, coffeeName: input.coffeeName)
-        let spend: Rewind.Spend? = if input.tracksPrices, let summary = input.spendSummary {
-            Rewind.spend(from: summary, bags: input.bags)
-        } else {
-            nil
-        }
+        let report = Rewind.report(
+            bags: input.bags, year: input.year, currentYear: currentYear, coffeeName: input.coffeeName)
+        let spend: Rewind.Spend? =
+            if input.tracksPrices, let summary = input.spendSummary {
+                Rewind.spend(from: summary, bags: input.bags)
+            } else {
+                nil
+            }
         self.report = report
         self.spend = spend
         self.slides = RewindSlide.deck(for: report, spend: spend)
@@ -388,7 +416,9 @@ nonisolated struct RewindSnapshotCache: Equatable, Sendable {
     private(set) var snapshot: RewindSnapshot?
 
     @discardableResult
-    mutating func resolve(for input: RewindSnapshot.Input, today: String = LocalDate.today, now: Date = .now) -> (snapshot: RewindSnapshot, recomputed: Bool) {
+    mutating func resolve(for input: RewindSnapshot.Input, today: String = LocalDate.today, now: Date = .now) -> (
+        snapshot: RewindSnapshot, recomputed: Bool
+    ) {
         if self.input == input, let snapshot {
             return (snapshot, false)
         }
@@ -414,13 +444,15 @@ nonisolated struct RewindLock: Equatable, Sendable {
             return
         }
         let calendar = Calendar.current
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: today)).day ?? 0
+        let days =
+            calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: today))
+            .day ?? 0
         daysRemaining = days > Self.minimumDays ? 0 : Self.minimumDays + 1 - max(0, days)
     }
 }
 
-private extension View {
-    func shown(_ isShown: Bool) -> some View {
+extension View {
+    fileprivate func shown(_ isShown: Bool) -> some View {
         opacity(isShown ? 1 : 0)
             .allowsHitTesting(isShown)
             .accessibilityHidden(!isShown)

@@ -65,7 +65,9 @@ struct ChangeEmailView: View {
                             }
                         }
                         Section {
-                            Button { send(isResend: false) } label: {
+                            Button {
+                                send(isResend: false)
+                            } label: {
                                 Text("Send Code").frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
@@ -107,7 +109,11 @@ struct ChangeEmailView: View {
 
     private func send(isResend: Bool) {
         perform { () async throws(APIError) in
-            guard try await recent.run({ () async throws(APIError) in try await session.client.requestEmailChange(to: trimmed) }) != nil else { return }
+            guard
+                try await recent.run({ () async throws(APIError) in
+                    try await session.client.requestEmailChange(to: trimmed)
+                }) != nil
+            else { return }
             code = ""
             status = isResend ? "Sent a new code." : nil
             isEnteringCode = true

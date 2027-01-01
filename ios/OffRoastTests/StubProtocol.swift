@@ -145,8 +145,9 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let stubID = request.value(forHTTPHeaderField: Self.stubIDHeader),
-              let entry = Self.entry(for: stubID),
-              let url = request.url else {
+            let entry = Self.entry(for: stubID),
+            let url = request.url
+        else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }

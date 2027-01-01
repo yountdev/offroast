@@ -45,9 +45,11 @@ struct RewindPrompt: View {
                             case .locked(let lock):
                                 Text("Yearly Rewind").brandFont(.body, weight: .semibold)
                                 if let remaining = lock.daysRemaining {
-                                    Text("Unlocks in \(Rewind.plural(remaining, "day"))").foregroundStyle(Color.inkMuted)
+                                    Text("Unlocks in \(Rewind.plural(remaining, "day"))").foregroundStyle(
+                                        Color.inkMuted)
                                 } else {
-                                    Text("Add a bag with a roast date to start the clock").foregroundStyle(Color.inkMuted)
+                                    Text("Add a bag with a roast date to start the clock").foregroundStyle(
+                                        Color.inkMuted)
                                 }
                             }
                         } icon: {

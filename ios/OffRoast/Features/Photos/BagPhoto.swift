@@ -32,11 +32,11 @@ struct BagPhoto: View {
 
     var body: some View {
         filled
-        .animation(.easeOut(duration: 0.2), value: image)
-        .accessibilityElement()
-        .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
-        .accessibilityAddTraits(.isImage)
-        .task(id: loadKey) { await load() }
+            .animation(.easeOut(duration: 0.2), value: image)
+            .accessibilityElement()
+            .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
+            .accessibilityAddTraits(.isImage)
+            .task(id: loadKey) { await load() }
     }
 
     private var filled: some View {
@@ -78,11 +78,12 @@ struct BagPhoto: View {
         if let cached = await BagImageLoader.shared.cached(key, maxPixelSize: maxPixelSize) {
             image = cached
         }
-        image = await BagImageLoader.shared.image(
-            for: bag.id,
-            key: key,
-            client: session.client,
-            maxPixelSize: maxPixelSize
-        ) ?? image
+        image =
+            await BagImageLoader.shared.image(
+                for: bag.id,
+                key: key,
+                client: session.client,
+                maxPixelSize: maxPixelSize
+            ) ?? image
     }
 }

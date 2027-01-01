@@ -29,7 +29,9 @@ struct DeleteAccountView: View {
                         if let error {
                             SectionNote(error: error)
                         } else {
-                            SectionNote("Signs you out everywhere and sends a confirmation email. After 7 days, your bags, photos and settings are deleted. Sign in before then to keep the account.")
+                            SectionNote(
+                                "Signs you out everywhere and sends a confirmation email. After 7 days, your bags, photos and settings are deleted. Sign in before then to keep the account."
+                            )
                         }
                     }
                     Section {
@@ -70,10 +72,13 @@ struct DeleteAccountView: View {
         Task {
             defer { isWorking = false }
             do throws(APIError) {
-                guard let deletingAt = try await recent.run({ () async throws(APIError) in
-                    try await session.client.deleteAccount(confirming: typed)
-                }) else { return }
-                session.accountDeleted(on: AccountDetails.formatted(deletingAt, timeZone: account.timeZone, date: .long))
+                guard
+                    let deletingAt = try await recent.run({ () async throws(APIError) in
+                        try await session.client.deleteAccount(confirming: typed)
+                    })
+                else { return }
+                session.accountDeleted(
+                    on: AccountDetails.formatted(deletingAt, timeZone: account.timeZone, date: .long))
             } catch {
                 self.error = error.localizedDescription
                 AccessibilityNotification.Announcement(error.localizedDescription).post()

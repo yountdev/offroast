@@ -53,7 +53,9 @@ extension APIClient {
     }
 
     nonisolated static func exportFilename(from disposition: String?) -> String {
-        guard let match = disposition?.firstMatch(of: /filename="(offroast-[0-9A-Za-z-]+\.json)"/) else { return "offroast.json" }
+        guard let match = disposition?.firstMatch(of: /filename="(offroast-[0-9A-Za-z-]+\.json)"/) else {
+            return "offroast.json"
+        }
         return String(match.1)
     }
 }

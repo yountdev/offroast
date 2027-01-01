@@ -52,17 +52,20 @@ private struct BagActionHandling: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.bagAction, BagActionHandler(
-                run: { action, bag in
-                    guard store.pendingActions[bag.id] == nil, !performingBagIDs.contains(bag.id) else { return }
-                    if action == .delete {
-                        pendingDelete = bag
-                    } else {
-                        perform(action, on: bag)
-                    }
-                },
-                undo: undo
-            ))
+            .environment(
+                \.bagAction,
+                BagActionHandler(
+                    run: { action, bag in
+                        guard store.pendingActions[bag.id] == nil, !performingBagIDs.contains(bag.id) else { return }
+                        if action == .delete {
+                            pendingDelete = bag
+                        } else {
+                            perform(action, on: bag)
+                        }
+                    },
+                    undo: undo
+                )
+            )
             // An alert, not an action sheet: a swipe or menu leaves nothing on screen for a sheet to point at.
             .alert(
                 "Delete \(pendingDelete?.fullTitle ?? "")?",

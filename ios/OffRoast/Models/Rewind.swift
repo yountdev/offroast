@@ -5,7 +5,10 @@ nonisolated enum Rewind {
     static let gramsPerCup = 15
     static let minHistoryDays = 30
     static let monthShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    static let monthFull = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    static let monthFull = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+        "December",
+    ]
 
     // MARK: When it's offered
 
@@ -60,7 +63,8 @@ nonisolated enum Rewind {
     static func dateParts(_ iso: String) -> (year: Int, month: Int, day: Int)? {
         let parts = iso.prefix(10).split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+            let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
+        else { return nil }
         return (year, month, day)
     }
 
@@ -104,7 +108,8 @@ nonisolated enum Rewind {
 
     static func weight(_ value: Int) -> String {
         guard value >= 1000 else { return grams(value) }
-        let style = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US")).precision(.fractionLength(0...2))
+        let style = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US")).precision(
+            .fractionLength(0...2))
         return "\((Double(value) / 1000).formatted(style))kg"
     }
 
@@ -280,18 +285,25 @@ nonisolated enum Rewind {
 
         var months = (1...12).map { Month(month: $0) }
         for bag in bags {
-            guard let anchor = anchorDate(bag), let month = dateParts(anchor)?.month, (1...12).contains(month) else { continue }
+            guard let anchor = anchorDate(bag), let month = dateParts(anchor)?.month, (1...12).contains(month) else {
+                continue
+            }
             months[month - 1].bags += 1
             months[month - 1].grams += bag.amountG
-            months[month - 1].items.append(MonthItem(bag: bag, name: title(of: bag, coffeeName: coffeeName), date: anchor))
+            months[month - 1].items.append(
+                MonthItem(bag: bag, name: title(of: bag, coffeeName: coffeeName), date: anchor))
         }
         for index in months.indices {
-            months[index].items.sort { $0.date == $1.date ? compareBase($0.name, $1.name) == .orderedAscending : $0.date < $1.date }
+            months[index].items.sort {
+                $0.date == $1.date ? compareBase($0.name, $1.name) == .orderedAscending : $0.date < $1.date
+            }
         }
         report.months = months
         report.activeMonths = months.count { $0.bags > 0 }
-        report.avgBagsPerActiveMonth = report.activeMonths > 0 ? Double(rounded(Double(count) / Double(report.activeMonths) * 10)) / 10 : 0
-        report.peakMonth = count > 0 ? months.min { ($1.bags, $1.grams, $0.month) < ($0.bags, $0.grams, $1.month) } : nil
+        report.avgBagsPerActiveMonth =
+            report.activeMonths > 0 ? Double(rounded(Double(count) / Double(report.activeMonths) * 10)) / 10 : 0
+        report.peakMonth =
+            count > 0 ? months.min { ($1.bags, $1.grams, $0.month) < ($0.bags, $0.grams, $1.month) } : nil
 
         var roastDays: [String: RoastDay] = [:]
         for bag in bags {
@@ -314,7 +326,9 @@ nonisolated enum Rewind {
         report.roasterTrivia = trivia(report.topRoasters, year: year, totalBags: count)
         report.roasterStyle = roasterStyle(totalBags: count, unique: roasters.count, top: report.topRoasters.first)
 
-        report.seasons = [("Winter", [12, 1, 2]), ("Spring", [3, 4, 5]), ("Summer", [6, 7, 8]), ("Fall", [9, 10, 11])].map { name, seasonMonths in
+        report.seasons = [
+            ("Winter", [12, 1, 2]), ("Spring", [3, 4, 5]), ("Summer", [6, 7, 8]), ("Fall", [9, 10, 11]),
+        ].map { name, seasonMonths in
             let inSeason = bags.filter { bag in
                 anchorDate(bag).flatMap(dateParts).map { seasonMonths.contains($0.month) } ?? false
             }
@@ -344,9 +358,10 @@ nonisolated enum Rewind {
             // Rest on hand only means something for this year's Rewind.
             if year == currentYear, let days = bag.daysRested, days >= 0 { rested.append(days) }
         }
-        report.topDecafMethod = decafMethods.min { a, b in
-            a.value == b.value ? a.key.localizedCompare(b.key) == .orderedAscending : a.value > b.value
-        }?.key
+        report.topDecafMethod =
+            decafMethods.min { a, b in
+                a.value == b.value ? a.key.localizedCompare(b.key) == .orderedAscending : a.value > b.value
+            }?.key
         report.avgDaysRested = rested.count >= 2 ? rounded(average(rested)) : nil
 
         addHighlights(to: &report, bags: bags, coffeeName: coffeeName)
@@ -385,7 +400,8 @@ nonisolated enum Rewind {
                 return entry
             }
             .sorted { a, b in
-                (a.bags, a.grams) == (b.bags, b.grams) ? compareBase(a.name, b.name) == .orderedAscending : (a.bags, a.grams) > (b.bags, b.grams)
+                (a.bags, a.grams) == (b.bags, b.grams)
+                    ? compareBase(a.name, b.name) == .orderedAscending : (a.bags, a.grams) > (b.bags, b.grams)
             }
     }
 
@@ -413,7 +429,10 @@ nonisolated enum Rewind {
             }
         }
         return found.map { FamilyEntry(family: $0.key, bags: $0.value.count) }
-            .sorted { $0.bags == $1.bags ? $0.family.label.localizedCompare($1.family.label) == .orderedAscending : $0.bags > $1.bags }
+            .sorted {
+                $0.bags == $1.bags
+                    ? $0.family.label.localizedCompare($1.family.label) == .orderedAscending : $0.bags > $1.bags
+            }
     }
 
     /// A seeded shuffle, so the top roaster isn't always the first choice.
@@ -441,13 +460,17 @@ nonisolated enum Rewind {
         let dominant = report.flavorFamilies.first
         let total = report.totalBags
         if total == 0 {
-            return Persona(title: "Fresh Ledger", summary: "No bags logged for this year yet. Add one to start your Rewind.", family: nil)
+            return Persona(
+                title: "Fresh Ledger", summary: "No bags logged for this year yet. Add one to start your Rewind.",
+                family: nil)
         }
         let decafShare = Double(report.decaf + report.lowCaf) / Double(total)
         if decafShare >= 0.3, total >= 4 {
-            return Persona(title: "The All-Hours Brewer",
-                           summary: "\(rounded(decafShare * 100))% of your bags were decaf or low-caf, so any hour was coffee hour.",
-                           family: dominant?.family)
+            return Persona(
+                title: "The All-Hours Brewer",
+                summary:
+                    "\(rounded(decafShare * 100))% of your bags were decaf or low-caf, so any hour was coffee hour.",
+                family: dominant?.family)
         }
         if let dominant {
             let family = dominant.family
@@ -455,28 +478,43 @@ nonisolated enum Rewind {
             let bags = plural(dominant.bags, "bag")
             switch family {
             case .pink, .green:
-                let washed = report.topProcesses.first?.name.lowercased().contains("washed") == true ? " with washed lots at the top" : ""
+                let washed =
+                    report.topProcesses.first?.name.lowercased().contains("washed") == true
+                    ? " with washed lots at the top" : ""
                 let cups = family == .green ? "light, herbal or tea-like" : "light, tea-like"
-                return Persona(title: "The Clarity Purist", summary: "\(label) notes led \(bags)\(washed). You went for \(cups) cups.", family: family)
+                return Persona(
+                    title: "The Clarity Purist",
+                    summary: "\(label) notes led \(bags)\(washed). You went for \(cups) cups.", family: family)
             case .yellow, .stone, .tropical, .greenFruit:
-                return Persona(title: "The Bright-Cup Chaser", summary: "\(label) notes anchored your year across \(bags) of bright, sweet coffee.", family: family)
+                return Persona(
+                    title: "The Bright-Cup Chaser",
+                    summary: "\(label) notes anchored your year across \(bags) of bright, sweet coffee.", family: family
+                )
             case .red, .purple:
-                return Persona(title: "The Fruit-Forward Hunter", summary: "\(label) notes showed up in \(bags), most of them juicy and loud.", family: family)
+                return Persona(
+                    title: "The Fruit-Forward Hunter",
+                    summary: "\(label) notes showed up in \(bags), most of them juicy and loud.", family: family)
             case .sweet, .brown:
-                return Persona(title: "The Comfort Dialer", summary: "\(label) notes led \(bags): syrupy coffees you could drink every day.", family: family)
+                return Persona(
+                    title: "The Comfort Dialer",
+                    summary: "\(label) notes led \(bags): syrupy coffees you could drink every day.", family: family)
             }
         }
         if total >= 5, Double(report.uniqueRoasters) / Double(total) >= 0.65 {
-            return Persona(title: "The Roaster Nomad",
-                           summary: "\(plural(report.uniqueRoasters, "roaster")) across \(plural(total, "bag")). You rarely bought from the same roaster twice.",
-                           family: nil)
+            return Persona(
+                title: "The Roaster Nomad",
+                summary:
+                    "\(plural(report.uniqueRoasters, "roaster")) across \(plural(total, "bag")). You rarely bought from the same roaster twice.",
+                family: nil)
         }
-        return Persona(title: "The Steady Rotation", summary: "\(plural(total, "bag")) logged at a steady pace.", family: nil)
+        return Persona(
+            title: "The Steady Rotation", summary: "\(plural(total, "bag")) logged at a steady pace.", family: nil)
     }
 
     private static func addHighlights(to report: inout Report, bags: [Bag], coffeeName: Bool) {
         func highlight(_ bag: Bag, _ metric: String, _ detail: String, date: String? = nil) -> Highlight {
-            Highlight(bag: bag, name: title(of: bag, coffeeName: coffeeName), metric: metric, detail: detail, date: date)
+            Highlight(
+                bag: bag, name: title(of: bag, coffeeName: coffeeName), metric: metric, detail: detail, date: date)
         }
         let currentYear = report.year == report.currentYear
 
@@ -497,15 +535,19 @@ nonisolated enum Rewind {
         }
         report.heaviestBag = byWeight.first.map { highlight($0, grams($0.amountG), versusAverage($0.amountG, "above")) }
         // Only a real outlier counts as a micro-lot.
-        if byWeight.count > 1, let smallest = byWeight.last, Double(smallest.amountG) < Double(byWeight[byWeight.count / 2].amountG) * 0.75 {
+        if byWeight.count > 1, let smallest = byWeight.last,
+            Double(smallest.amountG) < Double(byWeight[byWeight.count / 2].amountG) * 0.75
+        {
             report.smallestBag = highlight(smallest, grams(smallest.amountG), versusAverage(smallest.amountG, "below"))
         }
 
         let noted = bags.filter { !$0.tastingNotes.isEmpty }
         let averageNotes = noted.isEmpty ? 0 : average(noted.map(\.tastingNotes.count))
         if let top = noted.min(by: { ($1.tastingNotes.count, $0.id) < ($0.tastingNotes.count, $1.id) }),
-           Double(top.tastingNotes.count) >= max(3, averageNotes + 2) {
-            report.mostComplexBag = highlight(top, plural(top.tastingNotes.count, "note"), top.tastingNotes.map(\.name).joined(separator: ", "))
+            Double(top.tastingNotes.count) >= max(3, averageNotes + 2)
+        {
+            report.mostComplexBag = highlight(
+                top, plural(top.tastingNotes.count, "note"), top.tastingNotes.map(\.name).joined(separator: ", "))
         }
 
         // Bags not opened yet count their rest so far, but only in this year's Rewind.
@@ -516,7 +558,8 @@ nonisolated enum Rewind {
         }
         if let longest = patient.min(by: { ($1.days, $0.bag.id) < ($0.days, $1.bag.id) }) {
             let above = patient.count > 1 ? rounded(Double(longest.days) - average(patient.map(\.days))) : 0
-            report.longestRestedBag = highlight(longest.bag, plural(longest.days, "day"), above > 0 ? "\(plural(above, "day")) above average" : "")
+            report.longestRestedBag = highlight(
+                longest.bag, plural(longest.days, "day"), above > 0 ? "\(plural(above, "day")) above average" : "")
         }
 
         let frozen = bags.filter { ($0.daysFrozen ?? 0) > 0 }
@@ -526,7 +569,9 @@ nonisolated enum Rewind {
             let days = deepest.daysFrozen ?? 0
             let cycles = deepest.freezes?.count ?? 0
             let above = frozen.count > 1 ? rounded(Double(days) - average(frozen.map { $0.daysFrozen ?? 0 })) : 0
-            let detail = cycles > 1 ? "Frozen across \(plural(cycles, "cycle"))" : above > 0 ? "\(plural(above, "day")) above average" : ""
+            let detail =
+                cycles > 1
+                ? "Frozen across \(plural(cycles, "cycle"))" : above > 0 ? "\(plural(above, "day")) above average" : ""
             report.deepestFreezeBag = highlight(deepest, plural(days, "day"), detail)
         }
 
@@ -534,11 +579,14 @@ nonisolated enum Rewind {
         let finished = bags.filter { $0.openedOn != nil && $0.emptiedOn != nil && ($0.daysOpen ?? 0) > 0 }
         let openDays = finished.map { $0.daysOpen ?? 0 }
         report.daysToFinish = spread(openDays)
-        if finished.count >= 2, let fastest = finished.min(by: { ($0.daysOpen ?? 0, $0.id) < ($1.daysOpen ?? 0, $1.id) }) {
+        if finished.count >= 2,
+            let fastest = finished.min(by: { ($0.daysOpen ?? 0, $0.id) < ($1.daysOpen ?? 0, $1.id) })
+        {
             let days = fastest.daysOpen ?? 0
             // The website compares against the rounded average.
             let faster = rounded(average(openDays)) - days
-            report.fastestFinishBag = highlight(fastest, plural(days, "day"), faster > 0 ? "\(plural(faster, "day")) faster than average" : "")
+            report.fastestFinishBag = highlight(
+                fastest, plural(days, "day"), faster > 0 ? "\(plural(faster, "day")) faster than average" : "")
         }
     }
 }

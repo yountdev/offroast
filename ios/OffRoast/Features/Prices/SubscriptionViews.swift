@@ -41,7 +41,11 @@ struct SubscriptionDetailView: View {
                             .brandFont(.body)
                             .foregroundStyle(Color.inkMuted)
                     }
-                    LabeledContent("Status", value: sub.ended ? String(localized: "Ended") : sub.active ? String(localized: "Active") : String(localized: "Paused"))
+                    LabeledContent(
+                        "Status",
+                        value: sub.ended
+                            ? String(localized: "Ended")
+                            : sub.active ? String(localized: "Active") : String(localized: "Paused"))
                 }
 
                 if !boxes.isEmpty {
@@ -71,7 +75,9 @@ struct SubscriptionDetailView: View {
                     Button(sub.active ? "Pause" : "Resume") { change(SubscriptionBody(active: !sub.active)) }
                     if !sub.ended {
                         Button("End Subscription") { isConfirmingEnd = true }
-                            .confirmationDialog("End \(sub.title)?", isPresented: $isConfirmingEnd, titleVisibility: .visible) {
+                            .confirmationDialog(
+                                "End \(sub.title)?", isPresented: $isConfirmingEnd, titleVisibility: .visible
+                            ) {
                                 Button("End Subscription", role: .destructive) { change(SubscriptionBody(ended: true)) }
                             }
                     }
@@ -79,7 +85,9 @@ struct SubscriptionDetailView: View {
                     if boxes.isEmpty {
                         Button("Remove", role: .destructive) { isConfirmingRemove = true }
                             .foregroundStyle(Color.danger)
-                            .confirmationDialog("Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
+                            .confirmationDialog(
+                                "Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible
+                            ) {
                                 Button("Remove", role: .destructive, action: remove)
                             }
                     }
@@ -172,11 +180,14 @@ struct SubscriptionEditor: View {
     init(subscription: Subscription?, sellers: [String], currency: String = Money.currency) {
         self.subscription = subscription
         self.sellers = sellers
-        let draft = subscription.map {
-            Draft(seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox, price: Money.input($0.priceCents, currency: currency),
-                  shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil, currency: currency),
-                  tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil, currency: currency))
-        } ?? Draft()
+        let draft =
+            subscription.map {
+                Draft(
+                    seller: $0.seller, name: $0.name ?? "", bags: $0.bagsPerBox,
+                    price: Money.input($0.priceCents, currency: currency),
+                    shipping: Money.input($0.shippingCents > 0 ? $0.shippingCents : nil, currency: currency),
+                    tax: Money.input($0.taxCents > 0 ? $0.taxCents : nil, currency: currency))
+            } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
@@ -185,7 +196,9 @@ struct SubscriptionEditor: View {
         let currency = store.currency
         if draft.seller.trimmed.isEmpty { return String(localized: "Name the seller you subscribe to.") }
         if draft.name.trimmed.count > 40 { return String(localized: "The name can be at most 40 characters.") }
-        if Money.parse(draft.price, currency: currency) == .empty { return String(localized: "Enter the price of one box.") }
+        if Money.parse(draft.price, currency: currency) == .empty {
+            return String(localized: "Enter the price of one box.")
+        }
         if [draft.price, draft.shipping, draft.tax].map({ Money.parse($0, currency: currency) }).contains(.invalid) {
             return Money.amountProblem(example: 32, currency: currency)
         }

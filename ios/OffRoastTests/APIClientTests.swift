@@ -1,14 +1,18 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("API client")
 struct APIClientTests {
     private let base = URL(string: "https://api.test/")!
 
-    private let sampleBagJSON = #"{"id":1,"name":"Kamwangi","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}"#
+    private let sampleBagJSON =
+        #"{"id":1,"name":"Kamwangi","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}"#
 
-    private func makeClient(token: String? = "t", answering handler: @escaping StubProtocol.Handler) -> (client: APIClient, stub: StubSession) {
+    private func makeClient(token: String? = "t", answering handler: @escaping StubProtocol.Handler) -> (
+        client: APIClient, stub: StubSession
+    ) {
         let stub = StubSession(handler)
         return (APIClient(baseURL: base, token: token, session: stub.session), stub)
     }
@@ -49,7 +53,9 @@ struct APIClientTests {
     }
 
     @Test func mapsOKToImageDataWithETag() async throws {
-        let (client, _) = makeClient { _ in StubResponse(status: 200, headers: ["ETag": "\"v2\""], body: Data("jpeg".utf8)) }
+        let (client, _) = makeClient { _ in
+            StubResponse(status: 200, headers: ["ETag": "\"v2\""], body: Data("jpeg".utf8))
+        }
         let result = try await client.image(for: 1, etag: nil)
 
         guard case .image(let data, let etag) = result else {
@@ -89,7 +95,9 @@ struct APIClientTests {
 
     @Test func uploadTooLargeThrowsTheServerError() async throws {
         let body = Data(#"{"error":{"code":"PAYLOAD_TOO_LARGE","message":"Image must be under 5 MB."}}"#.utf8)
-        let (client, _) = makeClient { _ in StubResponse(status: 413, headers: ["Content-Type": "application/json"], body: body) }
+        let (client, _) = makeClient { _ in
+            StubResponse(status: 413, headers: ["Content-Type": "application/json"], body: body)
+        }
 
         do {
             _ = try await client.uploadImage(Data([0xFF, 0xD8, 0xFF]), for: 1)
@@ -114,10 +122,11 @@ struct APIClientTests {
         try await client.removeImage(for: 4)
         try await client.setImage(from: URL(string: "https://roaster.example/photo.jpg")!, for: 4)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "DELETE /api/v1/bags/4/image",
-            "POST /api/v1/bags/4/image/url",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "DELETE /api/v1/bags/4/image",
+                "POST /api/v1/bags/4/image/url",
+            ])
         #expect(try stub.requests.last?.jsonObject()["image_url"] as? String == "https://roaster.example/photo.jpg")
     }
 
@@ -348,11 +357,16 @@ struct APIClientTests {
             case ("GET", "/api/v1/account"):
                 return .json(#"{"email":"a@b.example","time_zone":"America/New_York","sessions":[],"activity":[]}"#)
             case ("GET", "/api/v1/stats"):
-                return .json(#"{"grams_on_hand":500,"bags_on_hand":2,"weekly_grams":250,"runway_weeks":2.0,"roasters":[],"settings":{"weekly_grams":250,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true}}"#)
+                return .json(
+                    #"{"grams_on_hand":500,"bags_on_hand":2,"weekly_grams":250,"runway_weeks":2.0,"roasters":[],"settings":{"weekly_grams":250,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true}}"#
+                )
             case ("GET", "/api/v1/settings"):
-                return .json(#"{"weekly_grams":250,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true}"#)
+                return .json(
+                    #"{"weekly_grams":250,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true}"#)
             case ("PATCH", "/api/v1/settings"):
-                return .json(#"{"weekly_grams":180,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true,"price_tracking":true}"#)
+                return .json(
+                    #"{"weekly_grams":180,"up_next_enabled":true,"show_roast_level":false,"coffee_name_enabled":true,"price_tracking":true}"#
+                )
             default:
                 return .empty(status: 404)
             }
@@ -401,12 +415,13 @@ struct APIClientTests {
         patch.values[.region] = .null
         _ = try await client.update(1, patch)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/bags",
-            "PATCH /api/v1/bags/1",
-            "PATCH /api/v1/bags/1",
-            "PATCH /api/v1/bags/1",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/bags",
+                "PATCH /api/v1/bags/1",
+                "PATCH /api/v1/bags/1",
+                "PATCH /api/v1/bags/1",
+            ])
         #expect(try stub.requests[0].jsonObject()["name"] as? String == "Worka")
         #expect(try stub.requests[1].jsonObject()["state"] as? String == "open")
         #expect(try stub.requests[2].jsonObject()["tasting_notes"] as? [String] == ["Peach", "Floral"])
@@ -423,7 +438,8 @@ struct APIClientTests {
             switch (request.method, request.path) {
             case ("GET", "/api/v1/bags/3/notes"): return .json("[\(noteJSON)]")
             case ("POST", "/api/v1/bags/3/notes"): return .json(noteJSON)
-            case ("PATCH", "/api/v1/notes/10"): return .json(#"{"id":10,"body":"Updated","created_at":"2026-12-27T16:28:00.063Z"}"#)
+            case ("PATCH", "/api/v1/notes/10"):
+                return .json(#"{"id":10,"body":"Updated","created_at":"2026-12-27T16:28:00.063Z"}"#)
             case ("DELETE", "/api/v1/notes/10"): return .empty(status: 204)
             default: return .empty(status: 404)
             }
@@ -437,12 +453,13 @@ struct APIClientTests {
         #expect(listed.map(\.id) == [10])
         #expect(added.body == "Floral")
         #expect(edited.body == "Updated")
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "GET /api/v1/bags/3/notes",
-            "POST /api/v1/bags/3/notes",
-            "PATCH /api/v1/notes/10",
-            "DELETE /api/v1/notes/10",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/bags/3/notes",
+                "POST /api/v1/bags/3/notes",
+                "PATCH /api/v1/notes/10",
+                "DELETE /api/v1/notes/10",
+            ])
         #expect(try stub.requests[1].jsonObject()["body"] as? String == "Floral")
         #expect(try stub.requests[2].jsonObject()["body"] as? String == "Updated")
     }
@@ -453,9 +470,13 @@ struct APIClientTests {
         let (client, stub) = makeClient { request in
             switch (request.method, request.path) {
             case ("GET", "/api/v1/options"):
-                return .json(#"{"roasters":[{"id":1,"name":"Sey","kind":null,"family":null,"bags":2,"rest_min_days":14}],"origins":[{"id":2,"name":"Kenya","kind":null,"family":null,"bags":1,"rest_min_days":null}],"regions":[],"producers":[],"farms":[],"tags":[{"id":3,"name":"Washed","kind":"processing","family":null,"bags":3,"rest_min_days":null},{"id":4,"name":"Peach","kind":"tasting_note","family":"stone","bags":2,"rest_min_days":null}]}"#)
+                return .json(
+                    #"{"roasters":[{"id":1,"name":"Sey","kind":null,"family":null,"bags":2,"rest_min_days":14}],"origins":[{"id":2,"name":"Kenya","kind":null,"family":null,"bags":1,"rest_min_days":null}],"regions":[],"producers":[],"farms":[],"tags":[{"id":3,"name":"Washed","kind":"processing","family":null,"bags":3,"rest_min_days":null},{"id":4,"name":"Peach","kind":"tasting_note","family":"stone","bags":2,"rest_min_days":null}]}"#
+                )
             case ("POST", "/api/v1/options/roasters/1/merge"):
-                return .json(#"{"undo":{"table":"roasters","into":9,"from":{"id":1,"name":"Sey","kind":null,"family":null,"rest_min_days":14},"bags":[1],"added":[],"positions":null}}"#)
+                return .json(
+                    #"{"undo":{"table":"roasters","into":9,"from":{"id":1,"name":"Sey","kind":null,"family":null,"rest_min_days":14},"bags":[1],"added":[],"positions":null}}"#
+                )
             default:
                 return .empty(status: 204)
             }
@@ -510,7 +531,8 @@ struct APIClientTests {
     // MARK: - Rest config, explicit null setMinimumRest, deleted bags & freezes
 
     @Test func restConfigEndpointsAndExplicitNullMinimumRest() async throws {
-        let restJSON = #"{"enabled":true,"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5},"defaults":{"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5}}}"#
+        let restJSON =
+            #"{"enabled":true,"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5},"defaults":{"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5}}}"#
         let (client, stub) = makeClient { request in
             if request.method == "GET", request.path == "/api/v1/settings/rest" {
                 return .json(restJSON)
@@ -520,7 +542,8 @@ struct APIClientTests {
 
         let config = try await client.restConfig()
         #expect(config.enabled)
-        try await client.saveRestWindows(["light": RestConfig.Window(ready: 12, peakStart: 16, peakEnd: 40)], decaf: RestConfig.Decaf(start: 7))
+        try await client.saveRestWindows(
+            ["light": RestConfig.Window(ready: 12, peakStart: 16, peakEnd: 40)], decaf: RestConfig.Decaf(start: 7))
         try await client.resetRestWindows()
         try await client.setMinimumRest(14, roaster: 5)
         try await client.setMinimumRest(nil, roaster: 5)
@@ -528,15 +551,16 @@ struct APIClientTests {
         #expect(enabled)
         try await client.setRestWindowsEnabled(false)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "GET /api/v1/settings/rest",
-            "PATCH /api/v1/settings/rest",
-            "POST /api/v1/settings/rest/reset",
-            "PUT /api/v1/roasters/5/rest",
-            "PUT /api/v1/roasters/5/rest",
-            "GET /api/v1/settings/rest",
-            "PUT /api/v1/settings/rest/enabled",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/settings/rest",
+                "PATCH /api/v1/settings/rest",
+                "POST /api/v1/settings/rest/reset",
+                "PUT /api/v1/roasters/5/rest",
+                "PUT /api/v1/roasters/5/rest",
+                "GET /api/v1/settings/rest",
+                "PUT /api/v1/settings/rest/enabled",
+            ])
         #expect(try stub.requests[3].jsonObject()["rest_min_days"] as? Int == 14)
         let clearRestJSON = try stub.requests[4].jsonObject()
         #expect(clearRestJSON.keys.contains("rest_min_days"))
@@ -549,7 +573,9 @@ struct APIClientTests {
         let (client, stub) = makeClient { request in
             switch (request.method, request.path) {
             case ("GET", "/api/v1/deleted-bags"):
-                return .json(#"[{"id":7,"name":"Old","roaster":"Sey","origin":"Kenya","deleted_at":"2026-12-20T00:00:00.000Z"}]"#)
+                return .json(
+                    #"[{"id":7,"name":"Old","roaster":"Sey","origin":"Kenya","deleted_at":"2026-12-20T00:00:00.000Z"}]"#
+                )
             case ("POST", "/api/v1/deleted-bags/7/restore"):
                 return .empty(status: 204)
             case ("DELETE", "/api/v1/freezes/12"):
@@ -567,12 +593,13 @@ struct APIClientTests {
         _ = try await client.deleteFreeze(12)
         _ = try await client.editFreeze(12, startedOn: "2026-12-10", endedOn: "2026-12-15")
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "GET /api/v1/deleted-bags",
-            "POST /api/v1/deleted-bags/7/restore",
-            "DELETE /api/v1/freezes/12",
-            "PATCH /api/v1/freezes/12",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/deleted-bags",
+                "POST /api/v1/deleted-bags/7/restore",
+                "DELETE /api/v1/freezes/12",
+                "PATCH /api/v1/freezes/12",
+            ])
         let editBody = try stub.requests[3].jsonObject()
         #expect(editBody["started_on"] as? String == "2026-12-10")
         #expect(editBody["ended_on"] as? String == "2026-12-15")
@@ -756,7 +783,8 @@ nonisolated final class LegacyStubProtocol: URLProtocol, @unchecked Sendable {
         }
         do {
             let (status, headers, body) = try current(request)
-            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            let response = HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: body)
             client?.urlProtocolDidFinishLoading(self)

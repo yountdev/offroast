@@ -4,6 +4,7 @@ import SwiftData
 import Synchronization
 import Testing
 import UIKit
+
 @testable import OffRoast
 
 @MainActor
@@ -17,7 +18,8 @@ struct BagStoreTests {
     private let base = URL(string: "https://api.test/")!
 
     init() throws {
-        container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        container = try ModelContainer(
+            for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = try #require(UserDefaults(suiteName: "BagStoreTests-\(UUID())"))
     }
 
@@ -27,11 +29,17 @@ struct BagStoreTests {
         imageLoader: BagImageLoader = .shared,
         today: @escaping () -> String = { "2026-12-30" }
     ) -> (store: BagStore, container: ModelContainer, defaults: UserDefaults) {
-        (BagStore(container: container, defaults: defaults, persistsCursor: persistsCursor, saveContext: saveContext, imageLoader: imageLoader, today: today), container, defaults)
+        (
+            BagStore(
+                container: container, defaults: defaults, persistsCursor: persistsCursor, saveContext: saveContext,
+                imageLoader: imageLoader, today: today), container, defaults
+        )
     }
 
     private func bagsJSON(id: Int = 1, name: String = "Kamwangi") -> Data {
-        Data(#"[{"id":\#(id),"name":"\#(name)","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}]"#.utf8)
+        Data(
+            #"[{"id":\#(id),"name":"\#(name)","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}]"#
+                .utf8)
     }
 
     private func emptyChangesJSON(cursor: String = "c2") -> Data {
@@ -49,7 +57,8 @@ struct BagStoreTests {
         let box = TokenBox()
         box.token = token
         let storage = TokenStorage(read: { box.token }, write: { box.token = $0 })
-        let session = SessionStore(storage: storage, urlSession: BagStoreStubProtocol.install(handler), readsLaunchToken: false)
+        let session = SessionStore(
+            storage: storage, urlSession: BagStoreStubProtocol.install(handler), readsLaunchToken: false)
         return (session, box)
     }
 
@@ -60,7 +69,8 @@ struct BagStoreTests {
             weeklyGrams: 250,
             runwayWeeks: 1,
             roasters: [],
-            settings: AccountSettings(weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true)
+            settings: AccountSettings(
+                weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true)
         )
         return try APIClient.encoder.encode(stats)
     }
@@ -150,16 +160,17 @@ struct BagStoreTests {
         tastingNotes: [[String: Any]] = [],
         freezes: [[String: Any]]? = nil
     ) throws -> String {
-        String(decoding: try bagData(
-            id: id,
-            name: name,
-            state: state,
-            openedOn: openedOn,
-            emptiedOn: emptiedOn,
-            imageKey: imageKey,
-            tastingNotes: tastingNotes,
-            freezes: freezes
-        ), as: UTF8.self)
+        String(
+            decoding: try bagData(
+                id: id,
+                name: name,
+                state: state,
+                openedOn: openedOn,
+                emptiedOn: emptiedOn,
+                imageKey: imageKey,
+                tastingNotes: tastingNotes,
+                freezes: freezes
+            ), as: UTF8.self)
     }
 
     private func statsJSON(currency: String = "USD", weeklyGrams: Int = 250) -> String {
@@ -168,7 +179,9 @@ struct BagStoreTests {
         """
     }
 
-    private func makeBagData(id: Int, name: String = "Kamwangi", state: String = "sealed", freezes: [[String: Any]]? = nil) throws -> Data {
+    private func makeBagData(
+        id: Int, name: String = "Kamwangi", state: String = "sealed", freezes: [[String: Any]]? = nil
+    ) throws -> Data {
         try bagData(id: id, name: name, state: state, freezes: freezes)
     }
 
@@ -259,7 +272,10 @@ struct BagStoreTests {
     @Test func applyDropsNotesForBagsThatAreNotKnown() async throws {
         let (store, _, _) = makeStore()
         store.insert(try makeBag(id: 1))
-        await store.apply(try decode(#"{"cursor":"c1","changes":{"bag_notes":[{"id":5,"bag_id":1,"body":"Known","created_at":"2026-12-27T16:28:00.063Z"},{"id":6,"bag_id":2,"body":"Orphan","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
+        await store.apply(
+            try decode(
+                #"{"cursor":"c1","changes":{"bag_notes":[{"id":5,"bag_id":1,"body":"Known","created_at":"2026-12-27T16:28:00.063Z"},{"id":6,"bag_id":2,"body":"Orphan","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+            ))
         #expect(await store.cachedNotes(for: 1).map(\.body) == ["Known"])
         #expect(await store.cachedNotes(for: 2).isEmpty)
     }
@@ -292,12 +308,15 @@ struct BagStoreTests {
 
     @Test func settingsChangedUpdatesTheStats() throws {
         let (_, _, defaults) = makeStore()
-        let stats = QueueStats(gramsOnHand: 500, bagsOnHand: 2, weeklyGrams: 250, runwayWeeks: 2, roasters: [],
-                               settings: AccountSettings(weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
+        let stats = QueueStats(
+            gramsOnHand: 500, bagsOnHand: 2, weeklyGrams: 250, runwayWeeks: 2, roasters: [],
+            settings: AccountSettings(
+                weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
         defaults.set(try APIClient.encoder.encode(stats), forKey: "stats")
         let reloaded = BagStore(container: container, defaults: defaults)
 
-        let settings = AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
+        let settings = AccountSettings(
+            weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
         reloaded.settingsChanged(settings)
 
         #expect(reloaded.stats?.settings == settings)
@@ -309,7 +328,8 @@ struct BagStoreTests {
 
     @Test func settingsChangedDoesNothingWithoutStats() throws {
         let (store, _, _) = makeStore()
-        store.settingsChanged(AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
+        store.settingsChanged(
+            AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
     }
 
@@ -403,8 +423,10 @@ struct BagStoreTests {
             let month = String(format: "%02d", (index % 12) + 1)
             let day = String(format: "%02d", (index % 28) + 1)
             let date = index % 25 == 0 ? nil : "2026-\(month)-\(day)"
-            let bag = try makeBag(id: index, name: "Coffee \(index)", state: .empty, emptiedOn: date, roaster: "Roaster \(index % 20)")
-            container.mainContext.insert(CachedBag(id: bag.id, position: index - 1, payload: try APIClient.encoder.encode(bag)))
+            let bag = try makeBag(
+                id: index, name: "Coffee \(index)", state: .empty, emptiedOn: date, roaster: "Roaster \(index % 20)")
+            container.mainContext.insert(
+                CachedBag(id: bag.id, position: index - 1, payload: try APIClient.encoder.encode(bag)))
         }
         try container.mainContext.save()
         let store = BagStore(container: container, defaults: defaults)
@@ -436,7 +458,9 @@ struct BagStoreTests {
         let staleGeneration = store.generation
         let staleBag = try makeBag(id: 99, name: "Stale")
         let staleNotes = [BagNote(id: 1, body: "Stale note", createdAt: "2026-12-27T16:28:00.063Z")]
-        let staleChanges = try decode(#"{"cursor":"c1","changes":{"bag_notes":[{"id":2,"bag_id":99,"body":"Stale sync","created_at":"2026-12-27T16:28:00.063Z"}]}}"#)
+        let staleChanges = try decode(
+            #"{"cursor":"c1","changes":{"bag_notes":[{"id":2,"bag_id":99,"body":"Stale sync","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+        )
 
         store.clear()
         await store.waitForPersistence()
@@ -547,9 +571,11 @@ struct BagStoreTests {
 
     @Test func cancelledRefreshLeavesStateUnchanged() async {
         let (store, _, _) = makeStore()
-        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: LegacyStubProtocol.session { _ in
-            throw URLError(.cancelled)
-        })
+        let client = APIClient(
+            baseURL: URL(string: "https://api.test/")!, token: "t",
+            session: LegacyStubProtocol.session { _ in
+                throw URLError(.cancelled)
+            })
 
         do throws(APIError) {
             try await store.refresh(using: client)
@@ -568,9 +594,11 @@ struct BagStoreTests {
         await seed.waitForPersistence()
         let (store, _, _) = makeStore()
         await store.waitForPersistence()
-        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: LegacyStubProtocol.session { _ in
-            (200, [:], Data("[]".utf8))
-        })
+        let client = APIClient(
+            baseURL: URL(string: "https://api.test/")!, token: "t",
+            session: LegacyStubProtocol.session { _ in
+                (200, [:], Data("[]".utf8))
+            })
 
         let caught = await Task { () async -> APIError? in
             withUnsafeCurrentTask { $0?.cancel() }
@@ -591,9 +619,11 @@ struct BagStoreTests {
 
     @Test func offlineRefreshSetsOfflineAndLastError() async {
         let (store, _, _) = makeStore()
-        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: LegacyStubProtocol.session { _ in
-            throw URLError(.notConnectedToInternet)
-        })
+        let client = APIClient(
+            baseURL: URL(string: "https://api.test/")!, token: "t",
+            session: LegacyStubProtocol.session { _ in
+                throw URLError(.notConnectedToInternet)
+            })
 
         do throws(APIError) {
             try await store.refresh(using: client)
@@ -608,9 +638,11 @@ struct BagStoreTests {
 
     @Test func cancelledSyncLeavesStateUnchanged() async {
         let (store, _, _) = makeStore()
-        let client = APIClient(baseURL: URL(string: "https://api.test/")!, token: "t", session: LegacyStubProtocol.session { _ in
-            throw URLError(.cancelled)
-        })
+        let client = APIClient(
+            baseURL: URL(string: "https://api.test/")!, token: "t",
+            session: LegacyStubProtocol.session { _ in
+                throw URLError(.cancelled)
+            })
 
         do throws(APIError) {
             try await store.sync(using: client)
@@ -625,7 +657,10 @@ struct BagStoreTests {
 
     @Test func applyReturnsFalseWhenSaveFails() async throws {
         let (store, _, _) = makeStore(saveContext: { throw SaveFailure() })
-        let succeeded = await store.apply(try decode(#"{"cursor":"c1","changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
+        let succeeded = await store.apply(
+            try decode(
+                #"{"cursor":"c1","changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+            ))
         #expect(!succeeded)
     }
 
@@ -636,12 +671,18 @@ struct BagStoreTests {
         defaults.set("c0", forKey: "syncCursor")
         defaults.set("2026-12-30", forKey: "lastHydratedDate")
 
-        let store = BagStore(container: container, defaults: defaults, saveContext: { throw SaveFailure() }, today: { "2026-12-30" })
+        let store = BagStore(
+            container: container, defaults: defaults, saveContext: { throw SaveFailure() }, today: { "2026-12-30" })
         let statsData = try encodedStats()
         let client = makeClient { request in
             switch request.url?.path {
             case "/api/v1/changes":
-                (200, [:], Data(#"{"cursor":"c1","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Missed","created_at":"2026-12-27T16:28:00.063Z"}]}}"#.utf8))
+                (
+                    200, [:],
+                    Data(
+                        #"{"cursor":"c1","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Missed","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+                            .utf8)
+                )
             case "/api/v1/stats":
                 (200, [:], statsData)
             default:
@@ -689,7 +730,12 @@ struct BagStoreTests {
         let client = makeClient { request in
             switch request.url?.path {
             case "/api/v1/changes":
-                (200, [:], Data(#"{"cursor":"c2","full":false,"changes":{},"deleted":[{"table":"bags","key":"1","deleted_at":"2026-12-28T00:00:00.000Z"}]}"#.utf8))
+                (
+                    200, [:],
+                    Data(
+                        #"{"cursor":"c2","full":false,"changes":{},"deleted":[{"table":"bags","key":"1","deleted_at":"2026-12-28T00:00:00.000Z"}]}"#
+                            .utf8)
+                )
             case "/api/v1/bags":
                 (200, [:], Data("[]".utf8))
             case "/api/v1/stats":
@@ -735,7 +781,10 @@ struct BagStoreTests {
             case "/api/v1/bags":
                 (200, [:], Data("[]".utf8))
             case "/api/v1/stats":
-                (401, ["Content-Type": "application/json"], Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8))
+                (
+                    401, ["Content-Type": "application/json"],
+                    Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
+                )
             default:
                 (404, [:], Data())
             }
@@ -761,7 +810,10 @@ struct BagStoreTests {
             case "/api/v1/bags":
                 (200, [:], Data("[]".utf8))
             case "/api/v1/stats":
-                (401, ["Content-Type": "application/json"], Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8))
+                (
+                    401, ["Content-Type": "application/json"],
+                    Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
+                )
             default:
                 (404, [:], Data())
             }
@@ -776,7 +828,10 @@ struct BagStoreTests {
     @Test func syncWithSessionSignsOutOnChangesUnauthorized() async throws {
         let (store, _, _) = makeStore()
         let (session, box) = makeSession { _ in
-            (401, ["Content-Type": "application/json"], Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8))
+            (
+                401, ["Content-Type": "application/json"],
+                Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
+            )
         }
 
         await store.sync(with: session)
@@ -796,7 +851,10 @@ struct BagStoreTests {
             case "/api/v1/bags":
                 (200, [:], bagsData)
             case "/api/v1/stats":
-                (500, ["Content-Type": "application/json"], Data(#"{"error":{"code":"INTERNAL","message":"Temporary failure."}}"#.utf8))
+                (
+                    500, ["Content-Type": "application/json"],
+                    Data(#"{"error":{"code":"INTERNAL","message":"Temporary failure."}}"#.utf8)
+                )
             default:
                 (404, [:], Data())
             }
@@ -870,7 +928,9 @@ struct BagStoreTests {
         let (client, stub) = makeClient { request in
             switch request.path {
             case "/api/v1/changes":
-                return .json(#"{"cursor":"c-10","full":true,"changes":{"bag_notes":[{"id":9,"bag_id":1,"body":"Sweet","created_at":"2026-12-27T16:28:00.063Z"}]}}"#)
+                return .json(
+                    #"{"cursor":"c-10","full":true,"changes":{"bag_notes":[{"id":9,"bag_id":1,"body":"Sweet","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+                )
             case "/api/v1/bags":
                 return .json(bagsPayload)
             case "/api/v1/stats":
@@ -909,7 +969,9 @@ struct BagStoreTests {
         let (client, stub) = makeClient { request in
             switch request.path {
             case "/api/v1/changes":
-                return .json(#"{"cursor":"c-11","full":false,"changes":{"bag_notes":[{"id":3,"bag_id":1,"body":"Clean","created_at":"2026-12-28T10:00:00.000Z"}]}}"#)
+                return .json(
+                    #"{"cursor":"c-11","full":false,"changes":{"bag_notes":[{"id":3,"bag_id":1,"body":"Clean","created_at":"2026-12-28T10:00:00.000Z"}]}}"#
+                )
             case "/api/v1/stats":
                 return .json(statsPayload)
             default:
@@ -1033,14 +1095,19 @@ struct BagStoreTests {
         let (store, _, _) = makeStore()
         let existingFreeze: [String: Any] = ["id": 10, "started_on": "2026-12-01", "ended_on": "2026-12-05"]
         let before = try makeBag(id: 5, state: .open, freezes: [existingFreeze])
-        store.insert(try makeBag(id: 5, state: .frozen, freezes: [
-            existingFreeze,
-            ["id": 11, "started_on": "2026-12-28"],
-        ]))
-        let thawedJSON = try bagJSON(id: 5, state: "open", freezes: [
-            existingFreeze,
-            ["id": 11, "started_on": "2026-12-28", "ended_on": "2026-12-28"],
-        ])
+        store.insert(
+            try makeBag(
+                id: 5, state: .frozen,
+                freezes: [
+                    existingFreeze,
+                    ["id": 11, "started_on": "2026-12-28"],
+                ]))
+        let thawedJSON = try bagJSON(
+            id: 5, state: "open",
+            freezes: [
+                existingFreeze,
+                ["id": 11, "started_on": "2026-12-28", "ended_on": "2026-12-28"],
+            ])
         let cleanedJSON = try bagJSON(id: 5, state: "open", freezes: [existingFreeze])
         let (client, stub) = makeClient { request in
             switch (request.method, request.path) {
@@ -1057,10 +1124,11 @@ struct BagStoreTests {
         let change = BagStore.Change(action: .freeze, before: before)
         try await store.undo(change, using: client)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/bags/5/thaw",
-            "DELETE /api/v1/freezes/11",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/bags/5/thaw",
+                "DELETE /api/v1/freezes/11",
+            ])
         #expect(store.bags.first?.freezes?.map(\.id) == [10])
     }
 
@@ -1068,9 +1136,11 @@ struct BagStoreTests {
         let (store, _, _) = makeStore()
         let before = try makeBag(id: 6, state: .open, freezes: [])
         store.insert(before)
-        let thawedJSON = try bagJSON(id: 6, state: "open", freezes: [
-            ["id": 22, "started_on": "2026-12-28", "ended_on": "2026-12-28", "mode": "doses"],
-        ])
+        let thawedJSON = try bagJSON(
+            id: 6, state: "open",
+            freezes: [
+                ["id": 22, "started_on": "2026-12-28", "ended_on": "2026-12-28", "mode": "doses"]
+            ])
         let cleanedJSON = try bagJSON(id: 6, state: "open", freezes: [])
         let (client, stub) = makeClient { request in
             switch (request.method, request.path) {
@@ -1085,10 +1155,11 @@ struct BagStoreTests {
 
         try await store.undo(BagStore.Change(action: .freezeDoses, before: before), using: client)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/bags/6/thaw",
-            "DELETE /api/v1/freezes/22",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/bags/6/thaw",
+                "DELETE /api/v1/freezes/22",
+            ])
         #expect(store.bags.first?.freezes?.isEmpty == true)
     }
 
@@ -1173,10 +1244,11 @@ struct BagStoreTests {
 
         try await store.setPhoto(tinyJPEG(), for: 9, using: client)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "PUT /api/v1/bags/9/image",
-            "GET /api/v1/bags/9",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "PUT /api/v1/bags/9/image",
+                "GET /api/v1/bags/9",
+            ])
         #expect(await loader.cached(key) != nil)
         #expect(store.bags.first?.imageKey == key)
     }
@@ -1199,10 +1271,11 @@ struct BagStoreTests {
 
         try await store.setPhoto(from: URL(string: "https://roaster.example/bag.jpg")!, for: 12, using: client)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "POST /api/v1/bags/12/image/url",
-            "GET /api/v1/bags/12",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/bags/12/image/url",
+                "GET /api/v1/bags/12",
+            ])
         #expect(try stub.requests.first?.jsonObject()["image_url"] as? String == "https://roaster.example/bag.jpg")
         #expect(store.bags.first?.imageKey == key)
     }
@@ -1229,10 +1302,11 @@ struct BagStoreTests {
 
         try await store.removePhoto(for: 14, using: client)
 
-        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-            "DELETE /api/v1/bags/14/image",
-            "GET /api/v1/bags/14",
-        ])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "DELETE /api/v1/bags/14/image",
+                "GET /api/v1/bags/14",
+            ])
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path())
         #expect(files.filter { $0.hasPrefix("14-") }.isEmpty)
         #expect(store.bags.first?.imageKey == nil)
@@ -1241,10 +1315,12 @@ struct BagStoreTests {
     @Test func setTastingNotesPatchesAndReplacesBag() async throws {
         let (store, _, _) = makeStore()
         store.insert(try makeBag(id: 15, name: "Notes Bag"))
-        let updatedJSON = try bagJSON(id: 15, name: "Notes Bag", tastingNotes: [
-            ["id": 1, "name": "Peach", "family": "stone"],
-            ["id": 2, "name": "Jasmine", "family": "pink"],
-        ])
+        let updatedJSON = try bagJSON(
+            id: 15, name: "Notes Bag",
+            tastingNotes: [
+                ["id": 1, "name": "Peach", "family": "stone"],
+                ["id": 2, "name": "Jasmine", "family": "pink"],
+            ])
         let (client, stub) = makeClient { _ in .json(updatedJSON) }
 
         try await store.setTastingNotes(["Peach", "Jasmine"], for: 15, using: client)
@@ -1460,7 +1536,9 @@ struct BagStoreTests {
 
         let store = BagStore(container: container, defaults: defaults, today: { "2026-12-30" })
         await store.waitForPersistence()
-        let changesBody = Data(#"{"cursor":"c2","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]},"deleted":[]}"#.utf8)
+        let changesBody = Data(
+            #"{"cursor":"c2","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]},"deleted":[]}"#
+                .utf8)
         let bagsBody = bagsJSON(id: 1, name: "Rehydrated")
         let statsBody = try encodedStats()
         let client = makeClient { request in

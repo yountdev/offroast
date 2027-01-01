@@ -64,14 +64,22 @@ nonisolated struct BagEdit: Equatable, Sendable {
 
     /// A blank form for a new bag.
     init() {
-        name = ""; roaster = ""; origin = ""; region = ""; producer = ""; farm = ""
+        name = ""
+        roaster = ""
+        origin = ""
+        region = ""
+        producer = ""
+        farm = ""
         amountG = 250
         roastDate = nil
         roastLevel = nil
         caffeine = .regular
-        decafMethod = ""; productUrl = ""
-        processing = []; varietals = []
-        openedOn = nil; emptiedOn = nil
+        decafMethod = ""
+        productUrl = ""
+        processing = []
+        varietals = []
+        openedOn = nil
+        emptiedOn = nil
     }
 
     /// The create request for this form. Frozen bags are created sealed and frozen, as on the website.
@@ -97,7 +105,9 @@ nonisolated struct BagEdit: Equatable, Sendable {
         switch state {
         case .sealed: bag.state = .sealed
         case .open: bag.state = .open
-        case .frozen: bag.state = .sealed; bag.frozen = true
+        case .frozen:
+            bag.state = .sealed
+            bag.frozen = true
         }
         return bag
     }
@@ -159,7 +169,8 @@ nonisolated struct BagEdit: Equatable, Sendable {
             if new.trimmed != old.trimmed { patch.values[key] = new.trimmed.isEmpty ? .null : .string(new.trimmed) }
         }
         func date(_ new: Date?, _ old: Date?, _ key: BagPatch.Key) {
-            let a = new.map { LocalDate.string(from: $0) }, b = old.map { LocalDate.string(from: $0) }
+            let a = new.map { LocalDate.string(from: $0) }
+            let b = old.map { LocalDate.string(from: $0) }
             if a != b { patch.values[key] = a.map(BagPatch.Value.string) ?? .null }
         }
         if name.trimmed != original.name.trimmed { patch.values[.name] = .string(name.trimmed) }
@@ -173,7 +184,9 @@ nonisolated struct BagEdit: Equatable, Sendable {
         date(roastDate, original.roastDate, .roastDate)
         date(openedOn, original.openedOn, .openedOn)
         date(emptiedOn, original.emptiedOn, .emptiedOn)
-        if roastLevel != original.roastLevel { patch.values[.roastLevel] = roastLevel.map { .string($0.rawValue) } ?? .null }
+        if roastLevel != original.roastLevel {
+            patch.values[.roastLevel] = roastLevel.map { .string($0.rawValue) } ?? .null
+        }
         if agtron != original.agtron { patch.values[.agtron] = agtron.map(BagPatch.Value.int) ?? .null }
         if caffeine != original.caffeine { patch.values[.caffeine] = .string(caffeine.rawValue) }
         let method = caffeine == .decaf ? decafMethod : ""
@@ -189,14 +202,22 @@ nonisolated struct BagEdit: Equatable, Sendable {
 nonisolated struct BagPatch: Encodable, Sendable {
     enum Key: String, CodingKey, Sendable {
         case name, roaster, origin, region, producer, farm, caffeine, processing, varietals, agtron
-        case amountG = "amount_g", roastDate = "roast_date", roastLevel = "roast_level"
-        case decafMethod = "decaf_method", productUrl = "product_url"
-        case openedOn = "opened_on", emptiedOn = "emptied_on", today
+        case amountG = "amount_g"
+        case roastDate = "roast_date"
+        case roastLevel = "roast_level"
+        case decafMethod = "decaf_method"
+        case productUrl = "product_url"
+        case openedOn = "opened_on"
+        case emptiedOn = "emptied_on"
+        case today
         case tastingNotes = "tasting_notes"
     }
 
     enum Value: Equatable, Sendable {
-        case string(String), int(Int), list([String]), null
+        case string(String)
+        case int(Int)
+        case list([String])
+        case null
     }
 
     var values: [Key: Value] = [:]
@@ -222,8 +243,15 @@ extension String {
 
 /// `GET /options`, reduced to the names each picker offers, most used first.
 nonisolated struct SavedNames: Decodable, Sendable {
-    nonisolated struct Named: Decodable, Sendable { let name: String; let bags: Int? }
-    nonisolated struct TagOption: Decodable, Sendable { let kind: String; let name: String; let bags: Int? }
+    nonisolated struct Named: Decodable, Sendable {
+        let name: String
+        let bags: Int?
+    }
+    nonisolated struct TagOption: Decodable, Sendable {
+        let kind: String
+        let name: String
+        let bags: Int?
+    }
 
     let roasters: [Named]
     let origins: [Named]

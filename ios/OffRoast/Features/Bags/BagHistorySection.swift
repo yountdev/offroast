@@ -8,7 +8,9 @@ struct BagHistorySection: View {
     private var entries: [HistoryEntry] {
         let frozenFromOpen = bag.state == .frozen && bag.freezes?.first { $0.endedOn == nil }?.stateBefore == .open
         var entries = (bag.freezes ?? []).map(HistoryEntry.freeze)
-        if bag.openedOn != nil || bag.state == .open || bag.state == .empty || frozenFromOpen { entries.append(.opened) }
+        if bag.openedOn != nil || bag.state == .open || bag.state == .empty || frozenFromOpen {
+            entries.append(.opened)
+        }
         if bag.state == .empty { entries.append(.finished) }
         entries.sort { sortKey($0) < sortKey($1) }
         // A roast date alone isn't a history: the top of the page already shows it.
@@ -52,7 +54,8 @@ struct BagHistorySection: View {
     }
 
     private func row(_ entry: HistoryEntry, detail: String?) -> some View {
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
@@ -127,7 +130,9 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         func days(from: Date, to: Date) -> Int { Calendar.current.dateComponents([.day], from: from, to: to).day ?? 0 }
         // Days from roast to a date, leaving out the days frozen before it.
         func rested(at value: String?) -> Int? {
-            guard let roasted = bag.roastDate.flatMap(LocalDate.parse), let date = value.flatMap(LocalDate.parse) else { return nil }
+            guard let roasted = bag.roastDate.flatMap(LocalDate.parse), let date = value.flatMap(LocalDate.parse) else {
+                return nil
+            }
             let frozen = (bag.freezes ?? []).reduce(0) { total, freeze in
                 guard let start = LocalDate.parse(freeze.startedOn) else { return total }
                 let end = freeze.endedOn.flatMap(LocalDate.parse) ?? today
@@ -153,7 +158,9 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
             case .opened:
                 guard bag.openedOn != nil else { continue }
                 var parts = rested(at: bag.openedOn).map { [restedText($0)] } ?? []
-                if let open = bag.daysOpen, open > 0 { parts.append(String(localized: "Open for \(BagStatus.days(open))")) }
+                if let open = bag.daysOpen, open > 0 {
+                    parts.append(String(localized: "Open for \(BagStatus.days(open))"))
+                }
                 if !parts.isEmpty { found[entry.id] = parts.joined(separator: "\n") }
             case .finished:
                 found[entry.id] = rested(at: bag.emptiedOn).map(restedText)
@@ -168,9 +175,11 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         guard let start = LocalDate.parse(from) else { return from }
         guard let to, let end = LocalDate.parse(to) else { return String(localized: "\(start.formatted(full)) to now") }
         let calendar = Calendar.current
-        let first = calendar.isDate(start, equalTo: end, toGranularity: .year)
+        let first =
+            calendar.isDate(start, equalTo: end, toGranularity: .year)
             ? start.formatted(.dateTime.month().day()) : start.formatted(full)
-        let last = calendar.isDate(start, equalTo: end, toGranularity: .month)
+        let last =
+            calendar.isDate(start, equalTo: end, toGranularity: .month)
             ? "\(end.formatted(.dateTime.day())), \(end.formatted(.dateTime.year()))" : end.formatted(full)
         return String(localized: "\(first) to \(last)")
     }
@@ -179,7 +188,8 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
         switch self {
         case .roasted: String(localized: "Roasted")
         case .opened: String(localized: "Opened")
-        case .freeze(let freeze): freeze.mode == "doses" ? String(localized: "Frozen Doses") : String(localized: "Frozen")
+        case .freeze(let freeze):
+            freeze.mode == "doses" ? String(localized: "Frozen Doses") : String(localized: "Frozen")
         case .finished: String(localized: "Finished")
         }
     }
@@ -210,12 +220,13 @@ private struct HistoryEditor: View {
     init(bag: Bag, entry: HistoryEntry) {
         self.bag = bag
         self.entry = entry
-        let (from, to): (String?, String?) = switch entry {
-        case .roasted: (bag.roastDate, nil)
-        case .opened: (bag.openedOn, nil)
-        case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
-        case .finished: (bag.emptiedOn, nil)
-        }
+        let (from, to): (String?, String?) =
+            switch entry {
+            case .roasted: (bag.roastDate, nil)
+            case .opened: (bag.openedOn, nil)
+            case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
+            case .finished: (bag.emptiedOn, nil)
+            }
         _start = State(initialValue: from.flatMap(LocalDate.parse) ?? .now)
         _end = State(initialValue: to.flatMap(LocalDate.parse) ?? .now)
     }
@@ -249,9 +260,12 @@ private struct HistoryEditor: View {
                         Button("Clear Date", role: .destructive) { patch(.emptiedOn, .null) }
                     case .freeze(let freeze) where freeze.endedOn != nil:
                         Button("Remove Freeze", role: .destructive) { isConfirmingRemove = true }
-                            .confirmationDialog("Remove this freeze?", isPresented: $isConfirmingRemove, titleVisibility: .visible) {
+                            .confirmationDialog(
+                                "Remove this freeze?", isPresented: $isConfirmingRemove, titleVisibility: .visible
+                            ) {
                                 Button("Remove Freeze", role: .destructive) {
-                                    run { () async throws(APIError) in try await session.client.deleteFreeze(freeze.id) }
+                                    run { () async throws(APIError) in try await session.client.deleteFreeze(freeze.id)
+                                    }
                                 }
                             }
                     default:
@@ -288,7 +302,9 @@ private struct HistoryEditor: View {
         case .freeze(let freeze):
             let from = LocalDate.string(from: start)
             let to = freeze.endedOn == nil ? nil : LocalDate.string(from: end)
-            run { () async throws(APIError) in try await session.client.editFreeze(freeze.id, startedOn: from, endedOn: to) }
+            run { () async throws(APIError) in
+                try await session.client.editFreeze(freeze.id, startedOn: from, endedOn: to)
+            }
         }
     }
 

@@ -64,8 +64,8 @@ private struct RewindEntrance: ViewModifier {
     }
 }
 
-private extension View {
-    func rewindEntrance(_ kind: RewindEntrance.Kind, delay: Double = 0) -> some View {
+extension View {
+    fileprivate func rewindEntrance(_ kind: RewindEntrance.Kind, delay: Double = 0) -> some View {
         modifier(RewindEntrance(kind: kind, delay: delay))
     }
 }
@@ -134,8 +134,12 @@ struct RewindGrid<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: typeSize.isAccessibilitySize ? 1 : 2),
-                  alignment: .leading, spacing: 18) {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading),
+                count: typeSize.isAccessibilitySize ? 1 : 2),
+            alignment: .leading, spacing: 18
+        ) {
             content
         }
     }
@@ -205,7 +209,10 @@ private struct CoverCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: String(report.year))
-                .font(typeface == .brand ? .custom("SchibstedGrotesk-Regular", fixedSize: yearSize) : .system(size: yearSize))
+                .font(
+                    typeface == .brand
+                        ? .custom("SchibstedGrotesk-Regular", fixedSize: yearSize) : .system(size: yearSize)
+                )
                 .fontWeight(.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
@@ -213,9 +220,11 @@ private struct CoverCard: View {
             Text("Your year on the counter")
                 .brandFont(.title2, weight: .bold)
                 .accessibilityAddTraits(.isHeader)
-            Text("\(Rewind.plural(report.uniqueRoasters, "roaster")) and \(Rewind.plural(report.uniqueOrigins, "origin")) logged across \(Rewind.plural(report.activeMonths, "month")).")
-                .brandFont(.body)
-                .opacity(0.7)
+            Text(
+                "\(Rewind.plural(report.uniqueRoasters, "roaster")) and \(Rewind.plural(report.uniqueOrigins, "origin")) logged across \(Rewind.plural(report.activeMonths, "month"))."
+            )
+            .brandFont(.body)
+            .opacity(0.7)
         }
         Divider().overlay(Color(uiColor: .systemBackground).opacity(0.2))
         RewindGrid {
@@ -249,10 +258,13 @@ private struct RhythmCard: View {
 
     var body: some View {
         if let peak = report.peakMonth {
-            let logged = report.activeMonths == 12 ? "You logged coffee every month." : "You logged coffee in \(report.activeMonths) of 12 months."
+            let logged =
+                report.activeMonths == 12
+                ? "You logged coffee every month." : "You logged coffee in \(report.activeMonths) of 12 months."
             RewindHeading(
                 title: "\(peak.fullLabel) was your biggest month",
-                subtitle: "\(Rewind.plural(peak.bags, "bag")) (\(Rewind.weight(peak.grams))) in \(peak.fullLabel), your busiest month. \(logged) Tap any month to inspect its bags."
+                subtitle:
+                    "\(Rewind.plural(peak.bags, "bag")) (\(Rewind.weight(peak.grams))) in \(peak.fullLabel), your busiest month. \(logged) Tap any month to inspect its bags."
             )
         } else {
             RewindHeading(title: "Your coffee calendar")
@@ -267,7 +279,9 @@ private struct RhythmCard: View {
         Divider()
         RewindGrid {
             RewindFigure(label: "Average bag", value: Rewind.grams(report.avgBagGrams))
-            RewindFigure(label: "Active pace", value: "\(report.avgBagsPerActiveMonth.formatted(.number.precision(.fractionLength(0...1)))) per month")
+            RewindFigure(
+                label: "Active pace",
+                value: "\(report.avgBagsPerActiveMonth.formatted(.number.precision(.fractionLength(0...1)))) per month")
             RewindFigure(label: "Active months", value: "\(report.activeMonths) of 12")
         }
     }
@@ -288,7 +302,11 @@ private struct RhythmCard: View {
                                 .fill(Color.hairline.opacity(isSelected ? 0.8 : 0.35))
                             if month.bags > 0 {
                                 RoundedRectangle(cornerRadius: 4)
-                                    .fill(isSelected ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.primary.opacity(isPeak ? 1 : 0.4)))
+                                    .fill(
+                                        isSelected
+                                            ? AnyShapeStyle(.accentFill)
+                                            : AnyShapeStyle(Color.primary.opacity(isPeak ? 1 : 0.4))
+                                    )
                                     .frame(height: 140 * max(0.1, Double(month.bags) / Double(most)))
                                     .rewindEntrance(.growUp, delay: Double(month.month) * 0.03)
                             }
@@ -369,15 +387,18 @@ private struct RoastersCard: View {
         } else if let leader = report.topRoasters.first {
             RewindHeading(
                 title: "\(leader.name) led your rotation",
-                subtitle: verdict(leader) ?? "\(Rewind.plural(report.uniqueRoasters, "roaster")) across \(Rewind.plural(report.totalBags, "bag")). \(report.roasterStyle)."
+                subtitle: verdict(leader)
+                    ?? "\(Rewind.plural(report.uniqueRoasters, "roaster")) across \(Rewind.plural(report.totalBags, "bag")). \(report.roasterStyle)."
             )
             ranking
             if report.oneOffRoasters > 0, report.uniqueRoasters > 1 {
                 let one = report.oneOffRoasters == 1
                 Divider()
-                Text("\(Rewind.plural(report.oneOffRoasters, "roaster")) of \(report.uniqueRoasters) \(one ? "was a" : "were") single-bag \(one ? "visit" : "visits").")
-                    .brandFont(.subheadline)
-                    .foregroundStyle(Color.inkMuted)
+                Text(
+                    "\(Rewind.plural(report.oneOffRoasters, "roaster")) of \(report.uniqueRoasters) \(one ? "was a" : "were") single-bag \(one ? "visit" : "visits")."
+                )
+                .brandFont(.subheadline)
+                .foregroundStyle(Color.inkMuted)
             }
         }
     }
@@ -385,7 +406,8 @@ private struct RoastersCard: View {
     @ViewBuilder private var trivia: some View {
         RewindHeading(
             title: "Who showed up most in \(report.year)?",
-            subtitle: "You poured from \(Rewind.plural(report.uniqueRoasters, "roaster")) this year. Take a guess before the reveal."
+            subtitle:
+                "You poured from \(Rewind.plural(report.uniqueRoasters, "roaster")) this year. Take a guess before the reveal."
         )
         VStack(spacing: 10) {
             ForEach(report.roasterTrivia) { option in
@@ -415,7 +437,8 @@ private struct RoastersCard: View {
         guard let guess, guess != 0 else { return nil }
         if guess == winner.id { return "Nailed it. \(winner.name) led with \(Rewind.plural(winner.bags, "bag"))." }
         guard let picked = report.roasterTrivia.first(where: { $0.id == guess }) else { return nil }
-        return "Not quite. You picked \(picked.name) (\(Rewind.plural(picked.bags, "bag"))), but \(winner.name) led with \(Rewind.plural(winner.bags, "bag"))."
+        return
+            "Not quite. You picked \(picked.name) (\(Rewind.plural(picked.bags, "bag"))), but \(winner.name) led with \(Rewind.plural(winner.bags, "bag"))."
     }
 
     private var ranking: some View {
@@ -434,7 +457,9 @@ private struct RoastersCard: View {
                             .brandFont(.footnote)
                             .foregroundStyle(Color.inkMuted)
                     }
-                    ProportionBar(fraction: Double(roaster.bags) / Double(most), style: Color.primary.opacity(index == 0 ? 1 : 0.4))
+                    ProportionBar(
+                        fraction: Double(roaster.bags) / Double(most),
+                        style: Color.primary.opacity(index == 0 ? 1 : 0.4))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -449,7 +474,8 @@ private struct PassportCard: View {
 
     var body: some View {
         RewindHeading(
-            title: report.uniqueOrigins > 0 ? "\(Rewind.plural(report.uniqueOrigins, "origin")) in your passport" : "Processes & varieties",
+            title: report.uniqueOrigins > 0
+                ? "\(Rewind.plural(report.uniqueOrigins, "origin")) in your passport" : "Processes & varieties",
             subtitle: report.topOrigins.first.map {
                 "\($0.name) was your most-brewed origin (\(Rewind.plural($0.bags, "bag")), \(Rewind.weight($0.grams)))."
             }
@@ -460,7 +486,8 @@ private struct PassportCard: View {
                 Text(origin.name)
                     .brandFont(.subheadline, weight: index == 0 ? .semibold : nil)
                     .frame(width: 110, alignment: .leading)
-                ProportionBar(fraction: Double(origin.bags) / Double(most), style: Color.primary.opacity(index == 0 ? 1 : 0.4))
+                ProportionBar(
+                    fraction: Double(origin.bags) / Double(most), style: Color.primary.opacity(index == 0 ? 1 : 0.4))
                 Text("\(origin.bags)")
                     .brandFont(.footnote, monospacedDigits: true)
                     .foregroundStyle(Color.inkMuted)
@@ -576,8 +603,11 @@ private struct FlavorsCard: View {
             .brandFont(.footnote)
             .foregroundStyle(Color.inkMuted)
         ForEach(families) { entry in
-            Button { toggle(entry.family) } label: {
-                let layout = typeSize.isAccessibilitySize
+            Button {
+                toggle(entry.family)
+            } label: {
+                let layout =
+                    typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                     : AnyLayout(HStackLayout(spacing: 12))
                 layout {
@@ -617,7 +647,8 @@ private struct VaultCard: View {
         let finished = report.states[.empty] ?? 0
         RewindHeading(
             title: "How the bags moved",
-            subtitle: "\(Rewind.plural(finished, "bag")) finished so far; \(Rewind.plural(report.totalBags - finished, "bag")) still on hand from \(report.year)."
+            subtitle:
+                "\(Rewind.plural(finished, "bag")) finished so far; \(Rewind.plural(report.totalBags - finished, "bag")) still on hand from \(report.year)."
         )
         GeometryReader { proxy in
             let width = proxy.size.width - 2 * Double(states.count - 1)
@@ -658,22 +689,26 @@ private struct VaultCard: View {
     @ViewBuilder private var figures: some View {
         RewindGrid {
             RewindFigure(label: "Bags frozen", value: "\(report.frozenBags)", note: frozenNote)
-            RewindFigure(label: "Average rest (on hand)",
-                         value: report.avgDaysRested.map { Rewind.plural($0, "day") } ?? "—",
-                         note: report.avgDaysRested == nil ? "Not enough bags on hand" : "Across current active bags")
+            RewindFigure(
+                label: "Average rest (on hand)",
+                value: report.avgDaysRested.map { Rewind.plural($0, "day") } ?? "—",
+                note: report.avgDaysRested == nil ? "Not enough bags on hand" : "Across current active bags")
             if let rest = report.restAtOpen {
-                RewindFigure(label: "Typical rest at opening", value: Rewind.plural(rest.median, "day"),
-                             note: "Median across \(Rewind.plural(rest.count, "bag"))")
+                RewindFigure(
+                    label: "Typical rest at opening", value: Rewind.plural(rest.median, "day"),
+                    note: "Median across \(Rewind.plural(rest.count, "bag"))")
             }
             if let finish = report.daysToFinish {
-                RewindFigure(label: "Typical days to finish", value: Rewind.plural(finish.median, "day"),
-                             note: "Median across \(Rewind.plural(finish.count, "bag"))")
+                RewindFigure(
+                    label: "Typical days to finish", value: Rewind.plural(finish.median, "day"),
+                    note: "Median across \(Rewind.plural(finish.count, "bag"))")
             }
         }
         // On its own row, so the percentage doesn't wrap.
-        RewindFigure(label: "Caffeine",
-                     value: "\(Rewind.rounded(Double(report.regular) / Double(max(1, report.totalBags)) * 100))% full caffeine",
-                     note: caffeineNote)
+        RewindFigure(
+            label: "Caffeine",
+            value: "\(Rewind.rounded(Double(report.regular) / Double(max(1, report.totalBags)) * 100))% full caffeine",
+            note: caffeineNote)
     }
 
     private var frozenNote: String? {
@@ -684,8 +719,10 @@ private struct VaultCard: View {
 
     private var caffeineNote: String {
         guard report.decaf > 0 || report.lowCaf > 0 else { return "All full-caffeine lots" }
-        let counts = [report.decaf > 0 ? "\(report.decaf) decaf" : nil, report.lowCaf > 0 ? "\(report.lowCaf) low-caf" : nil]
-            .compactMap(\.self).joined(separator: ", ")
+        let counts = [
+            report.decaf > 0 ? "\(report.decaf) decaf" : nil, report.lowCaf > 0 ? "\(report.lowCaf) low-caf" : nil,
+        ]
+        .compactMap(\.self).joined(separator: ", ")
         return report.topDecafMethod.map { "\(counts) (\($0))" } ?? counts
     }
 }
@@ -699,12 +736,14 @@ private struct SpendCard: View {
 
     var body: some View {
         let currency = store.currency
-        let scope = spend.pricedBags < report.totalBags
+        let scope =
+            spend.pricedBags < report.totalBags
             ? " across \(Rewind.plural(spend.pricedBags, "priced bag"))"
             : " on coffee in \(report.year)"
         RewindHeading(
             title: Rewind.dollars(spend.total, currency: currency) + scope,
-            subtitle: "Across \(Rewind.plural(spend.orders, "order")), at \(Rewind.money(spend.per100, currency: currency)) per 100g on average."
+            subtitle:
+                "Across \(Rewind.plural(spend.orders, "order")), at \(Rewind.money(spend.per100, currency: currency)) per 100g on average."
         )
         if let best = spend.best {
             priced("Best value", best)
@@ -714,10 +753,12 @@ private struct SpendCard: View {
         }
         if let name = spend.topRoaster {
             Divider()
-            RewindFigure(label: "Most spent with", value: name, note: [
-                Rewind.money(spend.topRoasterCents, whole: true, currency: currency),
-                spend.aboveAverageCents.flatMap { Rewind.aboveAverage($0, currency: currency) },
-            ].compactMap(\.self).joined(separator: ", "))
+            RewindFigure(
+                label: "Most spent with", value: name,
+                note: [
+                    Rewind.money(spend.topRoasterCents, whole: true, currency: currency),
+                    spend.aboveAverageCents.flatMap { Rewind.aboveAverage($0, currency: currency) },
+                ].compactMap(\.self).joined(separator: ", "))
         }
     }
 
@@ -726,11 +767,15 @@ private struct SpendCard: View {
         return VStack(alignment: .leading, spacing: 12) {
             Divider()
             BagLink(bag: item.bag) {
-                RewindFigure(label: label, value: item.name, note: [
-                    item.bag.roaster?.name == item.name ? nil : item.bag.roaster?.name,
-                    "\(Rewind.money(item.per100 ?? 0, currency: currency)) per 100g",
-                    item.bag.amountG == 100 ? nil : "\(Rewind.money(item.cents, whole: true, currency: currency)) for \(Rewind.grams(item.bag.amountG))",
-                ].compactMap(\.self).joined(separator: ", "))
+                RewindFigure(
+                    label: label, value: item.name,
+                    note: [
+                        item.bag.roaster?.name == item.name ? nil : item.bag.roaster?.name,
+                        "\(Rewind.money(item.per100 ?? 0, currency: currency)) per 100g",
+                        item.bag.amountG == 100
+                            ? nil
+                            : "\(Rewind.money(item.cents, whole: true, currency: currency)) for \(Rewind.grams(item.bag.amountG))",
+                    ].compactMap(\.self).joined(separator: ", "))
             }
         }
     }
@@ -750,26 +795,35 @@ private struct HighlightsCard: View {
     }
 
     private var moments: [Moment] {
-        var moments = [("First of the year", report.firstBag), ("Latest addition", report.latestBag)].compactMap { label, item -> Moment? in
+        var moments = [("First of the year", report.firstBag), ("Latest addition", report.latestBag)].compactMap {
+            label, item -> Moment? in
             guard let item, let date = item.date else { return nil }
             let roaster = item.roaster == item.name ? nil : item.roaster
             return Moment(id: label, date: date, name: item.name, bag: item.bag, detail: roaster)
         }
         if let day = report.busiestRoastDay {
-            moments.append(Moment(id: "Busiest roast day", date: day.date, name: Rewind.plural(day.bags, "bag"),
-                                  detail: "\(Rewind.weight(day.grams)) roasted on one day"))
+            moments.append(
+                Moment(
+                    id: "Busiest roast day", date: day.date, name: Rewind.plural(day.bags, "bag"),
+                    detail: "\(Rewind.weight(day.grams)) roasted on one day"))
         }
         return moments.sorted { $0.date < $1.date }
     }
 
     private var records: [(label: String, item: Rewind.Highlight)] {
-        [("Biggest bag", report.heaviestBag), ("Smallest micro-lot", report.smallestBag), ("Most patient rest", report.longestRestedBag),
-         ("Deepest freeze", report.deepestFreezeBag), ("Fastest finish", report.fastestFinishBag), ("Most tasting notes", report.mostComplexBag)]
-            .compactMap { label, item in item.map { (label, $0) } }
+        [
+            ("Biggest bag", report.heaviestBag), ("Smallest micro-lot", report.smallestBag),
+            ("Most patient rest", report.longestRestedBag),
+            ("Deepest freeze", report.deepestFreezeBag), ("Fastest finish", report.fastestFinishBag),
+            ("Most tasting notes", report.mostComplexBag),
+        ]
+        .compactMap { label, item in item.map { (label, $0) } }
     }
 
     var body: some View {
-        RewindHeading(title: "Standout bags of \(report.year)", subtitle: "Records from this year, from the first roast to the longest freeze.")
+        RewindHeading(
+            title: "Standout bags of \(report.year)",
+            subtitle: "Records from this year, from the first roast to the longest freeze.")
         if !moments.isEmpty {
             RewindSubhead("Across the year")
             timeline
@@ -789,9 +843,11 @@ private struct HighlightsCard: View {
                     BagLink(bag: record.item.bag) {
                         VStack(alignment: .leading, spacing: 4) {
                             RewindFigure(label: record.label, value: record.item.metric)
-                            Text([record.item.name, record.item.roaster == record.item.name ? nil : record.item.roaster]
-                                .compactMap(\.self).joined(separator: ", "))
-                                .brandFont(.subheadline, weight: .medium)
+                            Text(
+                                [record.item.name, record.item.roaster == record.item.name ? nil : record.item.roaster]
+                                    .compactMap(\.self).joined(separator: ", ")
+                            )
+                            .brandFont(.subheadline, weight: .medium)
                             if !record.item.detail.isEmpty {
                                 Text(record.item.detail)
                                     .brandFont(.footnote)
@@ -806,8 +862,9 @@ private struct HighlightsCard: View {
     }
 
     private func figure(_ moment: Moment) -> some View {
-        RewindFigure(label: moment.id, value: Rewind.date(moment.date),
-                     note: [moment.name, moment.detail].compactMap(\.self).joined(separator: ", "), style: .headline)
+        RewindFigure(
+            label: moment.id, value: Rewind.date(moment.date),
+            note: [moment.name, moment.detail].compactMap(\.self).joined(separator: ", "), style: .headline)
     }
 
     private var timeline: some View {

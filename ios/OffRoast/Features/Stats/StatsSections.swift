@@ -45,7 +45,8 @@ struct StatsSections: View {
     @ViewBuilder private var opening: some View {
         if stats.restAtOpening != nil || stats.daysToFinish != nil {
             Section(titled: "Opening and Finishing") {
-                let layout = typeSize.isAccessibilitySize
+                let layout =
+                    typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                 layout {
@@ -82,20 +83,24 @@ struct StatsSections: View {
         return donutSection(
             "Bags on Hand", slices: slices, unit: "on hand", showsBars: $stateBars,
             empty: "Nothing on hand right now.",
-            note: empty == 0 ? nil : empty == 1 ? "Not counting 1 finished bag." : "Not counting \(empty) finished bags.")
+            note: empty == 0
+                ? nil : empty == 1 ? "Not counting 1 finished bag." : "Not counting \(empty) finished bags.")
     }
 
     private var roastLevel: some View {
         let slices = RoastLevel.allCases.compactMap { level in
             stats.roastLevelCounts[level].map {
-                ChartSlice(id: level.rawValue, label: level.title, count: $0, color: level.chartColor, filter: .level(level))
+                ChartSlice(
+                    id: level.rawValue, label: level.title, count: $0, color: level.chartColor, filter: .level(level))
             }
         }
         let unleveled = stats.unleveledCount
         return donutSection(
-            "Roast Level", slices: slices, unit: slices.reduce(0) { $0 + $1.count } == 1 ? "bag" : "bags", showsBars: $roastBars,
+            "Roast Level", slices: slices, unit: slices.reduce(0) { $0 + $1.count } == 1 ? "bag" : "bags",
+            showsBars: $roastBars,
             empty: "No roast levels set yet.",
-            note: unleveled == 0 ? nil : unleveled == 1 ? "1 bag without a level." : "\(unleveled) bags without a level.")
+            note: unleveled == 0
+                ? nil : unleveled == 1 ? "1 bag without a level." : "\(unleveled) bags without a level.")
     }
 
     private func donutSection(
@@ -166,10 +171,14 @@ struct StatsSections: View {
 
     private func roasterRow(_ roaster: BagStats.Roaster, max: Int) -> some View {
         let present = Self.states.filter { roaster.counts[$0, default: 0] > 0 }
-        let breakdown = present.map { "\(roaster.counts[$0, default: 0]) \($0.title.lowercased())" }.joined(separator: ", ")
-        return barLine(roaster.name, count: roaster.total, parts: present.map { (roaster.counts[$0, default: 0], $0.color) }, max: max)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(roaster.name): \(Self.bagCount(roaster.total)) (\(breakdown))")
+        let breakdown = present.map { "\(roaster.counts[$0, default: 0]) \($0.title.lowercased())" }.joined(
+            separator: ", ")
+        return barLine(
+            roaster.name, count: roaster.total, parts: present.map { (roaster.counts[$0, default: 0], $0.color) },
+            max: max
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(roaster.name): \(Self.bagCount(roaster.total)) (\(breakdown))")
     }
 
     @ViewBuilder private var coffees: some View {
@@ -202,9 +211,13 @@ struct StatsSections: View {
                     if let filter = slice.filter {
                         link(filter, title: slice.label) { legendRow(slice, of: total) }
                     } else {
-                        Button { showsBars?.wrappedValue = true } label: { legendRow(slice, of: total) }
-                            .tint(.primary)
-                            .accessibilityHint("Shows every one as bars")
+                        Button {
+                            showsBars?.wrappedValue = true
+                        } label: {
+                            legendRow(slice, of: total)
+                        }
+                        .tint(.primary)
+                        .accessibilityHint("Shows every one as bars")
                     }
                 }
             } else {
@@ -234,13 +247,15 @@ struct StatsSections: View {
         var slices = top.enumerated().map { index, item in
             ChartSlice(
                 id: item.label + "\(index)", label: item.label, count: item.bags,
-                color: index < strength.count ? accent.tint.mix(with: fade, by: 1 - strength[index]) : other, filter: item.filter)
+                color: index < strength.count ? accent.tint.mix(with: fade, by: 1 - strength[index]) : other,
+                filter: item.filter)
         }
         let rest = items.dropFirst(top.count)
         if !rest.isEmpty {
-            slices.append(ChartSlice(
-                id: "other", label: String(localized: "\(rest.count) other \(rest.count == 1 ? one : many)"),
-                count: rest.reduce(0) { $0 + $1.bags }, color: other))
+            slices.append(
+                ChartSlice(
+                    id: "other", label: String(localized: "\(rest.count) other \(rest.count == 1 ? one : many)"),
+                    count: rest.reduce(0) { $0 + $1.bags }, color: other))
         }
         return slices
     }
@@ -302,7 +317,9 @@ struct StatsSections: View {
         .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
     }
 
-    private func noteCloud(_ notes: [BagStats.Note], family: NoteFamily?, @ViewBuilder action: () -> some View) -> some View {
+    private func noteCloud(_ notes: [BagStats.Note], family: NoteFamily?, @ViewBuilder action: () -> some View)
+        -> some View
+    {
         VStack(alignment: .leading, spacing: 6) {
             FlowLayout(spacing: 8) {
                 ForEach(notes) { noteButton($0, family: family) }
@@ -336,7 +353,9 @@ struct StatsSections: View {
         .accessibilityLabel("\(note.name), \(Self.bagCount(note.bags))")
     }
 
-    @ViewBuilder private func link(_ filter: BagFilter?, title: String, @ViewBuilder label: () -> some View) -> some View {
+    @ViewBuilder private func link(_ filter: BagFilter?, title: String, @ViewBuilder label: () -> some View)
+        -> some View
+    {
         if let filter {
             NavigationLink(value: StatsRoute.bags(filter, title: title), label: label)
         } else {
@@ -380,7 +399,8 @@ struct StatsSections: View {
     }
 
     private func legendRow(_ slice: ChartSlice, of total: Int) -> some View {
-        let share = (Double(slice.count) / Double(Swift.max(1, total))).formatted(.percent.precision(.fractionLength(0)))
+        let share = (Double(slice.count) / Double(Swift.max(1, total))).formatted(
+            .percent.precision(.fractionLength(0)))
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             swatch(slice.color)
             Text(slice.label).brandFont(.body)

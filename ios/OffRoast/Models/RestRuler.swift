@@ -22,7 +22,8 @@ nonisolated struct RestRuler: Equatable, Sendable {
 
     init?(bag: Bag, showLevel: Bool = true) {
         guard let status = bag.rest, let daysRested = bag.daysRested, bag.state != .empty,
-              let reason = RestQueue.upNextReason(for: bag) else { return nil }
+            let reason = RestQueue.upNextReason(for: bag)
+        else { return nil }
         let window = status.window
         let stage = status.stage
         // Frozen doses don't pause the ruler; only a fully frozen bag does.
@@ -31,10 +32,12 @@ nonisolated struct RestRuler: Equatable, Sendable {
         let scale = Double(max(window.peakEnd + fadingTail, daysRested, 1))
         let pct = { (day: Int) -> Double in min(1, max(0, Double(day) / scale)) }
 
-        let peak = window.peakStart == window.peakEnd
+        let peak =
+            window.peakStart == window.peakEnd
             ? String(localized: "peak day \(window.peakStart)")
             : String(localized: "peak days \(window.peakStart) to \(window.peakEnd)")
-        let nowText = frozen
+        let nowText =
+            frozen
             ? String(localized: "Paused at \(BagStatus.days(daysRested)) in the freezer.")
             : String(localized: "Rested \(BagStatus.days(daysRested)).")
         let label = String(localized: "Ready from day \(window.ready), \(peak). \(nowText)")

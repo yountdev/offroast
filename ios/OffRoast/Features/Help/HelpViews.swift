@@ -42,7 +42,8 @@ private struct HelpLoader<Value, Content: View>: View {
                 value = fresh
             }
         } catch {
-            Log.help.error("Fetching help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.help.error(
+                "Fetching help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
         }
         failed = value == nil
     }
@@ -54,11 +55,16 @@ private struct HelpLinks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.openURL, OpenURLAction { url in
-                guard let linked = HelpPage(link: url, site: APIClient.configuredBaseURL) else { return .systemAction }
-                page = linked
-                return .handled
-            })
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    guard let linked = HelpPage(link: url, site: APIClient.configuredBaseURL) else {
+                        return .systemAction
+                    }
+                    page = linked
+                    return .handled
+                }
+            )
             .navigationDestination(item: $page) { HelpPageView(page: $0) }
     }
 }

@@ -55,7 +55,9 @@ struct StagedPhotoSection: View {
             let maxPixelSize = Int((80 * displayScale).rounded(.up))
             preview = await BagImageLoader.decode(photo, maxPixelSize: maxPixelSize)
         }
-        .photosPicker(isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible)
+        .photosPicker(
+            isPresented: $isPicking, selection: $pickedItem, matching: .images, preferredItemEncoding: .compatible
+        )
         .fullScreenCover(isPresented: $isShowingCamera) {
             CameraPicker { image in
                 prepare { () async throws(PhotoPreparer.Failure) -> Data in
@@ -89,7 +91,9 @@ struct StagedPhotoSection: View {
             do throws(PhotoPreparer.Failure) {
                 photo = try await work()
             } catch {
-                problem = error == .tooLarge ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read.")
+                problem =
+                    error == .tooLarge
+                    ? String(localized: "That photo is too large.") : String(localized: "That photo couldn't be read.")
             }
         }
     }

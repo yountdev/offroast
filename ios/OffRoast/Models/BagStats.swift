@@ -28,7 +28,9 @@ nonisolated struct BagStats: Equatable, Sendable {
             guard values.count >= 2 else { return nil }
             let sorted = values.sorted()
             let middle = sorted.count / 2
-            let median = sorted.count.isMultiple(of: 2) ? Double(sorted[middle - 1] + sorted[middle]) / 2 : Double(sorted[middle])
+            let median =
+                sorted.count.isMultiple(of: 2)
+                ? Double(sorted[middle - 1] + sorted[middle]) / 2 : Double(sorted[middle])
             count = sorted.count
             average = Int((Double(sorted.reduce(0, +)) / Double(sorted.count)).rounded())
             self.median = Int(median.rounded())
@@ -77,10 +79,11 @@ nonisolated struct BagStats: Equatable, Sendable {
         unleveledCount = bags.count { ($0.roastLevel ?? "").isEmpty }
 
         restAtOpening = Spread(bags.compactMap { $0.openedOn == nil ? nil : $0.restAtOpen }.filter { $0 >= 0 })
-        daysToFinish = Spread(bags.compactMap { bag in
-            guard bag.openedOn != nil, bag.emptiedOn != nil, let days = bag.daysOpen, days > 0 else { return nil }
-            return days
-        })
+        daysToFinish = Spread(
+            bags.compactMap { bag in
+                guard bag.openedOn != nil, bag.emptiedOn != nil, let days = bag.daysOpen, days > 0 else { return nil }
+                return days
+            })
 
         var byRoaster: [Int?: Roaster] = [:]
         for bag in bags {
@@ -92,10 +95,16 @@ nonisolated struct BagStats: Equatable, Sendable {
             $0.total != $1.total ? $0.total > $1.total : $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
 
-        origins = Self.counted(bags.compactMap(\.origin)).map { Item(label: $0.name, bags: $0.bags, filter: .origin($0.id)) }
-        processes = Self.counted(bags.flatMap(\.processing).map { NamedRef(id: $0.id, name: $0.name) }).map { Item(label: $0.name, bags: $0.bags, filter: .processing($0.id)) }
+        origins = Self.counted(bags.compactMap(\.origin)).map {
+            Item(label: $0.name, bags: $0.bags, filter: .origin($0.id))
+        }
+        processes = Self.counted(bags.flatMap(\.processing).map { NamedRef(id: $0.id, name: $0.name) }).map {
+            Item(label: $0.name, bags: $0.bags, filter: .processing($0.id))
+        }
         processingBagCount = bags.count { !$0.processing.isEmpty }
-        varieties = Self.counted(bags.flatMap(\.varietals).map { NamedRef(id: $0.id, name: $0.name) }).map { Item(label: $0.name, bags: $0.bags, filter: .varietal($0.id)) }
+        varieties = Self.counted(bags.flatMap(\.varietals).map { NamedRef(id: $0.id, name: $0.name) }).map {
+            Item(label: $0.name, bags: $0.bags, filter: .varietal($0.id))
+        }
 
         var notesByFamily: [NoteFamily?: [NamedRef]] = [:]
         var bagsByFamily: [NoteFamily: Set<Int>] = [:]
@@ -108,7 +117,9 @@ nonisolated struct BagStats: Equatable, Sendable {
         }
         let notes = { (refs: [NamedRef]) in Self.counted(refs).map { Note(id: $0.id, name: $0.name, bags: $0.bags) } }
         families = NoteFamily.allCases.compactMap { family in
-            notesByFamily[family].map { Family(family: family, bags: bagsByFamily[family]?.count ?? 0, notes: notes($0)) }
+            notesByFamily[family].map {
+                Family(family: family, bags: bagsByFamily[family]?.count ?? 0, notes: notes($0))
+            }
         }
         unassignedNotes = notes(notesByFamily[nil] ?? [])
     }

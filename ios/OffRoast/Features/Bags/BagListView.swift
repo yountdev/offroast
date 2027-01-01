@@ -49,7 +49,8 @@ struct QueueView: View {
     private var visible: [Bag] { store.bags.filter(filter.includes).sorted(by: RestQueue.compareQueue) }
     /// Searching looks through every bag on hand, whatever the filter.
     private var shown: [Bag] {
-        isSearching ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
+        isSearching
+            ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
     }
 
     /// The website's rule: shown on everything but Open, when the setting is on.
@@ -142,7 +143,10 @@ struct QueueView: View {
                 }
             }
         } label: {
-            Label("Show", systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            Label(
+                "Show",
+                systemImage: filter == .onHand ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"
+            )
         }
         .accessibilityIdentifier("filter")
         .accessibilityValue(Text(filter.title))
@@ -159,9 +163,13 @@ struct QueueView: View {
                 ContentUnavailableView {
                     EmptyTitle("None on Hand", systemImage: "magnifyingglass")
                 } description: {
-                    Text(finished == 1 ? "1 finished bag in History matches “\(query)”." : "\(finished) finished bags in History match “\(query)”.")
-                        .foregroundStyle(Color.inkMuted)
-                        .brandFont(.subheadline)
+                    Text(
+                        finished == 1
+                            ? "1 finished bag in History matches “\(query)”."
+                            : "\(finished) finished bags in History match “\(query)”."
+                    )
+                    .foregroundStyle(Color.inkMuted)
+                    .brandFont(.subheadline)
                 } actions: {
                     Button("Show in History") { showInHistory(query) }
                 }
@@ -213,8 +221,12 @@ struct OfflineNoticeSection: View {
     var body: some View {
         if store.isOffline, !store.bags.isEmpty {
             Section {
-                Label { notice } icon: { Image(systemName: "wifi.slash") }
-                    .foregroundStyle(Color.inkMuted)
+                Label {
+                    notice
+                } icon: {
+                    Image(systemName: "wifi.slash")
+                }
+                .foregroundStyle(Color.inkMuted)
             }
         }
     }
@@ -266,7 +278,9 @@ struct HistoryView: View {
                 Button("Clear Filters", systemImage: "xmark") { filter = HistoryFilter() }
             }
         } label: {
-            Label("Filter", systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            Label(
+                "Filter",
+                systemImage: filter.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityIdentifier("history-filter")
     }
@@ -277,7 +291,9 @@ struct HistoryView: View {
             FlowLayout(spacing: 8) {
                 ForEach(HistoryFilter.Kind.allCases, id: \.self) { kind in
                     if let value = filter.selected[kind] {
-                        Button { filter.selected[kind] = nil } label: {
+                        Button {
+                            filter.selected[kind] = nil
+                        } label: {
                             HStack(spacing: 6) {
                                 Text(value)
                                 Image(systemName: "xmark").imageScale(.small)
@@ -325,7 +341,8 @@ struct HistoryView: View {
     var body: some View {
         let allFinished = store.finishedBags
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let finished = hasQuery || !filter.isEmpty
+        let finished =
+            hasQuery || !filter.isEmpty
             ? allFinished.filter { (!hasQuery || $0.matches(query)) && (filter.isEmpty || filter.includes($0)) }
             : allFinished
         let months = months(for: finished)
@@ -430,7 +447,8 @@ struct BagRow: View {
 
     var body: some View {
         // At accessibility sizes the photo goes above the text so names don't break mid-word.
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
@@ -473,7 +491,9 @@ struct BagRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityValue(bag.state.title)
-        .alignmentGuide(.listRowSeparatorLeading) { [offset = typeSize.isAccessibilitySize ? 0 : thumbnail + 12] in $0[.leading] + offset }
+        .alignmentGuide(.listRowSeparatorLeading) { [offset = typeSize.isAccessibilitySize ? 0 : thumbnail + 12] in
+            $0[.leading] + offset
+        }
     }
 
     private var statusColor: Color {

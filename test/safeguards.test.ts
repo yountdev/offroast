@@ -36,20 +36,21 @@ it("requires verification, every Vitest project, e2e and coverage before the che
     expect(entry.shard_total).toBeUndefined();
   }
   expect(jobs.coverage).toBeUndefined();
-  expect(jobs.check.needs).toEqual(["changes", "verify", "test", "e2e"]);
+  expect(jobs.check.needs).toEqual(["changes", "verify", "swift-lint", "test", "e2e"]);
   expect(jobs.check.if).toBe("always()");
   const gate = jobs.check.steps[0];
   expect(gate.env.WEB_CHANGED).toBe("$" + "{{ needs.changes.outputs.web }}");
   const env: Record<string, string> = { WEB_CHANGED: "true" };
+  const resultEnvKey = (job: string) => `${job.replaceAll("-", "_").toUpperCase()}_RESULT`;
   for (const job of jobs.check.needs) {
-    const key = job.toUpperCase() + "_RESULT";
+    const key = resultEnvKey(job);
     expect(gate.env[key]).toBe("${{ needs." + job + ".result }}");
     env[key] = "success";
   }
   const check = (values: Record<string, string>) => run("bash", ["-e", "-c", gate.run], { env: values });
   await expect(check(env)).resolves.toBeDefined();
   for (const job of jobs.check.needs) {
-    const key = job.toUpperCase() + "_RESULT";
+    const key = resultEnvKey(job);
     for (const status of ["failure", "skipped", "cancelled"]) {
       await expect(check({ ...env, [key]: status })).rejects.toThrow();
     }

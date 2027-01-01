@@ -34,7 +34,8 @@ actor BagImageLoader {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
-            Log.images.error("Creating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Creating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
         }
         memory.countLimit = 200
         memory.totalCostLimit = memoryCostLimit
@@ -49,7 +50,8 @@ actor BagImageLoader {
         let startGeneration = generation
         guard let data = readData(at: file(for: key), label: "cached image") else { return nil }
         guard let image = await Self.decode(data, maxPixelSize: bucket),
-              startGeneration == generation, !Task.isCancelled else { return nil }
+            startGeneration == generation, !Task.isCancelled
+        else { return nil }
         insert(image, forKey: cacheKey)
         return image
     }
@@ -103,12 +105,14 @@ actor BagImageLoader {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Directory already absent.
         } catch {
-            Log.images.error("Removing bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Removing bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
-            Log.images.error("Recreating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Recreating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
         }
         filesByBag = [:]
     }
@@ -127,10 +131,13 @@ actor BagImageLoader {
         do throws(APIError) {
             result = try await client.image(for: bagID, etag: onDisk == nil ? nil : etag)
         } catch {
-            Log.images.error("Fetching image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Fetching image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
+            )
             guard let onDisk, generation == self.generation, !Task.isCancelled else { return nil }
             guard let image = await Self.decode(onDisk, maxPixelSize: bucket),
-                  generation == self.generation, !Task.isCancelled else { return nil }
+                generation == self.generation, !Task.isCancelled
+            else { return nil }
             insert(image, forKey: cacheKey)
             return image
         }
@@ -139,12 +146,14 @@ actor BagImageLoader {
         case .notModified:
             guard let onDisk else { return nil }
             guard let image = await Self.decode(onDisk, maxPixelSize: bucket),
-                  generation == self.generation, !Task.isCancelled else { return nil }
+                generation == self.generation, !Task.isCancelled
+            else { return nil }
             insert(image, forKey: cacheKey)
             return image
         case .image(let data, let etag):
             guard let image = await Self.decode(data, maxPixelSize: bucket),
-                  generation == self.generation, !Task.isCancelled else { return nil }
+                generation == self.generation, !Task.isCancelled
+            else { return nil }
             insert(image, forKey: cacheKey)
             write(data, etag: etag, key: key, bagID: bagID)
             return image
@@ -165,7 +174,7 @@ actor BagImageLoader {
 
     private static func downsample(_ data: Data, maxPixelSize: Int) -> UIImage? {
         let sourceOptions: [CFString: Any] = [
-            kCGImageSourceShouldCache: false,
+            kCGImageSourceShouldCache: false
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
             return nil
@@ -230,7 +239,9 @@ actor BagImageLoader {
             try data.write(to: directory.appending(path: baseName), options: .atomic)
             filesByBag?[bagID, default: []].insert(baseName)
         } catch {
-            Log.images.error("Writing cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Writing cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
+            )
         }
         if let etag {
             let etagName = baseName + ".etag"
@@ -238,7 +249,9 @@ actor BagImageLoader {
                 try etag.write(to: directory.appending(path: etagName), atomically: true, encoding: .utf8)
                 filesByBag?[bagID, default: []].insert(etagName)
             } catch {
-                Log.images.error("Writing cached ETag for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+                Log.images.error(
+                    "Writing cached ETag for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
+                )
             }
         }
         prune(bagID: bagID, keeping: key)
@@ -255,7 +268,9 @@ actor BagImageLoader {
             } catch let error as CocoaError where error.code == .fileNoSuchFile {
                 names.remove(name)
             } catch {
-                Log.images.error("Removing stale cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+                Log.images.error(
+                    "Removing stale cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
+                )
             }
         }
         if names.isEmpty {
@@ -272,7 +287,8 @@ actor BagImageLoader {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
         } catch {
-            Log.images.error("Reading \(label, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.images.error(
+                "Reading \(label, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
             return nil
         }
     }

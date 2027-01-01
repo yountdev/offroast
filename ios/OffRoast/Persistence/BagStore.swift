@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import OSLog
+import Observation
 import SwiftData
 
 @Observable
@@ -43,7 +43,8 @@ final class BagStore {
     var finishedBags: [Bag] {
         let currentBags = bags
         if let cachedFinishedBags { return cachedFinishedBags }
-        let finished = currentBags
+        let finished =
+            currentBags
             .filter { $0.state == .empty }
             .sorted { ($0.emptiedOn ?? "") > ($1.emptiedOn ?? "") }
         cachedFinishedBags = finished
@@ -111,7 +112,9 @@ final class BagStore {
         self.today = today
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         lastHydratedDate = defaults.string(forKey: Self.lastHydratedDateKey)
-        stats = defaults.data(forKey: Self.statsKey).flatMap { try? APIClient.decoder.decode(QueueStats.self, from: $0) }
+        stats = defaults.data(forKey: Self.statsKey).flatMap {
+            try? APIClient.decoder.decode(QueueStats.self, from: $0)
+        }
         currency = defaults.string(forKey: Self.currencyKey) ?? stats?.settings.currency ?? "USD"
         let initialGeneration = generation
         hydrationTask = Task { [weak self] in
@@ -281,9 +284,11 @@ final class BagStore {
             setCurrency(code)
         }
         guard let stats else { return }
-        setStats(QueueStats(gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
-                            runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
-                            roasters: stats.roasters, settings: settings))
+        setStats(
+            QueueStats(
+                gramsOnHand: stats.gramsOnHand, bagsOnHand: stats.bagsOnHand, weeklyGrams: settings.weeklyGrams,
+                runwayWeeks: settings.weeklyGrams > 0 ? Double(stats.gramsOnHand) / Double(settings.weeklyGrams) : nil,
+                roasters: stats.roasters, settings: settings))
     }
 
     /// Saved notes for a bag, newest first, for showing before the network answers.

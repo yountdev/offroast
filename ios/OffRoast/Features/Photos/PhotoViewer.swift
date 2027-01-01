@@ -69,7 +69,8 @@ struct PhotoViewer<Actions: View>: View {
                 state = .failed
                 return
             }
-            let image = await BagImageLoader.shared.image(for: bag.id, key: key, client: session.client, maxPixelSize: nil)
+            let image = await BagImageLoader.shared.image(
+                for: bag.id, key: key, client: session.client, maxPixelSize: nil)
             guard !Task.isCancelled else { return }
             if let image {
                 state = .loaded(image)
@@ -121,6 +122,8 @@ private final class ZoomingScrollView: UIScrollView, UIScrollViewDelegate {
         guard zoomScale == 1 else { return setZoomScale(1, animated: true) }
         let point = tap.location(in: imageView)
         let size = CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5)
-        zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size), animated: true)
+        zoom(
+            to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size),
+            animated: true)
     }
 }

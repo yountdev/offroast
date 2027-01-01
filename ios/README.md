@@ -15,6 +15,8 @@ Needs Xcode 27.3 and `brew install xcodegen`.
 ios/scripts/run-sim.sh            # first available "iPhone NN Pro"
 ios/scripts/run-sim.sh "iPhone 18"
 ios/scripts/test.sh
+ios/scripts/lint.sh               # check Swift formatting and strict lint rules
+ios/scripts/format.sh             # auto-format Swift files in place
 ```
 
 Set `SIMULATOR_NAME` to pick a device without an argument. Without it or an argument, the scripts use the first available "iPhone NN Pro", then any available iPhone.
@@ -22,6 +24,8 @@ Set `SIMULATOR_NAME` to pick a device without an argument. Without it or an argu
 `run-sim.sh` generates the project, builds Debug, boots the simulator, opens Device Hub and launches the app. With a token in `OFFROAST_DEV_TOKEN` or `~/.offroast-dev-token`, the app launches signed in to the local server and stays signed in.
 
 `test.sh` runs the unit tests, plus UI tests that drive bag actions against the local server when a token is available. The UI tests undo what they change, and they need at least one open and one sealed bag.
+
+`lint.sh` runs Apple's bundled `swift format` in strict mode against the repository root `.swift-format` (matching CI and the `pre-commit` hook); `format.sh` auto-formats `ios/OffRoast`, `ios/OffRoastTests`, and `ios/OffRoastUITests` in place.
 
 ## Local server
 

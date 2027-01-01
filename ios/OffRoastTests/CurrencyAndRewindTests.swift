@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+
 @testable import OffRoast
 
 @Suite("Currency")
@@ -125,7 +126,8 @@ struct RewindLockTests {
     private func bag(roasted: String?) throws -> Bag {
         var json: [String: Any] = [
             "id": 1, "name": "A", "state": "sealed", "caffeine": "regular", "amount_g": 250,
-            "created_at": "2026-01-01T00:00:00.000Z", "processing": [Any](), "varietals": [Any](), "tasting_notes": [Any](),
+            "created_at": "2026-01-01T00:00:00.000Z", "processing": [Any](), "varietals": [Any](),
+            "tasting_notes": [Any](),
         ]
         if let roasted { json["roast_date"] = roasted }
         return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: json))

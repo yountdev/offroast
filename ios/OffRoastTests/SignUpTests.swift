@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @MainActor
@@ -16,7 +17,8 @@ struct SignUpTests {
 
     @Test func signingUpSendsTheCheckAndInvite() throws {
         let request = CodeRequest(email: "a@b.com", signUp: SignUp(invite: "ABCD-2345", spamToken: "t"))
-        #expect(try json(request) == ["email": "a@b.com", "signup": true, "invite": "ABCD-2345", "turnstile_token": "t"])
+        #expect(
+            try json(request) == ["email": "a@b.com", "signup": true, "invite": "ABCD-2345", "turnstile_token": "t"])
     }
 
     @Test func readsTheServersOptions() throws {

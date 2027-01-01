@@ -85,8 +85,12 @@ struct RoomyLabelStyle: LabelStyle {
         if typeSize.isAccessibilitySize {
             configuration.title
         } else {
-            Label { configuration.title } icon: { configuration.icon }
-                .labelStyle(.automatic)
+            Label {
+                configuration.title
+            } icon: {
+                configuration.icon
+            }
+            .labelStyle(.automatic)
         }
     }
 }
@@ -166,13 +170,14 @@ extension View {
         saveAccessibilityID: String? = nil,
         onSave: @escaping () -> Void
     ) -> some View {
-        modifier(EditorToolbar(
-            hasEdits: hasEdits,
-            canSave: canSave,
-            isSaving: isSaving,
-            discardTitle: discardTitle,
-            saveAccessibilityID: saveAccessibilityID,
-            onSave: onSave
-        ))
+        modifier(
+            EditorToolbar(
+                hasEdits: hasEdits,
+                canSave: canSave,
+                isSaving: isSaving,
+                discardTitle: discardTitle,
+                saveAccessibilityID: saveAccessibilityID,
+                onSave: onSave
+            ))
     }
 }

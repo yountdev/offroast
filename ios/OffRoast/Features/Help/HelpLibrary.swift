@@ -66,7 +66,9 @@ nonisolated struct HelpLibrary: Sendable {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
         } catch {
-            Log.help.error("Reading cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.help.error(
+                "Reading cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
+            )
             return nil
         }
     }
@@ -83,7 +85,8 @@ nonisolated struct HelpLibrary: Sendable {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: file(path), options: .atomic)
         } catch {
-            Log.help.error("Saving cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+            Log.help.error(
+                "Saving cached help \(path, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
         }
         return data
     }

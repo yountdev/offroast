@@ -93,7 +93,9 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
 
     /// The website's `bagFullTitle`.
     static func prefixing(_ title: String, roaster: String?) -> String {
-        guard let roaster = roaster?.trimmingCharacters(in: .whitespacesAndNewlines), !roaster.isEmpty else { return title }
+        guard let roaster = roaster?.trimmingCharacters(in: .whitespacesAndNewlines), !roaster.isEmpty else {
+            return title
+        }
         let lowerTitle = title.localizedLowercase
         let lowerRoaster = roaster.localizedLowercase
         if lowerTitle == lowerRoaster || lowerTitle.hasPrefix(lowerRoaster + " ") { return title }

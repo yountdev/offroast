@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("Rest queue ordering and up-next reasons")
@@ -11,31 +12,36 @@ struct RestQueueTests {
     }
 
     @Test func upNextForPeakEndingSoon() throws {
-        let reason = try #require(RestQueue.upNextReason(for: bag("sealed", days: 17, rest: rest("peak", daysToNext: 3))))
+        let reason = try #require(
+            RestQueue.upNextReason(for: bag("sealed", days: 17, rest: rest("peak", daysToNext: 3))))
         #expect(reason.text == "In peak, 3 days left")
         #expect(reason.urgency == .peak)
     }
 
     @Test func upNextForPeakWithTwoWeeksLeft() throws {
-        let reason = try #require(RestQueue.upNextReason(for: bag("sealed", days: 12, rest: rest("peak", daysToNext: 14))))
+        let reason = try #require(
+            RestQueue.upNextReason(for: bag("sealed", days: 12, rest: rest("peak", daysToNext: 14))))
         #expect(reason.text == "In peak window")
         #expect(reason.urgency == nil)
     }
 
     @Test func upNextForReadyBag() throws {
-        let reason = try #require(RestQueue.upNextReason(for: bag("open", days: 8, rest: rest("ready", daysToNext: 14))))
+        let reason = try #require(
+            RestQueue.upNextReason(for: bag("open", days: 8, rest: rest("ready", daysToNext: 14))))
         #expect(reason.text == "Ready, peak in about 2 weeks")
         #expect(reason.urgency == nil)
     }
 
     @Test func upNextForRestingBag() throws {
-        let reason = try #require(RestQueue.upNextReason(for: bag("sealed", days: 2, rest: rest("resting", daysToNext: 5))))
+        let reason = try #require(
+            RestQueue.upNextReason(for: bag("sealed", days: 2, rest: rest("resting", daysToNext: 5))))
         #expect(reason.text == "Ready in 5 days")
         #expect(reason.urgency == nil)
     }
 
     @Test func upNextForFrozenBag() throws {
-        let reason = try #require(RestQueue.upNextReason(for: bag("frozen", days: 15, rest: rest("peak", daysToNext: 4))))
+        let reason = try #require(
+            RestQueue.upNextReason(for: bag("frozen", days: 15, rest: rest("peak", daysToNext: 4))))
         #expect(reason.text == "Frozen, in peak")
         #expect(reason.urgency == nil)
     }

@@ -236,7 +236,7 @@ describe("ci workflow changes and check gating", () => {
 
     expect(ci.jobs.check).toBeDefined();
     expect(ci.jobs.check.if).toBe("always()");
-    expect(ci.jobs.check.needs).toEqual(["changes", "verify", "test", "e2e"]);
+    expect(ci.jobs.check.needs).toEqual(["changes", "verify", "swift-lint", "test", "e2e"]);
   });
 
   it.each([
@@ -282,6 +282,7 @@ describe("ci workflow changes and check gating", () => {
       CHANGES_RESULT: "success",
       WEB_CHANGED: "false",
       VERIFY_RESULT: "skipped",
+      SWIFT_LINT_RESULT: "success",
       TEST_RESULT: "skipped",
       E2E_RESULT: "skipped",
     };
@@ -291,6 +292,7 @@ describe("ci workflow changes and check gating", () => {
       CHANGES_RESULT: "success",
       WEB_CHANGED: "true",
       VERIFY_RESULT: "success",
+      SWIFT_LINT_RESULT: "success",
       TEST_RESULT: "success",
       E2E_RESULT: "success",
     };
@@ -305,6 +307,7 @@ describe("ci workflow changes and check gating", () => {
 
     for (const status of ["failure", "skipped", "cancelled"] as const) {
       await expect(runCheck({ ...skippedWeb, CHANGES_RESULT: status })).rejects.toThrow();
+      await expect(runCheck({ ...skippedWeb, SWIFT_LINT_RESULT: status })).rejects.toThrow();
     }
   });
 });

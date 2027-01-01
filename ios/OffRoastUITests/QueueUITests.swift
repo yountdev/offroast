@@ -6,7 +6,8 @@ final class QueueUITests: XCTestCase {
 
     @MainActor override func setUp() async throws {
         continueAfterFailure = false
-        let token = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
+        let token = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["OFFROAST_DEV_TOKEN"], "Set TEST_RUNNER_OFFROAST_DEV_TOKEN")
         app = XCUIApplication()
         app.launchArguments = ["-devToken", token]
         app.launch()
@@ -20,7 +21,8 @@ final class QueueUITests: XCTestCase {
         app.showFilter("Sealed")
         let card = app.buttons["up-next"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        let title = try XCTUnwrap(card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
+        let title = try XCTUnwrap(
+            card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()
@@ -33,14 +35,16 @@ final class QueueUITests: XCTestCase {
         app.showFilter("Frozen")
         let card = app.buttons["up-next"].firstMatch
         guard card.waitForExistence(timeout: 5) else { throw XCTSkip("No frozen bag") }
-        let title = try XCTUnwrap(card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
+        let title = try XCTUnwrap(
+            card.staticTexts.matching(identifier: "bag-title").allElementsBoundByIndex.first?.label)
 
         card.tap()
         app.buttons["primary-action"].firstMatch.tap()
         XCTAssertTrue(app.message("Thawed", title).waitForExistence(timeout: 5))
         app.buttons["Undo"].tap()
         app.navigationBars.buttons.firstMatch.tap()
-        let refrozen = app.buttons.matching(NSPredicate(format: "identifier == 'up-next' AND label CONTAINS %@", title)).firstMatch
+        let refrozen = app.buttons.matching(NSPredicate(format: "identifier == 'up-next' AND label CONTAINS %@", title))
+            .firstMatch
         XCTAssertTrue(refrozen.waitForExistence(timeout: 5))
     }
 

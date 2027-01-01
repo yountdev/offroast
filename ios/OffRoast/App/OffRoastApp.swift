@@ -24,7 +24,9 @@ struct OffRoastApp: App {
             Log.app.error("Opening persistent ModelContainer failed: \(error)")
             // The cache can always be rebuilt from the server; keep this session's defaults ephemeral so it doesn't advance the persistent sync cursor.
             do {
-                container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                container = try ModelContainer(
+                    for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+                )
             } catch {
                 Log.app.error("Opening in-memory ModelContainer failed: \(error)")
                 fatalError("Unable to create in-memory ModelContainer: \(error)")
@@ -57,7 +59,10 @@ extension OffRoastApp {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
         // After launch, so UIKit has set up the app's accent color first.
         Typeface.current.styleSystemControls()
         return true
@@ -115,7 +120,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             sync()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) {
+            _ in
             sync()
             Task { await session.followDeviceTimeZone() }
         }

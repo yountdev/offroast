@@ -99,6 +99,15 @@ jobs:
       - run: PREVIEW_PR=1 PREVIEW_SHA=0000000 npm run build
       - run: node scripts/check-preview-build.mjs
 
+  swift-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: swift:6.3-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ios/scripts/lint.sh
+
   test:
     name: test (${{ matrix.shard && format('{0} {1}/{2}', matrix.project, matrix.shard, matrix.shard_total) || matrix.project }})
     needs: [changes]
@@ -237,7 +246,7 @@ jobs:
           retention-days: 7
 
   check:
-    needs: [changes, verify, test, e2e]
+    needs: [changes, verify, swift-lint, test, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -246,25 +255,26 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
+          SWIFT_LINT_RESULT: ${{ needs.swift-lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           WEB_CHANGED: ${{ needs.changes.outputs.web }}
         run: |
-          if [ "$CHANGES_RESULT" != "success" ]; then
-            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ] || [ "$SWIFT_LINT_RESULT" != "success" ]; then
+            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, swift-lint=$SWIFT_LINT_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
             exit 1
           fi
           if [ "$WEB_CHANGED" = "false" ]; then
             for result in "$VERIFY_RESULT" "$TEST_RESULT" "$E2E_RESULT"; do
               if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
-                echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
+                echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, swift-lint=$SWIFT_LINT_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
                 exit 1
               fi
             done
             exit 0
           fi
           if [ "$E2E_RESULT" != "success" ] || [ "$VERIFY_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
-            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
+            echo "CI failed: changes=$CHANGES_RESULT, web=$WEB_CHANGED, verify=$VERIFY_RESULT, swift-lint=$SWIFT_LINT_RESULT, test=$TEST_RESULT, e2e=$E2E_RESULT"
             exit 1
           fi
       - if: needs.changes.outputs.web == 'true'

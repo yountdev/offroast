@@ -105,7 +105,8 @@ struct SpendSections: View {
                 if report != nil, let loadError = loadState.loadError {
                     SectionNote(error: loadError)
                 } else if let spend = report?.spend, spend.orders > 0, spend.pricedBags > 0 {
-                    SectionNote(spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
+                    SectionNote(
+                        spend.pricedBags == 1 ? "Based on 1 priced bag." : "Based on \(spend.pricedBags) priced bags.")
                 }
             }
 
@@ -161,7 +162,9 @@ struct SpendSections: View {
     @ViewBuilder private func breakdownSections(_ spend: SpendReport.Spend) -> some View {
         if spend.orders > 0 {
             Section(titled: "By Seller") {
-                ForEach(expanded.contains("sellers") ? spend.sellers : Array(spend.sellers.prefix(Self.limit)), id: \.name) { seller in
+                ForEach(
+                    expanded.contains("sellers") ? spend.sellers : Array(spend.sellers.prefix(Self.limit)), id: \.name
+                ) { seller in
                     LabeledContent(seller.name) { Text(whole(seller.cents)) }
                 }
                 if spend.sellers.count > Self.limit {
@@ -170,7 +173,10 @@ struct SpendSections: View {
             }
             if !spend.roasters.isEmpty {
                 Section(titled: "Cost per 100g by Roaster") {
-                    ForEach(expanded.contains("roasters") ? spend.roasters : Array(spend.roasters.prefix(Self.limit)), id: \.name) { roaster in
+                    ForEach(
+                        expanded.contains("roasters") ? spend.roasters : Array(spend.roasters.prefix(Self.limit)),
+                        id: \.name
+                    ) { roaster in
                         LabeledContent(roaster.name) { Text(Money.format(roaster.per100, currency: store.currency)) }
                     }
                     if spend.roasters.count > Self.limit {
@@ -211,16 +217,23 @@ struct SpendSections: View {
         // The tapped month, or the peak until one is tapped, as on the website.
         let labeled = months.first { $0.label == selectedMonth } ?? peak
         return Chart(months) { month in
-            BarMark(x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / Double(factor)), width: .ratio(0.6))
-                .foregroundStyle(.tint)
-                .accessibilityValue(Text(Money.format(month.cents, currency: currency)))
-                .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                    if month.label == labeled?.label {
-                        Text(month.label == selectedMonth ? "\(month.label): \(Money.format(month.cents, currency: currency))" : Money.format(month.cents, whole: true, currency: currency))
-                            .brandFont(.caption, weight: .semibold, monospacedDigits: true)
-                            .fixedSize()
-                    }
+            BarMark(
+                x: .value("Month", month.label), y: .value("Spent", Double(month.cents) / Double(factor)),
+                width: .ratio(0.6)
+            )
+            .foregroundStyle(.tint)
+            .accessibilityValue(Text(Money.format(month.cents, currency: currency)))
+            .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                if month.label == labeled?.label {
+                    Text(
+                        month.label == selectedMonth
+                            ? "\(month.label): \(Money.format(month.cents, currency: currency))"
+                            : Money.format(month.cents, whole: true, currency: currency)
+                    )
+                    .brandFont(.caption, weight: .semibold, monospacedDigits: true)
+                    .fixedSize()
                 }
+            }
         }
         .chartXSelection(value: $selectedMonth)
         // Twelve month names don't fit a phone, so each gets its initial.
@@ -248,7 +261,9 @@ struct SpendSections: View {
             Text("\(Money.format(kind.per100, currency: store.currency)) per 100g")
         } label: {
             Text(title)
-            Text("\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax")
+            Text(
+                "\(kind.bags) bags, \(kind.extrasShare.formatted(.percent.precision(.fractionLength(0)))) shipping and tax"
+            )
         }
     }
 

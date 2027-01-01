@@ -68,7 +68,10 @@ struct OptionListView: View {
 
     private func row(_ option: ListOption) -> some View {
         NavigationLink {
-            OptionEditView(list: list, option: option, others: (options ?? []).filter { $0.id != option.id }, restEnabled: restEnabled) { merged in
+            OptionEditView(
+                list: list, option: option, others: (options ?? []).filter { $0.id != option.id },
+                restEnabled: restEnabled
+            ) { merged in
                 if let merged { undo = merged }
                 await load()
             }
@@ -169,7 +172,10 @@ private struct OptionEditView: View {
     @State private var errorMessage: String?
     @FocusState private var isTypingDays: Bool
 
-    init(list: OptionList, option: ListOption, others: [ListOption], restEnabled: Bool, changed: @escaping (MergeUndo?) async -> Void) {
+    init(
+        list: OptionList, option: ListOption, others: [ListOption], restEnabled: Bool,
+        changed: @escaping (MergeUndo?) async -> Void
+    ) {
         self.list = list
         self.option = option
         self.others = others
@@ -246,7 +252,9 @@ private struct OptionEditView: View {
                         Button("Delete", role: .destructive) { isConfirmingDelete = true }
                             .foregroundStyle(Color.danger)
                             .frame(maxWidth: .infinity)
-                            .confirmationDialog("Delete \(option.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                            .confirmationDialog(
+                                "Delete \(option.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
+                            ) {
                                 Button("Delete", role: .destructive) {
                                     perform { try await session.client.deleteOption(option.id, in: list) }
                                 }
@@ -300,9 +308,12 @@ private struct OptionEditView: View {
 
     private func merge(into target: ListOption) {
         var undo: MergeUndo?
-        perform(undo: { undo }) {
-            undo = try await session.client.merge(option.id, into: target.id, in: list)
-        }
+        perform(
+            undo: { undo },
+            {
+                undo = try await session.client.merge(option.id, into: target.id, in: list)
+            }
+        )
     }
 
     private func perform(undo: @escaping () -> MergeUndo? = { nil }, _ work: @escaping () async throws -> Void) {

@@ -1,12 +1,14 @@
 import Foundation
 import SwiftData
 import Testing
+
 @testable import OffRoast
 
 @MainActor
 @Suite("Sync")
 struct SyncTests {
-    private let examplePayload = #"{"cursor":"2026-12-27T16:28:00.063Z","full":false,"changes":{"bags":[],"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z","changed_at":"2026-12-27T16:28:00.063Z"}],"freezes":[],"bag_tags":[],"tags":[],"roasters":[],"origins":[],"sellers":[],"subscriptions":[],"orders":[],"settings":[{"key":"weekly_grams","value":"200","changed_at":"x"}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
+    private let examplePayload =
+        #"{"cursor":"2026-12-27T16:28:00.063Z","full":false,"changes":{"bags":[],"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z","changed_at":"2026-12-27T16:28:00.063Z"}],"freezes":[],"bag_tags":[],"tags":[],"roasters":[],"origins":[],"sellers":[],"subscriptions":[],"orders":[],"settings":[{"key":"weekly_grams","value":"200","changed_at":"x"}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
 
     private func decode(_ json: String) throws -> ChangeSet {
         try APIClient.decoder.decode(ChangeSet.self, from: Data(json.utf8))
@@ -18,7 +20,8 @@ struct SyncTests {
     private let defaults: UserDefaults
 
     init() throws {
-        container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        container = try ModelContainer(
+            for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = try #require(UserDefaults(suiteName: "SyncTests-\(UUID())"))
     }
 
@@ -40,17 +43,21 @@ struct SyncTests {
     }
 
     @Test func noteAndUnrelatedTableChangesDoNotTouchBags() throws {
-        let payload = #"{"cursor":"c","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}],"sellers":[{"id":1}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
+        let payload =
+            #"{"cursor":"c","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Floral","created_at":"2026-12-27T16:28:00.063Z"}],"sellers":[{"id":1}],"brand_new_table":[{"anything":1}]},"deleted":[{"table":"bag_notes","key":"7","deleted_at":"x"},{"table":"mystery","key":"a","deleted_at":"x"}]}"#
         #expect(try decode(payload).touchesBags == false)
     }
 
     @Test func settingsChangesTouchBags() throws {
         #expect(try decode(examplePayload).touchesBags)
 
-        let settingsOnly = try decode(#"{"cursor":"c","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]}}"#)
+        let settingsOnly = try decode(
+            #"{"cursor":"c","full":false,"changes":{"settings":[{"key":"agtron_enabled","value":"true"}]}}"#)
         #expect(settingsOnly.touchesBags)
 
-        let deletedSetting = try decode(#"{"cursor":"c","full":false,"changes":{},"deleted":[{"table":"settings","key":"decaf_offset","deleted_at":"x"}]}"#)
+        let deletedSetting = try decode(
+            #"{"cursor":"c","full":false,"changes":{},"deleted":[{"table":"settings","key":"decaf_offset","deleted_at":"x"}]}"#
+        )
         #expect(deletedSetting.touchesBags)
     }
 
@@ -58,7 +65,8 @@ struct SyncTests {
         let tagRow = try decode(#"{"cursor":"c","changes":{"bag_tags":[{"bag_id":1,"tag_id":2}]}}"#)
         #expect(tagRow.touchesBags)
 
-        let deletedBag = try decode(#"{"cursor":"c","changes":{},"deleted":[{"table":"bags","key":"3","deleted_at":"x"}]}"#)
+        let deletedBag = try decode(
+            #"{"cursor":"c","changes":{},"deleted":[{"table":"bags","key":"3","deleted_at":"x"}]}"#)
         #expect(deletedBag.touchesBags)
 
         let full = try decode(#"{"cursor":"c","full":true,"changes":{}}"#)
@@ -80,7 +88,10 @@ struct SyncTests {
     @Test func applyUpdatesExistingNoteInsteadOfDuplicating() async throws {
         let (store, container, _) = makeStore()
         await store.apply(try decode(examplePayload))
-        await store.apply(try decode(#"{"cursor":"c2","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Fruity","created_at":"2026-12-27T16:28:00.063Z"}]}}"#))
+        await store.apply(
+            try decode(
+                #"{"cursor":"c2","full":false,"changes":{"bag_notes":[{"id":1,"bag_id":1,"body":"Fruity","created_at":"2026-12-27T16:28:00.063Z"}]}}"#
+            ))
         await store.waitForPersistence()
         let all = try ModelContext(container).fetch(FetchDescriptor<CachedNote>())
         #expect(all.count == 1)
@@ -90,14 +101,18 @@ struct SyncTests {
     @Test func deletedNoteIsRemoved() async throws {
         let (store, _, _) = makeStore()
         await store.apply(try decode(examplePayload))
-        await store.apply(try decode(#"{"cursor":"c2","changes":{},"deleted":[{"table":"bag_notes","key":"1","deleted_at":"x"}]}"#))
+        await store.apply(
+            try decode(#"{"cursor":"c2","changes":{},"deleted":[{"table":"bag_notes","key":"1","deleted_at":"x"}]}"#))
         #expect(await store.cachedNotes(for: 1).isEmpty)
     }
 
     @Test func fullChangeSetReplacesEveryNote() async throws {
         let (store, container, _) = makeStore()
         await store.apply(try decode(examplePayload))
-        await store.apply(try decode(#"{"cursor":"c3","full":true,"changes":{"bag_notes":[{"id":2,"bag_id":1,"body":"Citrus","created_at":"2026-12-27T16:29:00.000Z"}]}}"#))
+        await store.apply(
+            try decode(
+                #"{"cursor":"c3","full":true,"changes":{"bag_notes":[{"id":2,"bag_id":1,"body":"Citrus","created_at":"2026-12-27T16:29:00.000Z"}]}}"#
+            ))
         await store.waitForPersistence()
         let all = try ModelContext(container).fetch(FetchDescriptor<CachedNote>())
         #expect(all.map(\.id) == [2])
@@ -106,10 +121,11 @@ struct SyncTests {
 
     @Test func cachedNotesAreNewestFirst() async throws {
         let (store, _, _) = makeStore()
-        store.cacheNotes([
-            BagNote(id: 1, body: "Older", createdAt: "2026-12-01T00:00:00.000Z"),
-            BagNote(id: 2, body: "Newer", createdAt: "2026-12-20T00:00:00.000Z"),
-        ], for: 3)
+        store.cacheNotes(
+            [
+                BagNote(id: 1, body: "Older", createdAt: "2026-12-01T00:00:00.000Z"),
+                BagNote(id: 2, body: "Newer", createdAt: "2026-12-20T00:00:00.000Z"),
+            ], for: 3)
         #expect(await store.cachedNotes(for: 3).map(\.body) == ["Newer", "Older"])
     }
 
@@ -160,7 +176,8 @@ struct SyncTests {
         let incrementalRows = (1...500).map { id in
             #"{"id":\#(id),"bag_id":1,"body":"Updated \#(id)","created_at":"2026-12-27T16:29:00.063Z"}"#
         }.joined(separator: ",")
-        let incrementalChanges = try decode(#"{"cursor":"c-inc","full":false,"changes":{"bag_notes":[\#(incrementalRows)]}}"#)
+        let incrementalChanges = try decode(
+            #"{"cursor":"c-inc","full":false,"changes":{"bag_notes":[\#(incrementalRows)]}}"#)
 
         await store.resetCacheMetrics()
         let incStart = ContinuousClock.now
@@ -187,14 +204,16 @@ struct SessionSyncTests {
     nonisolated final class TokenBox: @unchecked Sendable { var token: String? }
 
     init() throws {
-        container = try ModelContainer(for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        container = try ModelContainer(
+            for: CachedBag.self, CachedNote.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = try #require(UserDefaults(suiteName: "SessionSyncTests-\(UUID())"))
     }
 
     private func makeSession(token: String?) -> (session: SessionStore, box: TokenBox) {
         let box = TokenBox()
         box.token = token
-        let session = SessionStore(storage: TokenStorage(read: { box.token }, write: { box.token = $0 }), readsLaunchToken: false)
+        let session = SessionStore(
+            storage: TokenStorage(read: { box.token }, write: { box.token = $0 }), readsLaunchToken: false)
         return (session, box)
     }
 
@@ -205,9 +224,11 @@ struct SessionSyncTests {
     @Test func syncInSignedOutSessionSkipsNetwork() async {
         let (session, _) = makeSession(token: nil)
         let store = makeStore()
-        let client = APIClient(baseURL: base, token: nil, session: SyncStubProtocol.install { _ in
-            .response(status: 200, body: Data("{}".utf8))
-        })
+        let client = APIClient(
+            baseURL: base, token: nil,
+            session: SyncStubProtocol.install { _ in
+                .response(status: 200, body: Data("{}".utf8))
+            })
 
         await store.sync(in: session, using: client)
 
@@ -220,9 +241,11 @@ struct SessionSyncTests {
         let (session, box) = makeSession(token: token)
         let store = makeStore()
         let body = Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
-        let client = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { _ in
-            .response(status: 401, body: body)
-        })
+        let client = APIClient(
+            baseURL: base, token: token,
+            session: SyncStubProtocol.install { _ in
+                .response(status: 401, body: body)
+            })
 
         await store.sync(in: session, using: client)
 
@@ -234,9 +257,11 @@ struct SessionSyncTests {
         let token = "valid-\(UUID())"
         let (session, box) = makeSession(token: token)
         let store = makeStore()
-        let offlineClient = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { _ in
-            .failure(URLError(.notConnectedToInternet))
-        })
+        let offlineClient = APIClient(
+            baseURL: base, token: token,
+            session: SyncStubProtocol.install { _ in
+                .failure(URLError(.notConnectedToInternet))
+            })
 
         await store.sync(in: session, using: offlineClient)
 
@@ -246,16 +271,18 @@ struct SessionSyncTests {
         #expect(store.isOffline)
         #expect(store.lastError != nil)
 
-        let onlineClient = APIClient(baseURL: base, token: token, session: SyncStubProtocol.install { request in
-            let path = request.url?.path() ?? ""
-            if path.hasSuffix("/changes") {
-                return .response(status: 200, body: Data(#"{"cursor":"c1","full":false,"changes":{}}"#.utf8))
-            }
-            if path.hasSuffix("/bags") {
-                return .response(status: 200, body: Data("[]".utf8))
-            }
-            return .response(status: 404, body: Data())
-        })
+        let onlineClient = APIClient(
+            baseURL: base, token: token,
+            session: SyncStubProtocol.install { request in
+                let path = request.url?.path() ?? ""
+                if path.hasSuffix("/changes") {
+                    return .response(status: 200, body: Data(#"{"cursor":"c1","full":false,"changes":{}}"#.utf8))
+                }
+                if path.hasSuffix("/bags") {
+                    return .response(status: 200, body: Data("[]".utf8))
+                }
+                return .response(status: 404, body: Data())
+            })
 
         await store.sync(in: session, using: onlineClient)
 
@@ -308,7 +335,9 @@ private nonisolated final class SyncStubProtocol: URLProtocol, @unchecked Sendab
         }
         switch current(request) {
         case .response(let status, let body):
-            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            let response = HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: body)
             client?.urlProtocolDidFinishLoading(self)

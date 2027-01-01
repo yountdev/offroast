@@ -3,7 +3,13 @@ import OSLog
 
 /// Calls `/api/v1`, described in `docs/ios-api.md`.
 nonisolated struct APIClient: Sendable {
-    enum Method: String, Sendable { case get = "GET", post = "POST", patch = "PATCH", put = "PUT", delete = "DELETE" }
+    enum Method: String, Sendable {
+        case get = "GET"
+        case post = "POST"
+        case patch = "PATCH"
+        case put = "PUT"
+        case delete = "DELETE"
+    }
 
     /// Decodes an empty or ignored response body.
     struct Empty: Decodable, Sendable {}
@@ -47,7 +53,9 @@ nonisolated struct APIClient: Sendable {
             do {
                 encoded = try Self.encoder.encode(body)
             } catch {
-                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) encode failed: \(String(describing: error), privacy: .private)")
+                Log.network.error(
+                    "\(method.rawValue, privacy: .public) \(path, privacy: .public) encode failed: \(String(describing: error), privacy: .private)"
+                )
                 throw .decoding(String(describing: error))
             }
         } else {
@@ -72,7 +80,9 @@ nonisolated struct APIClient: Sendable {
         do {
             return try Self.decoder.decode(Response.self, from: data)
         } catch {
-            Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)")
+            Log.network.error(
+                "\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)"
+            )
             throw .decoding(String(describing: error))
         }
     }
@@ -144,10 +154,13 @@ extension APIClient {
         _ = try await send(.patch, "options/tags/\(option)", body: Body(family: family?.rawValue), as: Empty.self)
     }
 
-    func merge(_ option: ListOption.ID, into target: ListOption.ID, in list: OptionList) async throws(APIError) -> MergeUndo {
+    func merge(_ option: ListOption.ID, into target: ListOption.ID, in list: OptionList) async throws(APIError)
+        -> MergeUndo
+    {
         nonisolated struct Body: Encodable, Sendable { let into: Int }
         nonisolated struct Merged: Decodable, Sendable { let undo: MergeUndo }
-        return try await send(.post, "options/\(list.table)/\(option)/merge", body: Body(into: target), as: Merged.self).undo
+        return try await send(.post, "options/\(list.table)/\(option)/merge", body: Body(into: target), as: Merged.self)
+            .undo
     }
 
     func undoMerge(_ undo: MergeUndo) async throws(APIError) {
@@ -164,7 +177,10 @@ extension APIClient {
 
     func saveRestWindows(_ windows: [String: RestConfig.Window], decaf: RestConfig.Decaf) async throws(APIError) {
         // The encoder leaves dictionary keys alone, so roast levels go out as the server names them.
-        nonisolated struct Body: Encodable, Sendable { let windows: [String: RestConfig.Window]; let decaf: RestConfig.Decaf }
+        nonisolated struct Body: Encodable, Sendable {
+            let windows: [String: RestConfig.Window]
+            let decaf: RestConfig.Decaf
+        }
         _ = try await send(.patch, "settings/rest", body: Body(windows: windows, decaf: decaf), as: Empty.self)
     }
 
@@ -229,7 +245,12 @@ extension APIClient {
 
     /// Tasting notes saved on any of the member's bags, for suggestions.
     func savedTastingNotes() async throws(APIError) -> [Tag] {
-        nonisolated struct Option: Decodable, Sendable { let id: Int; let kind: String; let name: String; let family: String? }
+        nonisolated struct Option: Decodable, Sendable {
+            let id: Int
+            let kind: String
+            let name: String
+            let family: String?
+        }
         nonisolated struct Options: Decodable, Sendable { let tags: [Option] }
         return try await send(.get, "options", as: Options.self).tags
             .filter { $0.kind == "tasting_note" }
@@ -241,7 +262,10 @@ extension APIClient {
     }
 
     func editFreeze(_ id: Freeze.ID, startedOn: String, endedOn: String?) async throws(APIError) -> Bag {
-        nonisolated struct Body: Encodable, Sendable { let startedOn: String; let endedOn: String? }
+        nonisolated struct Body: Encodable, Sendable {
+            let startedOn: String
+            let endedOn: String?
+        }
         return try await send(.patch, "freezes/\(id)", body: Body(startedOn: startedOn, endedOn: endedOn))
     }
 
@@ -292,7 +316,8 @@ extension APIClient {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) received non-HTTP response")
+                Log.network.error(
+                    "\(method.rawValue, privacy: .public) \(path, privacy: .public) received non-HTTP response")
                 throw APIError.transport("No response.")
             }
             return (data, http)
@@ -301,14 +326,17 @@ extension APIClient {
         } catch {
             let apiError = Self.transportError(from: error)
             if !apiError.isCancelled {
-                Log.network.error("\(method.rawValue, privacy: .public) \(path, privacy: .public) transport failed: \(error.localizedDescription, privacy: .private)")
+                Log.network.error(
+                    "\(method.rawValue, privacy: .public) \(path, privacy: .public) transport failed: \(error.localizedDescription, privacy: .private)"
+                )
             }
             throw apiError
         }
     }
 
     func image(for id: Bag.ID, etag: String?) async throws(APIError) -> ImageResult {
-        let (data, response) = try await raw(.get, "bags/\(id)/image", headers: etag.map { ["If-None-Match": $0] } ?? [:])
+        let (data, response) = try await raw(
+            .get, "bags/\(id)/image", headers: etag.map { ["If-None-Match": $0] } ?? [:])
         switch response.statusCode {
         case 304: return .notModified
         case 404: return .none
@@ -329,7 +357,9 @@ extension APIClient {
         do {
             return try Self.decoder.decode(ImageKey.self, from: data).imageKey
         } catch {
-            Log.network.error("PUT bags/\(id, privacy: .public)/image ImageKey decode failed: \(String(describing: error), privacy: .private)")
+            Log.network.error(
+                "PUT bags/\(id, privacy: .public)/image ImageKey decode failed: \(String(describing: error), privacy: .private)"
+            )
             return nil
         }
     }
@@ -361,19 +391,26 @@ extension APIClient {
     nonisolated func error(from data: Data, status: Int, method: Method? = nil, path: String? = nil) -> APIError {
         let operation = if let method, let path { "\(method.rawValue) \(path)" } else { "HTTP request" }
         if status == 401, let token, RetiredTokens.contains(token) {
-            return .server(status: status, code: APIError.replacedSession, message: String(localized: "Your sign-in changed. Try again."))
+            return .server(
+                status: status, code: APIError.replacedSession,
+                message: String(localized: "Your sign-in changed. Try again."))
         }
         if let envelope = try? Self.decoder.decode(ErrorEnvelope.self, from: data) {
             if status >= 500 || !(400..<500).contains(status) {
-                Log.network.error("\(operation, privacy: .public) failed with HTTP \(status, privacy: .public) (\(envelope.error.code, privacy: .public))")
+                Log.network.error(
+                    "\(operation, privacy: .public) failed with HTTP \(status, privacy: .public) (\(envelope.error.code, privacy: .public))"
+                )
             }
             return .server(status: status, code: envelope.error.code, message: envelope.error.message)
         }
         let code = "HTTP_\(status)"
         if status >= 500 || !(400..<500).contains(status) {
-            Log.network.error("\(operation, privacy: .public) failed with unexpected HTTP \(status, privacy: .public) (\(code, privacy: .public))")
+            Log.network.error(
+                "\(operation, privacy: .public) failed with unexpected HTTP \(status, privacy: .public) (\(code, privacy: .public))"
+            )
         } else {
-            Log.network.warning("\(operation, privacy: .public) returned HTTP \(status, privacy: .public) without error envelope")
+            Log.network.warning(
+                "\(operation, privacy: .public) returned HTTP \(status, privacy: .public) without error envelope")
         }
         return .server(status: status, code: code, message: String(localized: "Something went wrong (\(status))."))
     }

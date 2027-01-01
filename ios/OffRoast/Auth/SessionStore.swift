@@ -1,7 +1,6 @@
 import Foundation
 import OSLog
 import Observation
-import OSLog
 import UIKit
 
 /// Where the sign-in token is kept. The Keychain in the app; tests pass their own.
@@ -9,7 +8,8 @@ nonisolated struct TokenStorage: Sendable {
     var read: @Sendable () throws -> String?
     var write: @Sendable (String?) throws -> Void
 
-    static let keychain = TokenStorage(read: { try Keychain.read("token") }, write: { try Keychain.write($0, for: "token") })
+    static let keychain = TokenStorage(
+        read: { try Keychain.read("token") }, write: { try Keychain.write($0, for: "token") })
 }
 
 /// How to show sign-up, from `GET auth/signup`.
@@ -88,7 +88,9 @@ final class SessionStore {
     }
 
     var isSignedIn: Bool { token != nil }
-    var client: APIClient { APIClient(baseURL: baseURL ?? APIClient.configuredBaseURL, token: token, session: urlSession) }
+    var client: APIClient {
+        APIClient(baseURL: baseURL ?? APIClient.configuredBaseURL, token: token, session: urlSession)
+    }
 
     /// Retries reading the stored token after a transient Keychain error once the app becomes active.
     func reloadTokenIfNeeded() {
@@ -110,7 +112,8 @@ final class SessionStore {
     func verify(request: String, code: String) async throws {
         nonisolated struct Body: Encodable { let request, code, device, timeZone: String }
         nonisolated struct Response: Decodable { let token: String }
-        let body = Body(request: request, code: code, device: UIDevice.current.name, timeZone: TimeZone.current.identifier)
+        let body = Body(
+            request: request, code: code, device: UIDevice.current.name, timeZone: TimeZone.current.identifier)
         let response = try await client.send(.post, "auth/email/verify", body: body, as: Response.self)
         try signIn(token: response.token)
     }
@@ -156,7 +159,8 @@ final class SessionStore {
         do throws(APIError) {
             _ = try await replaced.send(.post, "auth/signout", as: APIClient.Empty.self)
         } catch {
-            Log.auth.warning("Replacing previous session sign-out failed: \(error.localizedDescription, privacy: .private)")
+            Log.auth.warning(
+                "Replacing previous session sign-out failed: \(error.localizedDescription, privacy: .private)")
         }
     }
 

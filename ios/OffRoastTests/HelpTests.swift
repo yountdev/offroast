@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import OffRoast
 
 @Suite("Help")
@@ -7,39 +8,41 @@ struct HelpTests {
     private let site = URL(string: "http://talos.local:4321")!
 
     @Test func parsesTheHeaderAndEveryKindOfBlock() {
-        let document = HelpDocument(markdown: """
-        # Rest windows
+        let document = HelpDocument(
+            markdown: """
+                # Rest windows
 
-        > Where Ready comes from.
+                > Where Ready comes from.
 
-        Web page: https://offroast.app/help/rest-windows
+                Web page: https://offroast.app/help/rest-windows
 
-        ## How is it worked out?
+                ## How is it worked out?
 
-        Windows count days rested.
+                Windows count days rested.
 
-        1. **Roast level.** A start.
-        2. Agtron.
+                1. **Roast level.** A start.
+                2. Agtron.
 
-        - One
-          and more
+                - One
+                  and more
 
-        - Two
+                - Two
 
-        | Roast level | Ready |
-        | --- | --- |
-        | Light | 14 |
-        """)
+                | Roast level | Ready |
+                | --- | --- |
+                | Light | 14 |
+                """)
 
         #expect(document.title == "Rest windows")
         #expect(document.summary == "Where Ready comes from.")
-        #expect(document.blocks == [
-            .heading("How is it worked out?"),
-            .paragraph("Windows count days rested."),
-            .list(["**Roast level.** A start.", "Agtron."], isNumbered: true),
-            .list(["One and more", "Two"], isNumbered: false),
-            .table(header: ["Roast level", "Ready"], rows: [["Light", "14"]]),
-        ])
+        #expect(
+            document.blocks == [
+                .heading("How is it worked out?"),
+                .paragraph("Windows count days rested."),
+                .list(["**Roast level.** A start.", "Agtron."], isNumbered: true),
+                .list(["One and more", "Two"], isNumbered: false),
+                .table(header: ["Roast level", "Ready"], rows: [["Light", "14"]]),
+            ])
     }
 
     @Test(arguments: [
@@ -64,7 +67,9 @@ struct HelpTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HelpStub.self]
-        let library = HelpLibrary(baseURL: URL(string: "https://help.test")!, session: URLSession(configuration: configuration), folder: folder)
+        let library = HelpLibrary(
+            baseURL: URL(string: "https://help.test")!, session: URLSession(configuration: configuration),
+            folder: folder)
 
         #expect(library.saved("privacy.md") == nil)
         _ = try await library.fetch("privacy.md")
@@ -81,7 +86,8 @@ private nonisolated final class HelpStub: URLProtocol {
 
     override func startLoading() {
         let type = request.url!.path().hasSuffix("privacy.md") ? "text/markdown" : "text/html"
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": type])!
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("# Privacy".utf8))
         client?.urlProtocolDidFinishLoading(self)

@@ -26,16 +26,18 @@ struct NotesSection: View {
                 SectionTitle(title: "Notes")
                 Spacer()
                 if !notes.isEmpty, canAdd {
-                    Button { editing = .new } label: {
+                    Button {
+                        editing = .new
+                    } label: {
                         // A 44 point target without making the heading taller.
                         Text("Add Note").padding(.vertical, 12).contentShape(.rect)
                     }
                     .padding(.vertical, -12)
                     .brandFont(.subheadline)
-                        .textCase(nil)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                        .contentShape(.rect)
-                        .accessibilityIdentifier("add-note")
+                    .textCase(nil)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .contentShape(.rect)
+                    .accessibilityIdentifier("add-note")
                 }
             }
             // On the header, not the Section: a Section hands its modifiers to every row.
@@ -135,7 +137,8 @@ private struct NoteRow: View {
                     Button("Edit", systemImage: "pencil", action: edit).menuItemTint()
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.body }.menuItemTint()
                     Divider()
-                    Button("Delete", systemImage: "trash", role: .destructive, action: delete).menuItemTint(destructive: true)
+                    Button("Delete", systemImage: "trash", role: .destructive, action: delete).menuItemTint(
+                        destructive: true)
                 } label: {
                     Label("Note Actions", systemImage: "ellipsis")
                         .labelStyle(.iconOnly)

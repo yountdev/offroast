@@ -26,7 +26,8 @@ struct AccountView: View {
                             .foregroundStyle(Color.danger)
                             .frame(maxWidth: .infinity)
                     } footer: {
-                        SectionNote("Signs you out everywhere. After 7 days, your bags, photos and settings are deleted.")
+                        SectionNote(
+                            "Signs you out everywhere. After 7 days, your bags, photos and settings are deleted.")
                     }
                 } else if let loadError {
                     Label(loadError, systemImage: "exclamationmark.triangle")
@@ -131,7 +132,9 @@ struct AccountView: View {
             Button("Sign Out Everywhere", role: .destructive) { isConfirmingSignOutEverywhere = true }
                 .foregroundStyle(Color.danger)
                 .disabled(isBusy)
-                .confirmationDialog("Sign out all devices?", isPresented: $isConfirmingSignOutEverywhere, titleVisibility: .visible) {
+                .confirmationDialog(
+                    "Sign out all devices?", isPresented: $isConfirmingSignOutEverywhere, titleVisibility: .visible
+                ) {
                     Button("Sign Out Everywhere", role: .destructive, action: signOutEverywhere)
                 } message: {
                     Text("Signs out all browsers and devices, including this one.")
@@ -145,14 +148,18 @@ struct AccountView: View {
             account = try await session.client.accountDetails()
         } catch {
             if error.isCancelled { return }
-            if account == nil { loadError = error.localizedDescription } else { self.error = error.localizedDescription }
+            if account == nil {
+                loadError = error.localizedDescription
+            } else {
+                self.error = error.localizedDescription
+            }
             session.handle(error)
         }
     }
 
     private func end(_ device: AccountDetails.DeviceSession) {
         busyDevice = device.id
-        perform(undo: {}) { () async throws(APIError) in
+        perform { () async throws(APIError) in
             defer { busyDevice = nil }
             try await session.client.endDeviceSession(device.id)
             account?.sessions.removeAll { $0.id == device.id }
@@ -163,7 +170,7 @@ struct AccountView: View {
     /// The API signs out one session at a time, so this one goes last.
     private func signOutEverywhere() {
         isSigningOutEverywhere = true
-        perform(undo: {}) { () async throws(APIError) in
+        perform { () async throws(APIError) in
             defer { isSigningOutEverywhere = false }
             let client = session.client
             for device in try await client.accountDetails().sessions where !device.current {
@@ -173,7 +180,7 @@ struct AccountView: View {
         }
     }
 
-    private func perform(undo: @escaping () -> Void, _ work: @escaping () async throws(APIError) -> Void) {
+    private func perform(undo: @escaping () -> Void = {}, _ work: @escaping () async throws(APIError) -> Void) {
         error = nil
         notice = nil
         Task {

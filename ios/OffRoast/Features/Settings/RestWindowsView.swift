@@ -25,7 +25,9 @@ struct RestWindowsView: View {
                     Section {
                         Toggle("Use Rest Windows", isOn: Binding(get: { enabled }, set: setEnabled))
                     } footer: {
-                        SectionNote("Rest windows are rough estimates, not a measure of your coffee. The only way to know when it's at its best is to taste it.")
+                        SectionNote(
+                            "Rest windows are rough estimates, not a measure of your coffee. The only way to know when it's at its best is to taste it."
+                        )
                     }
                     if enabled {
                         ForEach(RoastLevel.allCases) { level in
@@ -57,10 +59,13 @@ struct RestWindowsView: View {
                                     isTyping = false
                                     isConfirmingReset = true
                                 }
-                                    .frame(maxWidth: .infinity)
-                                    .confirmationDialog("Reset rest windows to the defaults?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
-                                        Button("Reset", role: .destructive, action: reset)
-                                    }
+                                .frame(maxWidth: .infinity)
+                                .confirmationDialog(
+                                    "Reset rest windows to the defaults?", isPresented: $isConfirmingReset,
+                                    titleVisibility: .visible
+                                ) {
+                                    Button("Reset", role: .destructive, action: reset)
+                                }
                             }
                         }
                     }
@@ -96,11 +101,15 @@ struct RestWindowsView: View {
         .task { await load() }
     }
 
-    private func days(_ title: LocalizedStringKey, _ level: RoastLevel, _ path: WritableKeyPath<RestConfig.Window, Int>) -> some View {
+    private func days(_ title: LocalizedStringKey, _ level: RoastLevel, _ path: WritableKeyPath<RestConfig.Window, Int>)
+        -> some View
+    {
         LabeledContent(title) {
             TextField(
                 "Days",
-                value: Binding(get: { windows[level.rawValue]?[keyPath: path] ?? 0 }, set: { windows[level.rawValue]?[keyPath: path] = $0 }),
+                value: Binding(
+                    get: { windows[level.rawValue]?[keyPath: path] ?? 0 },
+                    set: { windows[level.rawValue]?[keyPath: path] = $0 }),
                 format: .number
             )
             .keyboardType(.numberPad)

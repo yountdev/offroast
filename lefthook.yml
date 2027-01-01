@@ -5,6 +5,10 @@ pre-commit:
       exclude: "(^|/)package-lock\\.json$"
       run: npx biome check --error-on-warnings --no-errors-on-unmatched {staged_files}
       fail_text: "Biome check failed. Run `npm run format` and `npm run lint` to fix."
+    swift-format:
+      glob: "ios/**/*.swift"
+      run: ios/scripts/lint.sh {staged_files}
+      fail_text: "Swift format/lint failed. Run `ios/scripts/format.sh` and `ios/scripts/lint.sh` to fix."
 
 commit-msg:
   commands:

@@ -25,7 +25,10 @@ nonisolated struct HistoryFilter: Equatable, Sendable {
             switch self {
             case .roaster: [bag.roaster?.name].compactMap(\.self)
             case .origin: [bag.origin?.name].compactMap(\.self)
-            case .family: bag.tastingNotes.compactMap { $0.family.flatMap(NoteFamily.init(rawValue:)) }.map { String(localized: $0.title) }
+            case .family:
+                bag.tastingNotes.compactMap { $0.family.flatMap(NoteFamily.init(rawValue:)) }.map {
+                    String(localized: $0.title)
+                }
             case .process: bag.processing.map(\.name)
             case .variety: bag.varietals.map(\.name)
             case .tastingNote: bag.tastingNotes.map(\.name)

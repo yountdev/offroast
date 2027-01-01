@@ -39,9 +39,10 @@ extension Color {
 
     nonisolated init(light: UInt32, dark: UInt32) {
         // UIKit resolves dynamic colors off the main thread too.
-        self.init(uiColor: UIColor { @Sendable traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
-        })
+        self.init(
+            uiColor: UIColor { @Sendable traits in
+                UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+            })
     }
 }
 

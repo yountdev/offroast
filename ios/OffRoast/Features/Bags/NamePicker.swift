@@ -62,7 +62,11 @@ struct NamePicker: View {
         .warmBackground()
         .overlay {
             if isBlank {
-                ContentUnavailableView { EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus") } description: { Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
+                ContentUnavailableView {
+                    EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus")
+                } description: {
+                    Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted)
+                }
             }
         }
         .navigationTitle(Text(title))
@@ -130,7 +134,8 @@ struct NameListPicker: View {
     private var typed: String { query.trimmed }
     private var all: [String] {
         // Chosen names that aren't saved yet still show, so they can be removed.
-        selection.filter { name in !options.contains { $0.compare(name, options: .caseInsensitive) == .orderedSame } } + options
+        selection.filter { name in !options.contains { $0.compare(name, options: .caseInsensitive) == .orderedSame } }
+            + options
     }
     private var matches: [String] { typed.isEmpty ? all : all.filter { $0.localizedStandardContains(typed) } }
     private var isNew: Bool {
@@ -177,7 +182,11 @@ struct NameListPicker: View {
         .warmBackground()
         .overlay {
             if matches.isEmpty, !isNew {
-                ContentUnavailableView { EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus") } description: { Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted) }
+                ContentUnavailableView {
+                    EmptyTitle("Nothing Saved Yet", systemImage: "text.badge.plus")
+                } description: {
+                    Text("Type a name to add it.").brandFont(.subheadline).foregroundStyle(Color.inkMuted)
+                }
             }
         }
         .navigationTitle(Text(title))

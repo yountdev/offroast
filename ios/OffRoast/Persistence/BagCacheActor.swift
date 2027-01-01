@@ -147,11 +147,12 @@ actor BagCacheActor: ModelActor {
                         row.position = position
                         didChange = true
                     }
-                    let unchanged = if let cached = lastPersistedBags[bag.id] {
-                        cached == bag
-                    } else {
-                        row.bag == bag
-                    }
+                    let unchanged =
+                        if let cached = lastPersistedBags[bag.id] {
+                            cached == bag
+                        } else {
+                            row.bag == bag
+                        }
                     if !unchanged {
                         row.payload = try encodeBag(bag)
                         didChange = true
@@ -222,16 +223,19 @@ actor BagCacheActor: ModelActor {
                 } else {
                     let knownList = Array(knownBagIDs)
                     if knownList.count <= Self.predicateBatchSize {
-                        try modelContext.delete(model: CachedNote.self, where: #Predicate { !knownList.contains($0.bagID) })
+                        try modelContext.delete(
+                            model: CachedNote.self, where: #Predicate { !knownList.contains($0.bagID) })
                     } else {
-                        for note in try modelContext.fetch(FetchDescriptor<CachedNote>()) where !knownBagIDs.contains(note.bagID) {
+                        for note in try modelContext.fetch(FetchDescriptor<CachedNote>())
+                        where !knownBagIDs.contains(note.bagID) {
                             modelContext.delete(note)
                         }
                     }
                 }
             }
 
-            let eligibleNotes = shouldPruneOrphans
+            let eligibleNotes =
+                shouldPruneOrphans
                 ? changes.notes.filter { knownBagIDs.contains($0.bagId) }
                 : changes.notes
 

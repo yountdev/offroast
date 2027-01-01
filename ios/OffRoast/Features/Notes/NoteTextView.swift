@@ -35,7 +35,9 @@ struct NoteTextView: UIViewRepresentable {
 
         private var font: UIFont {
             let base = UIFont.preferredFont(forTextStyle: .body)
-            guard parent.typeface == .brand, let brand = UIFont(name: "SchibstedGrotesk-Regular", size: base.pointSize - 0.5) else { return base }
+            guard parent.typeface == .brand,
+                let brand = UIFont(name: "SchibstedGrotesk-Regular", size: base.pointSize - 0.5)
+            else { return base }
             return brand
         }
 
@@ -52,8 +54,14 @@ struct NoteTextView: UIViewRepresentable {
                 case .mark:
                     storage.addAttribute(.foregroundColor, value: UIColor.tertiaryLabel, range: style.range)
                 case .bold:
-                    let bold = UIFontDescriptor(fontAttributes: [.family: font.familyName, .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
-                    storage.addAttribute(.font, value: parent.typeface == .brand ? UIFont(descriptor: bold, size: font.pointSize) : .boldSystemFont(ofSize: font.pointSize), range: style.range)
+                    let bold = UIFontDescriptor(fontAttributes: [
+                        .family: font.familyName, .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold],
+                    ])
+                    storage.addAttribute(
+                        .font,
+                        value: parent.typeface == .brand
+                            ? UIFont(descriptor: bold, size: font.pointSize) : .boldSystemFont(ofSize: font.pointSize),
+                        range: style.range)
                 case .italic:
                     // Schibsted ships without an italic, so slant it.
                     storage.addAttribute(.obliqueness, value: 0.18, range: style.range)
@@ -70,10 +78,11 @@ struct NoteTextView: UIViewRepresentable {
 
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool {
             guard replacementText == "\n", range.length == 0, view.markedTextRange == nil,
-                  let change = NoteFormat.continueList(view.text, caret: range.location),
-                  let start = view.position(from: view.beginningOfDocument, offset: change.range.location),
-                  let end = view.position(from: start, offset: change.range.length),
-                  let target = view.textRange(from: start, to: end) else { return true }
+                let change = NoteFormat.continueList(view.text, caret: range.location),
+                let start = view.position(from: view.beginningOfDocument, offset: change.range.location),
+                let end = view.position(from: start, offset: change.range.length),
+                let target = view.textRange(from: start, to: end)
+            else { return true }
             view.replace(target, withText: change.insert)
             textViewDidChange(view)
             return false

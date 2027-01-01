@@ -1,6 +1,6 @@
-import Synchronization
 import Photos
 import SwiftUI
+import Synchronization
 import UIKit
 
 /// The website's receipt image, drawn the same way as `paintReceipt` in `src/lib/rewind-card.ts`:
@@ -43,7 +43,8 @@ nonisolated enum RewindShareCard {
     static func removeFiles() {
         removals.add(1, ordering: .sequentiallyConsistent)
         let folder = URL.temporaryDirectory
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? [] where name.hasPrefix("off-roast-rewind-") {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
+        where name.hasPrefix("off-roast-rewind-") {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
     }
@@ -77,7 +78,9 @@ nonisolated enum RewindShareCard {
         .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 
-    private static func attributes(_ font: UIFont, _ color: UIColor, tracking: CGFloat = 0) -> [NSAttributedString.Key: Any] {
+    private static func attributes(_ font: UIFont, _ color: UIColor, tracking: CGFloat = 0) -> [NSAttributedString.Key:
+        Any]
+    {
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if tracking != 0 { attributes[.kern] = tracking }
         return attributes
@@ -88,11 +91,14 @@ nonisolated enum RewindShareCard {
     }
 
     /// Like canvas `fillText`: `y` is the baseline and `x` the left edge, center or right edge.
-    private static func draw(_ text: String, x: CGFloat, y: CGFloat, font: UIFont, color: UIColor = Paper.ink,
-                             align: NSTextAlignment = .left, tracking: CGFloat = 0) {
+    private static func draw(
+        _ text: String, x: CGFloat, y: CGFloat, font: UIFont, color: UIColor = Paper.ink,
+        align: NSTextAlignment = .left, tracking: CGFloat = 0
+    ) {
         let width = measure(text, font, tracking: tracking)
         let left = align == .center ? x - width / 2 : align == .right ? x - width : x
-        (text as NSString).draw(at: CGPoint(x: left, y: y - font.ascender), withAttributes: attributes(font, color, tracking: tracking))
+        (text as NSString).draw(
+            at: CGPoint(x: left, y: y - font.ascender), withAttributes: attributes(font, color, tracking: tracking))
     }
 
     private static func fitted(_ text: String, _ font: UIFont, _ maxWidth: CGFloat, tracking: CGFloat = 0) -> String {
@@ -179,15 +185,18 @@ nonisolated enum RewindShareCard {
     // MARK: Layout
 
     /// Draws the title, the receipt and the footer from the top. Returns the bottom edge and the paper's height.
-    private static func paint(_ receipt: Rewind.Receipt, in context: CGContext, paperHeight: CGFloat?) -> (bottom: Double, paper: Double) {
+    private static func paint(_ receipt: Rewind.Receipt, in context: CGContext, paperHeight: CGFloat?) -> (
+        bottom: Double, paper: Double
+    ) {
         let cx = width / 2
         let x = paperX + pad
         let w = paperWidth - pad * 2
         var y = 0.0
 
         let title = sans(92, 800)
-        draw(fitted("Your \(receipt.year) in coffee", title, width - 100, tracking: -2), x: cx, y: y + 82, font: title,
-             align: .center, tracking: -2)
+        draw(
+            fitted("Your \(receipt.year) in coffee", title, width - 100, tracking: -2), x: cx, y: y + 82, font: title,
+            align: .center, tracking: -2)
         draw("itemized", x: cx, y: y + 82 + 76, font: mono(58, bold: true), align: .center)
         y += 82 + 76 + 52
 
@@ -233,7 +242,9 @@ nonisolated enum RewindShareCard {
                 UIRectFill(CGRect(x: x, y: y - 25, width: 26, height: 26))
                 let count = String(note.bags)
                 draw(count, x: x + w, y: y, font: mono(34), align: .right)
-                draw(fitted(note.name, mono(34), w - 40 - measure(count, mono(34)) - 36), x: x + 40, y: y, font: mono(34))
+                draw(
+                    fitted(note.name, mono(34), w - 40 - measure(count, mono(34)) - 36), x: x + 40, y: y, font: mono(34)
+                )
             }
             sectionRule()
         }
@@ -247,7 +258,9 @@ nonisolated enum RewindShareCard {
             for item in receipt.items {
                 y += lineHeight
                 draw(item.value, x: x + quantityWidth, y: y, font: mono(34), align: .right)
-                draw(fitted(item.label, mono(34), w - quantityWidth - gap), x: x + quantityWidth + gap, y: y, font: mono(34))
+                draw(
+                    fitted(item.label, mono(34), w - quantityWidth - gap), x: x + quantityWidth + gap, y: y,
+                    font: mono(34))
             }
         }
         if !receipt.totals.isEmpty {
@@ -276,9 +289,12 @@ nonisolated enum RewindShareCard {
 
         if !receipt.barcode.isEmpty {
             y += 32
-            let barHeight = 78.0, barGap = 2.0, monthGap = 9.0
+            let barHeight = 78.0
+            let barGap = 2.0
+            let monthGap = 9.0
             let bars = receipt.barcode.flatMap(\.self)
-            let gaps = Double(bars.count - receipt.barcode.count) * barGap + Double(receipt.barcode.count - 1) * monthGap
+            let gaps =
+                Double(bars.count - receipt.barcode.count) * barGap + Double(receipt.barcode.count - 1) * monthGap
             let total = bars.reduce(0) { $0 + $1.weight }
             let unit = min(9, max(0, w - gaps) / total)
             var bx = x + (w - (total * unit + gaps)) / 2

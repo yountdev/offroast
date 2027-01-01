@@ -29,7 +29,9 @@ struct BagFormSections: View {
             if typeSize.isAccessibilitySize {
                 nameField(prompt: namePrompt ?? String(localized: "Name"))
             } else {
-                LabeledContent("Name") { nameField(prompt: namePrompt ?? String(localized: "Optional")).multilineTextAlignment(.trailing) }
+                LabeledContent("Name") {
+                    nameField(prompt: namePrompt ?? String(localized: "Optional")).multilineTextAlignment(.trailing)
+                }
             }
             NamePickerRow(title: "Roaster", options: SavedNames.names(saved.roasters), selection: $edit.roaster)
         } footer: {
@@ -93,9 +95,12 @@ struct BagFormSections: View {
 
         if case .edit(let state) = mode, state == .open || state == .empty {
             Section(titled: "Dates") {
-                OptionalDateRow(title: "Opened", date: $edit.openedOn, range: (edit.roastDate ?? .distantPast)...Date.now)
+                OptionalDateRow(
+                    title: "Opened", date: $edit.openedOn, range: (edit.roastDate ?? .distantPast)...Date.now)
                 if state == .empty {
-                    OptionalDateRow(title: "Finished", date: $edit.emptiedOn, range: (edit.openedOn ?? edit.roastDate ?? .distantPast)...Date.now)
+                    OptionalDateRow(
+                        title: "Finished", date: $edit.emptiedOn,
+                        range: (edit.openedOn ?? edit.roastDate ?? .distantPast)...Date.now)
                 }
             }
         }
@@ -144,8 +149,11 @@ struct BagFormSections: View {
         return Button {
             edit.roastDate = last
         } label: {
-            Label("Same as Last Bag, \(last.formatted(.dateTime.month(.abbreviated).day()))", systemImage: isOn ? "checkmark" : "arrow.uturn.backward")
-                .labelStyle(RoomyLabelStyle())
+            Label(
+                "Same as Last Bag, \(last.formatted(.dateTime.month(.abbreviated).day()))",
+                systemImage: isOn ? "checkmark" : "arrow.uturn.backward"
+            )
+            .labelStyle(RoomyLabelStyle())
         }
         .disabled(isOn)
     }
@@ -183,13 +191,16 @@ struct BagFormSections: View {
                     weightField.multilineTextAlignment(.trailing)
                 }
             }
-            Picker("Weight", selection: Binding(
-                get: { edit.amountG },
-                set: { grams in
-                    focusedField = nil
-                    edit.amountG = grams
-                }
-            )) {
+            Picker(
+                "Weight",
+                selection: Binding(
+                    get: { edit.amountG },
+                    set: { grams in
+                        focusedField = nil
+                        edit.amountG = grams
+                    }
+                )
+            ) {
                 ForEach(weightPresets, id: \.self) { Text($0, format: .number).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)

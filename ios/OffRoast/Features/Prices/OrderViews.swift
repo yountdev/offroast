@@ -44,12 +44,16 @@ struct OrderView: View {
             }
         }
         .task { await load() }
-        .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
+        .sheet(isPresented: $isEditing, onDismiss: reloadOnDismiss) {
             if let order { OrderEditor(order: order, sellers: sellers, currency: store.currency) }
         }
-        .sheet(isPresented: $isAddingBag, onDismiss: { Task { await load() } }) {
+        .sheet(isPresented: $isAddingBag, onDismiss: reloadOnDismiss) {
             AddBagView(orderID: id)
         }
+    }
+
+    private func reloadOnDismiss() {
+        Task { await load() }
     }
 
     @ViewBuilder private func sections(_ order: OrderDetail) -> some View {
@@ -58,9 +62,11 @@ struct OrderView: View {
                 Text(order.title)
                     .brandFont(.title2, weight: .bold)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(order.box ? String(localized: "Subscription box") : String(localized: "One-off order")), \(Money.date(order.orderedOn))")
-                    .brandFont(.body)
-                    .foregroundStyle(Color.inkMuted)
+                Text(
+                    "\(order.box ? String(localized: "Subscription box") : String(localized: "One-off order")), \(Money.date(order.orderedOn))"
+                )
+                .brandFont(.body)
+                .foregroundStyle(Color.inkMuted)
             }
         }
 
@@ -97,7 +103,9 @@ struct OrderView: View {
                                 setOrder(.existing(id), bag: bag.id)
                             } label: {
                                 Text(bag.title)
-                                Text([bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)].compactMap(\.self).joined(separator: ", "))
+                                Text(
+                                    [bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)]
+                                        .compactMap(\.self).joined(separator: ", "))
                             }
                         }
                     }
@@ -117,7 +125,10 @@ struct OrderView: View {
         Section(titled: "Charges") {
             ForEach(order.lines, id: \.label) { line in
                 LabeledContent(line.label) {
-                    Text(line.cents < 0 ? "−" + Money.format(-line.cents, currency: store.currency) : Money.format(line.cents, currency: store.currency))
+                    Text(
+                        line.cents < 0
+                            ? "−" + Money.format(-line.cents, currency: store.currency)
+                            : Money.format(line.cents, currency: store.currency))
                 }
                 .foregroundStyle(line.muted == true ? Color.inkMuted : Color.primary)
             }
@@ -254,28 +265,40 @@ struct OrderEditor: View {
         var note = ""
     }
 
-    init(order: OrderDetail?, sellers: [String], currency: String = Money.currency, onCreate: @escaping (Int) -> Void = { _ in }) {
+    init(
+        order: OrderDetail?, sellers: [String], currency: String = Money.currency,
+        onCreate: @escaping (Int) -> Void = { _ in }
+    ) {
         self.order = order
         self.sellers = sellers
         self.onCreate = onCreate
         func optional(_ cents: Int) -> String { Money.input(cents > 0 ? cents : nil, currency: currency) }
-        let draft = order.map {
-            Draft(seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now, total: Money.input($0.totalCents, currency: currency),
-                  items: Money.input($0.itemsCents, currency: currency), shipping: optional($0.shippingCents), tax: optional($0.taxCents),
-                  discount: optional($0.discountCents), note: $0.note ?? "")
-        } ?? Draft()
+        let draft =
+            order.map {
+                Draft(
+                    seller: $0.seller ?? "", date: LocalDate.parse($0.orderedOn) ?? .now,
+                    total: Money.input($0.totalCents, currency: currency),
+                    items: Money.input($0.itemsCents, currency: currency), shipping: optional($0.shippingCents),
+                    tax: optional($0.taxCents),
+                    discount: optional($0.discountCents), note: $0.note ?? "")
+            } ?? Draft()
         initial = draft
         _draft = State(initialValue: draft)
     }
 
     private var problem: String? {
         let currency = store.currency
-        if Money.parse(draft.total, currency: currency) == .empty { return String(localized: "Enter what the order cost in total.") }
-        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map { Money.parse($0, currency: currency) }
+        if Money.parse(draft.total, currency: currency) == .empty {
+            return String(localized: "Enter what the order cost in total.")
+        }
+        let entries = [draft.total, draft.shipping, draft.tax, draft.discount, draft.items].map {
+            Money.parse($0, currency: currency)
+        }
         if entries.contains(.invalid) { return Money.amountProblem(example: 6, currency: currency) }
         if draft.note.count > 500 { return String(localized: "The note can be at most 500 characters.") }
         return Money.partsProblem(
-            total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0, discount: entries[3].value ?? 0
+            total: entries[0].value ?? 0, shipping: entries[1].value ?? 0, tax: entries[2].value ?? 0,
+            discount: entries[3].value ?? 0
         )
     }
 
@@ -289,7 +312,9 @@ struct OrderEditor: View {
                         if !isBox {
                             NamePickerRow(title: "Seller", options: sellers, selection: $draft.seller)
                         }
-                        DatePicker(isBox ? "Box Month" : "Order Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+                        DatePicker(
+                            isBox ? "Box Month" : "Order Date", selection: $draft.date, in: ...Date.now,
+                            displayedComponents: .date)
                     }
                     Section {
                         MoneyRow(title: "Total", text: $draft.total, currency: store.currency)
