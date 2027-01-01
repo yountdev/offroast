@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { countFailedSignIn, failedSignInKey } from "../src/lib/auth/failed-signins";
+import { countFailedSignIn } from "../src/lib/auth/failed-signins";
 import { serviceModeQuery } from "../src/lib/limits";
 import { FAILED_SIGNINS_AT, SIGNUPS_AT, watchActivity } from "../workers/backup/alerts";
 import worker, { checkEmailLimits } from "../workers/backup/index";
@@ -541,18 +541,18 @@ it("expects today's dump from 09:00 UTC, and reminds about a missing one once a 
   expect(notify.mock.calls[1]![1]).toContain("daily/2027-04-01.sql.gz");
 });
 
-it("alerts when failed sign-ins in the last full hour reach the threshold, and drops older counts", async () => {
+it("alerts when failed sign-ins in the last full hour reach the threshold, and drops finished hours", async () => {
   const notify = vi.fn(async (_subject: string, _text: string) => {});
-  const old = NOW - 3 * 3_600_000;
-  await countFailedSignIn(local.db, old);
+  await countFailedSignIn(local.db, NOW);
   for (let i = 1; i < FAILED_SIGNINS_AT; i++) await countFailedSignIn(local.db, NOW - 3_600_000);
   await activity(NOW, notify);
   expect(notify).not.toHaveBeenCalled();
-  await countFailedSignIn(local.db, NOW - 3_600_000);
-  await activity(NOW, notify);
+  for (let i = 0; i < FAILED_SIGNINS_AT; i++) await countFailedSignIn(local.db, NOW - 3_600_000);
+  await expect(activity(NOW, async () => Promise.reject(new Error("mail down")))).rejects.toThrow("mail down");
+  await activity(NOW + 3_600_000, notify);
   expect(subjects(notify)).toEqual(["Off Roast has many failed sign-ins"]);
   const kept = await local.db.prepare("SELECT key FROM settings WHERE key LIKE 'failed_signins:%'").all();
-  expect(kept.results).toEqual([{ key: failedSignInKey(NOW - 3_600_000) }]);
+  expect(kept.results).toEqual([]);
 });
 
 it("counts sign-ups and email use without naming anyone, and retries a failed alert", async () => {

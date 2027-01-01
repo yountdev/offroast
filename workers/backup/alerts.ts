@@ -1,4 +1,4 @@
-import { failedSignInKey, pruneFailedSignIns } from "../../src/lib/auth/failed-signins";
+import { pruneFailedSignIns, worstFailedSignInHour } from "../../src/lib/auth/failed-signins";
 import { dumpKeys } from "./dump";
 
 const HOUR = 3_600_000;
@@ -52,13 +52,8 @@ async function checkDump(env: AlertEnv, now: number, notify: Notify) {
 }
 
 async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify) {
-  // The last full hour, which can no longer change.
-  const hour = now - HOUR;
-  const count = Number(
-    await DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = ?")
-      .bind(failedSignInKey(hour))
-      .first("value"),
-  );
+  // The worst full hour not yet dealt with, so a failed alert is sent again.
+  const count = await worstFailedSignInHour(DB, now);
   if (count >= FAILED_SIGNINS_AT)
     await alert(
       DB,
@@ -68,7 +63,7 @@ async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify)
       "Off Roast has many failed sign-ins",
       `${count} sign-ins failed in one hour.\n\n${LOGS}`,
     );
-  await pruneFailedSignIns(DB, hour);
+  await pruneFailedSignIns(DB, now);
 }
 
 async function checkSignUps({ DB }: AlertEnv, now: number, notify: Notify) {

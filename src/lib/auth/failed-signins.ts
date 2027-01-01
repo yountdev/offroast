@@ -20,6 +20,13 @@ export async function countFailedSignIn(db: D1Database, now = Date.now()) {
   }
 }
 
+/** The highest count among the saved hours before the one `before` is in. */
+export const worstFailedSignInHour = async (db: D1Database, before: number) =>
+  (await db
+    .prepare("SELECT max(CAST(value AS INTEGER)) AS n FROM settings WHERE user_id = 0 AND key >= ? AND key < ?")
+    .bind(PREFIX, failedSignInKey(before))
+    .first<number>("n")) ?? 0;
+
 export const pruneFailedSignIns = (db: D1Database, before: number) =>
   db
     .prepare("DELETE FROM settings WHERE user_id = 0 AND key >= ? AND key < ?")
