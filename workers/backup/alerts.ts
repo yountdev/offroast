@@ -7,9 +7,7 @@ const DAY = 24 * HOUR;
 const COOLDOWN = 23 * HOUR;
 
 /** Wrong codes and refused passkeys in one clock hour. */
-export const FAILED_SIGNINS_AT = 20;
-/** New accounts in the last 24 hours. */
-export const SIGNUPS_AT = 10;
+export const FAILED_SIGNINS_AT = 3;
 /** Share of Cloudflare's current sending quota. Sign-ups pause at 75%. */
 export const EMAIL_SHARE_AT = 0.5;
 /** UTC. The dump starts at 07:30 and its retries can take most of an hour. */
@@ -66,21 +64,6 @@ async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify)
   await pruneFailedSignIns(DB, now);
 }
 
-async function checkSignUps({ DB }: AlertEnv, now: number, notify: Notify) {
-  const count = await DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0 AND created_at > ?")
-    .bind(new Date(now - DAY).toISOString())
-    .first<number>("n");
-  if (count! >= SIGNUPS_AT)
-    await alert(
-      DB,
-      "signups",
-      now,
-      notify,
-      "Off Roast has many new sign-ups",
-      `${count} accounts were created in the last 24 hours.\n\n${LOGS}`,
-    );
-}
-
 async function checkEmailUse({ DB }: AlertEnv, now: number, notify: Notify) {
   const row = await DB.prepare(
     `SELECT json_extract(value, '$.sent') AS sent, json_extract(value, '$.quota') AS quota
@@ -102,7 +85,7 @@ async function checkEmailUse({ DB }: AlertEnv, now: number, notify: Notify) {
 /** Counts only, never who. One check failing doesn't stop the others. */
 export async function watchActivity(env: AlertEnv, now: number, notify: Notify) {
   const results = await Promise.allSettled(
-    [checkDump, checkFailedSignIns, checkSignUps, checkEmailUse].map((check) => check(env, now, notify)),
+    [checkDump, checkFailedSignIns, checkEmailUse].map((check) => check(env, now, notify)),
   );
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;

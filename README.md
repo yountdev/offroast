@@ -115,7 +115,7 @@ To take the whole site down, for example during a restore, set `MAINTENANCE` to 
 
 The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and at 25% and 50% for Worker requests and CPU time. None of these checks pauses anything, so also set a Workers spending limit.
 
-The same hourly run alerts the owner, at most once a day each, about 20 or more failed sign-ins in an hour, 10 or more new accounts in 24 hours, half of the current email quota being used, and a nightly dump that is still missing after 09:00 UTC. The alerts hold counts only.
+The same hourly run alerts the owner, at most once a day each, about 3 or more failed sign-ins in an hour, half of the current email quota being used, and a nightly dump that is still missing after 09:00 UTC. The alerts hold counts only. Each new account already sends its own push.
 
 ## Cloudflare rules
 

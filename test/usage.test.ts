@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { countFailedSignIn } from "../src/lib/auth/failed-signins";
 import { serviceModeQuery } from "../src/lib/limits";
-import { FAILED_SIGNINS_AT, SIGNUPS_AT, watchActivity } from "../workers/backup/alerts";
+import { FAILED_SIGNINS_AT, watchActivity } from "../workers/backup/alerts";
 import worker, { checkEmailLimits } from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
@@ -555,12 +555,7 @@ it("alerts when failed sign-ins in the last full hour reach the threshold, and d
   expect(kept.results).toEqual([]);
 });
 
-it("counts sign-ups and email use without naming anyone, and retries a failed alert", async () => {
-  const add = local.db.prepare(
-    "INSERT INTO users (id, email, webauthn_user_id, created_at, verified_at) VALUES (?1, ?2, randomblob(32), ?3, ?3)",
-  );
-  for (let i = 0; i < SIGNUPS_AT; i++)
-    await add.bind(100 + i, `member${i}@example.com`, new Date(NOW - 3_600_000).toISOString()).run();
+it("alerts at half the email quota, and retries a failed alert", async () => {
   await local.db
     .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
     .bind(JSON.stringify({ quota: 200, sent: 100, resets_at: new Date(NOW + 3_600_000).toISOString() }))
@@ -572,6 +567,5 @@ it("counts sign-ups and email use without naming anyone, and retries a failed al
   const notify = vi.fn(async (_subject: string, _text: string) => {});
   await activity(NOW, notify);
   await activity(NOW + 60_000, notify);
-  expect(subjects(notify).sort()).toEqual(["Off Roast has many new sign-ups", "Off Roast is sending a lot of email"]);
-  expect(JSON.stringify(notify.mock.calls)).not.toContain("@");
+  expect(subjects(notify)).toEqual(["Off Roast is sending a lot of email"]);
 });
