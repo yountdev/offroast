@@ -28,8 +28,7 @@ export const previewVisitor = (cookie: string | undefined) =>
   cookie && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(cookie) ? cookie : null;
 
 /** What the sample member can do. Signing in, passkeys, email and deleting the account stay off. */
-const MEMBER_ACTIONS =
-  /^(?:(?:bags|notes|options|stats|settings|pricing)\.\w+|account\.setTimeZone|auth\.(?:passkeys|passkeyAccount))$/;
+const MEMBER_ACTIONS = /^(?:(?:bags|notes|options|stats|settings|pricing)\.\w+|account\.setTimeZone|auth\.passkeys)$/;
 
 /** A preview has the flag and nothing real attached. The live site has the opposite, and builds without PREVIEW_PR, which leaves this code out. */
 export const isPreview = (env: object) =>

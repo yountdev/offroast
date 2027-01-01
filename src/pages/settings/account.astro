@@ -3,7 +3,7 @@ import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
 import Passkeys from "../../components/Passkeys.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { listPasskeys, passkeyAccount } from "../../lib/auth/passkeys";
+import { accountPasskeyName, listPasskeys } from "../../lib/auth/passkeys";
 import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
 import DeleteAccount from "../../components/account/DeleteAccount.svelte";
 import Devices from "../../components/account/Devices.svelte";
@@ -17,9 +17,9 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, { name: passkeyName }, account] = await Promise.all([
+const [passkeys, passkeyName, account] = await Promise.all([
   listPasskeys(env.DB, userId),
-  passkeyAccount(env.DB, userId),
+  accountPasskeyName(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
 ]);
 

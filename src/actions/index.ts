@@ -25,7 +25,6 @@ import {
   authenticationOptions,
   deletePasskey,
   listPasskeys,
-  passkeyAccount,
   registrationOptions,
   renamePasskey,
   verifyPasskey,
@@ -240,14 +239,6 @@ export const server = {
 
     passkeys: defineSafeAction({
       handler: (_input, ctx) => listPasskeys(env.DB, ctx.locals.session!.userId),
-    }),
-
-    /** Always the signed-in account, so a page can't rename anyone else's passkeys. */
-    passkeyAccount: defineSafeAction({
-      handler: async (_input, ctx) => ({
-        rpId: env.RP_ID,
-        ...(await passkeyAccount(env.DB, ctx.locals.session!.userId)),
-      }),
     }),
 
     registerOptions: defineSafeAction({
