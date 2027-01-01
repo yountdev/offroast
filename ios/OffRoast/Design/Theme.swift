@@ -7,7 +7,7 @@ extension BagState {
         switch self {
         case .sealed: .blue
         case .open: .green
-        case .frozen: .purple
+        case .frozen: .frozen
         case .empty: .gray
         }
     }
@@ -34,6 +34,9 @@ extension UIColor {
 }
 
 extension Color {
+    /// The website's frozen violet. The system purple reads as pink on a pale button.
+    static let frozen = Color(light: 0x8B60CC, dark: 0x8461C4)
+
     nonisolated init(light: UInt32, dark: UInt32) {
         // UIKit resolves dynamic colors off the main thread too.
         self.init(uiColor: UIColor { @Sendable traits in
@@ -145,7 +148,7 @@ extension BagAction {
     var fill: Color {
         switch self {
         case .open: .green
-        case .freeze, .freezeDoses: .purple
+        case .freeze, .freezeDoses: .frozen
         case .thaw, .thawDoses, .putBack, .seal: .blue
         // Finished bags are gray, but a light gray button reads as disabled.
         case .finish: Color(light: 0x48484A, dark: 0x636366)

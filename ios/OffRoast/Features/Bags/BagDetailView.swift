@@ -143,14 +143,16 @@ struct BagDetailView: View {
                                 .accessibilityHidden(isRunning)
                             if isRunning {
                                 ProgressView()
+                                    .tint(BagState.frozen.tone.foreground)
                                     .accessibilityLabel("Thaw Doses")
                             }
                         }
                         .brandFont(.body, weight: .semibold)
                         .frame(maxWidth: .infinity)
+                        .foregroundStyle(BagState.frozen.tone.foreground)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.purple)
+                    .buttonStyle(.borderedProminent)
+                    .tint(BagState.frozen.tone.background)
                     .disabled(isPending)
                     .accessibilityIdentifier("thaw-doses")
                 }
