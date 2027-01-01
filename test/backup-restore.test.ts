@@ -93,14 +93,14 @@ describe("backup validation and preview", () => {
         { id: 1, bag_id: 1, started_on: "2026-12-10", ended_on: "2026-12-01", state_before: "open", mode: "bag" },
       ],
     });
-    expect(badFreeze.ok).toBe(false);
+    expect(badFreeze).toEqual({ ok: false, error: "Freeze end date must be on or after start date." });
 
     const badDoseFreeze = parseBackupData({
       format: "offroast",
       version: 1,
       freezes: [{ id: 1, bag_id: 1, started_on: "2026-12-01", ended_on: null, state_before: "sealed", mode: "doses" }],
     });
-    expect(badDoseFreeze.ok).toBe(false);
+    expect(badDoseFreeze).toEqual({ ok: false, error: "Dose freezes require an open bag." });
   });
 
   it("strips foreign or traversal image_key values while preserving target user keys", () => {
@@ -232,6 +232,8 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(summary.added.freezes).toBe(1);
     expect(summary.added.notes).toBe(1);
     expect(summary.added.orders).toBe(1);
+    expect(summary.added.subscriptions).toBe(1);
+    expect(summary.added.sellers).toBe(1);
     expect(summary.added.settings).toBeGreaterThan(0);
 
     const secondExport = await buildExport(d1.db, secondUserId);
@@ -268,6 +270,10 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(secondRun.skipped.notes).toBe(1);
     expect(secondRun.added.orders).toBe(0);
     expect(secondRun.skipped.orders).toBe(1);
+    expect(secondRun.added.subscriptions).toBe(0);
+    expect(secondRun.skipped.subscriptions).toBe(1);
+    expect(secondRun.added.sellers).toBe(0);
+    expect(secondRun.skipped.sellers).toBe(1);
 
     const afterSecondMerge = await buildExport(d1.db, secondUserId);
     expect(afterSecondMerge.bags).toHaveLength(2);
@@ -458,7 +464,7 @@ describe("restoreBackup round-trip, remapping and merge", () => {
         { id: 1, name: "B", state: "sealed", amount_g: 250 },
       ],
     });
-    expect(dupBags.ok).toBe(false);
+    expect(dupBags).toEqual({ ok: false, error: "Duplicate id." });
 
     const frozenNoFreeze = parseBackupData({
       format: "offroast",
@@ -466,7 +472,7 @@ describe("restoreBackup round-trip, remapping and merge", () => {
       bags: [{ id: 1, name: "A", state: "frozen", amount_g: 250 }],
       freezes: [],
     });
-    expect(frozenNoFreeze.ok).toBe(false);
+    expect(frozenNoFreeze).toEqual({ ok: false, error: "A frozen bag needs an open bag freeze." });
 
     const emptyWithOpenFreeze = parseBackupData({
       format: "offroast",
@@ -474,7 +480,26 @@ describe("restoreBackup round-trip, remapping and merge", () => {
       bags: [{ id: 1, name: "A", state: "empty", amount_g: 250 }],
       freezes: [{ bag_id: 1, started_on: "2026-12-01", state_before: "open", mode: "bag" }],
     });
-    expect(emptyWithOpenFreeze.ok).toBe(false);
+    expect(emptyWithOpenFreeze).toEqual({ ok: false, error: "A sealed or finished bag cannot have an open freeze." });
+
+    const openWithBagFreeze = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [{ id: 1, name: "A", state: "open", amount_g: 250 }],
+      freezes: [{ bag_id: 1, started_on: "2026-12-01", state_before: "open", mode: "bag" }],
+    });
+    expect(openWithBagFreeze).toEqual({ ok: false, error: "An open bag can only have an open dose freeze." });
+
+    const twoOpenFreezes = parseBackupData({
+      format: "offroast",
+      version: 1,
+      bags: [{ id: 1, name: "A", state: "frozen", amount_g: 250 }],
+      freezes: [
+        { bag_id: 1, started_on: "2026-12-01", state_before: "open", mode: "bag" },
+        { bag_id: 1, started_on: "2026-12-02", state_before: "open", mode: "bag" },
+      ],
+    });
+    expect(twoOpenFreezes).toEqual({ ok: false, error: "A bag can have at most one open freeze." });
 
     const openWithDoseFreeze = parseBackupData({
       format: "offroast",
@@ -632,11 +657,11 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     await saveRestConfig(d1.db, OWNER_ID, withLightReady(4));
     const { plan: firstPlan, reviewed } = await previewRestore(d1.db, OWNER_ID, data);
     expect(firstPlan.settings.find((s) => s.key === "rest_windows")).toMatchObject({
-      yours: "Custom lengths",
-      backup: "Backup’s lengths",
+      yours: "Light: ready 4d, peak 10–28d",
+      backup: "Light: ready 7d, peak 10–28d",
     });
 
-    // User edits light rest window ready from 4 to 6 days (still shown as "Custom lengths" in the plan).
+    // User edits light rest window ready from 4 to 6 days between preview and apply.
     await saveRestConfig(d1.db, OWNER_ID, withLightReady(6));
 
     await expect(
@@ -765,5 +790,78 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(after.bags[0].producer).toBe("Tsegab Ayele, Tulu family");
     expect(after.bags[0].farm).toBe("Bare Station");
     expect(after.bags[0].roast_level).toBe("ultralight");
+  });
+
+  it("formats decaf rest shift as percentage and rest window diffs per differing roast level", async () => {
+    const data = await exportOfRichAccount();
+    await saveRestConfig(
+      d1.db,
+      OWNER_ID,
+      restSettingsUpdate.parse({
+        windows: {
+          ...data.rest!.windows!,
+          light: { ready: 14, peak_start: 21, peak_end: 42 },
+          dark: { ready: 2, peak_start: 4, peak_end: 14 },
+        },
+        decaf: { start: 25 },
+      }),
+    );
+
+    const { plan } = await previewRestore(d1.db, OWNER_ID, data);
+    expect(plan.settings.find((s) => s.key === "rest_decaf")).toMatchObject({
+      label: "Decaf rest",
+      yours: "25%",
+      backup: "3%",
+    });
+    expect(plan.settings.find((s) => s.key === "rest_windows")).toMatchObject({
+      label: "Rest window lengths",
+      yours: "Light: ready 14d, peak 21–42d; Dark: ready 2d, peak 4–14d",
+      backup: "Light: ready 7d, peak 10–28d; Dark: ready 1d, peak 3–10d",
+    });
+  });
+
+  it("marks standalone list names separately from item-tied names in previewRestore", async () => {
+    const other = await createSecondUser(d1.db);
+    const parsed = parseBackupData({
+      format: "offroast",
+      version: 1,
+      roasters: [
+        { id: 1, name: "Sey" },
+        { id: 2, name: "La Cabra" },
+      ],
+      origins: [
+        { id: 1, name: "Ethiopia" },
+        { id: 2, name: "Colombia" },
+      ],
+      tags: [
+        { id: 1, kind: "processing", name: "Washed" },
+        { id: 2, kind: "processing", name: "Natural" },
+      ],
+      sellers: [
+        { id: 1, name: "Trade" },
+        { id: 2, name: "Fellow Drops" },
+      ],
+      bags: [{ id: 1, name: "Worka", state: "sealed", amount_g: 250, roaster_id: 1, origin_id: 1 }],
+      bag_tags: [{ bag_id: 1, tag_id: 1 }],
+      orders: [{ id: 1, seller_id: 1, ordered_on: "2026-12-01", total_cents: 2400 }],
+    });
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const { plan } = await previewRestore(d1.db, other, parsed.data);
+    expect(plan.lists).toEqual([
+      { label: "Roasters", names: ["Sey", "La Cabra"], standalone: ["La Cabra"] },
+      { label: "Origins", names: ["Ethiopia", "Colombia"], standalone: ["Colombia"] },
+      { label: "Tags", names: ["Washed", "Natural"], standalone: ["Natural"] },
+      { label: "Sellers", names: ["Trade", "Fellow Drops"], standalone: ["Fellow Drops"] },
+    ]);
+
+    // Skipping the new bag and order still inserts the standalone names.
+    const summary = await restoreBackup(d1.db, other, parsed.data, new Date(), new Map(), {
+      skip: { bags: [1], orders: [1] },
+    });
+    expect(summary.added.roasters).toBe(1);
+    expect(summary.added.origins).toBe(1);
+    expect(summary.added.tags).toBe(1);
+    expect(summary.added.sellers).toBe(1);
   });
 });

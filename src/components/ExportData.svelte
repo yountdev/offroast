@@ -362,6 +362,8 @@
   <RestoreBackup
     onRestored={() => {
       summaryData = null;
+      loadError = "";
+      if (open) void loadSummary();
     }}
     onStatus={(msg) => {
       restoreStatus = msg;

@@ -53,6 +53,8 @@
     if (summary.added.freezes) addedParts.push(plural(summary.added.freezes, "freeze"));
     if (summary.added.notes) addedParts.push(plural(summary.added.notes, "note"));
     if (summary.added.orders) addedParts.push(plural(summary.added.orders, "order"));
+    if (summary.added.subscriptions) addedParts.push(plural(summary.added.subscriptions, "subscription"));
+    if (summary.added.sellers) addedParts.push(plural(summary.added.sellers, "seller"));
     if (summary.added.settings) addedParts.push("settings");
 
     const skippedTotal =
@@ -62,7 +64,9 @@
       summary.skipped.tags +
       summary.skipped.freezes +
       summary.skipped.notes +
-      summary.skipped.orders;
+      summary.skipped.orders +
+      summary.skipped.subscriptions +
+      summary.skipped.sellers;
 
     const updated = summary.updated ? `updated ${plural(summary.updated, "bag")}` : "";
 

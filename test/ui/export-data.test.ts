@@ -374,4 +374,79 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
     await tick();
     expect(document.activeElement).toBe(closeBtn);
   });
+
+  it("reloads fresh export counts automatically when a restore completes while the export builder is open", async () => {
+    const updatedSummary: ExportSummary = {
+      bags: [
+        { state: "open", roast_date: "2026-12-01", count: 5 },
+        { state: "sealed", roast_date: "2026-10-01", count: 2 },
+      ],
+      counts: { roasters: 6, origins: 4, tags: 9, orders: 3 },
+    };
+    mockExportSummary.mockResolvedValueOnce({ data: SAMPLE_SUMMARY }).mockResolvedValueOnce({ data: updatedSummary });
+
+    const plan = {
+      bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+      orders: { new: [], same: 0 },
+      subscriptions: { new: [], same: 0 },
+      settings: [],
+      lists: [],
+      problems: [],
+    };
+    const summary = {
+      updated: 0,
+      added: {
+        bags: 2,
+        roasters: 2,
+        origins: 1,
+        tags: 2,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 0,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Response.json(body.preview ? { ok: true, plan, reviewed: "rev-1" } : { ok: true, summary });
+      }),
+    );
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+
+    // Open export builder first and verify initial counts
+    await fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    await screen.findByText("16 bags, with tags and freezes");
+    expect(mockExportSummary).toHaveBeenCalledTimes(1);
+
+    // Open restore drawer and complete a restore while the export builder remains open
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const backup = JSON.stringify({ format: "offroast", version: 1, bags: [] });
+    const file = new File([backup], "backup.json", { type: "application/json" });
+    Object.defineProperty(file, "text", { value: async () => backup });
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), { target: { files: [file] } });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 1 change" }));
+
+    // Export builder reloads automatically without toggling and re-enables Export link
+    await waitFor(() => expect(mockExportSummary).toHaveBeenCalledTimes(2));
+    await screen.findByText("7 bags, with tags and freezes");
+    expect(screen.getByText("6 roasters, 4 origins")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Export$/i })).toBeTruthy();
+  });
 });
