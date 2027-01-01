@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { countFailedSignIn } from "../src/lib/auth/failed-signins";
 import { serviceModeQuery } from "../src/lib/limits";
-import { FAILED_SIGNINS_AT, watchActivity } from "../workers/backup/alerts";
+import { FAILED_SIGNINS_AT, FAILED_SIGNINS_SURGE_AT, watchActivity } from "../workers/backup/alerts";
 import worker, { checkEmailLimits } from "../workers/backup/index";
 import { readUsage, watchUsage, type Usage } from "../workers/backup/usage";
 import { localD1 } from "./helpers/d1";
@@ -573,19 +573,22 @@ it("alerts at half the email quota, and retries a failed alert", async () => {
   expect(subjects(notify)).toEqual(["Off Roast is sending a lot of email"]);
 });
 
-it("reports a bigger hour once an earlier alert's day is over", async () => {
+it("skips the wait for the first surge, and holds other hours until the day is over", async () => {
   const notify = vi.fn(async (_subject: string, _text: string) => {});
   const hour = 3_600_000;
-  const fail = async (times: number, at: number) => {
-    for (let i = 0; i < times; i++) await countFailedSignIn(local.db, at);
+  const run = async (times: number, after: number) => {
+    for (let i = 0; i < times; i++) await countFailedSignIn(local.db, NOW + (after - 1) * hour);
+    await activity(NOW + after * hour, notify);
   };
-  await fail(FAILED_SIGNINS_AT, NOW - hour);
-  await activity(NOW, notify);
-  await fail(50, NOW);
-  await activity(NOW + hour, notify);
+  await run(FAILED_SIGNINS_AT, 0);
+  await run(FAILED_SIGNINS_SURGE_AT - 1, 1);
   expect(notify).toHaveBeenCalledTimes(1);
-  await activity(NOW + 23 * hour, notify);
-  expect(notify.mock.calls[1]![1]).toContain("50 sign-ins failed in the hour from 2027-03-31T12:00 UTC");
+  await run(FAILED_SIGNINS_SURGE_AT, 2);
+  expect(notify).toHaveBeenCalledTimes(2);
+  await run(50, 3);
+  expect(notify).toHaveBeenCalledTimes(2);
+  await activity(NOW + 25 * hour, notify);
+  expect(notify.mock.calls[2]![1]).toContain("50 sign-ins failed in the hour from 2027-03-31T14:00 UTC");
 });
 
 it("checks for activity on the hourly cron", async () => {

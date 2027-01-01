@@ -8,6 +8,8 @@ const COOLDOWN = 23 * HOUR;
 
 /** Wrong codes and refused passkeys in one clock hour. */
 export const FAILED_SIGNINS_AT = 3;
+/** This many is worth hearing about at once, unless the last alert already reported as many. */
+export const FAILED_SIGNINS_SURGE_AT = 30;
 /** Share of Cloudflare's current sending quota. Sign-ups pause at 75%. */
 export const EMAIL_SHARE_AT = 0.5;
 /** UTC. The dump starts at 07:30 and its retries can take most of an hour. */
@@ -36,11 +38,20 @@ async function send(db: D1Database, kind: string, value: string, notify: Notify,
     .run();
 }
 
-/** At most once a day per kind. False while it's too soon to send another. */
-async function alert(db: D1Database, kind: string, now: number, notify: Notify, subject: string, text: string) {
-  const sent = await saved(db, kind);
-  if (sent && now - Date.parse(sent) < COOLDOWN) return false;
-  await send(db, kind, new Date(now).toISOString(), notify, subject, text);
+/** At most once a day per kind, except for the first `count` to reach `surgeAt`. False when it's held back. */
+async function alert(
+  db: D1Database,
+  kind: string,
+  now: number,
+  notify: Notify,
+  subject: string,
+  text: string,
+  { count, surgeAt }: { count: number; surgeAt: number } = { count: 0, surgeAt: Number.POSITIVE_INFINITY },
+) {
+  const [sent, reported] = (await saved(db, kind))?.split("|") ?? [];
+  const surge = count >= surgeAt && Number(reported) < surgeAt;
+  if (sent && now - Date.parse(sent) < COOLDOWN && !surge) return false;
+  await send(db, kind, `${new Date(now).toISOString()}|${count}`, notify, subject, text);
   return true;
 }
 
@@ -74,6 +85,7 @@ async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify)
       notify,
       "Off Roast has many failed sign-ins",
       `${worst.count} sign-ins failed in the hour from ${worst.hour}:00 UTC.\n\n${LOGS}`,
+      { count: worst.count, surgeAt: FAILED_SIGNINS_SURGE_AT },
     ))
   )
     return;
