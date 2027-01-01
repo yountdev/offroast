@@ -78,3 +78,81 @@ struct ExportRequestTests {
         #expect(APIClient.exportFilename(from: nil) == "offroast.json")
     }
 }
+
+@Suite("Export data state")
+struct ExportDataStateTests {
+    @Test func initialLoadShowsProgressAndIgnoresDuplicateStarts() {
+        var state = ExportDataState()
+        #expect(state.isFullBackupDisabled)
+        #expect(!state.showsFullBackupProgress)
+        #expect(!state.showsPickedProgress)
+
+        #expect(state.beginLoad())
+        #expect(state.isInitialLoading)
+        #expect(state.showsFullBackupProgress)
+        #expect(state.showsPickedProgress)
+        #expect(!state.beginLoad())
+
+        state.finishLoad(email: "a@b.example", hasOrders: false)
+        #expect(!state.isLoading)
+        #expect(!state.isInitialLoading)
+        #expect(!state.showsFullBackupProgress)
+        #expect(!state.showsPickedProgress)
+        #expect(!state.isFullBackupDisabled)
+        #expect(!state.availableParts.contains(.prices))
+    }
+
+    @Test func loadFailureOffersRetryAndIgnoresCancellation() {
+        var state = ExportDataState()
+        #expect(state.beginLoad())
+        state.failLoad(.cancelled)
+        #expect(!state.isLoading)
+        #expect(state.fullBackupError == nil)
+        #expect(!state.canTryAgain)
+
+        #expect(state.beginLoad())
+        state.failLoad(.transport("Offline"))
+        #expect(state.fullBackupError == "Offline")
+        #expect(state.canTryAgain)
+        #expect(state.pickedError == nil)
+
+        #expect(state.beginLoad())
+        #expect(state.fullBackupError == nil)
+        #expect(!state.canTryAgain)
+        state.finishLoad(email: "a@b.example", hasOrders: true)
+        #expect(state.availableParts.contains(.prices))
+    }
+
+    @Test func exportErrorsStayScopedToTheirSectionAndClearOnRetry() {
+        var state = ExportDataState()
+        state.finishLoad(email: "a@b.example", hasOrders: false)
+
+        state.beginExport(isFullBackup: false)
+        #expect(state.isExportingPicked)
+        #expect(state.showsPickedProgress)
+        #expect(!state.showsFullBackupProgress)
+        state.failExport("Disk full", isFullBackup: false)
+        state.finishExport()
+        #expect(state.pickedError == "Disk full")
+        #expect(state.fullBackupError == nil)
+
+        state.beginExport(isFullBackup: true)
+        #expect(state.isExportingAll)
+        #expect(state.showsFullBackupProgress)
+        #expect(!state.showsPickedProgress)
+        #expect(state.pickedError == "Disk full")
+        state.failExport("Server unavailable", isFullBackup: true)
+        state.finishExport()
+        #expect(state.fullBackupError == "Server unavailable")
+        #expect(state.pickedError == "Disk full")
+
+        state.beginExport(isFullBackup: false)
+        #expect(state.pickedError == nil)
+        #expect(state.fullBackupError == "Server unavailable")
+        state.finishExport()
+
+        state.beginExport(isFullBackup: true)
+        #expect(state.fullBackupError == nil)
+        state.finishExport()
+    }
+}
