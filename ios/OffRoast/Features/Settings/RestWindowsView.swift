@@ -2,6 +2,7 @@ import SwiftUI
 
 /// When each roast level is ready, at its best and fading, as on the website's Rest page.
 struct RestWindowsView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
@@ -10,7 +11,12 @@ struct RestWindowsView: View {
     @State private var decaf = RestConfig.Decaf(start: 0)
     @State private var saved: RestConfig?
     @State private var errorMessage: String?
+    @State private var savedMessage: String?
+    @State private var saveSuccesses = 0
+    @State private var isSaving = false
+    @State private var isToggling = false
     @State private var isConfirmingReset = false
+    @State private var isConfirmingDiscard = false
     @FocusState private var isTyping: Bool
 
     private var isChanged: Bool {
@@ -18,12 +24,31 @@ struct RestWindowsView: View {
         return windows != saved.windows || decaf != saved.decaf
     }
 
+    private var isBusy: Bool { isSaving || isToggling }
+    private var shouldGuardBack: Bool { isChanged || isSaving }
+
+    private var validation: RestWindowsValidation {
+        RestWindowsValidation.validate(windows: windows, decaf: decaf)
+    }
+
     var body: some View {
         Form {
             Group {
                 if let saved {
+                    if let errorMessage {
+                        Section {
+                            SectionNote(error: errorMessage)
+                        }
+                    } else if let savedMessage {
+                        Section {
+                            Label(savedMessage, systemImage: "checkmark.circle.fill")
+                                .brandFont(.footnote)
+                                .foregroundStyle(Color.inkMuted)
+                        }
+                    }
                     Section {
                         Toggle("Use Rest Windows", isOn: Binding(get: { enabled }, set: setEnabled))
+                            .disabled(isBusy)
                     } footer: {
                         SectionNote(
                             "Rest windows are rough estimates, not a measure of your coffee. The only way to know when it's at its best is to taste it."
@@ -38,6 +63,10 @@ struct RestWindowsView: View {
                                     days("Peak To", level, \.peakEnd)
                                 } header: {
                                     SectionTitle(Text(level.title))
+                                } footer: {
+                                    if let error = validation.error(for: level) {
+                                        SectionNote(error: error)
+                                    }
                                 }
                             }
                         }
@@ -47,11 +76,16 @@ struct RestWindowsView: View {
                                     .keyboardType(.numberPad)
                                     .focused($isTyping)
                                     .multilineTextAlignment(.trailing)
+                                    .disabled(isSaving)
                             }
                         } header: {
                             SectionTitle(title: "Decaf")
                         } footer: {
-                            SectionNote("Percent, from 0 to 90.")
+                            if let decafError = validation.decafError {
+                                SectionNote(error: decafError)
+                            } else {
+                                SectionNote("Percent, from 0 to 90.")
+                            }
                         }
                         if saved.windows != saved.defaults.windows || saved.decaf != saved.defaults.decaf {
                             Section {
@@ -60,6 +94,7 @@ struct RestWindowsView: View {
                                     isConfirmingReset = true
                                 }
                                 .frame(maxWidth: .infinity)
+                                .disabled(isBusy)
                                 .confirmationDialog(
                                     "Reset rest windows to the defaults?", isPresented: $isConfirmingReset,
                                     titleVisibility: .visible
@@ -69,34 +104,68 @@ struct RestWindowsView: View {
                             }
                         }
                     }
-                } else if errorMessage == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    Button("Try Again") { Task { await load() } }
-                }
-                if let errorMessage {
-                    Section { SectionNote(error: errorMessage) }
                 }
             }
             .warmRows()
         }
         .warmBackground()
+        .overlay {
+            if saved == nil, errorMessage == nil {
+                ProgressView()
+            } else if saved == nil, let errorMessage {
+                LoadErrorView("Couldn't Load Rest Windows", message: errorMessage) {
+                    await load()
+                }
+            }
+        }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
         .toolbarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(shouldGuardBack)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { isTyping = false }
             }
-            if isChanged {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+            if shouldGuardBack {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
                         isTyping = false
-                        perform { try await session.client.saveRestWindows(windows, decaf: decaf) }
+                        if isChanged {
+                            isConfirmingDiscard = true
+                        } else {
+                            dismiss()
+                        }
+                    } label: {
+                        Label("Back", systemImage: "chevron.backward")
+                    }
+                    .disabled(isSaving)
+                    .confirmationDialog(
+                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                    ) {
+                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Keep Editing", role: .cancel) {}
                     }
                 }
             }
+            if isSaving {
+                ToolbarItem(placement: .confirmationAction) {
+                    ProgressView()
+                }
+            } else if isChanged {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(isBusy)
+                }
+            }
+        }
+        .sensoryFeedback(.success, trigger: saveSuccesses)
+        .onChange(of: isChanged) {
+            if isChanged { savedMessage = nil }
+        }
+        .task(id: saveSuccesses) {
+            guard saveSuccesses > 0, (try? await Task.sleep(for: .seconds(4))) != nil else { return }
+            savedMessage = nil
         }
         .task { await load() }
     }
@@ -115,6 +184,7 @@ struct RestWindowsView: View {
             .keyboardType(.numberPad)
             .focused($isTyping)
             .multilineTextAlignment(.trailing)
+            .disabled(isSaving)
         }
     }
 
@@ -129,31 +199,81 @@ struct RestWindowsView: View {
         } catch {
             if error.isCancelled { return }
             errorMessage = error.localizedDescription
+            if saved != nil {
+                AccessibilityNotification.Announcement(error.localizedDescription).post()
+            }
             session.handle(error)
         }
     }
 
     private func setEnabled(_ value: Bool) {
+        guard !isBusy, value != enabled else { return }
+        let previous = enabled
         enabled = value
-        perform(reload: false) { try await session.client.setRestWindowsEnabled(value) }
+        errorMessage = nil
+        savedMessage = nil
+        isToggling = true
+        Task {
+            defer { isToggling = false }
+            do throws(APIError) {
+                try await session.client.setRestWindowsEnabled(value)
+                try? await store.refresh(using: session.client)
+            } catch {
+                enabled = previous
+                reportError(error)
+            }
+        }
+    }
+
+    private func save() {
+        isTyping = false
+        guard !isBusy else { return }
+        let result = validation
+        guard result.isValid else {
+            if let firstError = result.firstError {
+                AccessibilityNotification.Announcement(firstError).post()
+            }
+            return
+        }
+        let message = String(localized: "Rest windows saved.")
+        performSave(confirmation: message) {
+            try await session.client.saveRestWindows(windows, decaf: decaf)
+        }
     }
 
     private func reset() {
-        perform { try await session.client.resetRestWindows() }
+        isTyping = false
+        guard !isBusy else { return }
+        let message = String(localized: "Rest windows reset to defaults.")
+        performSave(confirmation: message) {
+            try await session.client.resetRestWindows()
+        }
     }
 
-    private func perform(reload: Bool = true, _ work: @escaping () async throws -> Void) {
+    private func performSave(confirmation: String, _ work: @escaping () async throws(APIError) -> Void) {
         errorMessage = nil
+        savedMessage = nil
+        isSaving = true
         Task {
-            do {
+            defer { isSaving = false }
+            do throws(APIError) {
                 try await work()
                 try? await store.refresh(using: session.client)
-                if reload { await load() }
+                await load()
+                if errorMessage == nil {
+                    savedMessage = confirmation
+                    saveSuccesses += 1
+                    AccessibilityNotification.Announcement(confirmation).post()
+                }
             } catch {
-                if !reload { enabled.toggle() }
-                errorMessage = error.localizedDescription
-                if let error = error as? APIError { session.handle(error) }
+                reportError(error)
             }
         }
+    }
+
+    private func reportError(_ error: APIError) {
+        errorMessage = error.localizedDescription
+        AccessibilityNotification.Announcement(error.localizedDescription).post()
+        session.handle(error)
     }
 }
