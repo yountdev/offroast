@@ -6,6 +6,7 @@ import { saveEmailLimits } from "../../src/lib/email-quota";
 import { errorFields, log, runLoggedJob, withLogContext } from "../../src/lib/log";
 import { inMaintenance } from "../../src/lib/maintenance";
 import { notifyOperator } from "../../src/lib/notify";
+import { watchActivity } from "./alerts";
 import { dumpKeys, saveDump } from "./dump";
 import { readEmailLimits } from "./email-limits";
 import { copyOffsite, type OffsiteEnv } from "./offsite";
@@ -30,7 +31,12 @@ interface BackupEnv extends OffsiteEnv {
 
 const EMAIL_LIMITS_STATE_KEY = "email_limits_watchdog";
 
-const emailOwner = async (env: BackupEnv, subject: string, text: string, group: "backups" | "usage" = "backups") => {
+const emailOwner = async (
+  env: BackupEnv,
+  subject: string,
+  text: string,
+  group: "backups" | "usage" | "activity" = "backups",
+) => {
   const paragraphs = text.split("\n\n");
   const body = group === "usage" ? paragraphs.slice(0, 2).join("\n\n") : paragraphs[0]!;
   const [mailed] = await Promise.allSettled([
@@ -180,7 +186,7 @@ export default {
         });
         return;
       }
-      const [emailResult, usageResult] = await Promise.allSettled([
+      const [emailResult, usageResult, activityResult] = await Promise.allSettled([
         checkEmailLimits(env),
         runLoggedJob(
           "usage.check_failed",
@@ -191,6 +197,12 @@ export default {
               (subject, text) => emailOwner(env, subject, text, "usage"),
             ),
           { fields: { cron: controller.cron }, extraSecrets: [env.D1_EXPORT_TOKEN] },
+        ),
+        runLoggedJob(
+          "activity.check_failed",
+          () =>
+            watchActivity(env, controller.scheduledTime, (subject, text) => emailOwner(env, subject, text, "activity")),
+          { fields: { cron: controller.cron } },
         ),
       ]);
       if (emailResult.status === "rejected") {
@@ -223,6 +235,7 @@ export default {
       }
       if (usageResult.status === "rejected") throw usageResult.reason;
       log.info("usage", { usage: usageResult.value });
+      if (activityResult.status === "rejected") throw activityResult.reason;
     });
   },
 } satisfies ExportedHandler<BackupEnv>;

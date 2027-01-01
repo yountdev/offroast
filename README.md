@@ -113,7 +113,9 @@ Set `service_mode` to `read_only` the same way to stop sign-ups and changes to b
 
 To take the whole site down, for example during a restore, set `MAINTENANCE` to `"1"` in `cloudflare.config.ts` and `workers/backup/cloudflare.config.ts` and deploy. It shows a maintenance page and stops the scheduled jobs. It isn't in the database, so a restore can't turn it off.
 
-The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and this check never pauses anything. Workers requests and CPU aren't checked, so set a Workers spending limit for those.
+The `offroast-backup` Worker checks D1, R2 and email use every hour against what Workers Paid includes. It emails the owner at 75% and again at 100%, and at 25% and 50% for Worker requests and CPU time. None of these checks pauses anything, so also set a Workers spending limit.
+
+The same hourly run alerts the owner, at most about once a day each, about 3 or more failed sign-ins in an hour (an hour with 30 or more is sent at the next hourly check, unless the last alert already reported that many), half of the current email quota being used, and a nightly dump that is still missing after 09:00 UTC. The alerts hold counts only. Each new account already sends its own push.
 
 ## Cloudflare rules
 

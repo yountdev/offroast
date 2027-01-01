@@ -481,6 +481,7 @@ describe("backup worker cron and workflow", () => {
     for (let i = 0; i < 5; i++) {
       account[`d1_${i}`] = [{ sum: { rowsRead: 100, rowsWritten: 10 } }];
       account[`r2_${i}`] = [{ sum: { requests: 10 }, dimensions: { actionType: "GetObject" } }];
+      account[`workers_${i}`] = [{ sum: { requests: 10, cpuTimeUs: 1000 } }];
       account[`email_${i}`] = [{ count: i === 0 ? emailsSent : 0 }];
     }
     return Response.json({ data: { viewer: { accounts: [account] } } });
@@ -549,6 +550,7 @@ describe("backup worker cron and workflow", () => {
         { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
         {
           DB: d1.db,
+          DUMPS: { head: async () => ({}) },
           ACCOUNT_ID: "acc",
           D1_EXPORT_TOKEN: "tok",
           EMAIL: { send: vi.fn() },
@@ -602,6 +604,7 @@ describe("backup worker cron and workflow", () => {
         { cron: "15 * * * *", scheduledTime: Date.parse("2027-02-01T07:15:00Z") } as never,
         {
           DB: d1.db,
+          DUMPS: { head: async () => ({}) },
           ACCOUNT_ID: "acc",
           D1_EXPORT_TOKEN: "tok",
           EMAIL_LIMITS_TOKEN: "limits-tok",

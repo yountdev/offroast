@@ -1,3 +1,4 @@
+import { countFailedSignIn } from "./failed-signins";
 import type { AstroCookies } from "astro";
 import { deviceName } from "../device-name";
 import { DbError } from "../db/errors";
@@ -193,6 +194,17 @@ export async function redeemLoginCode(
   input: string,
   browser: string | undefined,
   now = Date.now(),
+): Promise<CodeResult> {
+  const result = await checkLoginCode(db, input, browser, now);
+  if (typeof result === "string") await countFailedSignIn(db, now);
+  return result;
+}
+
+async function checkLoginCode(
+  db: D1Database,
+  input: string,
+  browser: string | undefined,
+  now: number,
 ): Promise<CodeResult> {
   if (!browser) return "expired";
   // Counts the try before checking it, so parallel guesses can't get past the limit.
