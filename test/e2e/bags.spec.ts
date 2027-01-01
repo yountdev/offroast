@@ -357,6 +357,8 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
     const editNoteBox = savedNote.locator("textarea");
     await editNoteBox.fill("Blackcurrant and bergamot, sweeter as it cools.");
     await savedNote.getByRole("button", { name: "Save", exact: true }).click();
+    // Saving refreshes the page. The toast shows once the new one is in, so the menu below isn't swapped out.
+    await expect(page.locator("[data-toast-title]", { hasText: "Note saved." })).toBeVisible();
     await expect(savedNote.getByText("Blackcurrant and bergamot, sweeter as it cools.")).toBeVisible();
 
     const noteRow = await worker.db
