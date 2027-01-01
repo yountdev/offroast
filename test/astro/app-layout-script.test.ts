@@ -71,13 +71,9 @@ function traceStaticImports(entries: Array<{ filePath: string; source?: string }
 }
 
 test("the layout applies each page's settings after moving to it", async () => {
-  localStorage.setItem("offroast:passkeys-renamed:0123456789abcdef", "1");
-  localStorage.setItem("offroast:kept", "1");
   // The script inside App.astro, as the browser loads it.
   const script = "../../src/layouts/App.astro?astro&type=script&index=0&lang.ts";
   await import(/* @vite-ignore */ script);
-  expect(Object.keys(localStorage)).toEqual(["offroast:kept"]);
-  localStorage.clear();
 
   // Moving between pages swaps the document without running the script again.
   for (const [shortcuts, timeZone] of [

@@ -537,7 +537,7 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(privacyRes.status).toBe(200);
     const privacyHtml = await privacyRes.text();
     expect(privacyHtml).toContain("<title>Privacy / Off Roast</title>");
-    expect(privacyHtml).toContain("December 31, 2026");
+    expect(privacyHtml).toContain("January 1, 2027");
 
     const termsRes = await renderPage(container, "../../src/pages/terms.astro", {
       url: "/terms",

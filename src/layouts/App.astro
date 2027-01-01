@@ -73,10 +73,6 @@ const hideTabBar = hidesTabBar(path);
 
   let currentPath = normalizePath(location.pathname);
   installNavigation(navigate);
-  // Records left by the passkey rename that has been removed.
-  try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith("offroast:passkeys-renamed:")) localStorage.removeItem(key);
-  } catch {}
   syncKeyboardShortcuts();
   localizeBuildTimes();
   initAppNav();
