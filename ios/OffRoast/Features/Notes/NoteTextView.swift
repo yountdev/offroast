@@ -22,6 +22,8 @@ struct NoteTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
+        let isEditable = context.environment.isEnabled
+        if view.isEditable != isEditable { view.isEditable = isEditable }
         if view.text != text {
             view.text = text
             context.coordinator.style(view)

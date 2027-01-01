@@ -122,6 +122,7 @@ private struct EditorToolbar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .disabled(isSaving)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -129,13 +130,18 @@ private struct EditorToolbar: ViewModifier {
                         if hasEdits { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .tint(.primary)
+                    .disabled(isSaving)
                     .confirmationDialog(discardTitle, isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                         Button("Discard Changes", role: .destructive) { dismiss() }
                         Button("Keep Editing", role: .cancel) {}
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    saveButton
+                    if isSaving {
+                        ProgressView().accessibilityLabel("Saving")
+                    } else {
+                        saveButton
+                    }
                 }
             }
             .interactiveDismissDisabled(hasEdits || isSaving)
@@ -145,7 +151,7 @@ private struct EditorToolbar: ViewModifier {
     private var saveButton: some View {
         let button = Button("Save", role: .confirm, action: onSave)
             .confirmButtonStyle()
-            .disabled(!canSave)
+            .disabled(!canSave || isSaving)
         if let saveAccessibilityID {
             button.accessibilityIdentifier(saveAccessibilityID)
         } else {
