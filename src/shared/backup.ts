@@ -263,6 +263,7 @@ export type ValidatedBackup = z.output<typeof backupSchema>;
 export type BackupParseResult = { ok: true; data: ValidatedBackup } | { ok: false; error: string };
 
 function summarizeIssue(issue: z.core.$ZodIssue): string {
+  if (issue.code === "custom" && issue.message !== "Duplicate id.") return issue.message;
   const path = issue.path.length ? issue.path.join(".") : "";
   if (!path) return issue.message;
   return `This file looks damaged or edited. Check "${path}" in it.`;

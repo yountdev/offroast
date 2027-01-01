@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { NETWORK_ERROR, actions } from "../../lib/client";
+  import { NETWORK_ERROR, actions, onNavFailed } from "../../lib/client";
   import { deviceToday } from "../../lib/device-today.svelte";
+  import { focusAfterTick } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
@@ -13,6 +14,17 @@
 
   let busy = $state(false);
   let error = $state("");
+  let thawBtn = $state<HTMLButtonElement>();
+  let refreshing = false;
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (!refreshing) return;
+      refreshing = false;
+      busy = false;
+      if (document.activeElement === document.body) void focusAfterTick(() => thawBtn);
+    }),
+  );
 
   async function thaw() {
     busy = true;
@@ -25,6 +37,7 @@
         return;
       }
       succeeded = true;
+      refreshing = true;
       reloadWithToast({ message: `${name} thawed.`, tone: "open", undo: { type: "freeze", id, doses: true } });
     } catch {
       error = NETWORK_ERROR;
@@ -44,6 +57,7 @@
       <p class="m-0 text-label text-muted">Since {formatDate(since)} / {plural(daysBetween(since, today), "day")}</p>
     </div>
     <button
+      bind:this={thawBtn}
       type="button"
       class="btn btn-small btn-quiet ml-auto bg-surface max-sm:ml-11 hover:border-muted hover:bg-[color-mix(in_srgb,var(--color-surface)_85%,var(--color-ink))]"
       disabled={busy}

@@ -8,6 +8,7 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { MAX_NOTE } from "../../shared/note";
   import { continueList } from "../../shared/note-format";
+  import DiscardConfirm from "../DiscardConfirm.svelte";
   import NoteBox from "./NoteBox.svelte";
   import NoteText from "./NoteText.svelte";
 
@@ -21,6 +22,8 @@
   /** Open edits by note id. Each is kept in the browser too, so saving another note doesn't lose it. */
   let edits = $state<Record<number, string>>({});
   let confirmDelete = $state<number | null>(null);
+  let confirmDiscard = $state<number | null>(null);
+  let keepEditingBtn = $state<HTMLButtonElement>();
   let busy = $state(false);
   let error = $state<{ at: number | "new"; message: string } | null>(null);
   let list = $state<HTMLUListElement>();
@@ -71,6 +74,7 @@
     }
     done();
     confirmDelete = null;
+    confirmDiscard = null;
     reloadWithToast({ message });
     busy = false;
   }
@@ -94,6 +98,7 @@
     event.preventDefault();
     const sent = edits[note.id];
     if (busy || !sent.trim()) return;
+    if (confirmDiscard === note.id) confirmDiscard = null;
     const message = tooLong(sent);
     if (message) error = { at: note.id, message };
     else if (sent.trim() === note.body) void stopEditing(note.id);
@@ -107,6 +112,7 @@
   async function startEditing(note: BagNote) {
     edits[note.id] = note.body;
     confirmDelete = null;
+    confirmDiscard = null;
     error = null;
     await tick();
     list?.querySelector<HTMLElement>(`[data-note="${note.id}"] textarea`)?.focus();
@@ -116,9 +122,24 @@
 
   function stopEditing(id: number) {
     delete edits[id];
+    if (confirmDiscard === id) confirmDiscard = null;
     keepEdits();
     error = null;
     return focusButton(id, "edit");
+  }
+
+  function requestCancel(note: BagNote) {
+    if (edits[note.id].trim() !== note.body) {
+      confirmDiscard = note.id;
+      void tick().then(() => keepEditingBtn?.focus());
+      return;
+    }
+    void stopEditing(note.id);
+  }
+
+  function dismissDiscard(id: number) {
+    if (confirmDiscard === id) confirmDiscard = null;
+    void focusButton(id, "cancel");
   }
 
   function askDelete(id: number | null, from: number) {
@@ -180,6 +201,7 @@
                 bind:value={edits[note.id]}
                 oninput={() => {
                   if (error?.at === note.id) error = null;
+                  if (confirmDiscard === note.id) confirmDiscard = null;
                   keepEdits();
                 }}
                 onkeydown={(event) => {
@@ -188,10 +210,20 @@
                 }}
               />
               {#if error?.at === note.id}<p id="note-{note.id}-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
-              <div class="flex flex-wrap gap-[0.4rem]">
-                <button type="submit" class="btn btn-small" disabled={busy || !edits[note.id].trim()}>Save</button>
-                <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => stopEditing(note.id)}>Cancel</button>
-              </div>
+              {#if confirmDiscard === note.id}
+                <DiscardConfirm
+                  labelId={`note-${note.id}-discard-label`}
+                  disabled={busy}
+                  onDiscard={() => stopEditing(note.id)}
+                  onKeepEditing={() => dismissDiscard(note.id)}
+                  bind:keepEditingBtn
+                />
+              {:else}
+                <div class="flex flex-wrap gap-[0.4rem]">
+                  <button type="submit" class="btn btn-small" disabled={busy || !edits[note.id].trim()}>Save</button>
+                  <button type="button" data-cancel class="btn btn-small btn-quiet" disabled={busy} onclick={() => requestCancel(note)}>Cancel</button>
+                </div>
+              {/if}
             </form>
           {:else}
             <div class="flex flex-wrap items-center justify-between gap-x-4">

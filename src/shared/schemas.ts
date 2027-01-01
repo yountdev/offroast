@@ -5,6 +5,7 @@ import { isIsoDate } from "./dates";
 import { BAG_STATES, CAFFEINE_LEVELS, FAMILIES, OPTION_TABLES, readFamily, TAG_KINDS } from "./enums";
 import { MAX_NOTE } from "./note";
 import { ROAST_LEVELS } from "./rest-window";
+import { SETTING_BOUNDS } from "./settings";
 
 export { BAG_STATES } from "./enums";
 export type { CaffeineLevel, TagKind, Family, OptionTable } from "./enums";
@@ -173,8 +174,13 @@ export type BagUpdate = z.output<typeof bagUpdate>;
 export type BagFilters = z.output<typeof bagFilters>;
 
 export const settingsUpdate = z.object({
-  weekly_grams: z.number().int().min(1).max(10_000).optional(),
-  other_threshold: z.number().int().min(0).max(100).optional(),
+  weekly_grams: z.number().int().min(SETTING_BOUNDS.weekly_grams.min).max(SETTING_BOUNDS.weekly_grams.max).optional(),
+  other_threshold: z
+    .number()
+    .int()
+    .min(SETTING_BOUNDS.other_threshold.min)
+    .max(SETTING_BOUNDS.other_threshold.max)
+    .optional(),
   show_roast_level: z.boolean().optional(),
   rewind_dismissed: z.number().int().min(0).max(9999).optional(),
   rewind_enabled: z.boolean().optional(),

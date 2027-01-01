@@ -205,6 +205,9 @@
       {draftKey}
       dockBottom
       extraSections={[{ key: "photo", label: "Photo", body: photo }]}
+      extraDirty={Boolean(stagedFile)}
+      onClearDraft={clearStagedPhoto}
+      extraRestoreNote="Select your photo again."
       submitLabel="Add bag"
       adding
       cancelHref="/"

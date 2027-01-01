@@ -272,44 +272,90 @@ export function showToast(
   });
 }
 
-export function flushQueuedToast() {
+function takeQueuedToast(): ToastSpec | null {
   let raw: string | null = null;
   try {
     raw = sessionStorage.getItem(TOAST_KEY);
     sessionStorage.removeItem(TOAST_KEY);
   } catch {
-    return;
+    return null;
   }
-  if (!raw) return;
+  if (!raw) return null;
   try {
     const data = JSON.parse(raw) as ToastSpec;
-    if (data?.message) {
-      showToast(data.message, {
-        id: data.id,
-        description: data.description,
-        error: data.error,
-        tone: data.tone,
-        undo: data.undo,
-        link: data.link,
-      });
-      if (data.focusUpNext) {
-        const nextBand =
-          [...document.querySelectorAll<HTMLElement>("[data-up-next]")].find((el) => el.getClientRects().length > 0) ??
-          document.querySelector<HTMLElement>("[data-up-next]");
-        const live = document.querySelector<HTMLElement>("[data-up-next-live]");
-        if (nextBand) {
-          nextBand.focus({ preventScroll: true });
-          if (live && nextBand.dataset.upNextName) {
-            live.textContent = `Up next: ${nextBand.dataset.upNextName}.`;
-          }
-        } else {
-          document.getElementById("main-content")?.focus({ preventScroll: true });
-          if (live) live.textContent = "No unopened bags left up next.";
-        }
-      }
-    }
+    return data?.message ? data : null;
   } catch {
-    // ignore malformed toast payload
+    return null;
+  }
+}
+
+export function showNavFailureToast(to: URL) {
+  const queued = takeQueuedToast();
+  if (!queued) {
+    showToast(NETWORK_ERROR, { id: "nav-offline", error: true });
+    return;
+  }
+  const retry = {
+    label: "Retry",
+    onClick: () => {
+      const samePage = to.pathname === location.pathname && to.search === location.search && to.hash === location.hash;
+      if (samePage) refresh();
+      else navigate(to.pathname + to.search + to.hash);
+    },
+  };
+  // A toast has room for one button, so Undo or a link keeps its own toast and Retry gets a second one.
+  if (queued.undo || queued.link) {
+    showQueuedToast(queued);
+    showToast("Saved, but couldn’t refresh the page.", { id: "nav-offline", error: true, action: retry });
+    return;
+  }
+  const parsed =
+    queued.error || queued.description !== undefined
+      ? { title: queued.message, description: queued.description, tone: queued.tone }
+      : parseToastMessage(queued.message);
+  const suffix = "Saved, but couldn’t refresh the page.";
+  const description = parsed.description
+    ? /[.!?]$/.test(parsed.description)
+      ? `${parsed.description} ${suffix}`
+      : `${parsed.description} — saved, but couldn’t refresh the page.`
+    : suffix;
+  showToast(parsed.title, {
+    id: "nav-offline",
+    description,
+    tone: queued.tone ?? parsed.tone ?? inferTone(queued.message),
+    duration: 8000,
+    action: retry,
+  });
+}
+
+export function flushQueuedToast() {
+  const data = takeQueuedToast();
+  if (data) showQueuedToast(data);
+}
+
+function showQueuedToast(data: ToastSpec) {
+  showToast(data.message, {
+    id: data.id,
+    description: data.description,
+    error: data.error,
+    tone: data.tone,
+    undo: data.undo,
+    link: data.link,
+  });
+  if (data.focusUpNext) {
+    const nextBand =
+      [...document.querySelectorAll<HTMLElement>("[data-up-next]")].find((el) => el.getClientRects().length > 0) ??
+      document.querySelector<HTMLElement>("[data-up-next]");
+    const live = document.querySelector<HTMLElement>("[data-up-next-live]");
+    if (nextBand) {
+      nextBand.focus({ preventScroll: true });
+      if (live && nextBand.dataset.upNextName) {
+        live.textContent = `Up next: ${nextBand.dataset.upNextName}.`;
+      }
+    } else {
+      document.getElementById("main-content")?.focus({ preventScroll: true });
+      if (live) live.textContent = "No unopened bags left up next.";
+    }
   }
 }
 

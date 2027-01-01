@@ -169,4 +169,189 @@ struct APIClientAccountTests {
             #expect(code == "HTTP_503")
         }
     }
+
+    @Test func previewAndApplyRestoreSendExpectedPayloadsAndDecodeResponses() async throws {
+        let backup = Data(#"{"format":"offroast","version":1,"bags":[{"id":30,"name":"Kapsokisio"}]}"#.utf8)
+        let previewJSON = #"""
+            {
+              "plan": {
+                "bags": {
+                  "new": [{"id": 30, "title": "Kapsokisio", "detail": "Tim Wendelboe, 250g"}],
+                  "changed": [],
+                  "notes": [],
+                  "same": 0
+                },
+                "orders": {"new": [], "same": 0},
+                "subscriptions": {"new": [], "same": 0},
+                "settings": [
+                  {
+                    "key": "price_tracking",
+                    "label": "Price tracking",
+                    "yours": "Off",
+                    "backup": "On",
+                    "take": true
+                  }
+                ],
+                "lists": [{"label": "Roasters", "names": ["Tim Wendelboe"]}],
+                "problems": []
+              },
+              "reviewed": "rev-token-123"
+            }
+            """#
+        let mergeJSON = #"""
+            {
+              "summary": {
+                "updated": 0,
+                "added": {
+                  "bags": 1,
+                  "roasters": 1,
+                  "origins": 0,
+                  "tags": 0,
+                  "freezes": 0,
+                  "notes": 0,
+                  "orders": 0,
+                  "subscriptions": 0,
+                  "sellers": 0,
+                  "settings": 1
+                },
+                "skipped": {
+                  "bags": 0,
+                  "roasters": 0,
+                  "origins": 0,
+                  "tags": 0,
+                  "freezes": 0,
+                  "notes": 0,
+                  "orders": 0,
+                  "subscriptions": 0,
+                  "sellers": 0
+                }
+              }
+            }
+            """#
+
+        let (client, stub) = makeClient { request in
+            let isPreview = (try? request.jsonObject()["preview"] as? Bool) == true
+            return .json(isPreview ? previewJSON : mergeJSON)
+        }
+
+        let preview = try await client.previewRestore(backupData: backup)
+        #expect(preview.reviewed == "rev-token-123")
+        #expect(preview.plan.bags.new.map(\.id) == [30])
+        #expect(preview.plan.settings.map(\.key) == ["price_tracking"])
+
+        let state = RestoreReviewState(preview: preview)
+        let summary = try await client.applyRestore(
+            backupData: backup,
+            reviewed: state.reviewed,
+            choices: state.choices
+        )
+        #expect(summary.added.bags == 1)
+        #expect(summary.added.roasters == 1)
+        #expect(summary.added.settings == 1)
+
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "POST /api/v1/restore",
+                "POST /api/v1/restore",
+            ])
+        #expect(stub.requests[0].header("Authorization") == "Bearer acct-token")
+        let firstBody = try stub.requests[0].jsonObject()
+        #expect(firstBody["preview"] as? Bool == true)
+        #expect((firstBody["backup"] as? [String: Any])?["format"] as? String == "offroast")
+
+        let secondBody = try stub.requests[1].jsonObject()
+        #expect(secondBody["reviewed"] as? String == "rev-token-123")
+        let choices = secondBody["choices"] as? [String: Any]
+        #expect((choices?["settings"] as? [String: Bool])?["price_tracking"] == true)
+    }
+
+    @Test func restoreMapsStaleReviewAndRecentSignInErrors() async {
+        let backup = Data(#"{"format":"offroast","version":1,"bags":[]}"#.utf8)
+        let emptyChoices = RestoreChoices(
+            skip: RestoreChoices.Skip(bags: [], orders: [], subscriptions: [], notes: []),
+            update: [],
+            settings: [:]
+        )
+
+        let (staleClient, _) = makeClient { _ in
+            .json(#"{"error":{"code":"REVIEW_STALE","message":"Your account changed."}}"#, status: 409)
+        }
+        do {
+            _ = try await staleClient.applyRestore(backupData: backup, reviewed: "old", choices: emptyChoices)
+            Issue.record("Expected REVIEW_STALE 409.")
+        } catch {
+            #expect(error.isReviewStale)
+        }
+
+        let (forbiddenClient, _) = makeClient { _ in
+            .json(#"{"error":{"code":"FORBIDDEN","message":"Sign in again to restore a backup."}}"#, status: 403)
+        }
+        do {
+            _ = try await forbiddenClient.applyRestore(backupData: backup, reviewed: "tok", choices: emptyChoices)
+            Issue.record("Expected FORBIDDEN 403.")
+        } catch {
+            #expect(error.needsRecentSignIn)
+        }
+    }
+
+    @Test func backupRestoreValidatesFilesAndFormatsCompletion() throws {
+        let valid = Data(#"  {"format":"offroast","version":1,"bags":[]}  "#.utf8)
+        let trimmed = try BackupRestore.validate(valid)
+        #expect(String(decoding: trimmed, as: UTF8.self) == #"{"format":"offroast","version":1,"bags":[]}"#)
+
+        #expect(throws: BackupRestore.ValidationError.tooLarge) {
+            try BackupRestore.validate(Data(repeating: 0x20, count: BackupRestore.maxBytes + 1))
+        }
+        #expect(throws: BackupRestore.ValidationError.invalidJSON) {
+            try BackupRestore.validate(Data("{not json".utf8))
+        }
+        #expect(throws: BackupRestore.ValidationError.notBackup) {
+            try BackupRestore.validate(Data(#"{"format":"other","version":1,"bags":[]}"#.utf8))
+        }
+        #expect(throws: BackupRestore.ValidationError.unsupportedVersion("2")) {
+            try BackupRestore.validate(Data(#"{"format":"offroast","version":2,"bags":[]}"#.utf8))
+        }
+        #expect(throws: BackupRestore.ValidationError.unsupportedVersion(nil)) {
+            try BackupRestore.validate(Data(#"{"format":"offroast","version":true,"bags":[]}"#.utf8))
+        }
+        #expect(throws: BackupRestore.ValidationError.empty) {
+            try BackupRestore.validate(Data(#"{"format":"offroast","version":1}"#.utf8))
+        }
+        #expect(throws: BackupRestore.ValidationError.invalidSection("bags")) {
+            try BackupRestore.validate(Data(#"{"format":"offroast","version":1,"bags":{}}"#.utf8))
+        }
+
+        let summary = RestoreSummary(
+            updated: 1,
+            added: RestoreSummary.Added(
+                bags: 2,
+                roasters: 0,
+                origins: 0,
+                tags: 0,
+                freezes: 0,
+                notes: 0,
+                orders: 0,
+                subscriptions: 2,
+                sellers: 0,
+                settings: 1
+            ),
+            skipped: RestoreSummary.Skipped(
+                bags: 1,
+                roasters: 0,
+                origins: 0,
+                tags: 0,
+                freezes: 0,
+                notes: 0,
+                orders: 0,
+                subscriptions: 0,
+                sellers: 0
+            )
+        )
+        let message = BackupRestore.formatCompletion(summary)
+        #expect(message.contains("2 bags"))
+        #expect(message.contains("settings"))
+        #expect(message.contains("2 subscriptions"))
+        #expect(message.contains("updated 1 bag"))
+        #expect(message.contains("Everything else was left as it was."))
+    }
 }

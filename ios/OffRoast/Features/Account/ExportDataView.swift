@@ -7,24 +7,12 @@ struct ExportDataView: View {
     @Environment(BagStore.self) private var store
     @State private var recent = RecentSignIn()
     @State private var picked = ExportRequest()
-    @State private var email: String?
-    @State private var hasOrders = false
-    @State private var isLoading = false
-    @State private var isExportingAll = false
-    @State private var isExportingPicked = false
+    @State private var state = ExportDataState()
     @State private var file: ExportFile?
-    @State private var error: String?
-
-    private var isWorking: Bool { isExportingAll || isExportingPicked }
-
-    /// Orders are only offered to people who have some, since price tracking is optional.
-    private var parts: [ExportRequest.Part] {
-        ExportRequest.Part.allCases.filter { $0 != .prices || hasOrders }
-    }
 
     private var request: ExportRequest {
         var request = picked
-        request.parts.formIntersection(parts)
+        request.parts.formIntersection(state.availableParts)
         return request
     }
 
@@ -32,32 +20,33 @@ struct ExportDataView: View {
         Form {
             Group {
                 Section {
-                    exportButton("Export Everything", isExporting: isExportingAll) { export(nil) }
-                    if email == nil, error != nil {
+                    exportButton("Export Everything", isBusy: state.showsFullBackupProgress) { export(nil) }
+                    if state.canTryAgain {
                         Button("Try Again") {
-                            error = nil
                             Task { await load() }
                         }
-                        .disabled(isLoading)
+                        .disabled(state.isLoading)
                     }
                 } header: {
                     SectionTitle(title: "Full Backup")
                 } footer: {
-                    if let error {
-                        SectionNote(error: error)
+                    if let fullBackupError = state.fullBackupError {
+                        SectionNote(error: fullBackupError)
                     } else {
-                        SectionNote("Every bag, freeze, tag and setting as one JSON file.")
+                        SectionNote(
+                            "Every bag, freeze, tag, order and setting as one JSON file. Bag photos are not included. You can restore it under Settings, Data."
+                        )
                     }
                 }
 
                 Section {
-                    ForEach(parts, id: \.self) { part in
+                    ForEach(state.availableParts, id: \.self) { part in
                         Toggle(title(for: part), isOn: membership(part, in: \.parts))
                     }
                 } header: {
                     SectionTitle(title: "Pick What to Export")
                 } footer: {
-                    SectionNote("Narrow it down by section, bag state or roast date. Not a full backup.")
+                    SectionNote("Narrow it down by section, bag state or roast date. Bag photos are not included.")
                 }
 
                 if request.parts.contains(.bags) {
@@ -70,10 +59,14 @@ struct ExportDataView: View {
                 }
 
                 Section {
-                    exportButton("Export", isExporting: isExportingPicked) { export(request) }
-                        .disabled(request.problem != nil || email == nil)
+                    exportButton("Export", isBusy: state.showsPickedProgress) { export(request) }
+                        .disabled(state.isPickedExportDisabled(request: request))
                 } footer: {
-                    SectionNote(summary)
+                    if let pickedError = state.pickedError {
+                        SectionNote(error: pickedError)
+                    } else {
+                        SectionNote(summary)
+                    }
                 }
             }
             .warmRows()
@@ -89,7 +82,7 @@ struct ExportDataView: View {
                 .presentationDetents([.medium, .large])
                 .onDisappear { ExportFile.removeAll() }
         }
-        .confirmsRecentSignIn(recent, email: email ?? "")
+        .confirmsRecentSignIn(recent, email: state.email ?? "")
     }
 
     private var roasted: some View {
@@ -120,15 +113,14 @@ struct ExportDataView: View {
         return count == 0 ? "No bags match." : "Bags to export: \(count)"
     }
 
-    private func exportButton(_ title: LocalizedStringKey, isExporting: Bool, action: @escaping () -> Void) -> some View
-    {
+    private func exportButton(_ title: LocalizedStringKey, isBusy: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
-                if isExporting { ProgressView() }
+                if isBusy { ProgressView() }
             }
         }
-        .disabled(isWorking || email == nil)
+        .disabled(state.isFullBackupDisabled)
     }
 
     private func membership<Value: Hashable>(_ value: Value, in keyPath: WritableKeyPath<ExportRequest, Set<Value>>)
@@ -161,30 +153,22 @@ struct ExportDataView: View {
     }
 
     private func load() async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
-        error = nil
+        guard state.beginLoad() else { return }
         do throws(APIError) {
             let account = try await session.client.accountDetails()
-            email = account.email
-            hasOrders = account.hasOrders
+            state.finishLoad(email: account.email, hasOrders: account.hasOrders)
         } catch {
-            if error.isCancelled { return }
-            self.error = error.localizedDescription
-            session.handle(error)
+            state.failLoad(error)
+            if !error.isCancelled { session.handle(error) }
         }
     }
 
     private func export(_ request: ExportRequest?) {
-        if request == nil { isExportingAll = true } else { isExportingPicked = true }
-        error = nil
+        let isFullBackup = request == nil
+        state.beginExport(isFullBackup: isFullBackup)
         let generation = store.generation
         Task {
-            defer {
-                isExportingAll = false
-                isExportingPicked = false
-            }
+            defer { state.finishExport() }
             do throws(APIError) {
                 guard
                     let download = try await recent.run({ () async throws(APIError) in
@@ -200,13 +184,83 @@ struct ExportDataView: View {
                 do {
                     file = try ExportFile(data: download.data, name: download.filename)
                 } catch {
-                    self.error = error.localizedDescription
+                    state.failExport(error.localizedDescription, isFullBackup: isFullBackup)
+                    AccessibilityNotification.Announcement(error.localizedDescription).post()
                 }
             } catch {
-                self.error = error.localizedDescription
+                state.failExport(error.localizedDescription, isFullBackup: isFullBackup)
                 AccessibilityNotification.Announcement(error.localizedDescription).post()
                 session.handle(error)
             }
+        }
+    }
+}
+
+/// Load, export progress, and section-scoped error state for `ExportDataView`.
+nonisolated struct ExportDataState: Equatable, Sendable {
+    var email: String?
+    var hasOrders = false
+    var isLoading = false
+    var isExportingAll = false
+    var isExportingPicked = false
+    var fullBackupError: String?
+    var pickedError: String?
+
+    var isWorking: Bool { isExportingAll || isExportingPicked }
+    var isInitialLoading: Bool { isLoading && email == nil }
+    var canTryAgain: Bool { email == nil && fullBackupError != nil }
+    var isFullBackupDisabled: Bool { isWorking || email == nil }
+    var showsFullBackupProgress: Bool { isExportingAll || isInitialLoading }
+    var showsPickedProgress: Bool { isExportingPicked || isInitialLoading }
+
+    /// Orders are only offered to people who have some, since price tracking is optional.
+    var availableParts: [ExportRequest.Part] {
+        ExportRequest.Part.allCases.filter { $0 != .prices || hasOrders }
+    }
+
+    func isPickedExportDisabled(request: ExportRequest) -> Bool {
+        isWorking || email == nil || request.problem != nil
+    }
+
+    mutating func beginLoad() -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        fullBackupError = nil
+        return true
+    }
+
+    mutating func finishLoad(email: String, hasOrders: Bool) {
+        isLoading = false
+        self.email = email
+        self.hasOrders = hasOrders
+    }
+
+    mutating func failLoad(_ error: APIError) {
+        isLoading = false
+        if error.isCancelled { return }
+        fullBackupError = error.localizedDescription
+    }
+
+    mutating func beginExport(isFullBackup: Bool) {
+        if isFullBackup {
+            isExportingAll = true
+            fullBackupError = nil
+        } else {
+            isExportingPicked = true
+            pickedError = nil
+        }
+    }
+
+    mutating func finishExport() {
+        isExportingAll = false
+        isExportingPicked = false
+    }
+
+    mutating func failExport(_ message: String, isFullBackup: Bool) {
+        if isFullBackup {
+            fullBackupError = message
+        } else {
+            pickedError = message
         }
     }
 }

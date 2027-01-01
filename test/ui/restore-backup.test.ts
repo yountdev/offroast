@@ -74,8 +74,29 @@ describe("RestoreBackup.svelte", () => {
   it("summarizes additions, surfaces conflicts up front, and applies only what's chosen", async () => {
     const summary = {
       updated: 1,
-      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 1 },
-      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 1,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
     };
     const bodies: Record<string, unknown>[] = [];
     vi.stubGlobal(
@@ -122,8 +143,29 @@ describe("RestoreBackup.svelte", () => {
   it("prompts for recent sign-in on 403 and retries merge after confirmation", async () => {
     const summary = {
       updated: 0,
-      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
-      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
     };
     let mergeCalls = 0;
     vi.stubGlobal(
@@ -162,8 +204,29 @@ describe("RestoreBackup.svelte", () => {
   it("keeps the file input hidden from tab order across drawer states and disables it while busy", async () => {
     const summary = {
       updated: 0,
-      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
-      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
     };
     let resolvePreview!: (res: Response) => void;
     vi.stubGlobal(
@@ -212,8 +275,29 @@ describe("RestoreBackup.svelte", () => {
   it("restores focus to Choose JSON file after Restore another errors and failed previews", async () => {
     const summary = {
       updated: 0,
-      added: { bags: 1, roasters: 1, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
-      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
     };
     let previewCalls = 0;
     vi.stubGlobal(
@@ -392,8 +476,29 @@ describe("RestoreBackup.svelte", () => {
     };
     const summary = {
       updated: 0,
-      added: { bags: 2, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 1, settings: 0 },
-      skipped: { bags: 3, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 },
+      added: {
+        bags: 2,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
     };
     let previewCalls = 0;
     let mergeCalls = 0;
@@ -540,8 +645,29 @@ describe("RestoreBackup.svelte", () => {
   });
 
   it("formats zero-change completion messages for skippedTotal > 0 and skippedTotal === 0", async () => {
-    const emptyCounts = { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0, settings: 0 };
-    const zeroSkipped = { bags: 0, roasters: 0, origins: 0, tags: 0, freezes: 0, notes: 0, orders: 0 };
+    const emptyCounts = {
+      bags: 0,
+      roasters: 0,
+      origins: 0,
+      tags: 0,
+      freezes: 0,
+      notes: 0,
+      orders: 0,
+      subscriptions: 0,
+      sellers: 0,
+      settings: 0,
+    };
+    const zeroSkipped = {
+      bags: 0,
+      roasters: 0,
+      origins: 0,
+      tags: 0,
+      freezes: 0,
+      notes: 0,
+      orders: 0,
+      subscriptions: 0,
+      sellers: 0,
+    };
     const summaries = [
       { updated: 0, added: emptyCounts, skipped: { ...zeroSkipped, bags: 2 } },
       { updated: 0, added: emptyCounts, skipped: zeroSkipped },
@@ -581,6 +707,56 @@ describe("RestoreBackup.svelte", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Backup restored."));
+  });
+
+  it("reports restored subscriptions and sellers instead of claiming nothing new was added", async () => {
+    const summary = {
+      updated: 0,
+      added: {
+        bags: 0,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 2,
+        sellers: 1,
+        settings: 0,
+      },
+      skipped: {
+        bags: 1,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Response.json(body.preview ? { ok: true, plan: PLAN, reviewed: "abc" } : { ok: true, summary });
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("subs.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Restored 2 subscriptions and 1 seller. Everything else was left as it was.",
+      ),
+    );
   });
 });
 
@@ -869,5 +1045,75 @@ describe("RestoreReview.svelte", () => {
     expect(screen.getByText("Couldn't restore your backup right now. Try again in a moment.")).toBeTruthy();
     const mergeButton = screen.getByRole("button", { name: "Merge 1 change" });
     await waitFor(() => expect(document.activeElement).toBe(mergeButton));
+  });
+
+  it("keeps Merge enabled when all new bags are unchecked if standalone list names remain", async () => {
+    const plan = makeEmptyPlan({
+      bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+      lists: [{ label: "Roasters", names: ["Sey", "La Cabra"], standalone: ["La Cabra"] }],
+    });
+    const onMerge = vi.fn();
+
+    render(RestoreReview, {
+      props: { plan, busy: false, error: "", onMerge, onBack: vi.fn() },
+    });
+
+    await fireEvent.click(screen.getByRole("checkbox", { name: /New bags/ }));
+    expect(screen.getByRole("heading", { name: "Merging will add the new names below." })).toBeTruthy();
+    const mergeButton = screen.getByRole("button", { name: "Merge" }) as HTMLButtonElement;
+    expect(mergeButton.disabled).toBe(false);
+    await fireEvent.click(mergeButton);
+    expect(onMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it("includes selected settings in the sticky footer tally and displays decaf % and rest window ranges", async () => {
+    const plan = makeEmptyPlan({
+      bags: {
+        new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }],
+        changed: [
+          {
+            id: 2,
+            title: "Kamwangi",
+            detail: "250g",
+            differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+          },
+        ],
+        notes: [],
+        same: 0,
+      },
+      settings: [
+        { key: "rest_decaf", label: "Decaf rest", yours: "25%", backup: "10%", take: false },
+        {
+          key: "rest_windows",
+          label: "Rest window lengths",
+          yours: "Light: ready 21d, peak 35–56d",
+          backup: "Light: ready 14d, peak 21–42d",
+          take: false,
+        },
+      ],
+    });
+
+    render(RestoreReview, {
+      props: { plan, busy: false, error: "", onMerge: vi.fn(), onBack: vi.fn() },
+    });
+
+    // Initially: 1 add, 0 overwrites, 1 kept, 0 settings -> Merge 1 change
+    expect(screen.getByText(/Adds 1,/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge 1 change" })).toBeTruthy();
+
+    // Expand settings, verify % unit and day ranges, and select both settings
+    await fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    expect(screen.getByRole("radio", { name: "Keep 25%" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Use 10%" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Keep Light: ready 21d, peak 35–56d" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Use Light: ready 14d, peak 21–42d" })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("radio", { name: "Use 10%" }));
+    expect(screen.getByText(/changes 1 setting/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge 2 changes" })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("radio", { name: "Use Light: ready 14d, peak 21–42d" }));
+    expect(screen.getByText(/changes 2 settings/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge 3 changes" })).toBeTruthy();
   });
 });

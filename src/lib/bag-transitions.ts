@@ -92,8 +92,9 @@ export async function runBagTransition(input: BagTransitionInput): Promise<BagTr
   if (updated.error) return { error: updated.error };
 
   let undo: UndoSpec | undefined;
-  if (prevState && prevState !== "frozen") {
-    const prev = updated.data?.previous;
+  const prev = updated.data?.previous;
+  // A stale page can repeat a change, and undoing the repeat would change nothing.
+  if (prevState && prevState !== "frozen" && prev?.state !== target) {
     undo = {
       type: "state",
       id,

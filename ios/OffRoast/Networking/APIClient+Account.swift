@@ -58,10 +58,77 @@ extension APIClient {
         }
         return String(match.1)
     }
+
+    /// Previews what merging a JSON backup file into this account would change.
+    @concurrent
+    func previewRestore(backupData: Data) async throws(APIError) -> RestorePreview {
+        try await sendRestore(
+            backupData: backupData,
+            preview: true,
+            reviewed: nil,
+            choices: nil,
+            as: RestorePreview.self
+        )
+    }
+
+    /// Merges a previously reviewed JSON backup file into this account.
+    @concurrent
+    func applyRestore(backupData: Data, reviewed: String, choices: RestoreChoices) async throws(APIError)
+        -> RestoreSummary
+    {
+        nonisolated struct Merged: Decodable, Sendable { let summary: RestoreSummary }
+        return try await sendRestore(
+            backupData: backupData,
+            preview: false,
+            reviewed: reviewed,
+            choices: choices,
+            as: Merged.self
+        ).summary
+    }
+
+    @concurrent
+    private func sendRestore<Response: Decodable & Sendable>(
+        backupData: Data,
+        preview: Bool,
+        reviewed: String?,
+        choices: RestoreChoices?,
+        as _: Response.Type
+    ) async throws(APIError) -> Response {
+        let encoded: Data
+        do {
+            encoded = try BackupRestore.requestBody(
+                backupData: backupData,
+                preview: preview,
+                reviewed: reviewed,
+                choices: choices
+            )
+        } catch {
+            throw .decoding(String(describing: error))
+        }
+        let (data, response) = try await raw(
+            .post,
+            "restore",
+            body: encoded,
+            contentType: "application/json",
+            headers: ["Accept": "application/json"]
+        )
+        guard (200..<300).contains(response.statusCode) else {
+            throw error(from: data, status: response.statusCode, method: .post, path: "restore")
+        }
+        do {
+            return try Self.decoder.decode(Response.self, from: data)
+        } catch {
+            throw .decoding(String(describing: error))
+        }
+    }
 }
 
 extension APIError {
     var needsRecentSignIn: Bool {
         if case .server(403, "FORBIDDEN", _) = self { true } else { false }
+    }
+
+    var isReviewStale: Bool {
+        if case .server(409, "REVIEW_STALE", _) = self { true } else { false }
     }
 }

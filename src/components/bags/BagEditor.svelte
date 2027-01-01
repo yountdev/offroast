@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import { NETWORK_ERROR, actions, route } from "../../lib/client";
+  import { NETWORK_ERROR, actions, onNavFailed, route } from "../../lib/client";
   import { untrack, type Snippet } from "svelte";
   import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
@@ -42,6 +42,21 @@
   let menuEl = $state<HTMLDivElement>();
   let menuButtonEl = $state<HTMLButtonElement>();
   let menuOpen = $state(false);
+  let returnFocusToMenu = false;
+  /** Set once a change is saved and only the page refresh is left, so a failed load can't unlock a request in flight. */
+  let refreshing = false;
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (!refreshing) return;
+      refreshing = false;
+      busy = false;
+      if (returnFocusToMenu) {
+        returnFocusToMenu = false;
+        void focusAfterTick(() => menuButtonEl);
+      }
+    }),
+  );
 
   const doses = $derived(hasFrozenDoses(bag));
   const title = $derived(bagTitle(bag, coffeeName));
@@ -67,6 +82,7 @@
   );
 
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
+    returnFocusToMenu = false;
     busy = true;
     error = "";
     let succeeded = false;
@@ -78,6 +94,7 @@
       }
       succeeded = true;
       errorAt = null;
+      refreshing = true;
       reloadWithToast(afterToast);
     } catch {
       error = NETWORK_ERROR;
@@ -88,6 +105,7 @@
 
   async function runLifecycle(action: BagLifecycleAction) {
     const fromMenu = menuOpen;
+    returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();
     busy = true;
     error = "";
@@ -109,12 +127,14 @@
         return;
       }
       succeeded = true;
+      refreshing = true;
       reloadWithToast(result.toast);
     } catch {
       error = NETWORK_ERROR;
     } finally {
       if (!succeeded) {
         busy = false;
+        returnFocusToMenu = false;
         if (fromMenu) void focusAfterTick(() => menuButtonEl);
       }
     }

@@ -1,12 +1,27 @@
 import { handleBagMenuKeydown, positionBagMenu } from "../lib/bag-menu-dom";
 import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
-import { NETWORK_ERROR } from "../lib/client";
+import { NETWORK_ERROR, onNavFailed } from "../lib/client";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
 import { bagMenuItems } from "../shared/bag-menu";
 import { createIconSvg } from "../shared/icons";
 import { localToday } from "../shared/dates";
 import type { BagState } from "../shared/rest";
+
+const pendingRestores = new Set<() => void>();
+
+onNavFailed(() => {
+  const restores = [...pendingRestores];
+  pendingRestores.clear();
+  for (const restore of restores) restore();
+  for (const popover of document.querySelectorAll<HTMLElement>("[data-bag-menu]:popover-open")) {
+    popover.hidePopover?.();
+  }
+});
+
+document.addEventListener("astro:after-swap", () => {
+  pendingRestores.clear();
+});
 
 async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise<BagTransitionResult>) {
   const upNextError = control.closest("[data-up-next]")?.querySelector<HTMLElement>("[data-up-next-error]");
@@ -18,6 +33,16 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-label]") : null;
   const busyEl = control instanceof HTMLButtonElement ? control.querySelector<HTMLElement>("[data-action-busy]") : null;
   const contents = control instanceof HTMLButtonElement && !labelEl ? Array.from(control.childNodes) : null;
+  const restoreControl = () => {
+    control.disabled = false;
+    control.removeAttribute("aria-busy");
+    if (labelEl && busyEl) {
+      labelEl.removeAttribute("aria-hidden");
+      busyEl.setAttribute("aria-hidden", "true");
+    } else if (contents) {
+      control.replaceChildren(...contents);
+    }
+  };
   if (labelEl && busyEl) {
     labelEl.setAttribute("aria-hidden", "true");
     busyEl.removeAttribute("aria-hidden");
@@ -36,14 +61,7 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     error = { message: NETWORK_ERROR };
   } finally {
     if (!succeeded) {
-      control.disabled = false;
-      control.removeAttribute("aria-busy");
-      if (labelEl && busyEl) {
-        labelEl.removeAttribute("aria-hidden");
-        busyEl.setAttribute("aria-hidden", "true");
-      } else if (contents) {
-        control.replaceChildren(...contents);
-      }
+      restoreControl();
     }
   }
   if (error) {
@@ -68,6 +86,10 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     return true;
   }
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
+  pendingRestores.add(() => {
+    restoreControl();
+    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
+  });
   reloadWithToast(nextToast);
   return true;
 }
