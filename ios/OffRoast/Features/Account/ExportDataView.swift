@@ -34,7 +34,8 @@ struct ExportDataView: View {
                         SectionNote(error: fullBackupError)
                     } else {
                         SectionNote(
-                            "Every bag, freeze, tag, order and setting as one JSON file. Bag photos are not included.")
+                            "Every bag, freeze, tag, order and setting as one JSON file. Bag photos are not included. You can restore it under Settings, Data."
+                        )
                     }
                 }
 

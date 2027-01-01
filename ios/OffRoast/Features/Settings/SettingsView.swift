@@ -128,6 +128,11 @@ private struct DataSettingsView: View {
                         SettingsLabel("Export Data", systemImage: "square.and.arrow.up")
                     }
                     NavigationLink {
+                        RestoreBackupView()
+                    } label: {
+                        SettingsLabel("Restore Backup", systemImage: "square.and.arrow.down")
+                    }
+                    NavigationLink {
                         RecentlyDeletedView()
                     } label: {
                         SettingsLabel("Recently Deleted", systemImage: "trash")

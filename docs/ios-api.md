@@ -87,6 +87,7 @@ Send `X-Client-Date: YYYY-MM-DD` with the client's local date. It fills in `toda
 | DELETE | `/devices/:token` | |
 | GET | `/changes?since=<cursor>` | See below |
 | GET | `/export` | The website's JSON download. Optional repeated `include` and `state`, and `from` and `to` roast dates. Recent sign-in |
+| POST | `/restore` | Preview (`{ backup, preview: true }`) or merge (`{ backup, reviewed, choices? }`) a JSON backup up to 5 MB. Merge requires recent sign-in and returns `409 REVIEW_STALE` if the account changed since preview |
 
 Uploads are raw bytes, not multipart: Astro refuses form posts that have no `Origin`, and URLSession sends none. HEIC is refused with `415`, since most browsers can't show it; convert to JPEG first (`UIImage.jpegData`).
 
@@ -113,7 +114,7 @@ A note gets a family when a bag first uses it, if the server knows its name (`sr
 
 ## Errors
 
-Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later; one network can ask for 5 emails a minute), `SERVICE_UNAVAILABLE` (503, read-only, down for maintenance or out of emails for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
+Any failure looks like `{ "error": { "code", "message", "issues"? } }`. Codes: `BAD_REQUEST` (400, `issues` holds the validation details), `UNAUTHORIZED` (401, sign in again), `FORBIDDEN` (403, needs a recent sign-in, or the account is being deleted), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `REVIEW_STALE` (409, account changed since restore preview), `PAYLOAD_TOO_LARGE` (413, over 5 MB for a photo or backup, or 64 KB for most JSON), `UNSUPPORTED_MEDIA_TYPE` (415), `TOO_MANY_REQUESTS` (429, try later; one network can ask for 5 emails a minute), `SERVICE_UNAVAILABLE` (503, read-only, down for maintenance or out of emails for now), `INTERNAL_SERVER_ERROR` (500). `message` is written for people and is fine to show.
 
 ## Sync
 
