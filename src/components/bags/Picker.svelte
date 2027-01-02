@@ -24,9 +24,11 @@
     invalid?: boolean;
     describedBy?: string;
     openOnFocus?: boolean;
+    /** Render the suggestions list in normal flow instead of floating over controls below. */
+    inlineDropdown?: boolean;
   }
 
-  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy, openOnFocus = true }: Props = $props();
+  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy, openOnFocus = true, inlineDropdown = false }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -496,9 +498,9 @@
     {/if}
   </div>
   {#if hasOptions || hasNotice}
-    <div class="absolute top-full right-0 left-0 z-30 mt-1 rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float">
+    <div class={[inlineDropdown ? "mt-1" : "absolute top-full right-0 left-0 z-30 mt-1", "rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float"]}>
       {#if items.length > 0}
-        <ul class="m-0 max-h-64 list-none overflow-y-auto p-0" id={`${uid}-list`} role="listbox" aria-label={label}>
+        <ul class={["m-0 list-none overflow-y-auto p-0", inlineDropdown ? "max-h-44" : "max-h-64"]} id={`${uid}-list`} role="listbox" aria-label={label}>
           {#each items as item, i (item.name + item.isNew)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <li

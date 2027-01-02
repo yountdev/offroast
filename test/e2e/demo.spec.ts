@@ -319,4 +319,22 @@ test.describe("public /demo hydration", () => {
 
     await expect(actions).toBeFocused();
   });
+
+  test("edits tasting notes inline on a demo bag detail page", async ({ page }) => {
+    await page.goto("/demo#/bags/1");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Coffee", exact: true })).toBeVisible();
+
+    const trigger = page.locator("[data-tasting-notes-trigger]");
+    await trigger.click();
+
+    const combobox = page.getByRole("combobox", { name: "Tasting notes" });
+    await expect(combobox).toBeFocused();
+    await combobox.fill("Meyer lemon");
+    await combobox.press("Enter");
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("[data-toast-title]", { hasText: "Tasting notes saved." })).toBeVisible();
+    await expect(page.locator("[data-tag-item]", { hasText: "Meyer lemon" })).toBeVisible();
+  });
 });

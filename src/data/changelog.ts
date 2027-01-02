@@ -23,6 +23,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2027-01-01",
+    date: "2027-01-01",
+    title: "Edit tasting notes on a bag's page",
+    highlights: [
+      {
+        lead: "Update tasting notes in place",
+        body: "Add, remove, and reorder tasting notes directly in the Coffee panel without opening the full edit form.",
+      },
+    ],
+  },
+  {
     id: "2026-12-29",
     date: "2026-12-29",
     title: "A tidier Settings, currencies and bag photos",
