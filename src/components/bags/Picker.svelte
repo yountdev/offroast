@@ -32,11 +32,21 @@
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
 
+  const MAX_LIST_HEIGHT = 256;
+  const MIN_LIST_HEIGHT = 88;
+  const VIEWPORT_MARGIN = 8;
+  const DROPDOWN_GAP = 4;
+  const DROPDOWN_CHROME = 12;
+
   let query = $state(untrack(() => (multiple ? "" : ((value as string | null) ?? ""))));
   let open = $state(false);
   let active = $state(0);
   let escaped = false;
   let input: HTMLInputElement;
+  let listbox = $state<HTMLUListElement | undefined>();
+  let notice = $state<HTMLDivElement | undefined>();
+  let dropdownAbove = $state(false);
+  let listMaxHeight = $state(MAX_LIST_HEIGHT);
 
   // A single value changed from outside (cleared by another field) shows up in the box.
   $effect(() => {
@@ -168,6 +178,59 @@
   $effect(() => {
     if (!open || !items[active]) return;
     document.getElementById(`${uid}-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  });
+
+  function updateDropdownPlacement() {
+    if (!field) return;
+    const fieldRect = field.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewportTop = vv ? vv.offsetTop : 0;
+    const viewportBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+
+    let floor = viewportBottom;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-tabbar], [data-form-actions]")) {
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0 || rect.top <= viewportTop) continue;
+      floor = Math.min(floor, rect.top);
+    }
+
+    const spaceBelow = floor - VIEWPORT_MARGIN - (fieldRect.bottom + DROPDOWN_GAP);
+    const spaceAbove = fieldRect.top - DROPDOWN_GAP - (viewportTop + VIEWPORT_MARGIN);
+    const noticeHeight = notice ? Math.max(notice.offsetHeight, notice.getBoundingClientRect().height) + (items.length > 0 ? 4 : 0) : 0;
+    const chromeHeight = DROPDOWN_CHROME + noticeHeight;
+    const naturalListHeight = items.length === 0 ? 0 : listbox && listbox.scrollHeight > 0 ? listbox.scrollHeight : MAX_LIST_HEIGHT;
+    const neededHeight = Math.min(MAX_LIST_HEIGHT, naturalListHeight) + chromeHeight;
+
+    const flipAbove = spaceBelow < neededHeight && spaceAbove > spaceBelow;
+    const availableSpace = flipAbove ? spaceAbove : spaceBelow;
+
+    dropdownAbove = flipAbove;
+    listMaxHeight = Math.min(MAX_LIST_HEIGHT, Math.max(MIN_LIST_HEIGHT, Math.floor(availableSpace - chromeHeight)));
+  }
+
+  $effect(() => {
+    if (!hasOptions && !hasNotice) {
+      dropdownAbove = false;
+      listMaxHeight = MAX_LIST_HEIGHT;
+      return;
+    }
+
+    const update = () => updateDropdownPlacement();
+    update();
+
+    const vv = window.visualViewport;
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+    };
   });
 
   function canonical(name: string) {
@@ -396,15 +459,16 @@
   }}
 />
 
-<div class="relative grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
+<div class="grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
   <div class="flex flex-wrap items-baseline justify-between gap-x-2">
     <label class="stack" for={`${uid}-input`}>{label}</label>
     {#if required}<span id={`${uid}-req`} class="text-label text-muted">Required</span>{/if}
     {#if movable}<span id={`${uid}-move`} class="font-ui text-label text-muted">Drag or select a note to move it</span>{/if}
   </div>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    bind:this={field}
+  <div class="relative">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      bind:this={field}
     {@attach holdStill}
     class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
     onclick={(e) => {
@@ -496,9 +560,19 @@
     {/if}
   </div>
   {#if hasOptions || hasNotice}
-    <div class="absolute top-full right-0 left-0 z-30 mt-1 rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float">
+    <div
+      data-placement={dropdownAbove ? "top" : "bottom"}
+      class={`absolute right-0 left-0 z-30 rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float ${dropdownAbove ? "bottom-full mb-1" : "top-full mt-1"}`}
+    >
       {#if items.length > 0}
-        <ul class="m-0 max-h-64 list-none overflow-y-auto p-0" id={`${uid}-list`} role="listbox" aria-label={label}>
+        <ul
+          bind:this={listbox}
+          class="m-0 max-h-64 list-none overflow-y-auto p-0"
+          style:max-height={`${listMaxHeight}px`}
+          id={`${uid}-list`}
+          role="listbox"
+          aria-label={label}
+        >
           {#each items as item, i (item.name + item.isNew)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <li
@@ -522,7 +596,7 @@
         </ul>
       {/if}
       {#if search.alreadyChosen || search.truncated}
-        <div id={`${uid}-notice`} role="status" aria-live="polite" class={items.length > 0 ? "mt-1 border-t border-line" : undefined}>
+        <div bind:this={notice} id={`${uid}-notice`} role="status" aria-live="polite" class={items.length > 0 ? "mt-1 border-t border-line" : undefined}>
           {#if search.alreadyChosen}
             <p class="m-0 px-[0.6rem] py-[0.45rem] text-label text-muted">Already added</p>
           {/if}
@@ -535,6 +609,7 @@
       {/if}
     </div>
   {/if}
+  </div>
   {#if movable && selected !== null && place >= 0}
     <div role="group" aria-label={`Move ${selected}`} class="flex items-center gap-2 font-ui text-label text-muted">
       <span class="mr-auto tabular-nums">{place + 1} of {chosen.length}</span>
