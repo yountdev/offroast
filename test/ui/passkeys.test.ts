@@ -168,3 +168,23 @@ it("asks about an unsaved rename before removing another passkey", async () => {
   await user.click(screen.getByRole("button", { name: "Yes, remove" }));
   expect(auth.deletePasskey).toHaveBeenCalledWith({ id: "k2" });
 });
+
+it("adds an Add a bag toast link after registering a passkey for a zero-bag account", async () => {
+  const user = userEvent.setup();
+  render(Passkeys, { initial: [], accountName: "Off Roast 7KQ2", isNew: true });
+
+  await user.click(screen.getByRole("button", { name: "Add a passkey" }));
+  expect(await screen.findByText("Off Roast 7KQ2")).toBeTruthy();
+  expect(toast.showToast).toHaveBeenCalledWith('Added passkey "Mac".', {
+    link: { label: "Add a bag", href: "/add" },
+  });
+});
+
+it("omits the Add a bag toast link after registering a passkey when the account already has bags", async () => {
+  const user = userEvent.setup();
+  render(Passkeys, { initial: [], accountName: "Off Roast 7KQ2", isNew: false });
+
+  await user.click(screen.getByRole("button", { name: "Add a passkey" }));
+  expect(await screen.findByText("Off Roast 7KQ2")).toBeTruthy();
+  expect(toast.showToast).toHaveBeenCalledWith('Added passkey "Mac".');
+});

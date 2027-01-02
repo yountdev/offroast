@@ -204,13 +204,12 @@ export const server = {
           return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
         const resolved = await resolveUserForEmail(env.DB, verified, timeZone);
         if (!resolved) return { ok: false as const, reason: "refused" as const, signup: true };
-        const isSignup = verified.purpose === "signup";
         const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
-          checkPasskey: !isSignup,
+          checkPasskey: true,
         });
         return {
           ok: true as const,
-          redirect: isSignup ? "/welcome" : "/",
+          redirect: "/",
           suggestPasskey,
         };
       },
@@ -231,7 +230,7 @@ export const server = {
         }
         const isNew = typeof result === "object" && result.purpose === "signup";
         const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
-          checkPasskey: !isNew,
+          checkPasskey: true,
         });
         return { isNew, suggestPasskey };
       },

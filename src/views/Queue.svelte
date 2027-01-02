@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import RestLegend from "../components/bags/RestLegend.svelte";
@@ -9,7 +10,7 @@
   import { queueViews as views } from "../lib/motion";
   import type { loadQueue } from "./Queue";
   type QueueView = (typeof views)[number];
-  let { data, search }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string } = $props();
+  let { data, search, children }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string; children?: Snippet } = $props();
   const { settings, grams, weeks: runway } = $derived(data);
   const onHand = $derived([...data.onHand].sort(compareQueue));
   const next = $derived(settings.up_next_enabled ? nextToOpen(onHand) : null);
@@ -82,6 +83,7 @@
         <h2 class="m-0 text-section font-bold">{data.isNew ? "Add your first bag" : "No bags on hand"}</h2>
         <p class="muted mt-1.5 mb-5 max-w-[42ch]">{data.isNew ? "Enter its roast date and Off Roast starts counting the days rested." : "Add your next bag with its roast date and Off Roast starts counting the days rested."}</p>
         <a class="btn" href={route("/add")}>Add a bag</a>
+        {#if data.isNew}{@render children?.()}{/if}
       </div>
       <div class="h-64 sm:h-auto"><Sunset /></div>
     </section>{/if}{/if}

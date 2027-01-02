@@ -193,14 +193,14 @@ test("returning users with a passkey redirect to / without suggesting a passkey"
   });
 });
 
-test("signup links and codes route to /welcome without suggesting a passkey toast", async () => {
+test("signup links and codes route directly to / and suggest a passkey toast", async () => {
   await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
 
   const linkIssued = (await issueLoginToken(d1.db, NEW_SIGNUP, "browser-signup-link"))!;
   expect(await consumeEmailLink({ token: linkIssued.token }, makeCtx("browser-signup-link"))).toEqual({
     ok: true,
-    redirect: "/welcome",
-    suggestPasskey: false,
+    redirect: "/",
+    suggestPasskey: true,
   });
 
   const codeIssued = (await issueLoginToken(
@@ -210,8 +210,32 @@ test("signup links and codes route to /welcome without suggesting a passkey toas
   ))!;
   expect(await redeemEmailCode({ code: codeIssued.code }, makeCtx("browser-signup-code"))).toEqual({
     isNew: true,
-    suggestPasskey: false,
+    suggestPasskey: true,
   });
+});
+
+test("the no-JavaScript form post sends a new sign-up directly to the queue", async () => {
+  vi.stubGlobal("__DEMO_PREVIEW__", null);
+  await d1.db.prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'signup_mode', 'open')").run();
+  const { token } = (await issueLoginToken(d1.db, NEW_SIGNUP, "browser-signup-form"))!;
+  const astro = {
+    ...makeCtx("browser-signup-form"),
+    url: new URL("https://coffee.example.com/signup/email"),
+    request: new Request("https://coffee.example.com/signup/email", {
+      method: "POST",
+      body: new URLSearchParams({ t: token }),
+    }),
+    locals: {},
+    redirect: (location: string, status: number) => new Response(null, { status, headers: { location } }),
+  };
+
+  const result = await handleEmailLinkPage(astro as never, true);
+  vi.unstubAllGlobals();
+
+  const response = "response" in result ? result.response : undefined;
+  expect([response?.status, response?.headers.get("location")]).toEqual([303, "/"]);
+  expect(astro.jar.has(LOGIN_COOKIE)).toBe(false);
+  expect(astro.jar.size).toBe(1);
 });
 
 test("the no-JavaScript form post sends a returning member to the queue", async () => {
