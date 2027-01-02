@@ -774,7 +774,14 @@ test("avoids repeated decompression of a large gzipped SQL dump across multiple 
   // Verify persisted per-piece manifests are readable directly without re-reading the dump.
   for (let i = 0; i < plan.pieces.length; i++) {
     const obj = await DUMPS.get(`${plan.manifestPrefix}${i}.json`);
-    expect(Array.isArray(await obj!.json<string[]>())).toBe(true);
+    const pieceManifest = await obj!.json<{ wanted: string[]; entries: { key: string; size: number }[] }>();
+    expect(Array.isArray(pieceManifest.wanted)).toBe(true);
+    expect(Array.isArray(pieceManifest.entries)).toBe(true);
+    expect(pieceManifest.entries.length).toBeGreaterThan(0);
+    for (const entry of pieceManifest.entries) {
+      expect(typeof entry.key).toBe("string");
+      expect(typeof entry.size).toBe("number");
+    }
   }
 
   // Reset counters and verify a full copyOffsite run fetches the dump twice and decompresses it only once.
@@ -835,4 +842,89 @@ test("passes AbortSignal to Backblaze uploads, uses a shorter timeout for remova
   } finally {
     timeoutSpy.mockRestore();
   }
+});
+
+test("lists PHOTOS only during planning and never during piece uploads", async () => {
+  const photo = new Uint8Array(MAX_IMAGE_BYTES);
+  const extraPhotos: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const key = `images/bags/nolist-${i}.webp`;
+    extraPhotos.push(key);
+    await d1.bucket.put(key, photo);
+  }
+
+  let planDone = false;
+  let planListCalls = 0;
+  let uploadListCalls = 0;
+  const listSpy = vi.fn(async (options?: R2ListOptions) => {
+    if (planDone) uploadListCalls++;
+    else planListCalls++;
+    return d1.bucket.list(options);
+  });
+  const baseStep = steps().step as { do: (name: string, ...rest: unknown[]) => Promise<unknown> };
+  const trackingStep = {
+    do: async (name: string, ...rest: unknown[]) => {
+      const result = await baseStep.do(name, ...rest);
+      if (name === "Check the dump and photos") planDone = true;
+      return result;
+    },
+  };
+
+  const { files, request } = backblaze();
+  await copyOffsite(
+    env({
+      DUMPS: dumps(dumpOf([...PHOTOS, ...extraPhotos])),
+      PHOTOS: { ...env().PHOTOS, list: listSpy },
+    }),
+    trackingStep as never,
+    KEY,
+    DAY,
+    request,
+  );
+
+  const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
+  // db.sql.gz.age + at least 5 photo pieces
+  expect(manifest.files.length).toBeGreaterThanOrEqual(6);
+  expect(manifest.photos).toBe(PHOTOS.length + extraPhotos.length);
+  expect(manifest.missing).toBe(0);
+  // Planning lists each of the 3 prefixes once; upload steps perform zero PHOTOS.list calls.
+  expect(planListCalls).toBe(3);
+  expect(uploadListCalls).toBe(0);
+  expect(listSpy).toHaveBeenCalledTimes(3);
+});
+
+test("falls back to listing PHOTOS for legacy string[] piece manifests during a rolling deploy", async () => {
+  const base = dumps();
+  const DUMPS = {
+    ...base,
+    put: async (key: string, value: string | Uint8Array) => {
+      if (key.startsWith(`offsite-manifests/${DAY}/`) && key.endsWith(".json")) {
+        const parsed = JSON.parse(typeof value === "string" ? value : new TextDecoder().decode(value)) as {
+          wanted: string[];
+        };
+        // Simulate an older planner that wrote only string[] wanted keys.
+        return base.put(key, JSON.stringify(parsed.wanted));
+      }
+      return base.put(key, value);
+    },
+  } as unknown as R2Bucket;
+
+  const listSpy = vi.fn((options?: R2ListOptions) => d1.bucket.list(options));
+  const { files, request } = backblaze();
+  expect(await copy(env({ DUMPS, PHOTOS: { ...env().PHOTOS, list: listSpy } }), request)).toBe(
+    "copied 3 photos in 4 files",
+  );
+
+  // 3 planning calls + 3 fallback calls (one per piece).
+  expect(listSpy).toHaveBeenCalledTimes(6);
+  const manifest = JSON.parse((await open(files.get(`${DAY}/manifest.json.age`)!)).toString());
+  expect(manifest).toMatchObject({ photos: 3, missing: 0, purged: 1 });
+  const opened = Object.assign(
+    {},
+    ...(await Promise.all([1, 2, 3].map(async (i) => untar(await open(files.get(`${DAY}/photos-00${i}.tar.age`)!))))),
+  );
+  expect(opened).toEqual({
+    ...Object.fromEntries(PHOTOS.map((name) => [name, `photo ${name}`])),
+    [PURGED]: "2026-12-30",
+  });
 });
