@@ -249,20 +249,26 @@ final class BagStore {
             throw error
         }
         guard generation == self.generation else { return }
+        let needsRefresh =
+            forceRefresh || changes.touchesBags || !hasLoaded || bags.isEmpty || lastHydratedDate != today()
         var persisted = true
-        if forceRefresh || changes.touchesBags || !hasLoaded || bags.isEmpty || lastHydratedDate != today() {
+        // Totals and settings are cheap, and any change can move them.
+        let statsResult: Result<QueueStats, APIError>
+        if needsRefresh {
+            async let pendingStats = Self.fetchStats(using: client)
             persisted = try await refresh(using: client)
+            statsResult = await pendingStats
+        } else {
+            statsResult = await Self.fetchStats(using: client)
         }
         guard generation == self.generation else { return }
         let applied = await apply(changes)
         persisted = persisted && applied
-        // Totals and settings are cheap, and any change can move them.
-        do throws(APIError) {
-            let fresh = try await client.stats()
-            guard generation == self.generation else { return }
+        guard generation == self.generation else { return }
+        switch statsResult {
+        case .success(let fresh):
             setStats(fresh)
-        } catch {
-            guard generation == self.generation else { return }
+        case .failure(let error):
             if error.isUnauthorized {
                 lastError = error
                 hasLoaded = true
@@ -303,6 +309,14 @@ final class BagStore {
             lastError = nil
         }
         isOffline = false
+    }
+
+    private nonisolated static func fetchStats(using client: APIClient) async -> Result<QueueStats, APIError> {
+        do throws(APIError) {
+            return .success(try await client.stats())
+        } catch {
+            return .failure(error)
+        }
     }
 
     @discardableResult

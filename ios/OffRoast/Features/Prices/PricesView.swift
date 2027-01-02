@@ -221,9 +221,8 @@ struct PricesView: View {
     }
 
     private func loadPriceLists(generation: Int) async throws(APIError) {
-        let orders = try await session.client.orders()
-        let subscriptions = try await session.client.subscriptions()
-        if generation == store.generation { store.priceLists = (orders, subscriptions) }
+        let lists = try await Self.fetchPriceLists(using: session.client)
+        if generation == store.generation { store.priceLists = lists }
     }
 
     private func refreshPriceListsIfEnabled(_ saved: AccountSettings) async {
@@ -315,6 +314,25 @@ private struct OrderSearch: ViewModifier {
             content.searchable(text: $query, prompt: "Search Orders")
         } else {
             content
+        }
+    }
+}
+
+extension PricesView {
+    static func fetchPriceLists(using client: APIClient) async throws(APIError) -> (
+        orders: [OrderSummary], subscriptions: [Subscription]
+    ) {
+        // `async let` doesn't carry typed throws, so bridge back to `APIError`.
+        do {
+            async let orders = client.orders()
+            async let subscriptions = client.subscriptions()
+            return try await (orders, subscriptions)
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw .cancelled
+        } catch {
+            throw .transport(error.localizedDescription)
         }
     }
 }

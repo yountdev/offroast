@@ -198,6 +198,13 @@ struct AccountView: View {
 }
 
 extension AccountView {
+    nonisolated static let maxConcurrentRevocations = 4
+
+    private nonisolated enum RevocationOutcome: Sendable {
+        case revoked(String)
+        case failed(APIError)
+    }
+
     static func revokeOtherSessionsAndSignOut(
         using client: APIClient,
         updateAccount: (AccountDetails) -> Void,
@@ -206,14 +213,49 @@ extension AccountView {
     ) async throws(APIError) {
         let details = try await client.accountDetails()
         updateAccount(details)
+        let otherSessions = details.sessions.filter { !$0.current }
         var firstError: APIError?
-        for device in details.sessions where !device.current {
-            do throws(APIError) {
-                try await client.endDeviceSession(device.id)
-                removeSession(device.id)
+        if !otherSessions.isEmpty {
+            // `withThrowingTaskGroup` doesn't carry typed throws, so bridge back to `APIError`.
+            do {
+                try await withThrowingTaskGroup(of: RevocationOutcome.self) { group in
+                    var nextIndex = 0
+                    func enqueueNext() {
+                        guard nextIndex < otherSessions.count else { return }
+                        let deviceID = otherSessions[nextIndex].id
+                        nextIndex += 1
+                        group.addTask {
+                            do throws(APIError) {
+                                try await client.endDeviceSession(deviceID)
+                                return .revoked(deviceID)
+                            } catch {
+                                if error.isUnauthorized { throw error }
+                                return .failed(error)
+                            }
+                        }
+                    }
+
+                    let initialBatch = min(Self.maxConcurrentRevocations, otherSessions.count)
+                    for _ in 0..<initialBatch {
+                        enqueueNext()
+                    }
+
+                    while let outcome = try await group.next() {
+                        switch outcome {
+                        case .revoked(let id):
+                            removeSession(id)
+                        case .failed(let error):
+                            if firstError == nil { firstError = error }
+                        }
+                        enqueueNext()
+                    }
+                }
+            } catch let error as APIError {
+                throw error
+            } catch is CancellationError {
+                throw .cancelled
             } catch {
-                if error.isUnauthorized { throw error }
-                if firstError == nil { firstError = error }
+                throw .transport(error.localizedDescription)
             }
         }
         if let firstError {
