@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { actions } from "../../lib/client";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
 
   interface Device {
@@ -29,7 +29,7 @@
     let shouldFocus = false;
     try {
       result = await actions.account.endSession({ id: device.id });
-      shouldFocus = document.activeElement === document.body || document.activeElement === findSignOutButton(device.id);
+      shouldFocus = focusLost() || document.activeElement === findSignOutButton(device.id);
     } finally {
       busy = null;
     }

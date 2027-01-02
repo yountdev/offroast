@@ -3,7 +3,7 @@
   import { NETWORK_ERROR, parseApiError } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
-  import { restoreFocus } from "../lib/focus";
+  import { restoreFocus, focusLost } from "../lib/focus";
   import { plural } from "../lib/ui";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import { inspectBackupText, MAX_BACKUP_BYTES } from "../shared/backup-preview";
@@ -97,6 +97,12 @@
     }
   }
 
+  async function refocusDrawer() {
+    if (open && (focusLost() || drawerEl?.contains(document.activeElement))) {
+      await restoreFocus(() => chooseButton, () => toggleBtn);
+    }
+  }
+
   async function handleFileChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -111,10 +117,7 @@
     if (file.size > MAX_BACKUP_BYTES) {
       error = "This backup file is too large (maximum 5 MB).";
       input.value = "";
-      const shouldRestore =
-        open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -124,10 +127,7 @@
     } catch {
       error = "Couldn't read the selected file.";
       input.value = "";
-      const shouldRestore =
-        open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -135,10 +135,7 @@
     if (!result.ok) {
       error = result.error;
       input.value = "";
-      const shouldRestore =
-        open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -194,10 +191,7 @@
     } else {
       review = null;
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
-      const shouldRestore =
-        open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
     }
   }
 
@@ -257,7 +251,7 @@
   <div
     bind:this={drawerEl}
     id="restore-drawer"
-    class="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5"
+    class="grid grid-cols-[minmax(0,1fr)] gap-5 rounded-b-md border-t border-line bg-sunken/50 px-4 py-5 sm:px-5"
   >
     <input
       bind:this={fileInput}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { actions } from "../../lib/client";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
 
   interface Row {
@@ -25,7 +25,7 @@
     busy = row.id;
     error = "";
     const result = await actions.bags.restore({ id: row.id });
-    const shouldFocus = document.activeElement === document.body || document.activeElement === findRestoreButton(row.id);
+    const shouldFocus = focusLost() || document.activeElement === findRestoreButton(row.id);
     busy = null;
     if (result.error) {
       error = result.error.message;
