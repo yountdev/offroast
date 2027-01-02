@@ -733,7 +733,7 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
   });
 
-  it("includes older sellers in the filter dropdown and loads remaining pages when searching or filtering", async () => {
+  it("includes older sellers in the filter dropdown and debounces server-side search queries", async () => {
     const user = userEvent.setup();
     const firstPage = Array.from({ length: 12 }, (_, idx) =>
       makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
@@ -767,19 +767,44 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       ).toContain("Temporary failure"),
     );
     expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({
+      limit: 24,
+      query: "W",
+    });
 
     await user.type(searchBox, "endelboe");
 
     await vi.waitFor(() => {
       expect(pricing.ordersPage).toHaveBeenCalledTimes(2);
       expect(pricing.ordersPage).toHaveBeenLastCalledWith({
-        limit: 100,
-        cursor: { ordered_on: "2026-12-09", id: 9 },
+        limit: 24,
+        query: "Wendelboe",
       });
       expect(screen.getByRole("link", { name: /Tim Wendelboe order, 2025-11-10/ })).toBeTruthy();
     });
     expect(activeAlerts()).toHaveLength(0);
     expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
+  });
+
+  it("drops a waiting search when the box goes back to what is already shown", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [makeOrderItem(20, "La Cabra", "2026-12-20")],
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: "2026-12-20", id: 20 },
+      sellers: ["La Cabra"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    const searchBox = screen.getByRole("searchbox", { name: "Search orders" });
+    await user.type(searchBox, "z{Backspace}");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(pricing.ordersPage).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /La Cabra order/ })).toBeTruthy();
   });
 
   it("shows an error state with Retry search and Clear filters instead of No orders match when filtered pagination fails, and retries without clearing filters", async () => {
@@ -824,8 +849,8 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     });
     expect(pricing.ordersPage).toHaveBeenCalledTimes(callsBeforeRetry + 1);
     expect(pricing.ordersPage).toHaveBeenLastCalledWith({
-      limit: 100,
-      cursor: { ordered_on: "2026-12-09", id: 9 },
+      limit: 24,
+      query: "Wendelboe",
     });
     expect((searchBox as unknown as HTMLInputElement).value).toBe("Wendelboe");
     expect(activeAlerts()).toHaveLength(0);
@@ -860,20 +885,24 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
           .join(" "),
       ).toContain("Couldn't reach Off Roast");
     });
-    expect(screen.queryByText("Searching older orders…")).toBeNull();
+    expect(screen.queryByText("Searching orders…")).toBeNull();
     expect(screen.queryByText("No orders match.")).toBeNull();
     const retryBtn = screen.getByRole("button", { name: "Retry search" });
     expect((retryBtn as unknown as HTMLButtonElement).disabled).toBe(false);
     expect(retryBtn.getAttribute("aria-disabled")).toBeNull();
   });
 
-  it("keeps partial filtered matches visible and offers inline Retry search when older pages fail", async () => {
+  it("keeps partial filtered matches visible and offers inline Retry search when loading more filtered pages fails", async () => {
     const user = userEvent.setup();
     const firstPage = [makeOrderItem(20, "La Cabra", "2026-12-20"), makeOrderItem(19, "SEY", "2026-12-19")];
-    const olderPage = [makeOrderItem(5, "La Cabra", "2025-10-01")];
+    const filteredPage1 = [makeOrderItem(20, "La Cabra", "2026-12-20")];
+    const filteredPage2 = [makeOrderItem(5, "La Cabra", "2025-10-01")];
     pricing.ordersPage
+      .mockResolvedValueOnce({
+        data: { orders: filteredPage1, hasMore: true, nextCursor: { ordered_on: "2026-12-20", id: 20 } },
+      })
       .mockResolvedValueOnce({ error: { message: "Upstream timeout" } })
-      .mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+      .mockResolvedValueOnce({ data: { orders: filteredPage2, hasMore: false, nextCursor: null } });
 
     render(PricesSettings, {
       subscriptions: [],
@@ -891,6 +920,13 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
     await user.selectOptions(sellerSelect, "La Cabra");
 
     await vi.waitFor(() => {
+      expect(screen.getByRole("link", { name: /La Cabra order, 2026-12-20/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Show more orders" })).toBeTruthy();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Show more orders" }));
+
+    await vi.waitFor(() => {
       expect(
         activeAlerts()
           .map((el) => el.textContent)
@@ -898,32 +934,32 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
       ).toContain("Upstream timeout");
     });
     expect(screen.getByRole("link", { name: /La Cabra order, 2026-12-20/ })).toBeTruthy();
-    expect(
-      activeAlerts()
-        .map((el) => el.textContent)
-        .join(" "),
-    ).toContain("older orders");
 
     await user.click(screen.getByRole("button", { name: "Retry search" }));
 
     await vi.waitFor(() => {
       expect(screen.getByRole("link", { name: /La Cabra order, 2025-10-01/ })).toBeTruthy();
     });
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({
+      limit: 24,
+      cursor: { ordered_on: "2026-12-20", id: 20 },
+      seller: "La Cabra",
+    });
     expect(activeAlerts()).toHaveLength(0);
   });
-  it("initializes orderSeller from initialSeller and loads remaining pages for matching orders", async () => {
-    const firstPage = Array.from({ length: 12 }, (_, idx) =>
-      makeOrderItem(20 - idx, "La Cabra", `2026-12-${String(20 - idx).padStart(2, "0")}`),
-    );
-    const olderPage = [makeOrderItem(2, "Sey Coffee", "2025-11-10")];
-    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: olderPage, hasMore: false, nextCursor: null } });
+
+  it("renders SSR-filtered initialSeller orders with zero client requests on load and paginates on demand", async () => {
+    const user = userEvent.setup();
+    const ssrFiltered = [makeOrderItem(12, "Sey Coffee", "2026-11-10")];
+    const nextFiltered = [makeOrderItem(2, "Sey Coffee", "2025-11-10")];
+    pricing.ordersPage.mockResolvedValueOnce({ data: { orders: nextFiltered, hasMore: false, nextCursor: null } });
 
     render(PricesSettings, {
       subscriptions: [],
-      orders: firstPage,
+      orders: ssrFiltered,
       subscriptionBoxes: [],
       hasMoreOrders: true,
-      nextOrdersCursor: { ordered_on: "2026-12-09", id: 9 },
+      nextOrdersCursor: { ordered_on: "2026-11-10", id: 12 },
       sellers: ["La Cabra", "Sey Coffee"],
       tracking: true,
       today: "2026-12-20",
@@ -932,12 +968,108 @@ describe("PricesSettings lazy hydration, deduplicated boxes, and paginated order
 
     const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" }) as unknown as HTMLSelectElement;
     expect(sellerSelect.value).toBe("Sey Coffee");
+    expect(screen.getByRole("link", { name: /Sey Coffee order, 2026-11-10/ })).toBeTruthy();
+    expect(pricing.ordersPage).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Show more orders" }));
 
     await vi.waitFor(() => {
       expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+      expect(pricing.ordersPage).toHaveBeenCalledWith({
+        limit: 24,
+        cursor: { ordered_on: "2026-11-10", id: 12 },
+        seller: "Sey Coffee",
+      });
       expect(screen.getByRole("link", { name: /Sey Coffee order, 2025-11-10/ })).toBeTruthy();
     });
-    expect(screen.queryByRole("link", { name: /^La Cabra order/ })).toBeNull();
+  });
+
+  it("issues at most one ordersPage call per user action with >200 orders, discards stale responses, and restores cached unfiltered orders on clear", async () => {
+    const user = userEvent.setup();
+    const all250 = Array.from({ length: 250 }, (_, idx) => {
+      const id = 250 - idx;
+      const seller = idx % 5 === 0 ? "Tim Wendelboe" : "La Cabra";
+      const month = String(12 - (Math.floor(idx / 25) % 12)).padStart(2, "0");
+      const day = String(28 - (idx % 25)).padStart(2, "0");
+      return makeOrderItem(id, seller, `2026-${month}-${day}`);
+    });
+    const initial12 = all250.slice(0, 12);
+    const laCabraMatches = all250.filter((o) => o.seller === "La Cabra");
+    const firstReq = Promise.withResolvers<{
+      data: { orders: OrderListItem[]; hasMore: boolean; nextCursor: { ordered_on: string; id: number } | null };
+    }>();
+
+    pricing.ordersPage
+      .mockReturnValueOnce(firstReq.promise)
+      .mockResolvedValueOnce({
+        data: {
+          orders: laCabraMatches.slice(0, 24),
+          hasMore: true,
+          nextCursor: { ordered_on: laCabraMatches[23].ordered_on, id: laCabraMatches[23].id },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          orders: laCabraMatches.slice(24, 48),
+          hasMore: true,
+          nextCursor: { ordered_on: laCabraMatches[47].ordered_on, id: laCabraMatches[47].id },
+        },
+      });
+
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: initial12,
+      subscriptionBoxes: [],
+      hasMoreOrders: true,
+      nextOrdersCursor: { ordered_on: initial12[11].ordered_on, id: initial12[11].id },
+      sellers: ["La Cabra", "Tim Wendelboe"],
+      tracking: true,
+      today: "2026-12-20",
+    });
+
+    // Multi-character search triggers one debounced request (not a sequential full-history loop).
+    const searchBox = screen.getByRole("searchbox", { name: "Search orders" });
+    await user.type(searchBox, "Wendelboe");
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(1);
+    });
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({ limit: 24, query: "Wendelboe" });
+
+    // Switching seller while the earlier search request is still in-flight supersedes it.
+    await user.clear(searchBox);
+    const sellerSelect = screen.getByRole("combobox", { name: "Filter by seller" });
+    sellerSelect.querySelector("option")!.setAttribute("disabled", "");
+    await user.selectOptions(sellerSelect, "La Cabra");
+
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(2);
+      expect(screen.getAllByRole("link", { name: /^La Cabra order/ })).toHaveLength(24);
+    });
+    expect(pricing.ordersPage).toHaveBeenLastCalledWith({ limit: 24, seller: "La Cabra" });
+
+    // Late resolution of the superseded request is discarded.
+    firstReq.resolve({
+      data: { orders: [makeOrderItem(999, "Stale Seller", "2026-01-01")], hasMore: false, nextCursor: null },
+    });
+    await Promise.resolve();
+    expect(screen.queryByRole("link", { name: /Stale Seller/ })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /^La Cabra order/ })).toHaveLength(24);
+
+    // Show more orders loads page 2 of filtered results on demand (1 more call).
+    await user.click(screen.getByRole("button", { name: "Show more orders" }));
+    await vi.waitFor(() => {
+      expect(pricing.ordersPage).toHaveBeenCalledTimes(3);
+      expect(screen.getAllByRole("link", { name: /^La Cabra order/ })).toHaveLength(48);
+    });
+
+    // Clearing active filters immediately restores cached initial unfiltered orders with zero extra requests.
+    sellerSelect.querySelector("option")!.removeAttribute("disabled");
+    await user.selectOptions(sellerSelect, "");
+    expect(pricing.ordersPage).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole("link", { name: /order,/ })).toHaveLength(12);
+    expect(
+      screen.getByRole("link", { name: new RegExp(`Tim Wendelboe order, ${initial12[0].ordered_on}`) }),
+    ).toBeTruthy();
   });
 });
 
