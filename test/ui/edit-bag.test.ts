@@ -278,3 +278,235 @@ it("rejects invalid file types, files over 5 MB, and local read failures in BagP
     fetchMock.mockRestore();
   }
 });
+
+it("pre-mounts a persistent alert live region and links aria-invalid and aria-describedby on BagPhoto controls", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch");
+  try {
+    const { container } = setup(
+      bag({
+        product_url: "https://example.com/coffee",
+        image_key: "images/bags/1-abc.webp",
+      }),
+      "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.getAttribute("aria-atomic")).toBe("true");
+    expect(alert.classList.contains("block")).toBe(true);
+    expect(alert.classList.contains("empty:hidden")).toBe(true);
+    expect(alert.textContent).toBe("");
+    expect(alert.id).toBeTruthy();
+
+    const photoSection = screen.getByRole("heading", { name: "Photo" }).closest("section")!;
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const pickBtn = screen.getByRole("button", { name: "Change image" });
+    const removeBtn = screen.getByRole("button", { name: "Remove image" });
+    const hint = photoSection.querySelector("small")!;
+
+    expect(hint.id).toBeTruthy();
+    expect(fileInput.getAttribute("aria-invalid")).toBeNull();
+    expect(fileInput.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(pickBtn.getAttribute("aria-describedby")).toBeNull();
+    expect(removeBtn.getAttribute("aria-describedby")).toBeNull();
+
+    await fireEvent.change(fileInput, {
+      target: { files: [new File(["pdf"], "doc.pdf", { type: "application/pdf" })] },
+    });
+
+    await vi.waitFor(() => {
+      expect(alert.textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+    });
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(photoSection.querySelector("small")).toBeNull();
+    expect(fileInput.getAttribute("aria-invalid")).toBe("true");
+    expect(fileInput.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(pickBtn.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(removeBtn.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    fetchMock.mockRestore();
+  }
+});
+
+it("uses aria-disabled guards during upload and restores focus to uploadInput when upload finishes", async () => {
+  const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview-upload");
+  const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const pending = Promise.withResolvers<Response>();
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(pending.promise);
+  const listImages = vi.fn().mockResolvedValue({ data: { urls: [] } });
+  actions.bags.listImages = listImages;
+
+  try {
+    const { container } = setup(
+      bag({
+        product_url: "https://example.com/coffee",
+        image_key: "images/bags/1-abc.webp",
+      }),
+      "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
+    );
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const pickBtn = screen.getByRole("button", { name: "Change image" }) as HTMLButtonElement;
+    const removeBtn = screen.getByRole("button", { name: "Remove image" }) as HTMLButtonElement;
+
+    fileInput.focus();
+    const first = new File(["first"], "first.jpg", { type: "image/jpeg" });
+    await fireEvent.change(fileInput, { target: { files: [first] } });
+
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-disabled")).toBe("true");
+    });
+    expect(fileInput.disabled).toBe(false);
+    expect(pickBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(pickBtn.disabled).toBe(false);
+    expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(removeBtn.disabled).toBe(false);
+
+    // Click and change on uploadInput are guarded while busy.
+    const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+    fileInput.dispatchEvent(clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+
+    const second = new File(["second"], "second.jpg", { type: "image/jpeg" });
+    await fireEvent.change(fileInput, { target: { files: [second] } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fileInput.value).toBe("");
+
+    // Other photo triggers are guarded while busy.
+    await fireEvent.click(pickBtn);
+    await fireEvent.click(removeBtn);
+    expect(listImages).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Yes, remove" })).toBeNull();
+
+    // Simulate focus dropping to body while upload is in flight; focus returns to uploadInput when done.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    pending.resolve(new Response(JSON.stringify({ image_key: "k-new" }), { status: 200 }));
+
+    await vi.waitFor(() => {
+      expect(fileInput.getAttribute("aria-disabled")).toBeNull();
+      expect(document.activeElement).toBe(fileInput);
+    });
+  } finally {
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    fetchMock.mockRestore();
+  }
+});
+
+it("preserves and restores focus with aria-disabled guards across product image pick and choice selection", async () => {
+  const listReq1 = Promise.withResolvers<{ error?: { message: string }; data?: { urls: string[] } }>();
+  const listReq2 = Promise.withResolvers<{ error?: { message: string }; data?: { urls: string[] } }>();
+  const setReq1 = Promise.withResolvers<{ error?: { message: string }; data?: { image_key: string } }>();
+  const setReq2 = Promise.withResolvers<{ error?: { message: string }; data?: { image_key: string } }>();
+
+  const listImages = vi.fn().mockReturnValueOnce(listReq1.promise).mockReturnValueOnce(listReq2.promise);
+  const setImageFromUrl = vi.fn().mockReturnValueOnce(setReq1.promise).mockReturnValueOnce(setReq2.promise);
+  actions.bags.listImages = listImages;
+  actions.bags.setImageFromUrl = setImageFromUrl;
+
+  setup(bag({ product_url: "https://example.com/coffee" }));
+
+  const alert = screen.getByRole("alert");
+  const pickBtn = screen.getByRole("button", { name: "Pick image" }) as HTMLButtonElement;
+  pickBtn.focus();
+  await fireEvent.click(pickBtn);
+
+  expect(pickBtn.getAttribute("aria-disabled")).toBe("true");
+  expect(pickBtn.disabled).toBe(false);
+  expect(document.activeElement).toBe(pickBtn);
+
+  // Duplicate click while fetching is ignored.
+  await fireEvent.click(pickBtn);
+  expect(listImages).toHaveBeenCalledTimes(1);
+
+  // Error path restores focus to pickTrigger if focus fell to body.
+  pickBtn.blur();
+  listReq1.resolve({ error: { message: "Couldn’t reach product page." } });
+  await vi.waitFor(() => {
+    expect(alert.textContent).toBe("Couldn’t reach product page.");
+    expect(document.activeElement).toBe(pickBtn);
+  });
+  expect(pickBtn.getAttribute("aria-disabled")).toBeNull();
+  expect(pickBtn.getAttribute("aria-describedby")).toBe(alert.id);
+
+  // Fetch choices, then test choice selection error + success focus handling.
+  await fireEvent.click(pickBtn);
+  listReq2.resolve({ data: { urls: ["https://example.com/1.jpg", "https://example.com/2.jpg"] } });
+  const choice2 = (await screen.findByRole("button", { name: "Use photo 2" })) as HTMLButtonElement;
+  expect(choice2.className).toContain("aria-disabled:cursor-not-allowed");
+  expect(choice2.className).toContain("aria-disabled:opacity-60");
+
+  choice2.focus();
+  await fireEvent.click(choice2);
+  expect(choice2.getAttribute("aria-disabled")).toBe("true");
+  expect(choice2.disabled).toBe(false);
+  expect(document.activeElement).toBe(choice2);
+
+  // Duplicate click while saving choice is ignored.
+  await fireEvent.click(choice2);
+  expect(setImageFromUrl).toHaveBeenCalledTimes(1);
+
+  // Error path restores focus to the clicked choice button if focus fell to body.
+  choice2.blur();
+  setReq1.resolve({ error: { message: "Couldn’t save that image." } });
+  await vi.waitFor(() => {
+    expect(alert.textContent).toBe("Couldn’t save that image.");
+    expect(document.activeElement).toBe(choice2);
+  });
+  expect(choice2.getAttribute("aria-describedby")).toBe(alert.id);
+
+  // Success path closes choices and moves focus to pickTrigger.
+  await fireEvent.click(choice2);
+  setReq2.resolve({ data: { image_key: "picked-99" } });
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Use photo 2" })).toBeNull();
+    expect(document.activeElement).toBe(pickBtn);
+  });
+});
+
+it("guards duplicate photo removal, restores focus on error, and falls back to uploadInput on success when product_url is absent", async () => {
+  const req1 = Promise.withResolvers<{ error?: { message: string }; data?: { ok: boolean } }>();
+  const req2 = Promise.withResolvers<{ error?: { message: string }; data?: { ok: boolean } }>();
+  const removeImage = vi.fn().mockReturnValueOnce(req1.promise).mockReturnValueOnce(req2.promise);
+  actions.bags.removeImage = removeImage;
+
+  const { container } = setup(
+    bag({ image_key: "images/bags/1-abc.webp" }),
+    "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
+  );
+
+  const alert = screen.getByRole("alert");
+  const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+  await fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+  const confirmBtn = screen.getByRole("button", { name: "Yes, remove" }) as HTMLButtonElement;
+  confirmBtn.focus();
+  await fireEvent.click(confirmBtn);
+
+  expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+  expect(confirmBtn.disabled).toBe(false);
+  expect(document.activeElement).toBe(confirmBtn);
+
+  // Duplicate click while removing is ignored.
+  await fireEvent.click(confirmBtn);
+  expect(removeImage).toHaveBeenCalledTimes(1);
+
+  // Error path updates alert, links aria-describedby, and restores focus if dropped to body.
+  confirmBtn.blur();
+  req1.resolve({ error: { message: "Couldn’t remove photo." } });
+  await vi.waitFor(() => {
+    expect(alert.textContent).toBe("Couldn’t remove photo.");
+    expect(document.activeElement).toBe(confirmBtn);
+  });
+  expect(confirmBtn.getAttribute("aria-disabled")).toBeNull();
+  expect(confirmBtn.getAttribute("aria-describedby")).toBe(alert.id);
+
+  // Success path without pickTrigger restores focus to uploadInput.
+  await fireEvent.click(confirmBtn);
+  req2.resolve({ data: { ok: true } });
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Yes, remove" })).toBeNull();
+    expect(document.activeElement).toBe(fileInput);
+  });
+});

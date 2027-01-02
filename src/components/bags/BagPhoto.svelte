@@ -3,6 +3,7 @@
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
+  import { fieldErrorAttrs } from "../../lib/form-error";
   import { bagImageSrc } from "../../lib/ui";
   import {
     PHOTO_ACCEPT,
@@ -11,6 +12,7 @@
     createObjectUrlOwner,
   } from "../../lib/upload-photo";
   import type { Bag } from "../../lib/db/bags";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let {
     bag,
@@ -22,6 +24,10 @@
     alt?: string;
   } = $props();
 
+  const uid = $props.id();
+  const errorId = `${uid}-error`;
+  const hintId = `${uid}-hint`;
+
   let busyAction = $state<"pick" | "upload" | "remove" | null>(null);
   let error = $state("");
   let imageKey = $state<string | null>(untrack(() => bag.image_key));
@@ -32,6 +38,7 @@
   let pickTrigger = $state<HTMLButtonElement>();
   let uploadInput = $state<HTMLInputElement>();
   let removeTrigger = $state<HTMLButtonElement>();
+  let confirmRemoveBtn = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
   const objectUrl = createObjectUrlOwner();
   const busy = $derived(busyAction !== null);
@@ -46,14 +53,31 @@
     },
   });
 
+  function restoreFocusIfLost(
+    target: () => HTMLElement | null | undefined,
+    fallback: () => HTMLElement | null | undefined = () => uploadInput,
+  ) {
+    const active = document.activeElement;
+    if (!active || active === document.body) {
+      void restoreFocus(target, fallback);
+    }
+  }
+
+  function guardUploadClick(event: MouseEvent) {
+    if (busy) event.preventDefault();
+  }
+
   async function pickProductImage() {
+    if (busy) return;
     busyAction = "pick";
     error = "";
     let singleUrl: string | null = null;
+    let failed = false;
     try {
       const res = await actions.bags.listImages({ id: bag.id });
       if (res.error) {
         error = res.error.message;
+        failed = true;
         return;
       }
       if (res.data.urls.length === 1) {
@@ -63,21 +87,26 @@
       }
     } catch {
       error = NETWORK_ERROR;
+      failed = true;
     } finally {
       busyAction = null;
+      if (failed) restoreFocusIfLost(() => pickTrigger);
     }
     if (singleUrl) {
-      await selectImageChoice(singleUrl);
+      await selectImageChoice(singleUrl, pickTrigger);
     }
   }
 
-  async function selectImageChoice(imageUrl: string) {
+  async function selectImageChoice(imageUrl: string, trigger?: HTMLElement) {
+    if (busy) return;
     busyAction = "pick";
     error = "";
+    let failed = false;
     try {
       const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
       if (saved.error) {
         error = saved.error.message;
+        failed = true;
         return;
       }
       objectUrl.revoke();
@@ -89,12 +118,14 @@
       void restoreFocus(() => pickTrigger, () => uploadInput);
     } catch {
       error = NETWORK_ERROR;
+      failed = true;
     } finally {
       busyAction = null;
+      if (failed) restoreFocusIfLost(() => trigger ?? pickTrigger, () => pickTrigger ?? uploadInput);
     }
   }
 
-  const uploadPhoto = createBagPhotoUploadHandler({
+  const runUploadPhoto = createBagPhotoUploadHandler({
     getBagId: () => bag.id,
     objectUrl,
     setBusy: (isBusy) => {
@@ -111,13 +142,30 @@
     },
   });
 
+  async function uploadPhoto(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (busy) {
+      input.value = "";
+      return;
+    }
+    if (!input.files?.[0]) return;
+    await runUploadPhoto(event);
+    const active = document.activeElement;
+    if (!active || active === document.body || active === uploadInput) {
+      void restoreFocus(() => uploadInput);
+    }
+  }
+
   async function removePhoto() {
+    if (busy) return;
     busyAction = "remove";
     error = "";
+    let failed = false;
     try {
       const res = await actions.bags.removeImage({ id: bag.id });
       if (res.error) {
         error = res.error.message;
+        failed = true;
         return;
       }
       objectUrl.revoke();
@@ -129,8 +177,10 @@
       void restoreFocus(() => pickTrigger, () => uploadInput);
     } catch {
       error = NETWORK_ERROR;
+      failed = true;
     } finally {
       busyAction = null;
+      if (failed) restoreFocusIfLost(() => confirmRemoveBtn, () => pickTrigger ?? uploadInput);
     }
   }
 
@@ -161,20 +211,47 @@
   <div class="flex min-w-0 flex-1 flex-col gap-2.5">
     <div class="flex flex-wrap items-center gap-2 font-ui text-label">
       {#if bag.product_url && !demo}
-        <button bind:this={pickTrigger} type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={pickProductImage}>
+        <button
+          bind:this={pickTrigger}
+          type="button"
+          class="btn btn-small btn-quiet"
+          aria-disabled={busy ? "true" : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onclick={pickProductImage}
+        >
           {busyAction === "pick" ? "Fetching…" : imageKey ? "Change image" : "Pick image"}
         </button>
       {/if}
-      <label class={`btn btn-small btn-quiet cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "opacity-60" : ""}`}>
+      <label
+        class={`btn btn-small btn-quiet focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${busy ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+      >
         {busyAction === "upload" ? "Uploading…" : "Upload photo"}
-        <input bind:this={uploadInput} type="file" accept={PHOTO_ACCEPT} class="sr-only" disabled={busy} onchange={uploadPhoto} />
+        <input
+          bind:this={uploadInput}
+          type="file"
+          accept={PHOTO_ACCEPT}
+          class="sr-only"
+          aria-disabled={busy ? "true" : undefined}
+          {...fieldErrorAttrs(Boolean(error), errorId, error ? undefined : hintId)}
+          onclick={guardUploadClick}
+          onchange={uploadPhoto}
+        />
       </label>
       {#if imageKey}
         {#if confirmRemove}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <span class="inline-flex flex-wrap items-center gap-2" onkeydown={(e) => e.key === "Escape" && keep()}>
             <span class="text-muted">Remove photo?</span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={removePhoto}>Yes, remove</button>
+            <button
+              bind:this={confirmRemoveBtn}
+              type="button"
+              class="btn btn-small btn-danger"
+              aria-disabled={busy ? "true" : undefined}
+              aria-describedby={error ? errorId : undefined}
+              onclick={removePhoto}
+            >
+              Yes, remove
+            </button>
             <button bind:this={keepBtn} type="button" class="btn btn-small btn-quiet" onclick={keep}>Keep</button>
           </span>
         {:else}
@@ -182,8 +259,10 @@
             bind:this={removeTrigger}
             type="button"
             class="btn btn-small btn-danger"
-            disabled={busy}
+            aria-disabled={busy ? "true" : undefined}
+            aria-describedby={error ? errorId : undefined}
             onclick={() => {
+              if (busy) return;
               confirmRemove = true;
               void focusAfterTick(() => keepBtn);
             }}
@@ -193,10 +272,15 @@
         {/if}
       {/if}
     </div>
-    {#if error}
-      <p class="note note-error" role="alert">{error}</p>
-    {:else}
-      <small class="muted font-ui text-label">
+    <LiveStatus
+      id={errorId}
+      message={error}
+      politeness="alert"
+      visibility="visible"
+      class="note note-error m-0 block empty:hidden"
+    />
+    {#if !error}
+      <small id={hintId} class="muted font-ui text-label">
         {bag.product_url && !demo ? "Pick one from the product page or upload your own. " : ""}Photo changes save right away.
       </small>
     {/if}
@@ -217,9 +301,10 @@
           type="button"
           data-photo-choice
           aria-label={`Use photo ${i + 1}`}
-          disabled={busy}
-          class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-          onclick={() => selectImageChoice(url)}
+          aria-disabled={busy ? "true" : undefined}
+          aria-describedby={error ? errorId : undefined}
+          class="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-0 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+          onclick={(event) => selectImageChoice(url, event.currentTarget)}
         >
           <img src={url} alt="" class="size-20 object-cover" loading="lazy" />
         </button>
