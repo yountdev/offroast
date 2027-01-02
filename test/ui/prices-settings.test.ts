@@ -1119,6 +1119,7 @@ describe("PricesSettings currency selector", () => {
     const control = select.closest(".settings-row-control") as HTMLElement;
     expect(control).toBeTruthy();
     expect(control.classList.contains("relative")).toBe(true);
+    expect(control.classList.contains("max-w-full")).toBe(true);
     expect(control.classList.contains("max-sm:w-full")).toBe(true);
     expect(select.classList.contains("max-sm:pr-12")).toBe(true);
 
@@ -1151,6 +1152,30 @@ describe("PricesSettings currency selector", () => {
     });
     expect(checkIconWrapper.classList.contains("opacity-100")).toBe(true);
     expect(within(control).getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("sizes #currency-select to fit full option labels on desktop while preserving mobile full-width classes", () => {
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "NZD",
+    });
+
+    const select = screen.getByLabelText("Currency");
+    const control = select.closest(".settings-row-control") as HTMLElement;
+
+    expect(control).toBeTruthy();
+    expect(control.classList.contains("max-w-full")).toBe(true);
+    expect(control.classList.contains("max-sm:w-full")).toBe(true);
+
+    expect(select.classList.contains("w-full")).toBe(true);
+    expect(select.classList.contains("max-w-full")).toBe(true);
+    expect(select.classList.contains("max-sm:pr-12")).toBe(true);
+    expect(select.classList.contains("sm:w-auto")).toBe(true);
+    expect(select.classList.contains("sm:min-w-52")).toBe(true);
+    expect(select.classList.contains("sm:w-52")).toBe(false);
   });
 
   it("keeps focus, sets aria-disabled without native disabled, and reverts mid-save changes while saving", async () => {
