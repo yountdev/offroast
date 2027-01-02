@@ -108,7 +108,25 @@ it("Login code sign-in queues the passkey toast only when suggestPasskey and Web
   });
 });
 
-it("Login code sign-in skips the passkey toast when WebAuthn is unsupported or on signup", async () => {
+it("EmailLink queues an Account ready passkey toast on signup when WebAuthn is supported", async () => {
+  auth.consumeEmailLink.mockResolvedValue({ data: { ok: true, redirect: "/", suggestPasskey: true } });
+
+  render(EmailLink, { initialView: "sign-in", initialToken: "tok-signup", initialSignup: true });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  expect(queueToast).toHaveBeenCalledTimes(1);
+  expect(queueToast).toHaveBeenCalledWith({
+    id: "suggest-passkey",
+    message: "Account ready",
+    description: "Skip the email next time.",
+    tone: "default",
+    link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+  });
+});
+
+it("Login code sign-in skips the passkey toast when WebAuthn is unsupported and queues Account ready on signup", async () => {
   auth.requestEmailLink.mockResolvedValue({ data: { sent: true } });
   browserSupportsWebAuthn.mockReturnValue(false);
   auth.redeemEmailCode.mockResolvedValue({ data: { isNew: false, suggestPasskey: true } });
@@ -126,7 +144,7 @@ it("Login code sign-in skips the passkey toast when WebAuthn is unsupported or o
   cleanup();
   assign.mockReset();
   browserSupportsWebAuthn.mockReturnValue(true);
-  auth.redeemEmailCode.mockResolvedValue({ data: { isNew: true, suggestPasskey: false } });
+  auth.redeemEmailCode.mockResolvedValue({ data: { isNew: true, suggestPasskey: true } });
 
   render(Login, { sender: "coffee@example.com", signup: "open" });
   await user.type(screen.getByLabelText("Email"), "new@example.com");
@@ -134,6 +152,50 @@ it("Login code sign-in skips the passkey toast when WebAuthn is unsupported or o
   await user.type(await screen.findByLabelText("Or enter the code from your email."), "EFGH5678");
   await user.click(screen.getByRole("button", { name: "Continue" }));
 
-  await waitFor(() => expect(assign).toHaveBeenCalledWith("/welcome"));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  expect(queueToast).toHaveBeenCalledTimes(1);
+  expect(queueToast).toHaveBeenCalledWith({
+    id: "suggest-passkey",
+    message: "Account ready",
+    description: "Skip the email next time.",
+    tone: "default",
+    link: { label: "Add passkey", href: "/settings/account?from=email#passkeys" },
+  });
+
+  cleanup();
+  assign.mockReset();
+  queueToast.mockReset();
+  browserSupportsWebAuthn.mockReturnValue(false);
+
+  render(Login, { sender: "coffee@example.com", signup: "open" });
+  await user.type(screen.getByLabelText("Email"), "new-no-webauthn@example.com");
+  await user.click(screen.getByRole("button", { name: "Continue with email" }));
+  await user.type(await screen.findByLabelText("Or enter the code from your email."), "IJKL9012");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
   expect(queueToast).not.toHaveBeenCalled();
+});
+
+it("Login BroadcastChannel sync on signup navigates directly to /", async () => {
+  auth.requestEmailLink.mockResolvedValue({ data: { sent: true } });
+  const listener: { onMessage: (() => void) | null } = { onMessage: null };
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      set onmessage(handler: (() => void) | null) {
+        listener.onMessage = handler;
+      }
+      close() {}
+    },
+  );
+
+  const user = userEvent.setup();
+  render(Login, { sender: "coffee@example.com", signup: "open" });
+  await user.type(screen.getByLabelText("Email"), "new-tab@example.com");
+  await user.click(screen.getByRole("button", { name: "Continue with email" }));
+  await screen.findByRole("heading", { name: "Check your email" });
+
+  listener.onMessage?.();
+  expect(assign).toHaveBeenCalledWith("/");
 });

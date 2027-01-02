@@ -17,10 +17,11 @@ if (signedOut?.data) return Astro.redirect("/login", 303);
 const fromEmail = Astro.url.searchParams.get("from") === "email";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, passkeyName, account] = await Promise.all([
+const [passkeys, passkeyName, account, hasBag] = await Promise.all([
   listPasskeys(env.DB, userId),
   accountPasskeyName(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
+  env.DB.prepare("SELECT 1 FROM bags WHERE user_id = ? LIMIT 1").bind(userId).first(),
 ]);
 
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });
@@ -47,7 +48,7 @@ const EVENTS: Record<SecurityEvent, string> = {
 
   <section id="passkeys" class="settings-section">
     <h2>Passkeys</h2>
-    <Passkeys client:load initial={passkeys} accountName={passkeyName} prompt={fromEmail} />
+    <Passkeys client:load initial={passkeys} accountName={passkeyName} prompt={fromEmail} isNew={!hasBag} />
   </section>
 
   <section id="devices" class="settings-section">
