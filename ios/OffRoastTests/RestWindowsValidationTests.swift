@@ -112,11 +112,96 @@ struct RestWindowsValidationTests {
         #expect(result.firstError == result.error(for: .ultralight))
     }
 
+    @Test func rejectsEmptyReadyFieldInDraft() {
+        var draft = Self.validDraft()
+        draft.windows[RoastLevel.light.rawValue]?.ready = nil
+
+        let result = RestWindowsValidation.validate(draft: draft)
+        #expect(!result.isValid)
+        #expect(result.error(for: .light)?.contains("ready") == true)
+        #expect(result.firstError == result.error(for: .light))
+        #expect(draft.resolved == nil)
+    }
+
+    @Test func rejectsEmptyPeakStartFieldInDraft() {
+        var draft = Self.validDraft()
+        draft.windows[RoastLevel.medium.rawValue]?.peakStart = nil
+
+        let result = RestWindowsValidation.validate(draft: draft)
+        #expect(!result.isValid)
+        #expect(result.error(for: .medium)?.contains("peak from") == true)
+        #expect(draft.resolved == nil)
+    }
+
+    @Test func rejectsEmptyPeakEndFieldInDraft() {
+        var draft = Self.validDraft()
+        draft.windows[RoastLevel.dark.rawValue]?.peakEnd = nil
+
+        let result = RestWindowsValidation.validate(draft: draft)
+        #expect(!result.isValid)
+        #expect(result.error(for: .dark)?.contains("peak to") == true)
+        #expect(draft.resolved == nil)
+    }
+
+    @Test func rejectsEmptyDecafStartInDraft() {
+        var draft = Self.validDraft()
+        draft.decafStart = nil
+
+        let result = RestWindowsValidation.validate(draft: draft)
+        #expect(!result.isValid)
+        #expect(result.levelErrors.isEmpty)
+        #expect(result.decafError != nil)
+        #expect(result.firstError == result.decafError)
+        #expect(draft.resolved == nil)
+    }
+
+    @Test func resolvesCompleteDraftToPayloadTypes() {
+        let draft = Self.validDraft()
+        let resolved = draft.resolved
+        #expect(resolved != nil)
+        #expect(resolved?.windows == Self.validWindows())
+        #expect(resolved?.decaf == RestConfig.Decaf(start: 30))
+    }
+
+    @Test func gatesIsChangedOnEnabled() {
+        let saved = Self.validConfig(enabled: true)
+        var draft = RestWindowsDraft(config: saved)
+        #expect(!draft.isChanged(from: saved, enabled: true))
+        #expect(!draft.isChanged(from: saved, enabled: false))
+
+        draft.windows[RoastLevel.light.rawValue]?.ready = 10
+        #expect(draft.isChanged(from: saved, enabled: true))
+        #expect(!draft.isChanged(from: saved, enabled: false))
+        #expect(!draft.isChanged(from: nil, enabled: true))
+
+        draft.windows[RoastLevel.light.rawValue]?.ready = nil
+        #expect(draft.isChanged(from: saved, enabled: true))
+        #expect(!draft.isChanged(from: saved, enabled: false))
+
+        draft = RestWindowsDraft(config: saved)
+        #expect(!draft.isChanged(from: saved, enabled: true))
+    }
+
     private static func validWindows() -> [String: RestConfig.Window] {
         Dictionary(
             uniqueKeysWithValues: RoastLevel.allCases.map { level in
                 (level.rawValue, RestConfig.Window(ready: 7, peakStart: 14, peakEnd: 35))
             }
+        )
+    }
+
+    private static func validDraft() -> RestWindowsDraft {
+        RestWindowsDraft(windows: validWindows(), decaf: RestConfig.Decaf(start: 30))
+    }
+
+    private static func validConfig(enabled: Bool) -> RestConfig {
+        let windows = validWindows()
+        let decaf = RestConfig.Decaf(start: 30)
+        return RestConfig(
+            enabled: enabled,
+            windows: windows,
+            decaf: decaf,
+            defaults: RestConfig.Defaults(windows: windows, decaf: decaf)
         )
     }
 }

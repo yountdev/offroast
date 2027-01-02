@@ -2,7 +2,6 @@ import SwiftUI
 
 /// When each roast level is ready, at its best and fading, as on the website's Rest page.
 struct RestWindowsView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
@@ -12,28 +11,25 @@ struct RestWindowsView: View {
     }
 
     @State private var enabled = false
-    @State private var windows: [String: RestConfig.Window] = [:]
-    @State private var decaf = RestConfig.Decaf(start: 0)
+    @State private var draft = RestWindowsDraft()
     @State private var saved: RestConfig?
     @State private var errorMessage: String?
     @State private var savedMessage: String?
     @State private var saveSuccesses = 0
     @State private var runner = ExclusiveActionRunner<Action>()
     @State private var isConfirmingReset = false
-    @State private var isConfirmingDiscard = false
+    @State private var isConfirmingDisable = false
     @FocusState private var isTyping: Bool
 
     private var isChanged: Bool {
-        guard let saved else { return false }
-        return windows != saved.windows || decaf != saved.decaf
+        draft.isChanged(from: saved, enabled: enabled)
     }
 
     private var isBusy: Bool { runner.isBusy }
     private var isSaving: Bool { runner.activeAction == .save }
-    private var shouldGuardBack: Bool { isChanged || isSaving }
 
     private var validation: RestWindowsValidation {
-        RestWindowsValidation.validate(windows: windows, decaf: decaf)
+        RestWindowsValidation.validate(draft: draft)
     }
 
     var body: some View {
@@ -54,6 +50,12 @@ struct RestWindowsView: View {
                     Section {
                         Toggle("Use Rest Windows", isOn: Binding(get: { enabled }, set: setEnabled))
                             .disabled(isBusy)
+                            .confirmationDialog(
+                                "Discard your changes?", isPresented: $isConfirmingDisable, titleVisibility: .visible
+                            ) {
+                                Button("Discard and Turn Off", role: .destructive, action: discardAndDisable)
+                                Button("Keep Editing", role: .cancel) {}
+                            }
                     } footer: {
                         SectionNote(
                             "Rest windows are rough estimates, not a measure of your coffee. The only way to know when it's at its best is to taste it."
@@ -61,7 +63,7 @@ struct RestWindowsView: View {
                     }
                     if enabled {
                         ForEach(RoastLevel.allCases) { level in
-                            if windows[level.rawValue] != nil {
+                            if draft.windows[level.rawValue] != nil {
                                 Section {
                                     days("Ready", level, \.ready)
                                     days("Peak From", level, \.peakStart)
@@ -77,8 +79,7 @@ struct RestWindowsView: View {
                         }
                         Section {
                             LabeledContent("Earlier Start") {
-                                TextField("Percent", value: $decaf.start, format: .number)
-                                    .keyboardType(.numberPad)
+                                LiveIntegerField("Percent", value: $draft.decafStart)
                                     .focused($isTyping)
                                     .multilineTextAlignment(.trailing)
                                     .disabled(isSaving)
@@ -126,32 +127,13 @@ struct RestWindowsView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
         .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(shouldGuardBack)
+        .navigationBackGuard(hasEdits: isChanged, isSaving: isSaving) {
+            isTyping = false
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { isTyping = false }
-            }
-            if shouldGuardBack {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        isTyping = false
-                        if isChanged {
-                            isConfirmingDiscard = true
-                        } else {
-                            dismiss()
-                        }
-                    } label: {
-                        Label("Back", systemImage: "chevron.backward")
-                    }
-                    .disabled(isSaving)
-                    .confirmationDialog(
-                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
-                    ) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
             }
             if isSaving {
                 ToolbarItem(placement: .confirmationAction) {
@@ -175,18 +157,16 @@ struct RestWindowsView: View {
         .task { await load() }
     }
 
-    private func days(_ title: LocalizedStringKey, _ level: RoastLevel, _ path: WritableKeyPath<RestConfig.Window, Int>)
-        -> some View
-    {
+    private func days(
+        _ title: LocalizedStringKey, _ level: RoastLevel, _ path: WritableKeyPath<RestWindowsDraft.Window, Int?>
+    ) -> some View {
         LabeledContent(title) {
-            TextField(
+            LiveIntegerField(
                 "Days",
                 value: Binding(
-                    get: { windows[level.rawValue]?[keyPath: path] ?? 0 },
-                    set: { windows[level.rawValue]?[keyPath: path] = $0 }),
-                format: .number
+                    get: { draft.windows[level.rawValue].flatMap { $0[keyPath: path] } },
+                    set: { draft.windows[level.rawValue]?[keyPath: path] = $0 })
             )
-            .keyboardType(.numberPad)
             .focused($isTyping)
             .multilineTextAlignment(.trailing)
             .disabled(isSaving)
@@ -199,8 +179,8 @@ struct RestWindowsView: View {
             let config = try await session.client.restConfig()
             saved = config
             enabled = config.enabled
-            windows = config.windows
-            decaf = config.decaf
+            store.setRestWindowsEnabled(config.enabled)
+            draft = RestWindowsDraft(config: config)
         } catch {
             if error.isCancelled { return }
             errorMessage = error.localizedDescription
@@ -213,6 +193,20 @@ struct RestWindowsView: View {
 
     private func setEnabled(_ value: Bool) {
         guard !isBusy, value != enabled else { return }
+        if !value, isChanged {
+            isTyping = false
+            isConfirmingDisable = true
+            return
+        }
+        persistEnabled(value)
+    }
+
+    private func discardAndDisable() {
+        guard !isBusy else { return }
+        persistEnabled(false, discardingEdits: true)
+    }
+
+    private func persistEnabled(_ value: Bool, discardingEdits: Bool = false) {
         enabled = value
         errorMessage = nil
         savedMessage = nil
@@ -220,6 +214,10 @@ struct RestWindowsView: View {
             do throws(APIError) {
                 try await session.client.setRestWindowsEnabled(value)
                 saved?.enabled = value
+                if discardingEdits, let saved {
+                    draft = RestWindowsDraft(config: saved)
+                }
+                store.setRestWindowsEnabled(value)
             } catch {
                 enabled = saved?.enabled ?? false
                 reportError(error)
@@ -233,7 +231,7 @@ struct RestWindowsView: View {
         isTyping = false
         guard !isBusy else { return }
         let result = validation
-        guard result.isValid else {
+        guard result.isValid, let resolved = draft.resolved else {
             if let firstError = result.firstError {
                 AccessibilityNotification.Announcement(firstError).post()
             }
@@ -241,7 +239,7 @@ struct RestWindowsView: View {
         }
         let message = String(localized: "Rest windows saved.")
         performSave(confirmation: message) { () async throws(APIError) in
-            try await session.client.saveRestWindows(windows, decaf: decaf)
+            try await session.client.saveRestWindows(resolved.windows, decaf: resolved.decaf)
         }
     }
 

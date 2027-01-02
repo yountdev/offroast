@@ -6,6 +6,7 @@ struct BagPhoto: View {
     static let showsInListsKey = "showsListPhotos"
 
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     let bag: Bag
@@ -34,7 +35,9 @@ struct BagPhoto: View {
         filled
             .animation(.easeOut(duration: 0.2), value: image)
             .accessibilityElement()
-            .accessibilityLabel(image == nil ? Text("No Photo") : Text("Photo of \(bag.title)"))
+            .accessibilityLabel(
+                image == nil ? Text("No Photo") : Text("Photo of \(bag.title(coffeeName: store.coffeeNameEnabled))")
+            )
             .accessibilityAddTraits(.isImage)
             .task(id: loadKey) { await load() }
     }
@@ -61,7 +64,7 @@ struct BagPhoto: View {
     /// The roaster's initial on a quiet tile, so photo-less rows still tell bags apart.
     private var placeholder: some View {
         ZStack {
-            if let initial = (bag.roaster?.name ?? bag.title).first {
+            if let initial = (bag.roaster?.name ?? bag.title(coffeeName: store.coffeeNameEnabled)).first {
                 Text(String(initial).uppercased())
                     .brandFont(.title3, weight: .semibold)
                     .foregroundStyle(Color.inkMuted)

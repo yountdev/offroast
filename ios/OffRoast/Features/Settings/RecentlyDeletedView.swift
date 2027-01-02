@@ -60,10 +60,11 @@ struct RecentlyDeletedView: View {
     private func row(_ bag: DeletedBag) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(bag.title)
+                Text(bag.title(coffeeName: store.coffeeNameEnabled))
                     .brandFont(.headline)
-                if !bag.details.isEmpty {
-                    Text(bag.details)
+                let details = bag.details(coffeeName: store.coffeeNameEnabled)
+                if !details.isEmpty {
+                    Text(details)
                         .brandFont(.subheadline)
                         .foregroundStyle(Color.inkMuted)
                 }
@@ -87,7 +88,7 @@ struct RecentlyDeletedView: View {
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .disabled(restoring.contains(bag.id))
-            .accessibilityLabel("Restore \(bag.fullTitle)")
+            .accessibilityLabel("Restore \(bag.fullTitle(coffeeName: store.coffeeNameEnabled))")
         }
         .accessibilityElement(children: .contain)
         .swipeActions(edge: .trailing) {
@@ -115,7 +116,9 @@ struct RecentlyDeletedView: View {
             do throws(APIError) {
                 try await session.client.restoreBag(bag.id)
                 bags.removeAll { $0.id == bag.id }
-                AccessibilityNotification.Announcement(String(localized: "Restored \(bag.fullTitle)")).post()
+                AccessibilityNotification.Announcement(
+                    String(localized: "Restored \(bag.fullTitle(coffeeName: store.coffeeNameEnabled))")
+                ).post()
                 await store.sync(with: session)
             } catch {
                 self.error = error.localizedDescription

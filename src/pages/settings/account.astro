@@ -1,4 +1,5 @@
 ---
+import { hasAnyBag } from "../../lib/db/bags";
 import { actions } from "astro:actions";
 import { env } from "cloudflare:workers";
 import Passkeys from "../../components/Passkeys.svelte";
@@ -21,7 +22,7 @@ const [passkeys, passkeyName, account, hasBag] = await Promise.all([
   listPasskeys(env.DB, userId),
   accountPasskeyName(env.DB, userId),
   accountOverview(env.DB, Astro.locals.session!),
-  env.DB.prepare("SELECT 1 FROM bags WHERE user_id = ? LIMIT 1").bind(userId).first(),
+  hasAnyBag(env.DB, userId),
 ]);
 
 const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone });

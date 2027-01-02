@@ -204,9 +204,7 @@ export const server = {
           return { ok: false as const, reason: "expired" as const, signup: await isSignupLink(env.DB, token) };
         const resolved = await resolveUserForEmail(env.DB, verified, timeZone);
         if (!resolved) return { ok: false as const, reason: "refused" as const, signup: true };
-        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
-          checkPasskey: true,
-        });
+        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved);
         return {
           ok: true as const,
           redirect: "/",
@@ -228,11 +226,8 @@ export const server = {
             message: "That code didn't work. Check it, or ask for a new one.",
           });
         }
-        const isNew = typeof result === "object" && result.purpose === "signup";
-        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved, {
-          checkPasskey: true,
-        });
-        return { isNew, suggestPasskey };
+        const { suggestPasskey } = await completeEmailSignIn(env, waitUntil, ctx.request, ctx.cookies, resolved);
+        return { isNew: resolved.created, suggestPasskey };
       },
     }),
 

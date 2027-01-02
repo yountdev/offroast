@@ -108,14 +108,13 @@ export async function completeEmailSignIn(
   request: Request,
   cookies: AstroCookies,
   resolved: { id: number; created: boolean },
-  options: { checkPasskey?: boolean } = {},
 ): Promise<{ suggestPasskey: boolean }> {
   const device = deviceName(request.headers.get("user-agent"));
   clearLoginBrowser(cookies);
   await createSession(env.DB, cookies, resolved.id, "email", device);
   await recordEvent(env.DB, resolved.id, "signin_email", device);
   if (resolved.created) waitUntil(notifyNewMember(env));
-  const suggestPasskey = Boolean(options.checkPasskey) && !(await hasPasskey(env.DB, resolved.id));
+  const suggestPasskey = !(await hasPasskey(env.DB, resolved.id));
   return { suggestPasskey };
 }
 
