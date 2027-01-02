@@ -406,4 +406,41 @@ struct MutationCoordinatorTests {
         #expect(undoRan)
         #expect(actionRuns.values == ["delete-1", "undo"])
     }
+
+    @Test func typedDeleteAndRemoveRunnersTrackActiveActionBlockConcurrentActionsAndReset() async throws {
+        enum DeleteAction: Equatable, Sendable {
+            case update
+            case delete
+        }
+
+        let runner = ExclusiveActionRunner<DeleteAction>()
+        let gate = AsyncGate()
+        let runs = Recorder<String>()
+
+        let deleteTask = try #require(
+            runner.start(.delete) {
+                runs.values.append("delete")
+                await gate.enterAndWait()
+            }
+        )
+        await gate.waitUntilEntered()
+        #expect(runner.isBusy)
+        #expect(runner.activeAction == .delete)
+
+        // Concurrent duplicate deletes and sibling edits are rejected while delete is in flight.
+        #expect(runner.start(.delete) { runs.values.append("duplicate-delete") } == nil)
+        #expect(runner.start(.update) { runs.values.append("sibling-update") } == nil)
+        #expect(runs.values == ["delete"])
+
+        await gate.release()
+        _ = await deleteTask.value
+        #expect(!runner.isBusy)
+        #expect(runner.activeAction == nil)
+
+        // After completion (or failure), controls re-enable and subsequent actions run normally.
+        let retryRan = await runner.run(.delete) { runs.values.append("retry-delete") }
+        #expect(retryRan)
+        #expect(!runner.isBusy)
+        #expect(runs.values == ["delete", "retry-delete"])
+    }
 }

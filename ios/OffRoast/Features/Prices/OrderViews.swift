@@ -2,6 +2,11 @@ import SwiftUI
 
 /// One order: its bags with their share of what was charged, and the charges.
 struct OrderView: View {
+    private nonisolated enum Action: Equatable, Sendable {
+        case updateBag
+        case delete
+    }
+
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -13,9 +18,10 @@ struct OrderView: View {
     @State private var isEditing = false
     @State private var isAddingBag = false
     @State private var isConfirmingDelete = false
-    @State private var runner = ActionRunner()
+    @State private var runner = ExclusiveActionRunner<Action>()
 
     private var isBusy: Bool { runner.isBusy }
+    private var isDeleting: Bool { runner.activeAction == .delete }
 
     var body: some View {
         List {
@@ -149,14 +155,24 @@ struct OrderView: View {
         }
 
         Section {
-            Button("Delete Order", role: .destructive) { isConfirmingDelete = true }
-                .foregroundStyle(Color.danger)
-                .frame(maxWidth: .infinity)
-                .confirmationDialog("Delete this order?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-                    Button("Delete Order", role: .destructive, action: delete)
-                } message: {
-                    Text("Its bags will no longer have a price.")
+            Button(role: .destructive) {
+                isConfirmingDelete = true
+            } label: {
+                if isDeleting {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Deleting Order")
+                } else {
+                    Text("Delete Order")
+                        .frame(maxWidth: .infinity)
                 }
+            }
+            .foregroundStyle(Color.danger)
+            .confirmationDialog("Delete this order?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                Button("Delete Order", role: .destructive, action: delete)
+            } message: {
+                Text("Its bags will no longer have a price.")
+            }
         }
         .disabled(isBusy)
     }
@@ -221,7 +237,7 @@ struct OrderView: View {
     }
 
     private func setOrder(_ choice: OrderChoice, bag: Bag.ID) {
-        runner.start {
+        runner.start(.updateBag) {
             error.clear()
             do throws(APIError) {
                 store.replace(try await session.client.setOrder(choice, itemCents: nil, bag: bag))
@@ -234,7 +250,7 @@ struct OrderView: View {
     }
 
     private func delete() {
-        runner.start {
+        runner.start(.delete) {
             error.clear()
             do throws(APIError) {
                 try await session.client.deleteOrder(id)

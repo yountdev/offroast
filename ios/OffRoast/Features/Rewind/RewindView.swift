@@ -20,7 +20,7 @@ nonisolated enum RewindSlide: String, Identifiable, Sendable {
         }
     }
 
-    static func deck(for report: Rewind.Report, spend: Rewind.Spend?) -> [RewindSlide] {
+    static func deck(for report: Rewind.Report, spend: Rewind.Spend?, hasSpendError: Bool = false) -> [RewindSlide] {
         guard report.totalBags > 0 else { return [] }
         let highlights = [
             report.firstBag, report.latestBag, report.heaviestBag, report.smallestBag, report.longestRestedBag,
@@ -34,7 +34,7 @@ nonisolated enum RewindSlide: String, Identifiable, Sendable {
         }
         if !(report.flavorFamilies.isEmpty && report.topNotes.isEmpty) { slides.append(.flavors) }
         slides.append(.vault)
-        if spend != nil { slides.append(.spend) }
+        if spend != nil || hasSpendError { slides.append(.spend) }
         if highlights + (report.busiestRoastDay == nil ? 0 : 1) >= 2 { slides.append(.superlatives) }
         slides.append(.keepsake)
         return slides
@@ -59,6 +59,7 @@ struct RewindView: View {
     @State private var bottomInset: CGFloat = 0
     @State private var cache = RewindSnapshotCache()
     @State private var loadErrorState = RewindLoadErrorState()
+    @State private var spendErrorState = RewindSpendErrorState()
 
     init(year: Int) {
         _year = State(initialValue: year)
@@ -74,7 +75,8 @@ struct RewindView: View {
             spendSummary: spendByYear[year],
             coffeeName: coffeeName,
             tracksPrices: tracksPrices,
-            hasLoaded: store.hasLoaded
+            hasLoaded: store.hasLoaded,
+            spendError: spendErrorState.error(for: year)
         )
     }
 
@@ -102,7 +104,7 @@ struct RewindView: View {
                             if case .inlineBanner(let message) = errorPresentation {
                                 errorBanner(message)
                             }
-                            ForEach(slides) { card($0, report: report, spend: spend) }
+                            ForEach(slides) { card($0, report: report, spend: spend, spendError: snapshot.spendError) }
                         }
                         .padding()
                     }
@@ -121,7 +123,7 @@ struct RewindView: View {
                                 LazyHStack(spacing: 0) {
                                     ForEach(slides) { item in
                                         ScrollView {
-                                            card(item, report: report, spend: spend)
+                                            card(item, report: report, spend: spend, spendError: snapshot.spendError)
                                                 .environment(\.isRewindOnScreen, onScreen.contains(item))
                                                 .padding(.horizontal)
                                                 .padding(.vertical, 12)
@@ -188,8 +190,19 @@ struct RewindView: View {
         .task(id: year) { await loadSpend(for: year) }
     }
 
-    private func card(_ item: RewindSlide, report: Rewind.Report, spend: Rewind.Spend?) -> some View {
-        RewindCard(slide: item, report: report, spend: spend, showsAll: showsAll, guess: $guess)
+    private func card(
+        _ item: RewindSlide, report: Rewind.Report, spend: Rewind.Spend?, spendError: String?
+    ) -> some View {
+        RewindCard(
+            slide: item,
+            report: report,
+            spend: spend,
+            showsAll: showsAll,
+            guess: $guess,
+            spendError: spendError,
+            isLoadingSpend: loadingSpendYears.contains(report.year),
+            onRetrySpend: { Task { await loadSpend(for: report.year) } }
+        )
     }
 
     private func options(_ report: Rewind.Report) -> some View {
@@ -374,26 +387,14 @@ struct RewindView: View {
         let shouldLoadSpend =
             tracksPrices && spendByYear[targetYear] == nil && loadingSpendYears.insert(targetYear).inserted
         defer { if shouldLoadSpend { loadingSpendYears.remove(targetYear) } }
-        // `async let` doesn't carry typed throws, so this catch is untyped.
-        do {
-            if shouldLoadSpend {
-                // Bags cached by an earlier version lack the dates and prices Rewind reads.
-                async let bags = store.refresh(using: session.client)
-                async let report = session.client.spend(year: String(targetYear))
-                _ = try await bags
-                spendByYear[targetYear] = try await report.spend
-            } else {
-                // Bags cached by an earlier version lack the dates and prices Rewind reads.
-                try await store.refresh(using: session.client)
-            }
-            loadErrorState.recordSuccess()
-        } catch let error as APIError {
-            guard loadErrorState.recordFailure(error) else { return }
-            Log.app.error("Loading Rewind failed: \(error)")
-            session.handle(error)
-        } catch {
-            guard loadErrorState.recordFailure(error, isTaskCancelled: Task.isCancelled) else { return }
-            Log.app.error("Loading Rewind failed: \(error)")
+        if shouldLoadSpend {
+            async let bagsOutcome = fetchBags()
+            async let spendOutcome = fetchSpend(for: targetYear)
+            let (bagsResult, spendResult) = await (bagsOutcome, spendOutcome)
+            handleBagsResult(bagsResult)
+            handleSpendResult(spendResult, for: targetYear)
+        } else {
+            handleBagsResult(await fetchBags())
         }
     }
 
@@ -402,14 +403,72 @@ struct RewindView: View {
             return
         }
         defer { loadingSpendYears.remove(targetYear) }
-        do throws(APIError) {
-            spendByYear[targetYear] = try await session.client.spend(year: String(targetYear)).spend
-            loadErrorState.recordSuccess()
+        handleSpendResult(await fetchSpend(for: targetYear), for: targetYear)
+    }
+
+    private func fetchBags() async -> Result<Void, any Error> {
+        do {
+            // Bags cached by an earlier version lack the dates and prices Rewind reads.
+            try await store.refresh(using: session.client)
+            return .success(())
         } catch {
-            guard !Task.isCancelled, loadErrorState.recordFailure(error) else { return }
+            return .failure(error)
+        }
+    }
+
+    private func fetchSpend(for targetYear: Int) async -> Result<SpendReport.Spend, APIError> {
+        do throws(APIError) {
+            return .success(try await session.client.spend(year: String(targetYear)).spend)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func handleBagsResult(_ result: Result<Void, any Error>) {
+        switch result {
+        case .success:
+            loadErrorState.recordSuccess()
+        case .failure(let error as APIError):
+            guard loadErrorState.recordFailure(error) else { return }
+            Log.app.error("Loading Rewind failed: \(error)")
+            session.handle(error)
+        case .failure(let error):
+            guard loadErrorState.recordFailure(error, isTaskCancelled: Task.isCancelled) else { return }
+            Log.app.error("Loading Rewind failed: \(error)")
+        }
+    }
+
+    private func handleSpendResult(_ result: Result<SpendReport.Spend, APIError>, for targetYear: Int) {
+        switch result {
+        case .success(let summary):
+            spendByYear[targetYear] = summary
+            spendErrorState.clear(year: targetYear)
+        case .failure(let error):
+            guard spendErrorState.recordFailure(error, for: targetYear, isTaskCancelled: Task.isCancelled) else {
+                return
+            }
             Log.app.error("Loading Rewind spend failed: \(error)")
             session.handle(error)
         }
+    }
+}
+
+nonisolated struct RewindSpendErrorState: Equatable, Sendable {
+    private(set) var errorsByYear: [Int: String] = [:]
+
+    func error(for year: Int) -> String? {
+        errorsByYear[year]
+    }
+
+    mutating func clear(year: Int) {
+        errorsByYear.removeValue(forKey: year)
+    }
+
+    @discardableResult
+    mutating func recordFailure(_ error: APIError, for year: Int, isTaskCancelled: Bool = false) -> Bool {
+        guard !error.isCancelled, !isTaskCancelled else { return false }
+        errorsByYear[year] = error.localizedDescription
+        return true
     }
 }
 
@@ -460,10 +519,12 @@ nonisolated struct RewindSnapshot: Equatable, Sendable {
         let coffeeName: Bool
         let tracksPrices: Bool
         let hasLoaded: Bool
+        var spendError: String?
     }
 
     let report: Rewind.Report
     let spend: Rewind.Spend?
+    let spendError: String?
     let slides: [RewindSlide]
     let lock: RewindLock?
 
@@ -477,9 +538,11 @@ nonisolated struct RewindSnapshot: Equatable, Sendable {
             } else {
                 nil
             }
+        let activeSpendError: String? = input.tracksPrices && spend == nil ? input.spendError : nil
         self.report = report
         self.spend = spend
-        self.slides = RewindSlide.deck(for: report, spend: spend)
+        self.spendError = activeSpendError
+        self.slides = RewindSlide.deck(for: report, spend: spend, hasSpendError: activeSpendError != nil)
         self.lock = input.hasLoaded ? RewindLock(bags: input.bags, today: now) : nil
     }
 }
