@@ -412,16 +412,19 @@
   <p bind:this={emptyEl} tabindex="-1" class="settings-panel m-0 px-5 py-6 text-ui text-muted outline-none">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
 {:else}
   <div bind:this={toolbarEl} class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
-    <span class="flex flex-[1_1_14rem] flex-wrap items-center gap-2">
-      <SearchField aria-label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search ${meta.label.toLowerCase()}`} bind:value={query} />
-      {#if list === "tasting_note"}
-        <button type="button" role="switch" aria-checked={grouped} class="view-switch" onclick={() => setGrouped(!grouped)}>
-          <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
-          Group by family
-        </button>
-      {/if}
-    </span>
-    <span class="text-label text-muted tabular-nums">
+    <SearchField
+      class={list === "tasting_note" ? "max-sm:basis-full max-sm:max-w-none" : undefined}
+      aria-label={`Search ${meta.label.toLowerCase()}`}
+      placeholder={`Search ${meta.label.toLowerCase()}`}
+      bind:value={query}
+    />
+    {#if list === "tasting_note"}
+      <button type="button" role="switch" aria-checked={grouped} class="view-switch" onclick={() => setGrouped(!grouped)}>
+        <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
+        Group by family
+      </button>
+    {/if}
+    <span class="text-label text-muted tabular-nums sm:ml-auto">
       {count(all.length)}{unused ? `, ${unused} unused` : ""}{unassigned ? `, ${unassigned} without a family` : ""}
     </span>
     <LiveStatus message={filterStatus} debounce={250} />
