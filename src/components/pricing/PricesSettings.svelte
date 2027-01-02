@@ -74,6 +74,7 @@
   let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
   let currencyError = $state("");
   let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  let currencyConfirmEl = $state<HTMLDivElement>();
   let cancelCurrencyBtn = $state<HTMLButtonElement>();
   const sym = $derived(currencySymbol(currency));
   const inputMode = $derived(moneyInputMode(currency));
@@ -309,7 +310,9 @@
     currencyError = "";
     try {
       const { error: err } = await actions.settings.update({ currency: value });
+      if (destroyed) return;
       if (err) throw new Error(err.message);
+      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
       currency = value;
       pendingCurrency = null;
       savingCurrency = null;
@@ -327,14 +330,18 @@
         initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
       }
       currencyStatus = "saved";
+      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
+      if (destroyed) return;
+      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
       savingCurrency = null;
       pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
+      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
     }
   }
 
@@ -807,6 +814,7 @@
         {#if pendingCurrency}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
+            bind:this={currencyConfirmEl}
             class="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken/60 px-3 py-2.5 font-ui text-ui"
             role="group"
             aria-labelledby="currency-confirm-label"
@@ -959,7 +967,7 @@
                 class="btn btn-small btn-danger"
                 aria-disabled={busy || undefined}
                 aria-describedby={`confirm-end-${sub.id}`}
-                onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
               >
                 {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
