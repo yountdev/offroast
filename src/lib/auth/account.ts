@@ -54,6 +54,12 @@ export interface Activity {
   at: string;
 }
 
+export async function accountEmail(db: D1Database, userId: number): Promise<string> {
+  const email = await db.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<string>("email");
+  if (!email) throw new Error("No such user");
+  return email;
+}
+
 export async function accountOverview(
   db: D1Database,
   session: Session,
