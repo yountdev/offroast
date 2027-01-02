@@ -33,4 +33,34 @@ struct SignUpTests {
         #expect(SpamCheckMessage(["type": "token"]) == nil)
         #expect(SpamCheckMessage("token") == nil)
     }
+
+    @Test func signUpOptionsLoadStateSurfacesErrorsIgnoresCancellationAndRecoversOnRetry() {
+        var state = SignUpOptionsLoadState()
+
+        #expect(!state.recordFailure(.cancelled))
+        #expect(state.error == nil)
+        #expect(!state.showsRetry)
+
+        #expect(state.recordFailure(.transport("The Internet connection appears to be offline.")))
+        #expect(state.options == nil)
+        #expect(state.error == "The Internet connection appears to be offline.")
+        #expect(state.showsRetry)
+
+        // A cancelled retry must not clear or overwrite the surfaced error.
+        #expect(!state.recordFailure(.cancelled))
+        #expect(state.error == "The Internet connection appears to be offline.")
+        #expect(state.showsRetry)
+
+        let loaded = SignUpOptions(mode: .open, paused: false, pausedUntil: nil, siteKey: "key")
+        state.recordSuccess(loaded)
+        #expect(state.options == loaded)
+        #expect(state.error == nil)
+        #expect(!state.showsRetry)
+
+        // A later refresh failure keeps cached options so account creation stays available.
+        #expect(state.recordFailure(.server(status: 503, code: "UNAVAILABLE", message: "Service unavailable")))
+        #expect(state.options == loaded)
+        #expect(state.error == "Service unavailable")
+        #expect(!state.showsRetry)
+    }
 }

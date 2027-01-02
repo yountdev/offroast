@@ -1,4 +1,25 @@
+import OSLog
 import SwiftUI
+
+/// Tracks sign-up option loading, preserving cached options on refresh failure.
+nonisolated struct SignUpOptionsLoadState: Equatable, Sendable {
+    private(set) var options: SignUpOptions?
+    private(set) var error: String?
+
+    var showsRetry: Bool { options == nil && error != nil }
+
+    mutating func recordSuccess(_ latest: SignUpOptions) {
+        options = latest
+        error = nil
+    }
+
+    @discardableResult
+    mutating func recordFailure(_ error: APIError) -> Bool {
+        guard !error.isCancelled else { return false }
+        self.error = error.localizedDescription
+        return true
+    }
+}
 
 struct SignInView: View {
     @Environment(SessionStore.self) private var session
@@ -20,8 +41,8 @@ struct SignInView: View {
     @State private var code = ""
     @State private var isWorking = false
     @State private var error: String?
-    /// Nil until the server says how sign-up works. It stays nil when that fails, which hides sign-up.
-    @State private var options: SignUpOptions?
+    /// Holds the server's sign-up options once loaded, or the last load error when unavailable.
+    @State private var optionsState = SignUpOptionsLoadState()
     @State private var isCreating = false
     @State private var invite = ""
     @State private var isShowingPrivacy = false
@@ -67,9 +88,17 @@ struct SignInView: View {
         }
     }
 
+    private var options: SignUpOptions? { optionsState.options }
+    private var optionsError: String? { optionsState.error }
+
     /// Keeps the last answer when the server can't be reached.
     private func loadOptions() async {
-        if let latest = try? await session.signUpOptions() { options = latest }
+        do throws(APIError) {
+            optionsState.recordSuccess(try await session.signUpOptions())
+        } catch {
+            guard optionsState.recordFailure(error) else { return }
+            Log.auth.error("Loading sign-up options failed: \(error)")
+        }
     }
 
     private var header: some View {
@@ -250,6 +279,22 @@ struct SignInView: View {
             }
             .brandFont(.subheadline)
             .disabled(isWorking)
+        } else if optionsState.showsRetry, let optionsError {
+            VStack(spacing: 4) {
+                Text(optionsError)
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+                    .multilineTextAlignment(.center)
+                Button {
+                    Task { await loadOptions() }
+                } label: {
+                    Text("Try Again")
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .brandFont(.subheadline)
+                .disabled(isWorking)
+            }
         }
     }
 

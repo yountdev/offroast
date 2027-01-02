@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 /// One subscription: what it bills, its recent boxes, and pause, end or remove.
@@ -12,7 +13,7 @@ struct SubscriptionDetailView: View {
     @State private var isConfirmingEnd = false
     @State private var isConfirmingRemove = false
     @State private var isBusy = false
-    @State private var error: String?
+    @State private var error = InlineLoadError()
 
     private static let firstBoxes = 6
 
@@ -91,8 +92,11 @@ struct SubscriptionDetailView: View {
                                 Button("Remove", role: .destructive, action: remove)
                             }
                     }
+                    if error.message != nil {
+                        Button("Try Again") { Task { await load() } }
+                    }
                 } footer: {
-                    if let error { SectionNote(error: error) }
+                    if let message = error.message { SectionNote(error: message) }
                 }
                 .disabled(isBusy)
             }
@@ -110,6 +114,7 @@ struct SubscriptionDetailView: View {
             SubscriptionEditor(subscription: sub, sellers: sellers, currency: store.currency)
         }
         .task { await load() }
+        .refreshable { await load() }
     }
 
     private func load() async {
@@ -124,21 +129,24 @@ struct SubscriptionDetailView: View {
                 orders = try await session.client.orders()
             }
             if generation == store.generation { store.priceLists = (orders, subscriptions) }
+            error.clear()
         } catch {
+            guard self.error.record(error) else { return }
+            Log.app.error("Loading subscription \(id) failed: \(error)")
             session.handle(error)
         }
     }
 
     private func change(_ body: SubscriptionBody) {
         isBusy = true
-        error = nil
+        error.clear()
         Task {
             defer { isBusy = false }
             do throws(APIError) {
                 try await session.client.updateSubscription(id, body)
                 await load()
             } catch {
-                self.error = error.localizedDescription
+                guard self.error.record(error) else { return }
                 session.handle(error)
             }
         }
@@ -150,7 +158,7 @@ struct SubscriptionDetailView: View {
                 try await session.client.deleteSubscription(id)
                 dismiss()
             } catch {
-                self.error = error.localizedDescription
+                guard self.error.record(error) else { return }
                 session.handle(error)
             }
         }

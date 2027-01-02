@@ -425,6 +425,35 @@ struct RewindTests {
         #expect(cachedDuration < uncachedDuration)
     }
 
+    @Test func loadErrorStateRoutesPresentationIgnoresCancellationAndClearsOnRetry() {
+        var state = RewindLoadErrorState()
+        #expect(state.message == nil)
+        #expect(state.presentation(slidesEmpty: true, hasLoaded: false) == .none)
+
+        #expect(!state.recordFailure(.cancelled))
+        #expect(!state.recordFailure(CancellationError()))
+        #expect(
+            !state.recordFailure(
+                NSError(domain: "RewindTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Ignored"]),
+                isTaskCancelled: true))
+        #expect(state.message == nil)
+
+        #expect(state.recordFailure(.transport("The Internet connection appears to be offline.")))
+        #expect(state.message == "The Internet connection appears to be offline.")
+        #expect(
+            state.presentation(slidesEmpty: true, hasLoaded: false)
+                == .fullScreen("The Internet connection appears to be offline."))
+        #expect(
+            state.presentation(slidesEmpty: false, hasLoaded: true)
+                == .inlineBanner("The Internet connection appears to be offline."))
+        #expect(state.presentation(slidesEmpty: true, hasLoaded: true) == .none)
+
+        state.recordSuccess()
+        #expect(state.message == nil)
+        #expect(state.presentation(slidesEmpty: true, hasLoaded: false) == .none)
+        #expect(state.presentation(slidesEmpty: false, hasLoaded: true) == .none)
+    }
+
     private func bag(
         _ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
         grams: Int = 250, extra: [String: Any] = [:]

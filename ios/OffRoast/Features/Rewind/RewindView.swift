@@ -58,6 +58,7 @@ struct RewindView: View {
     @State private var controlsHeight: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
     @State private var cache = RewindSnapshotCache()
+    @State private var loadErrorState = RewindLoadErrorState()
 
     init(year: Int) {
         _year = State(initialValue: year)
@@ -84,14 +85,23 @@ struct RewindView: View {
                 let spend = snapshot.spend
                 let slides = snapshot.slides
                 let index = slides.firstIndex(of: slide) ?? 0
+                let errorPresentation = loadErrorState.presentation(
+                    slidesEmpty: slides.isEmpty, hasLoaded: store.hasLoaded)
 
                 if let lock = snapshot.lock, lock.isLocked {
                     locked(lock)
+                } else if case .fullScreen(let message) = errorPresentation {
+                    LoadErrorView("Couldn't Load Rewind", message: message) {
+                        await load()
+                    }
                 } else if slides.isEmpty {
                     empty(report)
                 } else if showsAll {
                     ScrollView {
                         LazyVStack(spacing: 16) {
+                            if case .inlineBanner(let message) = errorPresentation {
+                                errorBanner(message)
+                            }
                             ForEach(slides) { card($0, report: report, spend: spend) }
                         }
                         .padding()
@@ -101,6 +111,11 @@ struct RewindView: View {
                     VStack(spacing: 0) {
                         if report.availableYears.count > 1 { years(report) }
                         progress(slides, index: index)
+                        if case .inlineBanner(let message) = errorPresentation {
+                            errorBanner(message)
+                                .padding(.horizontal)
+                                .padding(.bottom, 8)
+                        }
                         ZStack(alignment: .bottom) {
                             ScrollView(.horizontal) {
                                 LazyHStack(spacing: 0) {
@@ -160,6 +175,7 @@ struct RewindView: View {
         .onChange(of: year) {
             slide = .cover
             guess = nil
+            loadErrorState.recordSuccess()
         }
         .onChange(of: inputKey, initial: true) { _, nextInput in
             let (next, _) = cache.resolve(for: nextInput)
@@ -336,6 +352,23 @@ struct RewindView: View {
         }
     }
 
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: 12) {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .brandFont(.footnote)
+                .foregroundStyle(Color.inkMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Try Again") {
+                Task { await load() }
+            }
+            .brandFont(.subheadline, weight: .semibold)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .surfaceBackground(in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.hairline))
+    }
+
     private func load() async {
         let targetYear = year
         let shouldLoadSpend =
@@ -353,12 +386,13 @@ struct RewindView: View {
                 // Bags cached by an earlier version lack the dates and prices Rewind reads.
                 try await store.refresh(using: session.client)
             }
+            loadErrorState.recordSuccess()
         } catch let error as APIError {
-            if error.isCancelled { return }
+            guard loadErrorState.recordFailure(error) else { return }
             Log.app.error("Loading Rewind failed: \(error)")
             session.handle(error)
         } catch {
-            if error is CancellationError || Task.isCancelled { return }
+            guard loadErrorState.recordFailure(error, isTaskCancelled: Task.isCancelled) else { return }
             Log.app.error("Loading Rewind failed: \(error)")
         }
     }
@@ -370,12 +404,51 @@ struct RewindView: View {
         defer { loadingSpendYears.remove(targetYear) }
         do throws(APIError) {
             spendByYear[targetYear] = try await session.client.spend(year: String(targetYear)).spend
+            loadErrorState.recordSuccess()
         } catch {
-            if error.isCancelled { return }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, loadErrorState.recordFailure(error) else { return }
             Log.app.error("Loading Rewind spend failed: \(error)")
             session.handle(error)
         }
+    }
+}
+
+nonisolated struct RewindLoadErrorState: Equatable, Sendable {
+    enum Presentation: Equatable, Sendable {
+        case none
+        case fullScreen(String)
+        case inlineBanner(String)
+    }
+
+    private(set) var message: String?
+
+    mutating func recordSuccess() {
+        message = nil
+    }
+
+    @discardableResult
+    mutating func recordFailure(_ error: APIError) -> Bool {
+        guard !error.isCancelled else { return false }
+        message = error.localizedDescription
+        return true
+    }
+
+    @discardableResult
+    mutating func recordFailure(_ error: any Error, isTaskCancelled: Bool = false) -> Bool {
+        if let apiError = error as? APIError {
+            return recordFailure(apiError)
+        }
+        if error is CancellationError || isTaskCancelled { return false }
+        message = error.localizedDescription
+        return true
+    }
+
+    func presentation(slidesEmpty: Bool, hasLoaded: Bool) -> Presentation {
+        guard let message else { return .none }
+        if slidesEmpty {
+            return hasLoaded ? .none : .fullScreen(message)
+        }
+        return .inlineBanner(message)
     }
 }
 

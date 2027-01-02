@@ -1,4 +1,21 @@
+import OSLog
 import SwiftUI
+
+/// Tracks non-cancelled load error text for inline retry controls.
+nonisolated struct InlineLoadError: Equatable, Sendable {
+    private(set) var message: String?
+
+    mutating func clear() {
+        message = nil
+    }
+
+    @discardableResult
+    mutating func record(_ error: APIError) -> Bool {
+        guard !error.isCancelled else { return false }
+        message = error.localizedDescription
+        return true
+    }
+}
 
 /// A bag's order and its share of the cost, on the bag page. Empty unless prices are tracked.
 struct BagPriceSection: View {
@@ -6,6 +23,7 @@ struct BagPriceSection: View {
     @Environment(BagStore.self) private var store
     let bag: Bag
     @State private var order: OrderDetail?
+    @State private var error = InlineLoadError()
 
     var body: some View {
         if store.tracksPrices, let id = bag.orderId {
@@ -34,6 +52,11 @@ struct BagPriceSection: View {
                         }
                     }
                 }
+                if order == nil, let message = error.message {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.inkMuted)
+                    Button("Try Again") { Task { await load(id) } }
+                }
             }
         }
     }
@@ -41,7 +64,10 @@ struct BagPriceSection: View {
     private func load(_ id: Int) async {
         do throws(APIError) {
             order = try await session.client.order(id)
+            error.clear()
         } catch {
+            guard self.error.record(error) else { return }
+            Log.app.error("Loading order \(id) failed: \(error)")
             session.handle(error)
         }
     }
