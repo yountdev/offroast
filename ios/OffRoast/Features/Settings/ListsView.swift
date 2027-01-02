@@ -171,6 +171,70 @@ struct OptionListView: View {
     }
 }
 
+struct OptionEditState: Equatable {
+    let list: OptionList
+    let optionID: ListOption.ID
+    let restEnabled: Bool
+
+    var savedName: String
+    var savedFamily: NoteFamily?
+    var savedRestDays: Int?
+
+    var name: String
+    var family: NoteFamily?
+    var restDays: Int?
+
+    init(list: OptionList, option: ListOption, restEnabled: Bool) {
+        self.list = list
+        optionID = option.id
+        self.restEnabled = restEnabled
+        let initialFamily = option.family.flatMap(NoteFamily.init)
+        savedName = option.name
+        savedFamily = initialFamily
+        savedRestDays = option.restMinDays
+        name = option.name
+        family = initialFamily
+        restDays = option.restMinDays
+    }
+
+    var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var showsRest: Bool { list == .roasters && restEnabled }
+
+    var isChanged: Bool {
+        trimmedName != savedName
+            || family != savedFamily
+            || (showsRest && restDays != savedRestDays)
+    }
+
+    /// Runs pending edits sequentially, advancing the saved baseline after each completed call.
+    mutating func save(using client: APIClient) async -> (didPersistAny: Bool, error: APIError?) {
+        var didPersistAny = false
+        do throws(APIError) {
+            let targetName = trimmedName
+            if targetName != savedName {
+                try await client.rename(optionID, in: list, to: targetName)
+                savedName = targetName
+                didPersistAny = true
+            }
+            let targetFamily = family
+            if targetFamily != savedFamily {
+                try await client.setFamily(targetFamily, of: optionID)
+                savedFamily = targetFamily
+                didPersistAny = true
+            }
+            let targetRestDays = restDays
+            if showsRest, targetRestDays != savedRestDays {
+                try await client.setMinimumRest(targetRestDays, roaster: optionID)
+                savedRestDays = targetRestDays
+                didPersistAny = true
+            }
+            return (didPersistAny, nil)
+        } catch {
+            return (didPersistAny, error)
+        }
+    }
+}
+
 private struct OptionEditView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
@@ -182,9 +246,7 @@ private struct OptionEditView: View {
     /// Reloads the list, with the undo when this page merged the name away.
     let changed: (MergeUndo?) async -> Void
 
-    @State private var name: String
-    @State private var family: NoteFamily?
-    @State private var restDays: Int?
+    @State private var editState: OptionEditState
     @State private var mergeTarget: ListOption?
     @State private var isConfirmingMerge = false
     @State private var isConfirmingDelete = false
@@ -201,30 +263,19 @@ private struct OptionEditView: View {
         self.others = others
         self.restEnabled = restEnabled
         self.changed = changed
-        _name = State(initialValue: option.name)
-        _family = State(initialValue: option.family.flatMap(NoteFamily.init))
-        _restDays = State(initialValue: option.restMinDays)
-    }
-
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var showsRest: Bool { list == .roasters && restEnabled }
-
-    private var isChanged: Bool {
-        trimmedName != option.name
-            || family != option.family.flatMap(NoteFamily.init)
-            || (showsRest && restDays != option.restMinDays)
+        _editState = State(initialValue: OptionEditState(list: list, option: option, restEnabled: restEnabled))
     }
 
     var body: some View {
         Form {
             Group {
                 Section(titled: "Name") {
-                    TextField("Name", text: $name)
+                    TextField("Name", text: $editState.name)
                         .accessibilityIdentifier("option-name")
                 }
                 if list == .tastingNotes {
                     Section {
-                        Picker("Flavor Family", selection: $family) {
+                        Picker("Flavor Family", selection: $editState.family) {
                             Text("No Family").tag(NoteFamily?.none)
                             ForEach(NoteFamily.allCases) { Text($0.title).tag(NoteFamily?.some($0)) }
                         }
@@ -232,22 +283,23 @@ private struct OptionEditView: View {
                         SectionNote("The family sets the note's color.")
                     }
                 }
-                if showsRest {
+                if editState.showsRest {
                     Section {
                         LabeledContent("Minimum Rest") {
-                            TextField("By roast level", value: $restDays, format: .number)
+                            TextField("By roast level", value: $editState.restDays, format: .number)
                                 .keyboardType(.numberPad)
                                 .focused($isTypingDays)
                                 .multilineTextAlignment(.trailing)
                         }
-                        if let published = PublishedRest.find(option.name), restDays != published.days {
-                            Button("Use \(published.days) Days") { restDays = published.days }
+                        if let published = PublishedRest.find(editState.savedName), editState.restDays != published.days
+                        {
+                            Button("Use \(published.days) Days") { editState.restDays = published.days }
                         }
                     } footer: {
                         VStack(alignment: .leading, spacing: 6) {
                             SectionNote("Days. Leave empty to use the roast level's Ready day.")
-                            if let published = PublishedRest.find(option.name) {
-                                SectionNote("\(option.name) says \(published.stated).")
+                            if let published = PublishedRest.find(editState.savedName) {
+                                SectionNote("\(editState.savedName) says \(published.stated).")
                                 if let url = URL(string: published.url) {
                                     Link("Source", destination: url)
                                         .brandFont(.footnote)
@@ -273,7 +325,8 @@ private struct OptionEditView: View {
                             .foregroundStyle(Color.danger)
                             .frame(maxWidth: .infinity)
                             .confirmationDialog(
-                                "Delete \(option.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
+                                "Delete \(editState.savedName)?", isPresented: $isConfirmingDelete,
+                                titleVisibility: .visible
                             ) {
                                 Button("Delete", role: .destructive) {
                                     perform { try await session.client.deleteOption(option.id, in: list) }
@@ -289,7 +342,7 @@ private struct OptionEditView: View {
             .disabled(isSaving)
         }
         .warmBackground()
-        .navigationTitle(option.name)
+        .navigationTitle(editState.savedName)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -303,7 +356,7 @@ private struct OptionEditView: View {
                     ProgressView().accessibilityLabel("Saving")
                 } else {
                     Button("Save") { save() }
-                        .disabled(trimmedName.isEmpty || !isChanged)
+                        .disabled(editState.trimmedName.isEmpty || !editState.isChanged)
                 }
             }
         }
@@ -314,7 +367,7 @@ private struct OptionEditView: View {
             if !isConfirmingMerge { mergeTarget = nil }
         }
         .confirmationDialog(
-            "Merge \(option.name) into \(mergeTarget?.name ?? "")?",
+            "Merge \(editState.savedName) into \(mergeTarget?.name ?? "")?",
             isPresented: $isConfirmingMerge,
             titleVisibility: .visible,
             presenting: mergeTarget
@@ -328,16 +381,24 @@ private struct OptionEditView: View {
     }
 
     private func save() {
-        perform {
-            if trimmedName != option.name {
-                try await session.client.rename(option.id, in: list, to: trimmedName)
+        guard !isSaving else { return }
+        isSaving = true
+        errorMessage = nil
+        Task {
+            defer { isSaving = false }
+            let result = await editState.save(using: session.client)
+            if let error = result.error {
+                errorMessage = error.localizedDescription
+                session.handle(error)
+                if result.didPersistAny, !error.isUnauthorized {
+                    try? await store.refresh(using: session.client)
+                    await changed(nil)
+                }
+                return
             }
-            if family != option.family.flatMap(NoteFamily.init) {
-                try await session.client.setFamily(family, of: option.id)
-            }
-            if showsRest, restDays != option.restMinDays {
-                try await session.client.setMinimumRest(restDays, roaster: option.id)
-            }
+            try? await store.refresh(using: session.client)
+            await changed(nil)
+            dismiss()
         }
     }
 

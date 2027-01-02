@@ -1718,18 +1718,71 @@ struct BagStoreTests {
         await #expect(throws: APIError.self) {
             try await store.undo(change, using: partialFailClient)
         }
-        #expect(store.lastChange == change)
+        #expect(store.lastChange?.id == change.id)
+        #expect(store.lastChange?.pendingFreezeID == 99)
+        #expect(store.bags.first?.state == .sealed)
         #expect(store.undoingChangeID == nil)
 
-        let retryClient = makeClient { request in
+        let (retryClient, retryStub) = makeClient { request in
+            if request.method == "DELETE", request.path == "/api/v1/freezes/99" {
+                return StubResponse(status: 200, headers: ["Content-Type": "application/json"], body: cleanedData)
+            }
+            Issue.record("Unexpected retry request: \(request.method ?? "") \(request.path)")
+            return .empty(status: 500)
+        }
+        let retryChange = try #require(store.lastChange)
+        try await store.undo(retryChange, using: retryClient)
+        #expect(retryStub.requests.map { "\($0.method ?? "") \($0.path)" } == ["DELETE /api/v1/freezes/99"])
+        #expect(store.lastChange == nil)
+        #expect(store.undoingChangeID == nil)
+        #expect(store.bags.first?.freezes?.isEmpty == true)
+    }
+
+    @Test func freezeDosesUndoResumesDeleteFreezeOnRetryWithoutReThawing() async throws {
+        let (store, _, _) = makeStore()
+        let before = try makeBag(id: 2, state: .open, freezes: [])
+        let frozenDosesData = try makeBagData(
+            id: 2,
+            state: "open",
+            freezes: [["id": 44, "started_on": "2026-12-30", "mode": "doses"]]
+        )
+        let thawedWithFreezeData = try makeBagData(
+            id: 2,
+            state: "open",
+            freezes: [["id": 44, "started_on": "2026-12-30", "ended_on": "2026-12-30", "mode": "doses"]]
+        )
+        let cleanedData = try makeBagData(id: 2, state: "open", freezes: [])
+        store.insert(before)
+
+        let freezeClient = makeClient { _ in (200, [:], frozenDosesData) }
+        try await store.perform(.freezeDoses, on: before, using: freezeClient)
+        let change = try #require(store.lastChange)
+
+        let errorBody = Data(#"{"error":{"code":"SERVER_ERROR","message":"Delete failed."}}"#.utf8)
+        let partialFailClient = makeClient { request in
             if request.httpMethod == "DELETE" {
-                return (200, [:], cleanedData)
+                return (500, ["Content-Type": "application/json"], errorBody)
             }
             return (200, [:], thawedWithFreezeData)
         }
+
+        await #expect(throws: APIError.self) {
+            try await store.undo(change, using: partialFailClient)
+        }
+        #expect(store.lastChange?.id == change.id)
+        #expect(store.lastChange?.pendingFreezeID == 44)
+        #expect(store.bags.first?.dosesFrozen == false)
+
+        let (retryClient, retryStub) = makeClient { request in
+            if request.method == "DELETE", request.path == "/api/v1/freezes/44" {
+                return StubResponse(status: 200, headers: ["Content-Type": "application/json"], body: cleanedData)
+            }
+            Issue.record("Unexpected retry request: \(request.method ?? "") \(request.path)")
+            return .empty(status: 500)
+        }
         try await store.undo(change, using: retryClient)
+        #expect(retryStub.requests.map { "\($0.method ?? "") \($0.path)" } == ["DELETE /api/v1/freezes/44"])
         #expect(store.lastChange == nil)
-        #expect(store.undoingChangeID == nil)
         #expect(store.bags.first?.freezes?.isEmpty == true)
     }
 

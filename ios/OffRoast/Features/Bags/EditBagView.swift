@@ -1,5 +1,52 @@
 import SwiftUI
 
+struct EditBagState: Equatable {
+    let bagID: Bag.ID
+    var edit: BagEdit
+    var order: OrderDraft
+    var original: BagEdit
+    var originalOrder: OrderDraft
+
+    init(bag: Bag, currency: String = Money.currency) {
+        bagID = bag.id
+        let initialEdit = BagEdit(bag)
+        edit = initialEdit
+        original = initialEdit
+        let initialOrder = OrderDraft(orderID: bag.orderId, itemCents: bag.itemCents, currency: currency)
+        order = initialOrder
+        originalOrder = initialOrder
+    }
+
+    var hasEdits: Bool { !edit.patch(from: original).isEmpty || order != originalOrder }
+
+    func canSave(currency: String, isSaving: Bool) -> Bool {
+        hasEdits && edit.isIdentifiable && edit.problem == nil
+            && (order == originalOrder || order.problem(currency: currency) == nil) && !isSaving
+    }
+
+    mutating func save(
+        using client: APIClient,
+        currency: String,
+        onBagUpdated: (Bag) -> Void
+    ) async throws(APIError) {
+        let pendingEdit = edit
+        let patch = pendingEdit.patch(from: original)
+        if !patch.isEmpty {
+            let updated = try await client.update(bagID, patch)
+            onBagUpdated(updated)
+            original = pendingEdit
+        }
+        let pendingOrder = order
+        if pendingOrder != originalOrder {
+            let updated = try await client.setOrder(
+                pendingOrder.choice(currency: currency), itemCents: pendingOrder.itemCents(currency: currency),
+                bag: bagID)
+            onBagUpdated(updated)
+            originalOrder = pendingOrder
+        }
+    }
+}
+
 /// Edits everything about a bag except its state, photo and notes, which have their own controls.
 struct EditBagView: View {
     @Environment(SessionStore.self) private var session
@@ -7,39 +54,29 @@ struct EditBagView: View {
     @Environment(\.dismiss) private var dismiss
 
     let bag: Bag
-    @State private var edit: BagEdit
+    @State private var state: EditBagState
     @State private var saved = SavedNames.empty
     @State private var isSaving = false
     @State private var error: String?
-    @State private var order: OrderDraft
-    private let original: BagEdit
-    private let originalOrder: OrderDraft
 
     init(bag: Bag) {
         self.bag = bag
-        let edit = BagEdit(bag)
-        original = edit
-        _edit = State(initialValue: edit)
-        let order = OrderDraft(orderID: bag.orderId, itemCents: bag.itemCents)
-        originalOrder = order
-        _order = State(initialValue: order)
+        _state = State(initialValue: EditBagState(bag: bag))
     }
 
-    private var hasEdits: Bool { !edit.patch(from: original).isEmpty || order != originalOrder }
-    private var canSave: Bool {
-        hasEdits && edit.isIdentifiable && edit.problem == nil
-            && (order == originalOrder || order.problem(currency: store.currency) == nil) && !isSaving
-    }
+    private var hasEdits: Bool { state.hasEdits }
+    private var canSave: Bool { state.canSave(currency: store.currency, isSaving: isSaving) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Group {
-                    BagFormSections(edit: $edit, saved: saved, mode: .edit(state: bag.state), namePrompt: namePrompt)
+                    BagFormSections(
+                        edit: $state.edit, saved: saved, mode: .edit(state: bag.state), namePrompt: namePrompt)
                     if store.tracksPrices {
-                        BagOrderSection(draft: $order, current: bag.orderId)
+                        BagOrderSection(draft: $state.order, current: bag.orderId)
                     }
-                    if let message = error ?? edit.problem {
+                    if let message = error ?? state.edit.problem {
                         Section {
                             Text(message).foregroundStyle(Color.danger)
                         }
@@ -81,15 +118,7 @@ struct EditBagView: View {
         Task {
             defer { isSaving = false }
             do throws(APIError) {
-                let patch = edit.patch(from: original)
-                if !patch.isEmpty { store.replace(try await session.client.update(bag.id, patch)) }
-                if order != originalOrder {
-                    let currency = store.currency
-                    store.replace(
-                        try await session.client.setOrder(
-                            order.choice(currency: currency), itemCents: order.itemCents(currency: currency),
-                            bag: bag.id))
-                }
+                try await state.save(using: session.client, currency: store.currency) { store.replace($0) }
                 dismiss()
             } catch {
                 self.error = error.localizedDescription

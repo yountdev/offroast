@@ -308,6 +308,7 @@ final class BagStore {
         let id = UUID()
         let action: BagAction
         let before: Bag
+        var pendingFreezeID: Freeze.ID? = nil
         var message: String { action.confirmation(for: before) }
     }
 
@@ -342,14 +343,25 @@ final class BagStore {
             }
         }
         if change.action == .freeze || change.action == .freezeDoses {
-            let previous = Set(change.before.freezes?.map(\.id) ?? [])
-            if let thawed = try await client.perform(.thaw, on: change.before.id) {
+            let pendingFreezeID =
+                change.pendingFreezeID ?? (lastChange?.id == change.id ? lastChange?.pendingFreezeID : nil)
+            if let pendingFreezeID {
+                let cleaned = try await client.deleteFreeze(pendingFreezeID)
                 guard generation == self.generation else { return }
-                replace(thawed)
-                if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
-                    let cleaned = try await client.deleteFreeze(added.id)
+                replace(cleaned)
+            } else {
+                let previous = Set(change.before.freezes?.map(\.id) ?? [])
+                if let thawed = try await client.perform(.thaw, on: change.before.id) {
                     guard generation == self.generation else { return }
-                    replace(cleaned)
+                    replace(thawed)
+                    if let added = thawed.freezes?.first(where: { !previous.contains($0.id) }) {
+                        if lastChange?.id == change.id {
+                            lastChange?.pendingFreezeID = added.id
+                        }
+                        let cleaned = try await client.deleteFreeze(added.id)
+                        guard generation == self.generation else { return }
+                        replace(cleaned)
+                    }
                 }
             }
         } else if change.action == .thaw || change.action == .thawDoses {
@@ -368,7 +380,7 @@ final class BagStore {
     }
 
     func dismiss(_ change: Change) {
-        if lastChange == change { lastChange = nil }
+        if lastChange?.id == change.id { lastChange = nil }
     }
 
     func reload(_ id: Bag.ID, using client: APIClient) async throws(APIError) {
