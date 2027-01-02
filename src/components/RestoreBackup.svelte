@@ -273,7 +273,7 @@
   <div
     bind:this={drawerEl}
     id="restore-drawer"
-    class="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-line bg-sunken/50 px-4 py-5 sm:px-5"
+    class="grid grid-cols-[minmax(0,1fr)] gap-5 rounded-b-md border-t border-line bg-sunken/50 px-4 py-5 sm:px-5"
   >
     <input
       bind:this={fileInput}

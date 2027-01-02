@@ -1116,4 +1116,97 @@ describe("RestoreReview.svelte", () => {
     expect(screen.getByText(/changes 2 settings/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Merge 3 changes" })).toBeTruthy();
   });
+
+  it("pairs Back and Merge in a shared action wrapper and rounds the bottom corners of the drawer and sticky bar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ok: true,
+          plan: makeEmptyPlan({
+            bags: {
+              new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }],
+              changed: [
+                {
+                  id: 2,
+                  title: "Kamwangi",
+                  detail: "250g",
+                  differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+                },
+              ],
+              notes: [],
+              same: 0,
+            },
+          }),
+          reviewed: "abc",
+        }),
+      ),
+    );
+
+    const { container } = render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+
+    const drawer = container.querySelector<HTMLElement>("#restore-drawer");
+    expect(drawer).not.toBeNull();
+    expect(drawer?.classList.contains("rounded-b-md")).toBe(true);
+
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag." });
+
+    const actionsBar = container.querySelector<HTMLElement>("[data-form-actions]");
+    expect(actionsBar).not.toBeNull();
+    expect(actionsBar?.classList.contains("rounded-b-md")).toBe(true);
+
+    const tally = screen.getByText(/Adds 1,/);
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    const mergeBtn = screen.getByRole("button", { name: "Merge 1 change" });
+
+    expect(backBtn.parentElement).toBe(mergeBtn.parentElement);
+    const buttonGroup = backBtn.parentElement as HTMLElement;
+    expect(buttonGroup).not.toBe(tally.parentElement);
+    expect(buttonGroup.contains(tally)).toBe(false);
+    expect(actionsBar?.contains(buttonGroup)).toBe(true);
+    expect(buttonGroup.classList.contains("flex")).toBe(true);
+    expect(buttonGroup.classList.contains("flex-wrap")).toBe(true);
+    expect(buttonGroup.classList.contains("justify-end")).toBe(true);
+
+    const outerRow = tally.parentElement as HTMLElement;
+    expect(outerRow.contains(buttonGroup)).toBe(true);
+    expect(outerRow.classList.contains("gap-x-3")).toBe(true);
+    expect(outerRow.classList.contains("gap-y-2")).toBe(true);
+  });
+
+  it("keeps the button wrapper right-aligned when there are no changed bags or nothing new", async () => {
+    const { container, rerender } = render(RestoreReview, {
+      props: {
+        plan: makeEmptyPlan({
+          bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+        }),
+        busy: false,
+        error: "",
+        onMerge: vi.fn(),
+        onBack: vi.fn(),
+      },
+    });
+
+    const actionsBar = container.querySelector<HTMLElement>("[data-form-actions]");
+    expect(actionsBar?.classList.contains("rounded-b-md")).toBe(true);
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    const mergeBtn = screen.getByRole("button", { name: "Merge 1 change" });
+    expect(backBtn.parentElement).toBe(mergeBtn.parentElement);
+    expect(backBtn.parentElement?.classList.contains("justify-end")).toBe(true);
+
+    await rerender({
+      plan: makeEmptyPlan({ bags: { new: [], changed: [], notes: [], same: 2 } }),
+      busy: false,
+      error: "",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+    const backOnly = screen.getByRole("button", { name: "Back" });
+    expect(screen.queryByRole("button", { name: /Merge/ })).toBeNull();
+    expect(backOnly.parentElement?.classList.contains("justify-end")).toBe(true);
+  });
 });
