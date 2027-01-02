@@ -1,18 +1,61 @@
+<script module lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
+  import type { RestorePlan } from "../shared/restore-plan";
+
+  export interface RestoreReviewDraft {
+    skip: {
+      bags: SvelteSet<number>;
+      orders: SvelteSet<number>;
+      subscriptions: SvelteSet<number>;
+      notes: SvelteSet<number>;
+    };
+    update: SvelteSet<number>;
+    openGroups: SvelteSet<string>;
+    expanded: SvelteSet<string>;
+    settingsOpen: boolean;
+    settings: Record<string, boolean>;
+  }
+
+  export function createRestoreReviewDraft(plan: RestorePlan): RestoreReviewDraft {
+    let settingsOpen = $state(false);
+    const settings = $state<Record<string, boolean>>(Object.fromEntries(plan.settings.map((s) => [s.key, s.take])));
+    return {
+      skip: {
+        bags: new SvelteSet<number>(),
+        orders: new SvelteSet<number>(),
+        subscriptions: new SvelteSet<number>(),
+        notes: new SvelteSet<number>(),
+      },
+      update: new SvelteSet<number>(),
+      openGroups: new SvelteSet<string>(),
+      expanded: new SvelteSet<string>(),
+      get settingsOpen() {
+        return settingsOpen;
+      },
+      set settingsOpen(value: boolean) {
+        settingsOpen = value;
+      },
+      settings,
+    };
+  }
+</script>
+
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import { plural } from "../lib/ui";
-  import type { PlanItem, RestoreChoices, RestorePlan } from "../shared/restore-plan";
+  import type { PlanItem, RestoreChoices } from "../shared/restore-plan";
   import Icon from "./Icon.svelte";
 
   let {
     plan,
+    draft,
     busy,
     error,
     onMerge,
     onBack,
   }: {
     plan: RestorePlan;
+    draft?: RestoreReviewDraft;
     busy: boolean;
     error: string;
     onMerge: (choices: RestoreChoices) => void;
@@ -23,17 +66,8 @@
 
   const LIMIT = 6;
   const CHANGED_LIMIT = 3;
-  const skip = {
-    bags: new SvelteSet<number>(),
-    orders: new SvelteSet<number>(),
-    subscriptions: new SvelteSet<number>(),
-    notes: new SvelteSet<number>(),
-  };
-  const update = new SvelteSet<number>();
-  const openGroups = new SvelteSet<string>();
-  const expanded = new SvelteSet<string>();
-  let settingsOpen = $state(false);
-  let settings = $state(untrack(() => Object.fromEntries(plan.settings.map((s) => [s.key, s.take]))));
+  const fallbackDraft = untrack(() => createRestoreReviewDraft(plan));
+  const reviewDraft = $derived(draft ?? fallbackDraft);
 
   const additions = $derived(
     (
@@ -45,12 +79,12 @@
       ] as { kind: Kind; title: string; items: (PlanItem & { notes?: string[] })[] }[]
     )
       .filter((group) => group.items.length)
-      .map((group) => ({ ...group, chosen: group.items.filter((i) => !skip[group.kind].has(i.id)).length })),
+      .map((group) => ({ ...group, chosen: group.items.filter((i) => !reviewDraft.skip[group.kind].has(i.id)).length })),
   );
 
   const picked = (kind: Kind) => additions.find((group) => group.kind === kind)?.chosen ?? 0;
-  const updating = $derived(plan.bags.changed.filter((bag) => update.has(bag.id)).length);
-  const settingCount = $derived(plan.settings.filter((s) => settings[s.key]).length);
+  const updating = $derived(plan.bags.changed.filter((bag) => reviewDraft.update.has(bag.id)).length);
+  const settingCount = $derived(plan.settings.filter((s) => reviewDraft.settings[s.key]).length);
   const total = $derived(additions.reduce((n, group) => n + group.chosen, 0) + updating + settingCount);
   const same = $derived(
     [
@@ -124,44 +158,44 @@
   });
 
   async function showAll(key: string, limit = LIMIT) {
-    expanded.add(key);
+    reviewDraft.expanded.add(key);
     await tick();
     document.querySelectorAll<HTMLInputElement>(`[data-list="${key}"] > li:nth-child(${limit + 1}) input`)[0]?.focus();
   }
 
   function toggleGroup(kind: Kind) {
-    if (openGroups.has(kind)) openGroups.delete(kind);
-    else openGroups.add(kind);
+    if (reviewDraft.openGroups.has(kind)) reviewDraft.openGroups.delete(kind);
+    else reviewDraft.openGroups.add(kind);
   }
 
-  const visible = <T,>(key: string, items: T[], limit = LIMIT) => (expanded.has(key) ? items : items.slice(0, limit));
+  const visible = <T,>(key: string, items: T[], limit = LIMIT) => (reviewDraft.expanded.has(key) ? items : items.slice(0, limit));
 
   function setAll(kind: Kind, items: PlanItem[], on: boolean) {
     for (const item of items) {
-      if (on) skip[kind].delete(item.id);
-      else skip[kind].add(item.id);
+      if (on) reviewDraft.skip[kind].delete(item.id);
+      else reviewDraft.skip[kind].add(item.id);
     }
   }
 
   function setAllSettings(on: boolean) {
-    for (const s of plan.settings) settings[s.key] = on;
+    for (const s of plan.settings) reviewDraft.settings[s.key] = on;
   }
 
   function useBackup(id: number, on: boolean) {
-    if (on) update.add(id);
-    else update.delete(id);
+    if (on) reviewDraft.update.add(id);
+    else reviewDraft.update.delete(id);
   }
 
   function merge() {
     onMerge({
       skip: {
-        bags: [...skip.bags],
-        orders: [...skip.orders],
-        subscriptions: [...skip.subscriptions],
-        notes: [...skip.notes],
+        bags: [...reviewDraft.skip.bags],
+        orders: [...reviewDraft.skip.orders],
+        subscriptions: [...reviewDraft.skip.subscriptions],
+        notes: [...reviewDraft.skip.notes],
       },
-      update: [...update],
-      settings: $state.snapshot(settings),
+      update: [...reviewDraft.update],
+      settings: $state.snapshot(reviewDraft.settings),
     });
   }
 </script>
@@ -195,7 +229,7 @@
 {/snippet}
 
 {#snippet more(key: string, count: number, limit = LIMIT)}
-  {#if count > limit && !expanded.has(key)}
+  {#if count > limit && !reviewDraft.expanded.has(key)}
     <button class="row-action -ml-2.5 justify-self-start py-2.5" type="button" onclick={() => showAll(key, limit)}>
       Show all {count}
     </button>
@@ -250,14 +284,14 @@
               <span class="block text-ui font-medium text-ink wrap-anywhere">{bag.title}</span>
               <span class="block text-label text-muted wrap-anywhere">{bag.detail}</span>
             </div>
-            {@render choice(`bag-${bag.id}`, `Which version of ${bag.title}`, update.has(bag.id), (on) => useBackup(bag.id, on), "Keep mine", "Use backup")}
+            {@render choice(`bag-${bag.id}`, `Which version of ${bag.title}`, reviewDraft.update.has(bag.id), (on) => useBackup(bag.id, on), "Keep mine", "Use backup")}
           </div>
           <div class="grid gap-1.5">
             <div class="hidden gap-x-3 text-label text-muted sm:grid sm:grid-cols-[8rem_1fr_1fr]" aria-hidden="true">
               <span></span><span>Yours</span><span>Backup</span>
             </div>
             {#each bag.differences as d (d.label)}
-              {@render compare(d.label, d.yours, d.backup, update.has(bag.id))}
+              {@render compare(d.label, d.yours, d.backup, reviewDraft.update.has(bag.id))}
             {/each}
           </div>
         </li>
@@ -292,16 +326,16 @@
             <button
               class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
               type="button"
-              aria-expanded={openGroups.has(group.kind)}
-              aria-controls={openGroups.has(group.kind) ? `review-group-${group.kind}` : undefined}
+              aria-expanded={reviewDraft.openGroups.has(group.kind)}
+              aria-controls={reviewDraft.openGroups.has(group.kind) ? `review-group-${group.kind}` : undefined}
               onclick={() => toggleGroup(group.kind)}
             >
-              {openGroups.has(group.kind) ? "Hide" : "Show"}
+              {reviewDraft.openGroups.has(group.kind) ? "Hide" : "Show"}
               <span class="sr-only"> {group.title.toLowerCase()}</span>
-              <Icon name={openGroups.has(group.kind) ? "caret-up" : "caret-down"} size={14} />
+              <Icon name={reviewDraft.openGroups.has(group.kind) ? "caret-up" : "caret-down"} size={14} />
             </button>
           </div>
-          {#if openGroups.has(group.kind)}
+          {#if reviewDraft.openGroups.has(group.kind)}
             <div id={`review-group-${group.kind}`} class="pb-2 pl-7">
               <ul class="m-0 list-none p-0" data-list={group.kind}>
                 {#each visible(group.kind, group.items) as item (item.id)}
@@ -310,7 +344,7 @@
                       <input
                         type="checkbox"
                         class="mt-1 size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                        checked={!skip[group.kind].has(item.id)}
+                        checked={!reviewDraft.skip[group.kind].has(item.id)}
                         onchange={(e) => setAll(group.kind, [item], e.currentTarget.checked)}
                       />
                       <span class="min-w-0">
@@ -345,16 +379,16 @@
       <button
         class="row-action -mr-2.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
         type="button"
-        aria-expanded={settingsOpen}
-        aria-controls={settingsOpen ? "review-settings-list" : undefined}
-        onclick={() => (settingsOpen = !settingsOpen)}
+        aria-expanded={reviewDraft.settingsOpen}
+        aria-controls={reviewDraft.settingsOpen ? "review-settings-list" : undefined}
+        onclick={() => (reviewDraft.settingsOpen = !reviewDraft.settingsOpen)}
       >
-        {settingsOpen ? "Hide" : "Review"}
+        {reviewDraft.settingsOpen ? "Hide" : "Review"}
         <span class="sr-only"> settings</span>
-        <Icon name={settingsOpen ? "caret-up" : "caret-down"} size={14} />
+        <Icon name={reviewDraft.settingsOpen ? "caret-up" : "caret-down"} size={14} />
       </button>
     </div>
-    {#if settingsOpen}
+    {#if reviewDraft.settingsOpen}
       <div id="review-settings-list">
         {#if plan.settings.length > 1}
           <div class="flex justify-end gap-3 border-t border-line py-2">
@@ -370,7 +404,7 @@
           {#each plan.settings as s (s.key)}
             <li class="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3">
               <span class="text-ui font-medium text-ink">{s.label}</span>
-              {@render choice(`setting-${s.key}`, s.label, settings[s.key], (on) => (settings[s.key] = on), `Keep ${s.yours}`, `Use ${s.backup}`)}
+              {@render choice(`setting-${s.key}`, s.label, reviewDraft.settings[s.key], (on) => (reviewDraft.settings[s.key] = on), `Keep ${s.yours}`, `Use ${s.backup}`)}
             </li>
           {/each}
         </ul>

@@ -5,11 +5,12 @@
   import type { RestoreSummary } from "../lib/db/restore";
   import { restoreFocus } from "../lib/focus";
   import { plural } from "../lib/ui";
+  import { guardUnsavedChanges } from "../lib/unsaved";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import { inspectBackupText, MAX_BACKUP_BYTES } from "../shared/backup-preview";
   import Icon from "./Icon.svelte";
   import LiveStatus from "./LiveStatus.svelte";
-  import RestoreReview from "./RestoreReview.svelte";
+  import RestoreReview, { createRestoreReviewDraft, type RestoreReviewDraft } from "./RestoreReview.svelte";
 
   let {
     onRestored,
@@ -27,7 +28,7 @@
   let busy = $state(false);
   let chooseButton = $state<HTMLButtonElement>();
   let viewLink = $state<HTMLAnchorElement>();
-  let review = $state.raw<{ plan: RestorePlan; reviewed: string } | null>(null);
+  let review = $state.raw<{ plan: RestorePlan; reviewed: string; draft: RestoreReviewDraft } | null>(null);
   let error = $state("");
   let doneMessage = $state("");
   let fileInput = $state<HTMLInputElement>();
@@ -43,6 +44,8 @@
   $effect(() => {
     onAlert?.(error);
   });
+
+  $effect(() => guardUnsavedChanges(() => busy || review !== null));
 
   function formatCompletion(summary: RestoreSummary): string {
     const addedParts: string[] = [];
@@ -91,8 +94,9 @@
   }
 
   function toggleDrawer() {
+    if (busy) return;
     open = !open;
-    if (!open && !busy) {
+    if (!open) {
       error = "";
     }
   }
@@ -190,7 +194,11 @@
     const outcome = await postRestore({ preview: true });
     busy = false;
     if (outcome.data?.plan && outcome.data.reviewed) {
-      review = { plan: outcome.data.plan, reviewed: outcome.data.reviewed };
+      review = {
+        plan: outcome.data.plan,
+        reviewed: outcome.data.reviewed,
+        draft: createRestoreReviewDraft(outcome.data.plan),
+      };
     } else {
       review = null;
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
@@ -236,18 +244,25 @@
 <div class="settings-row settings-row-wrap">
   <div class="settings-row-text">
     <span class="settings-row-title">Restore from backup</span>
-    <span class="settings-row-hint">Import an Off Roast JSON backup file into your account.</span>
+    <span class="settings-row-hint">
+      {#if !open && review}
+        Review in progress{fileName ? ` for ${fileName}` : ""}. Reopen to finish or cancel.
+      {:else}
+        Import an Off Roast JSON backup file into your account.
+      {/if}
+    </span>
   </div>
   <div class="settings-row-control">
     <button
       bind:this={toggleBtn}
       class="btn btn-quiet"
       type="button"
+      disabled={busy}
       aria-expanded={open}
       aria-controls={open ? "restore-drawer" : undefined}
       onclick={toggleDrawer}
     >
-      {open ? "Close" : "Restore"}
+      {open ? "Close" : review ? "Resume review" : "Restore"}
       <Icon name={open ? "caret-up" : "caret-down"} size={14} />
     </button>
   </div>
@@ -283,7 +298,7 @@
     {:else if review}
       <p class="m-0 truncate text-label text-muted">{fileName}</p>
       {#key review}
-        <RestoreReview plan={review.plan} {busy} {error} onMerge={mergeReviewed} onBack={leaveReview} />
+        <RestoreReview plan={review.plan} draft={review.draft} {busy} {error} onMerge={mergeReviewed} onBack={leaveReview} />
       {/key}
     {:else}
       <div class="flex flex-wrap items-center justify-between gap-3">
