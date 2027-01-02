@@ -1,3 +1,4 @@
+import { createEmptyPlaceholder } from "../lib/board-copy";
 import { STATE_LABEL, upperFirst } from "../lib/ui";
 import type { BagState } from "../shared/rest";
 import type { ToastAction, ToastSpec, ToastTone, UndoSpec } from "../lib/toast";
@@ -37,13 +38,6 @@ const MAX_TILT_DEG = 4.5;
 const MAX_SCROLL_PX_PER_SEC = 480;
 const DOCK_TRAIL_PX = 14;
 const MIN_REACHABLE_PX = 80;
-
-const EMPTY_COPY: Record<BagState, string> = {
-  sealed: "No sealed bags",
-  open: "No open bags. Drag one here.",
-  frozen: "No frozen bags",
-  empty: "No empty bags",
-};
 
 export function canDrop(from: BagState, to: BagState): boolean {
   if (from === to) return false;
@@ -255,13 +249,20 @@ export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => 
     const doc = new DOMParser().parseFromString(html, "text/html");
     const freshBoard = doc.querySelector<HTMLElement>("[data-board]");
     if (shouldAbort?.()) return "aborted";
-    if (!freshBoard) return "failed";
-
-    const focusKey = captureFocusKey(board);
-    board.replaceChildren(...freshBoard.children);
-    if (focusKey) {
-      board.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
+    if (freshBoard) {
+      const focusKey = captureFocusKey(board);
+      board.replaceChildren(...freshBoard.children);
+      if (focusKey) {
+        board.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
+      }
+      return "synced";
     }
+
+    const container = board.closest<HTMLElement>("[data-board-view]");
+    const freshContainer = doc.querySelector<HTMLElement>("[data-board-view]");
+    if (!container || !freshContainer) return "failed";
+
+    container.replaceChildren(...freshContainer.children);
     return "synced";
   } catch {
     return shouldAbort?.() ? "aborted" : "failed";
@@ -881,10 +882,7 @@ export function initBoardDrag(board: HTMLElement, deps: BoardDragDeps): () => vo
         srcList.remove();
         removedSourceList = srcList;
       }
-      const p = document.createElement("p");
-      p.dataset.emptyPlaceholder = "";
-      p.className = "muted m-0 text-ui";
-      p.textContent = EMPTY_COPY[from];
+      const p = createEmptyPlaceholder(from);
       srcCol.appendChild(p);
       tempNodes.push(p);
     }

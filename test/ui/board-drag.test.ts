@@ -1,3 +1,4 @@
+import { render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   canDrop,
@@ -8,6 +9,63 @@ import {
   performBagTransition,
   type BoardDragDeps,
 } from "../../src/scripts/board-drag";
+import type { Bag } from "../../src/lib/db/bags";
+import type { Settings } from "../../src/lib/db/stats";
+import Board from "../../src/views/Board.svelte";
+
+const sampleSettings: Settings = {
+  weekly_grams: 200,
+  other_threshold: 2,
+  show_roast_level: false,
+  rewind_dismissed: 0,
+  rewind_enabled: false,
+  up_next_enabled: true,
+  coffee_name_enabled: true,
+  price_tracking: false,
+  currency: "USD",
+  agtron_enabled: false,
+  keyboard_shortcuts_enabled: true,
+};
+
+function sampleBag(overrides: Partial<Bag>): Bag {
+  return {
+    id: 1,
+    name: "Finca Hartmann",
+    state: "sealed",
+    caffeine: "regular",
+    decaf_method: null,
+    low_caf_reason: null,
+    product_url: null,
+    image_key: null,
+    region: "",
+    producer: null,
+    farm: null,
+    roaster: { id: 1, name: "Sey" },
+    origin: { id: 1, name: "Panama" },
+    amount_g: 250,
+    roast_date: "2026-12-01",
+    processing: [],
+    varietals: [],
+    tasting_notes: [],
+    freezes: [],
+    days_frozen: 0,
+    days_rested: 11,
+    opened_on: null,
+    emptied_on: null,
+    rest_at_open: null,
+    days_open: null,
+    order_id: null,
+    item_cents: null,
+    created_at: "2026-12-01 09:00:00",
+    updated_at: "2026-12-01 09:00:00",
+    roast_level: "light",
+    agtron: null,
+    rest_days: null,
+    roaster_rest_days: null,
+    rest: null,
+    ...overrides,
+  };
+}
 
 function makeDeps(overrides: Partial<BoardDragDeps> = {}): BoardDragDeps {
   return {
@@ -673,5 +731,140 @@ describe("fetchAndSyncBoard", () => {
     );
     expect(await fetchAndSyncBoard(board, () => false)).toBe("synced");
     expect(board.querySelector('[data-board-column="open"] [data-count]')?.textContent).toBe("2");
+  });
+
+  it("swaps the stable board-view container when refreshed HTML transitions to the empty-collection state", async () => {
+    const view = document.createElement("div");
+    view.dataset.boardView = "";
+    view.innerHTML = `
+      <div class="page-head"><h1>Board</h1><div data-rest-legend>Legend</div></div>
+      <div data-board-tabs><button data-board-tab="open">Open</button></div>
+      <div data-board>
+        <section data-board-column="open"><span data-count>1</span></section>
+      </div>
+    `;
+    document.body.appendChild(view);
+    const board = view.querySelector<HTMLElement>("[data-board]")!;
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        `<div data-board-view>
+          <div class="page-head"><h1>Board</h1></div>
+          <section data-empty-collection><h2>No bags on hand</h2><a href="/add">Add a bag</a></section>
+        </div>`,
+        {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        },
+      ),
+    );
+
+    expect(await fetchAndSyncBoard(board, () => false)).toBe("synced");
+    expect(view.querySelector("[data-board]")).toBeNull();
+    expect(view.querySelector("[data-board-tabs]")).toBeNull();
+    expect(view.querySelector("[data-rest-legend]")).toBeNull();
+    expect(view.querySelector("[data-empty-collection] h2")?.textContent).toBe("No bags on hand");
+    expect(view.querySelector('[data-empty-collection] a[href="/add"]')?.textContent).toBe("Add a bag");
+  });
+
+  it("inserts the shared context-aware Open placeholder when dragging the last Open bag to Sealed", async () => {
+    mockReducedMotion();
+    const board = document.createElement("div");
+    board.dataset.board = "";
+    board.innerHTML = `
+      <section data-board-column="open">
+        <h2><span data-count>1</span></h2>
+        <ul data-column-list>
+          <li data-board-card data-id="1" data-state="open" data-bag-name="El Paraiso" data-days-rested="14" data-roast-date="2026-11-28">
+            <a draggable="false" href="/bags/1">El Paraiso</a>
+          </li>
+        </ul>
+      </section>
+      <section data-board-column="sealed">
+        <h2><span data-count>0</span></h2>
+        <p data-empty-placeholder>No sealed bags</p>
+      </section>
+      <section data-board-column="empty" hidden><ul data-column-list></ul></section>
+    `;
+    document.body.appendChild(board);
+
+    const deps = makeDeps();
+    const stop = initBoardDrag(board, deps);
+
+    const card = board.querySelector<HTMLElement>('[data-board-card][data-id="1"]')!;
+    const openCol = board.querySelector<HTMLElement>('[data-board-column="open"]')!;
+    const sealedCol = board.querySelector<HTMLElement>('[data-board-column="sealed"]')!;
+    document.elementsFromPoint = vi.fn().mockReturnValue([sealedCol]);
+
+    firePointer(card, "pointerdown", { clientX: 10, clientY: 10 });
+    firePointer(window, "pointermove", { clientX: 40, clientY: 10 });
+    firePointer(window, "pointermove", { clientX: 200, clientY: 10 });
+    firePointer(window, "pointerup", { clientX: 200, clientY: 10 });
+
+    const placeholder = openCol.querySelector<HTMLElement>("[data-empty-placeholder]");
+    expect(placeholder).toBeTruthy();
+    expect(placeholder?.textContent).toBe("No open bags. Drag one here.");
+    const hint = placeholder?.querySelector("span");
+    expect(hint?.textContent).toBe(". Drag one here.");
+    expect(hint?.className).toBe("hidden lg:inline");
+
+    stop();
+  });
+});
+
+describe("Board.svelte empty state and responsive Open copy", () => {
+  it("renders the shared empty-collection card for new and returning users and omits column chrome", () => {
+    const fresh = render(Board, {
+      props: {
+        data: {
+          bags: [],
+          settings: sampleSettings,
+          isNew: true,
+        },
+      },
+    });
+    expect(fresh.container.querySelector("[data-board-view]")).toBeTruthy();
+    expect(fresh.container.querySelector("[data-empty-collection] h2")?.textContent).toBe("Add your first bag");
+    expect(fresh.container.querySelector('[data-empty-collection] a[href="/add"]')?.textContent).toBe("Add a bag");
+    expect(fresh.container.querySelector("[data-board]")).toBeNull();
+    expect(fresh.container.querySelector("[data-board-tabs]")).toBeNull();
+    expect(fresh.container.querySelector("[data-rest-legend]")).toBeNull();
+    fresh.unmount();
+
+    const returning = render(Board, {
+      props: {
+        data: {
+          bags: [],
+          settings: sampleSettings,
+        },
+      },
+    });
+    expect(returning.container.querySelector("[data-empty-collection] h2")?.textContent).toBe("No bags on hand");
+    expect(returning.container.querySelector('[data-empty-collection] a[href="/add"]')?.textContent).toBe("Add a bag");
+    expect(returning.container.querySelector("[data-board]")).toBeNull();
+    expect(returning.container.querySelector("[data-board-tabs]")).toBeNull();
+  });
+
+  it("renders desktop-only drag guidance in an empty Open column when other bags exist", () => {
+    const { container } = render(Board, {
+      props: {
+        data: {
+          bags: [sampleBag({ id: 2, state: "sealed" })],
+          settings: sampleSettings,
+        },
+      },
+    });
+
+    const openPlaceholder = container.querySelector<HTMLElement>('[data-board-column="open"] [data-empty-placeholder]');
+    expect(openPlaceholder?.textContent).toBe("No open bags. Drag one here.");
+    const hint = openPlaceholder?.querySelector("span");
+    expect(hint?.textContent).toBe(". Drag one here.");
+    expect(hint?.className).toBe("hidden lg:inline");
+
+    const frozenPlaceholder = container.querySelector<HTMLElement>(
+      '[data-board-column="frozen"] [data-empty-placeholder]',
+    );
+    expect(frozenPlaceholder?.textContent).toBe("No frozen bags");
+    expect(frozenPlaceholder?.querySelector("span")).toBeNull();
   });
 });
