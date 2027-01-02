@@ -161,3 +161,121 @@ struct ExportDataStateTests {
         state.finishExport()
     }
 }
+
+@Suite("Restore account state")
+struct RestoreAccountStateTests {
+    @Test func loadFailureOffersRetryIgnoresCancelAnd401AndClearsOnRetry() {
+        var state = RestoreAccountState()
+        #expect(!state.canTryAgain)
+
+        #expect(state.beginLoad())
+        #expect(state.isLoading)
+        #expect(!state.beginLoad())
+
+        state.failLoad(.cancelled)
+        #expect(!state.isLoading)
+        #expect(state.loadError == nil)
+        #expect(!state.canTryAgain)
+
+        #expect(state.beginLoad())
+        state.failLoad(.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again"))
+        #expect(!state.isLoading)
+        #expect(state.loadError == nil)
+        #expect(!state.canTryAgain)
+
+        #expect(state.beginLoad())
+        state.failLoad(.transport("Offline"))
+        #expect(!state.isLoading)
+        #expect(state.loadError == "Offline")
+        #expect(state.canTryAgain)
+
+        #expect(state.beginLoad())
+        #expect(state.loadError == nil)
+        #expect(!state.canTryAgain)
+
+        state.finishLoad(email: "  a@b.example \n")
+        #expect(!state.isLoading)
+        #expect(state.email == "a@b.example")
+        #expect(state.loadError == nil)
+        #expect(!state.canTryAgain)
+    }
+
+    @Test func blankEmailDoesNotPopulateEmail() {
+        var state = RestoreAccountState()
+        #expect(state.beginLoad())
+        state.finishLoad(email: "   ")
+        #expect(state.email == nil)
+        #expect(!state.isLoading)
+    }
+}
+
+@Suite("Confirm identity state")
+struct ConfirmIdentityStateTests {
+    @Test func trimsInitialEmailAndRequiresLoadWhenNilOrBlank() {
+        let nilState = ConfirmIdentityState(email: nil)
+        #expect(nilState.needsEmailLoad)
+        #expect(!nilState.canRequestCode)
+        #expect(nilState.requestEmail == nil)
+
+        let emptyState = ConfirmIdentityState(email: "")
+        #expect(emptyState.needsEmailLoad)
+        #expect(!emptyState.canRequestCode)
+        #expect(emptyState.requestEmail == nil)
+
+        let whitespaceState = ConfirmIdentityState(email: "  \n\t ")
+        #expect(whitespaceState.needsEmailLoad)
+        #expect(!whitespaceState.canRequestCode)
+        #expect(whitespaceState.requestEmail == nil)
+
+        let validState = ConfirmIdentityState(email: "  a@b.example  ")
+        #expect(!validState.needsEmailLoad)
+        #expect(validState.canRequestCode)
+        #expect(validState.requestEmail == "a@b.example")
+    }
+
+    @Test func autoLoadsMissingEmailWithRetryAndNeverAllowsBlankRequest() {
+        var state = ConfirmIdentityState(email: nil)
+        #expect(state.beginEmailLoad())
+        #expect(state.isLoadingEmail)
+        #expect(!state.canRequestCode)
+        #expect(state.requestEmail == nil)
+        #expect(!state.beginEmailLoad())
+
+        state.failEmailLoad(.cancelled)
+        #expect(!state.isLoadingEmail)
+        #expect(state.emailLoadError == nil)
+        #expect(!state.canTryAgainEmail)
+        #expect(state.requestEmail == nil)
+
+        #expect(state.beginEmailLoad())
+        state.failEmailLoad(.server(status: 503, code: "HTTP_503", message: "Service unavailable"))
+        #expect(!state.isLoadingEmail)
+        #expect(state.emailLoadError == "Service unavailable")
+        #expect(state.canTryAgainEmail)
+        #expect(!state.canRequestCode)
+        #expect(state.requestEmail == nil)
+
+        #expect(state.beginEmailLoad())
+        #expect(state.emailLoadError == nil)
+        #expect(!state.canTryAgainEmail)
+        state.finishEmailLoad("  user@offroast.app ")
+        #expect(!state.isLoadingEmail)
+        #expect(state.email == "user@offroast.app")
+        #expect(state.canRequestCode)
+        #expect(state.requestEmail == "user@offroast.app")
+        #expect(!state.needsEmailLoad)
+        #expect(!state.beginEmailLoad())
+    }
+
+    @Test func blankLoadedEmailShowsErrorAndKeepsRequestDisabled() {
+        var state = ConfirmIdentityState(email: "")
+        #expect(state.beginEmailLoad())
+        state.finishEmailLoad("   ")
+        #expect(!state.isLoadingEmail)
+        #expect(state.email == nil)
+        #expect(state.emailLoadError != nil)
+        #expect(state.canTryAgainEmail)
+        #expect(!state.canRequestCode)
+        #expect(state.requestEmail == nil)
+    }
+}
