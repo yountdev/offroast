@@ -83,7 +83,7 @@ struct ExportDataView: View {
                 .presentationDetents([.medium, .large])
                 .onDisappear { ExportFile.removeAll() }
         }
-        .confirmsRecentSignIn(recent, email: state.email ?? "")
+        .confirmsRecentSignIn(recent, email: state.email)
     }
 
     private var roasted: some View {
