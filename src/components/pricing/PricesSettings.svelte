@@ -2,6 +2,7 @@
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusableElements, focusElement } from "../../lib/focus-element";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -593,7 +594,7 @@
       return ask(
         "sub",
         () => openEdit(sub),
-        back ?? (() => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn)),
+        back ?? (() => (sub ? rowControl(`[data-sub-edit="${sub.id}"]`, sub.id) : addSubBtn)),
       );
     }
     openEdit(sub);
@@ -735,6 +736,25 @@
 
   function onMenuClick(event: MouseEvent) {
     if (event.target === menuDialog) closeMenu();
+  }
+
+  function onMenuKeydown(event: KeyboardEvent) {
+    if (event.key !== "Tab" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!menuDialog?.open) return;
+    const items = focusableElements(menuDialog);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === menuDialog || !menuDialog.contains(active)) {
+        event.preventDefault();
+        focusElement(last);
+      }
+    } else if (active === last || active === menuDialog || !menuDialog.contains(active)) {
+      event.preventDefault();
+      focusElement(first);
+    }
   }
 
   $effect(() => {
@@ -1103,6 +1123,7 @@
     aria-labelledby={openMenuSub ? `sub-sheet-title-${openMenuSub.id}` : undefined}
     class="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[0.9rem] border-0 border-t border-line bg-surface p-0 text-ink shadow-[var(--shadow-float)] backdrop:bg-ink/30 sm:hidden"
     onclick={onMenuClick}
+    onkeydown={onMenuKeydown}
     onclose={onMenuClose}
   >
     {#if openMenuSub}
