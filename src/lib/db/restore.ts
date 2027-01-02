@@ -529,9 +529,11 @@ function hasSkipOrUpdateChoices(choices: RestoreChoices): boolean {
   );
 }
 
-/** Turns the backup into one transaction's worth of statements, without writing anything. */
+/** One step of a restore. Building its statements is left until the plan is actually applied. */
+type Write = (db: D1Database) => D1PreparedStatement[];
+
+/** Works out what restoring the backup would do, and the writes that would do it. */
 function planRestore(
-  db: D1Database,
   userId: number,
   account: AccountSnapshot,
   backup: ValidatedBackup,
@@ -539,7 +541,6 @@ function planRestore(
   now: Date,
   choices: RestoreChoices,
   context: RestoreContext,
-  includeStatements = true,
 ) {
   const nowSql = now.toISOString().slice(0, 19).replace("T", " ");
   const noteFallbackTime =
@@ -568,7 +569,9 @@ function planRestore(
     sellers: 0,
   };
 
-  const statements: D1PreparedStatement[] = [];
+  const writes: Write[] = [];
+  const insert = (table: string, rows: Row[], suffix?: string) =>
+    writes.push((db) => inserts(db, userId, table, rows, suffix));
 
   const skip = {
     bags: new Set(choices.skip?.bags),
@@ -696,14 +699,14 @@ function planRestore(
       map.set(row.id, id);
       const key = keyOf(row);
       if (isNew) {
-        if (includeStatements) fresh.push({ id, ...columns(row) });
+        fresh.push({ id, ...columns(row) });
         newNames.push(row.name);
         if (standaloneKeys.has(key)) standaloneNames.push(row.name);
       }
       if (count && !seen.has(key)) (isNew ? added : skipped)[count] += 1;
       seen.add(key);
     }
-    if (includeStatements) statements.push(...inserts(db, userId, table, fresh));
+    insert(table, fresh);
     const label = { roasters: "Roasters", origins: "Origins", tags: "Tags", sellers: "Sellers" }[table];
     if (newNames.length) plan.lists.push({ label, names: newNames, standalone: standaloneNames });
     return map;
@@ -760,7 +763,7 @@ function planRestore(
       if (skip.subscriptions.has(backupId)) continue;
       id = account.nextId.subscriptions + newSubscriptionsCount;
       newSubscriptionsCount += 1;
-      if (includeStatements) newSubscriptions.push({ id, ...row });
+      newSubscriptions.push({ id, ...row });
     } else {
       plan.subscriptions.same += 1;
       skipped.subscriptions += 1;
@@ -768,7 +771,7 @@ function planRestore(
     subscriptionIds.set(backupId, id);
   }
   added.subscriptions = newSubscriptionsCount;
-  if (includeStatements) statements.push(...inserts(db, userId, "subscriptions", newSubscriptions));
+  insert("subscriptions", newSubscriptions);
 
   const orderIds = new Map<number, number>();
   const matchOrder = matcher(account.orders, orderKey);
@@ -791,7 +794,7 @@ function planRestore(
       if (skip.orders.has(backupId)) continue;
       id = account.nextId.orders + newOrdersCount;
       newOrdersCount += 1;
-      if (includeStatements) newOrders.push({ id, ...row });
+      newOrders.push({ id, ...row });
     } else {
       plan.orders.same += 1;
       skipped.orders += 1;
@@ -799,7 +802,7 @@ function planRestore(
     orderIds.set(backupId, id);
   }
   added.orders = newOrdersCount;
-  if (includeStatements) statements.push(...inserts(db, userId, "orders", newOrders));
+  insert("orders", newOrders);
 
   // A photo belongs to one bag: purging or deleting that bag removes the file.
   const taken = new Set([...account.trashedImages, ...account.bags.map((b) => b.image_key)]);
@@ -847,14 +850,12 @@ function planRestore(
         continue;
       }
       updatedBagIds.add(ours.id);
-      if (includeStatements) {
-        updatedBagRows.push({
-          id: ours.id,
-          ...Object.fromEntries(BAG_FIELDS.map(([field]) => [field, bag[field] ?? null])),
-          order_id,
-          updated_at: nowSql,
-        });
-      }
+      updatedBagRows.push({
+        id: ours.id,
+        ...Object.fromEntries(BAG_FIELDS.map(([field]) => [field, bag[field] ?? null])),
+        order_id,
+        updated_at: nowSql,
+      });
       continue;
     }
     if (!hasFreezes && bag.state === "frozen") {
@@ -878,54 +879,42 @@ function planRestore(
     const id = account.nextId.bags + newBagsCount;
     newBagsCount += 1;
     if (photo !== null) taken.add(photo);
-    if (includeStatements) {
-      newBags.push({
-        id,
-        ...fields,
-        image_key: photo,
-        image_bytes: photo === null ? 0 : photos.get(photo)!,
-        roaster_id: bag.roaster_id === null ? null : (roasterIds.get(bag.roaster_id) ?? null),
-        origin_id: bag.origin_id === null ? null : (originIds.get(bag.origin_id) ?? null),
-        order_id,
-        created_at: bag.created_at ?? nowSql,
-        updated_at: bag.updated_at ?? nowSql,
-      });
-    }
+    newBags.push({
+      id,
+      ...fields,
+      image_key: photo,
+      image_bytes: photo === null ? 0 : photos.get(photo)!,
+      roaster_id: bag.roaster_id === null ? null : (roasterIds.get(bag.roaster_id) ?? null),
+      origin_id: bag.origin_id === null ? null : (originIds.get(bag.origin_id) ?? null),
+      order_id,
+      created_at: bag.created_at ?? nowSql,
+      updated_at: bag.updated_at ?? nowSql,
+    });
     bagIds.set(backupId, id);
     newBagIds.add(id);
   }
   added.bags = newBagsCount;
-  if (includeStatements) {
-    statements.push(...inserts(db, userId, "bags", newBags), ...updateBags(db, userId, updatedBagRows));
-    if (updatedBagIds.size) {
-      const updatedList = JSON.stringify([...updatedBagIds]);
-      if (hasFreezes) {
-        statements.push(
-          db
-            .prepare("DELETE FROM freezes WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2))")
-            .bind(userId, updatedList),
-        );
-      }
-      if (hasTags) {
-        statements.push(
-          db
-            .prepare(
-              "DELETE FROM bag_tags WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2)) AND tag_id IN (SELECT id FROM tags WHERE user_id = ?1 AND kind = 'tasting_note')",
-            )
-            .bind(userId, updatedList),
-        );
-      }
+  insert("bags", newBags);
+  writes.push((db) => updateBags(db, userId, updatedBagRows));
+  if (updatedBagIds.size) {
+    const updatedList = JSON.stringify([...updatedBagIds]);
+    const clear = (sql: string) => writes.push((db) => [db.prepare(sql).bind(userId, updatedList)]);
+    if (hasFreezes) clear("DELETE FROM freezes WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2))");
+    if (hasTags) {
+      clear(
+        "DELETE FROM bag_tags WHERE user_id = ?1 AND bag_id IN (SELECT value FROM json_each(?2)) AND tag_id IN (SELECT id FROM tags WHERE user_id = ?1 AND kind = 'tasting_note')",
+      );
     }
-
-    const links: Row[] = [];
-    for (const link of backup.bag_tags ?? []) {
-      const bag_id = bagIds.get(link.bag_id);
-      const tag_id = tagIds.get(link.tag_id);
-      const tagged = bag_id !== undefined && (newBagIds.has(bag_id) || (hasTags && updatedBagIds.has(bag_id)));
-      if (tagged && tag_id !== undefined) links.push({ bag_id, tag_id, position: link.position });
-    }
-    statements.push(...inserts(db, userId, "bag_tags", links, "ON CONFLICT DO NOTHING"));
   }
+
+  const links: Row[] = [];
+  for (const link of backup.bag_tags ?? []) {
+    const bag_id = bagIds.get(link.bag_id);
+    const tag_id = tagIds.get(link.tag_id);
+    const tagged = bag_id !== undefined && (newBagIds.has(bag_id) || (hasTags && updatedBagIds.has(bag_id)));
+    if (tagged && tag_id !== undefined) links.push({ bag_id, tag_id, position: link.position });
+  }
+  insert("bag_tags", links, "ON CONFLICT DO NOTHING");
 
   // A bag already here keeps its own freeze history unless its backup version was chosen.
   const openFreeze = new Set<number>();
@@ -943,10 +932,10 @@ function planRestore(
     }
     if (open) openFreeze.add(bag_id);
     newFreezesCount += 1;
-    if (includeStatements) newFreezes.push(row);
+    newFreezes.push(row);
   }
   added.freezes = newFreezesCount;
-  if (includeStatements) statements.push(...inserts(db, userId, "freezes", newFreezes));
+  insert("freezes", newFreezes);
 
   const noteKeys = new Set(account.notes.map(noteKey));
   const newNotes: Row[] = [];
@@ -966,14 +955,14 @@ function planRestore(
       if (skip.notes.has(note.bag_id)) continue;
     }
     newNotesCount += 1;
-    if (includeStatements) newNotes.push(row);
+    newNotes.push(row);
   }
   for (const bag of backup.bags ?? []) {
     const notes = additions.get(bag.id);
     if (notes) plan.bags.notes.push({ ...describe(bag), notes });
   }
   added.notes = newNotesCount;
-  if (includeStatements) statements.push(...inserts(db, userId, "bag_notes", newNotes));
+  insert("bag_notes", newNotes);
 
   // An account with nothing in it takes the backup's settings. Any other keeps its own unless chosen.
   const saved = new Set(account.settings.map((r) => r.key));
@@ -1033,19 +1022,9 @@ function planRestore(
     if (differs && take) chosenSettings.push(entry);
   }
   added.settings = chosenSettings.length;
-  if (includeStatements) {
-    statements.push(
-      ...inserts(
-        db,
-        userId,
-        "settings",
-        chosenSettings,
-        "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
-      ),
-    );
-  }
+  insert("settings", chosenSettings, "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value");
 
-  return { statements, plan, summary: { updated: updatedBagIds.size, added, skipped } satisfies RestoreSummary };
+  return { writes, plan, summary: { updated: updatedBagIds.size, added, skipped } satisfies RestoreSummary };
 }
 
 export const REVIEW_STALE_MESSAGE =
@@ -1066,7 +1045,7 @@ export async function previewRestore(
 ): Promise<{ plan: RestorePlan; reviewed: string }> {
   const account = await readAccount(db, userId);
   const context = prepareRestoreContext(account, backup);
-  const { plan } = planRestore(db, userId, account, backup, photos, now, {}, context, false);
+  const { plan } = planRestore(userId, account, backup, photos, now, {}, context);
   return { plan, reviewed: await fingerprint(plan, account.stamp) };
 }
 
@@ -1088,18 +1067,15 @@ export async function restoreBackup(
   for (let attempt = 1; ; attempt++) {
     const account = await readAccount(db, userId);
     const context = prepareRestoreContext(account, backup);
-    let result: ReturnType<typeof planRestore>;
-    if (reviewed && hasSkipOrUpdateChoices(choices)) {
-      const { plan } = planRestore(db, userId, account, backup, photos, now, {}, context, false);
-      if ((await fingerprint(plan, account.stamp)) !== reviewed) throw conflict(REVIEW_STALE_MESSAGE);
-      result = planRestore(db, userId, account, backup, photos, now, choices, context, true);
-    } else {
-      result = planRestore(db, userId, account, backup, photos, now, choices, context, true);
-      if (reviewed && (await fingerprint(result.plan, account.stamp)) !== reviewed) {
-        throw conflict(REVIEW_STALE_MESSAGE);
-      }
+    const planWith = (picked: RestoreChoices) => planRestore(userId, account, backup, photos, now, picked, context);
+    // The review was of the plan with nothing skipped or updated, which is also the result when neither was asked for.
+    let result = hasSkipOrUpdateChoices(choices) ? undefined : planWith(choices);
+    if (reviewed && (await fingerprint((result ?? planWith({})).plan, account.stamp)) !== reviewed) {
+      throw conflict(REVIEW_STALE_MESSAGE);
     }
-    const { statements, summary } = result;
+    result ??= planWith(choices);
+    const { writes, summary } = result;
+    const statements = writes.flatMap((write) => write(db));
     if (!statements.length) return summary;
     const guard = db
       .prepare(`SELECT json(CASE WHEN (${ACCOUNT_STAMP_SQL}) = ?2 THEN '{}' ELSE 'REVIEW_STALE' END)`)
