@@ -409,12 +409,12 @@
 
 <div
   data-form-actions
-  class="sticky bottom-0 z-10 -mx-4 -mb-5 grid gap-2 border-t border-line bg-surface px-4 py-3 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5"
+  class="sticky bottom-0 z-10 -mx-4 -mb-5 grid gap-2 rounded-b-md border-t border-line bg-surface px-4 py-3 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5"
 >
   {#if error}
     <p class="note note-error m-0">{error}</p>
   {/if}
-  <div class="flex flex-wrap items-center justify-end gap-3">
+  <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
     {#if plan.bags.changed.length}
       <p class="m-0 mr-auto text-label text-muted tabular-nums">
         Adds {tally.adds},
@@ -423,11 +423,13 @@
         keeps {tally.keeps}
       </p>
     {/if}
-    <button class="btn btn-quiet" type="button" disabled={busy} onclick={onBack}>Back</button>
-    {#if !nothingNew}
-      <button bind:this={mergeButton} class="btn" type="button" disabled={busy || (!total && !listsOnly)} onclick={merge}>
-        {busy ? "Merging…" : total ? `Merge ${plural(total, "change")}` : "Merge"}
-      </button>
-    {/if}
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      <button class="btn btn-quiet" type="button" disabled={busy} onclick={onBack}>Back</button>
+      {#if !nothingNew}
+        <button bind:this={mergeButton} class="btn" type="button" disabled={busy || (!total && !listsOnly)} onclick={merge}>
+          {busy ? "Merging…" : total ? `Merge ${plural(total, "change")}` : "Merge"}
+        </button>
+      {/if}
+    </div>
   </div>
 </div>
