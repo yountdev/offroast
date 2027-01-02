@@ -5,7 +5,7 @@
   import { getHasPasskey, registerConfirm, setHasPasskey } from "../../lib/confirm-identity.svelte";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
   import { restoreFocus, focusLostOrOn, focusedElement } from "../../lib/focus";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { email, hasPasskey }: { email: string; hasPasskey: boolean } = $props();
 
@@ -162,11 +162,5 @@
       <button class="btn btn-quiet" type="button" onclick={() => finish(false)}>Cancel</button>
     </div>
   {/if}
-  <LiveStatus
-    id="confirm-identity-error"
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "block note note-error mt-3 text-ui" : ""}
-  />
+  <ErrorAlert id="confirm-identity-error" message={error} class="mt-3 text-ui" srOnlyWhenEmpty />
 </dialog>

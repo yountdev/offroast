@@ -12,7 +12,7 @@
   import { reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { FAMILY_TONE } from "../../lib/ui";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import Picker from "./Picker.svelte";
   import TagChips from "./TagChips.svelte";
@@ -175,13 +175,7 @@
         describedBy={error ? "tasting-notes-error" : undefined}
         bind:value={draft}
       />
-      <LiveStatus
-        id="tasting-notes-error"
-        message={error}
-        politeness="alert"
-        visibility="visible"
-        class="note note-error m-0 block text-label empty:hidden"
-      />
+      <ErrorAlert id="tasting-notes-error" message={error} class="m-0 text-label" />
       <div class="flex flex-wrap items-center gap-[0.4rem]">
         <button
           type="button"

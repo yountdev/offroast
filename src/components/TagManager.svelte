@@ -11,6 +11,7 @@
   import type { MergeUndo } from "../shared/schemas";
   import DiscardConfirm from "./DiscardConfirm.svelte";
   import Icon from "./Icon.svelte";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import SearchField from "./SearchField.svelte";
   import RoasterRestField from "./rest/RoasterRestField.svelte";
@@ -682,13 +683,7 @@
           {/if}
         </div>
 
-        <LiveStatus
-          id={`row-error-${row.id}`}
-          message={errorFor(row.id)?.message ?? ""}
-          politeness="alert"
-          visibility="visible"
-          class="note note-error block empty:hidden"
-        />
+        <ErrorAlert id={`row-error-${row.id}`} message={errorFor(row.id)?.message ?? ""} />
       </div>
     {/if}
   </li>

@@ -12,7 +12,7 @@
     createObjectUrlOwner,
   } from "../lib/upload-photo";
   import Icon from "../components/Icon.svelte";
-  import LiveStatus from "../components/LiveStatus.svelte";
+  import ErrorAlert from "../components/ErrorAlert.svelte";
   import { daysBetween } from "../shared/dates";
   import { bagTitle, usesExplicitName } from "../shared/bag-title";
   import { dosesSince, restAtEmpty } from "../shared/rest";
@@ -310,13 +310,7 @@
                 <p class="m-0 text-label font-medium text-ink">
                   {productHost ? `Couldn’t fetch a photo from ${productHost}.` : "Couldn’t fetch a photo from the product page."}
                 </p>
-                <LiveStatus
-                  id="photo-recovery-error"
-                  message={recoveryError}
-                  politeness="alert"
-                  visibility="visible"
-                  class="note note-error m-0 mt-0.5 block text-label empty:hidden"
-                />
+                <ErrorAlert id="photo-recovery-error" message={recoveryError} class="m-0 mt-0.5 text-label" />
                 {#if !recoveryError}
                   <p class="m-0 mt-0.5 text-label text-muted">
                     {bag.image_scrape_error ||
@@ -370,13 +364,7 @@
               class="photo-upload flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-4 py-2.5 font-ui lg:px-5 lg:py-3"
             >
               <div class="min-w-0 flex-1">
-                <LiveStatus
-                  id="photo-upload-error"
-                  message={recoveryError}
-                  politeness="alert"
-                  visibility="visible"
-                  class="note note-error m-0 block text-label empty:hidden"
-                />
+                <ErrorAlert id="photo-upload-error" message={recoveryError} class="m-0 text-label" />
                 {#if !recoveryError}
                   <p class="m-0 text-label text-muted">No photo yet.</p>
                 {/if}

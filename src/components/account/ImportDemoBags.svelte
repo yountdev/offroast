@@ -12,6 +12,7 @@
   import { focusAfterTick } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { plural } from "../../lib/ui";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
@@ -145,9 +146,4 @@
   {/if}
   <LiveStatus message={statusMessage} politeness="status" debounce={done ? 0 : 250} />
 {/if}
-<LiveStatus
-  message={error}
-  politeness="alert"
-  visibility={error ? "visible" : "sr-only"}
-  class={error ? "block note note-error mt-3" : ""}
-/>
+<ErrorAlert message={error} class="mt-3" srOnlyWhenEmpty />

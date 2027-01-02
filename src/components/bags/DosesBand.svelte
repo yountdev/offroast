@@ -7,7 +7,7 @@
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import Icon from "../Icon.svelte";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { id, name, since, today: serverToday }: { id: number; name: string; since: string; today: string } = $props();
   const day = deviceToday(untrack(() => serverToday));
@@ -73,10 +73,5 @@
       Thaw doses
     </button>
   </div>
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility="visible"
-    class="note note-error m-0 block empty:hidden"
-  />
+  <ErrorAlert message={error} class="m-0" />
 </div>

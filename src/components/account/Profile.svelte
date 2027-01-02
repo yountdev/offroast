@@ -5,7 +5,7 @@
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import DiscardConfirm from "../DiscardConfirm.svelte";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { email }: { email: string } = $props();
 
@@ -226,12 +226,6 @@
         {/if}
       </form>
     {/if}
-    <LiveStatus
-      id="profile-email-error"
-      message={error}
-      politeness="alert"
-      visibility={error ? "visible" : "sr-only"}
-      class={error ? "block note note-error w-full text-ui" : ""}
-    />
+    <ErrorAlert id="profile-email-error" message={error} class="w-full text-ui" srOnlyWhenEmpty />
   </div>
 </div>

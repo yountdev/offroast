@@ -1,6 +1,6 @@
 <script lang="ts">
   import FieldStatus from "./FieldStatus.svelte";
-  import LiveStatus from "./LiveStatus.svelte";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import { actions } from "../lib/client";
   import { showSettingsValue } from "../lib/settings-value";
   import { setKeyboardShortcutsEnabled } from "../lib/shortcuts";
@@ -78,13 +78,7 @@
           <span class={`absolute top-3 left-0.5 size-5 rounded-full bg-surface transition-transform duration-150 motion-reduce:transition-none ${on ? "translate-x-5" : ""}`}></span>
         </button>
       </div>
-      <LiveStatus
-        id={`${item.key}-error`}
-        message={errors[item.key] ?? ""}
-        politeness="alert"
-        visibility="visible"
-        class="note note-error block w-full empty:hidden"
-      />
+      <ErrorAlert id={`${item.key}-error`} message={errors[item.key] ?? ""} class="w-full" />
     </div>
   {/each}
   {@render children?.()}

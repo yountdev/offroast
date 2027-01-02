@@ -12,7 +12,7 @@
     createObjectUrlOwner,
   } from "../../lib/upload-photo";
   import type { Bag } from "../../lib/db/bags";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let {
     bag,
@@ -229,13 +229,7 @@
         {/if}
       {/if}
     </div>
-    <LiveStatus
-      id={errorId}
-      message={error}
-      politeness="alert"
-      visibility="visible"
-      class="note note-error m-0 block empty:hidden"
-    />
+    <ErrorAlert id={errorId} message={error} class="m-0" />
     {#if !error}
       <small id={hintId} class="muted font-ui text-label">
         {bag.product_url && !demo ? "Pick one from the product page or upload your own. " : ""}Photo changes save right away.

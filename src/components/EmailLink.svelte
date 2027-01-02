@@ -3,6 +3,7 @@
   import type { EmailLinkView } from "../lib/auth/email-link-page";
   import { AUTH_CHANNEL, maybeQueuePasskeyToast } from "../lib/auth-client";
   import { actions } from "../lib/client";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import LiveStatus from "./LiveStatus.svelte";
 
   interface Props {
@@ -170,10 +171,5 @@
     <a class="btn btn-quiet" href={signup ? "/signup" : "/login"}>Get a new link</a>
   {/if}
   <LiveStatus message={view === "checking" ? "Checking your link…" : ""} politeness="status" />
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "note note-error mt-4 block" : ""}
-  />
+  <ErrorAlert message={error} class="mt-4" srOnlyWhenEmpty />
 </div>

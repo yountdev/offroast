@@ -14,6 +14,7 @@
   import { bagFullTitle, bagTitle, usesExplicitName } from "../../shared/bag-title";
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import { hasFrozenDoses, restAtEmpty, restAtOpen } from "../../shared/rest";
@@ -429,12 +430,7 @@
     </div>
   {/if}
 
-  <LiveStatus
-    message={error && !errorAt ? error : ""}
-    politeness="alert"
-    visibility="visible"
-    class="note note-error block empty:hidden"
-  />
+  <ErrorAlert message={error && !errorAt ? error : ""} />
 </div>
 
 {#snippet historySection()}

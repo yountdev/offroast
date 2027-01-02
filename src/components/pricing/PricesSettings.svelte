@@ -33,6 +33,7 @@ import { trapTab } from "../../lib/focus-element";
   import FieldStatus from "../FieldStatus.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import SearchField from "../SearchField.svelte";
@@ -1049,13 +1050,7 @@ import { trapTab } from "../../lib/focus-element";
             </span>
           </div>
         {/if}
-        <LiveStatus
-          id="currency-error"
-          message={currencyError}
-          politeness="alert"
-          visibility="visible"
-          class="note note-error block w-full empty:hidden"
-        />
+        <ErrorAlert id="currency-error" message={currencyError} class="w-full" />
       </div>
     {/if}
   </SettingToggles>
@@ -1213,12 +1208,7 @@ import { trapTab } from "../../lib/focus-element";
               {/if}
             {/if}
           </div>
-          <LiveStatus
-            message={editing === null && errorSubId === sub.id ? error : ""}
-            politeness="alert"
-            visibility="visible"
-            class="note note-error block w-full empty:hidden"
-          />
+          <ErrorAlert message={editing === null && errorSubId === sub.id ? error : ""} class="w-full" />
         {/if}
       </li>{/each}
     <li class="settings-row settings-row-wrap">
@@ -1324,12 +1314,7 @@ import { trapTab } from "../../lib/focus-element";
     >
       {showEnded ? "Hide ended" : `Show ended (${ended.length})`}
     </button>{/if}
-  <LiveStatus
-    message={editing === null && errorSubId === null ? error : ""}
-    politeness="alert"
-    visibility="visible"
-    class="note note-error mt-2 block empty:hidden"
-  />
+  <ErrorAlert message={editing === null && errorSubId === null ? error : ""} class="mt-2" />
 </section>
 
 <section bind:this={ordersSectionEl} tabindex="-1" class="settings-section">

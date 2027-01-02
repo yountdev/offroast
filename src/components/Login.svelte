@@ -6,7 +6,7 @@
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
   import { refocusIfLost } from "../lib/focus";
-  import LiveStatus from "./LiveStatus.svelte";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 
   interface Props {
@@ -197,13 +197,7 @@
         aria-describedby={codeError ? "code-error" : undefined}
         oninput={() => (codeError = "")}
       />
-      <LiveStatus
-        id="code-error"
-        message={codeError}
-        politeness="alert"
-        visibility={codeError ? "visible" : "sr-only"}
-        class={codeError ? "note note-error block" : ""}
-      />
+      <ErrorAlert id="code-error" message={codeError} srOnlyWhenEmpty />
       <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
       </button>
@@ -257,12 +251,7 @@
       </button>
     </form>
 
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "note note-error mt-5 block" : ""}
-  />
+  <ErrorAlert message={error} class="mt-5" srOnlyWhenEmpty />
 
   {#if signup}
     <p class="muted mt-6 text-ui">Already have an account? <a class="touch-link" href="/login">Sign in</a>.</p>
