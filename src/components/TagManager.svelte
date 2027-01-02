@@ -2,7 +2,7 @@
   import { actions, demo, route } from "../lib/client";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../lib/focus";
   import { fieldErrorAttrs } from "../lib/form-error";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
@@ -318,11 +318,10 @@
     await run(row, "name", () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
     if (!rowError && expanded === row.id) {
       draft = trimmed;
-      const active = document.activeElement;
-      if (!active || active === document.body || active === saveNameBtn) {
+      if (focusLost() || document.activeElement === saveNameBtn) {
         void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`));
       }
-    } else if (rowError && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (rowError && focusLost()) {
       void restoreFocus(
         () => saveNameBtn,
         () => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`),
@@ -396,7 +395,7 @@
       },
     );
     if (rowError) {
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(
           () => confirmMergeBtn,
           () => panelEl?.querySelector<HTMLElement>(`#merge-${row.id}`),
@@ -412,7 +411,7 @@
     const nextId = adjacentRowId(row);
     await run(row, "delete", () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
     if (rowError) {
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(
           () => confirmDeleteBtn,
           () => deleteBtn,
@@ -448,7 +447,7 @@
     );
     if (rowError) {
       select.value = row.family ?? "";
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#note-family-${row.id}`));
       }
       return;
@@ -459,7 +458,7 @@
       focusAfterRowRemoved(row, nextId);
     } else {
       await tick();
-      if (expanded === row.id && document.activeElement === document.body) {
+      if (expanded === row.id && focusLost()) {
         document.getElementById(`note-family-${row.id}`)?.focus({ preventScroll: true });
       }
     }
@@ -476,16 +475,19 @@
   <p bind:this={emptyEl} tabindex="-1" class="settings-panel m-0 px-5 py-6 text-ui text-muted outline-none">No {meta.label.toLowerCase()} yet. They’re added from a bag.</p>
 {:else}
   <div bind:this={toolbarEl} class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui">
-    <span class="flex flex-[1_1_14rem] flex-wrap items-center gap-2">
-      <SearchField aria-label={`Search ${meta.label.toLowerCase()}`} placeholder={`Search ${meta.label.toLowerCase()}`} bind:value={query} />
-      {#if list === "tasting_note"}
-        <button type="button" role="switch" aria-checked={grouped} class="view-switch" onclick={() => setGrouped(!grouped)}>
-          <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
-          Group by family
-        </button>
-      {/if}
-    </span>
-    <span class="text-label text-muted tabular-nums">
+    <SearchField
+      class={list === "tasting_note" ? "max-sm:basis-full max-sm:max-w-none" : undefined}
+      aria-label={`Search ${meta.label.toLowerCase()}`}
+      placeholder={`Search ${meta.label.toLowerCase()}`}
+      bind:value={query}
+    />
+    {#if list === "tasting_note"}
+      <button type="button" role="switch" aria-checked={grouped} class="view-switch" onclick={() => setGrouped(!grouped)}>
+        <span class="view-switch-track" aria-hidden="true"><span class="view-switch-knob"></span></span>
+        Group by family
+      </button>
+    {/if}
+    <span class="text-label text-muted tabular-nums sm:ml-auto">
       {count(all.length)}{unused ? `, ${unused} unused` : ""}{unassigned ? `, ${unassigned} without a family` : ""}
     </span>
     <LiveStatus message={filterStatus} debounce={250} />
@@ -650,8 +652,10 @@
               </select>
               {#if mergeTarget}
                 {#if confirmMerge}
-                  <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" aria-disabled={busy || undefined}>Yes, merge</button>
-                  <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmMerge}>Back</button>
+                  <span class="flex items-center gap-2">
+                    <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" aria-disabled={busy || undefined}>Yes, merge</button>
+                    <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmMerge}>Back</button>
+                  </span>
                 {:else}
                   <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" aria-disabled={busy || undefined}>Merge</button>
                 {/if}

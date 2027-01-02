@@ -168,3 +168,37 @@ it("asks about an unsaved rename before removing another passkey", async () => {
   await user.click(screen.getByRole("button", { name: "Yes, remove" }));
   expect(auth.deletePasskey).toHaveBeenCalledWith({ id: "k2" });
 });
+
+it("groups Yes, remove and Keep in a non-wrapping mobile row with role=group and cancels on Escape", async () => {
+  const user = userEvent.setup();
+  render(Passkeys, { initial: [key], accountName: "Off Roast 7KQ2" });
+
+  expect(screen.queryByRole("group")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Remove Mac" }));
+
+  const promptText = "Remove this passkey? This signs out your other devices.";
+  const group = screen.getByRole("group", { name: promptText });
+  const prompt = screen.getByText(promptText);
+  const confirmBtn = screen.getByRole("button", { name: "Yes, remove" });
+  const keepBtn = screen.getByRole("button", { name: "Keep" });
+  const buttonGroup = confirmBtn.parentElement!;
+
+  expect(group.getAttribute("aria-labelledby")).toBe(prompt.id);
+  expect(prompt.id).not.toBe("");
+  expect(group.className).toContain("max-sm:w-full");
+  expect(group.className).toContain("max-sm:flex-col");
+  expect(group.className).toContain("max-sm:items-stretch");
+  expect(prompt.parentElement).toBe(group);
+  expect(buttonGroup.tagName).toBe("SPAN");
+  expect(buttonGroup.parentElement).toBe(group);
+  expect(keepBtn.parentElement).toBe(buttonGroup);
+  expect(buttonGroup.className).toContain("flex-nowrap");
+  expect(confirmBtn.className).toContain("max-sm:flex-1");
+  expect(keepBtn.className).toContain("max-sm:flex-1");
+
+  confirmBtn.focus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("group", { name: promptText })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Mac" }));
+});
