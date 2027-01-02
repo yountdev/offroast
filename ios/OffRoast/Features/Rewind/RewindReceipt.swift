@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -383,7 +384,11 @@ struct KeepsakeCard: View {
             do {
                 shared = try await RewindShareCard.write(receipt)
                 failure = nil
+            } catch is CancellationError {
+                shared = nil
             } catch {
+                Log.app.error(
+                    "Creating Rewind receipt image failed: \(error.localizedDescription, privacy: .private)")
                 shared = nil
                 failure = "Could not make the receipt image. Try Copy summary instead."
             }
@@ -411,7 +416,11 @@ struct KeepsakeCard: View {
             do {
                 try await PhotoSaver.save(shared)
                 succeed("Saved off-roast-rewind-\(report.year).png to Photos.")
+            } catch is CancellationError {
+                return
             } catch {
+                Log.photos.error(
+                    "Saving Rewind receipt to Photos failed: \(error.localizedDescription, privacy: .private)")
                 failure = "Could not save to Photos. Allow adding photos in Settings, or use Share receipt."
             }
         }

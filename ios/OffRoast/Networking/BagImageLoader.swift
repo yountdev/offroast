@@ -144,6 +144,7 @@ actor BagImageLoader {
         do throws(APIError) {
             result = try await client.image(for: bagID, etag: onDisk == nil ? nil : etag)
         } catch {
+            if error.isCancelled { return nil }
             Log.images.error(
                 "Fetching image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
             )
