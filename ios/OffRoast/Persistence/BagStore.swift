@@ -520,4 +520,20 @@ extension BagStore {
             session.handle(error)
         }
     }
+
+    /// Refreshes bags after a mutation, routing auth failures through `SessionStore` and returning
+    /// non-cancellation errors so callers can surface feedback instead of swallowing them.
+    @discardableResult
+    func refreshAfterMutation(with session: SessionStore, using client: APIClient? = nil) async -> APIError? {
+        guard session.isSignedIn else { return nil }
+        do throws(APIError) {
+            try await refresh(using: client ?? session.client)
+            return nil
+        } catch {
+            if error.isCancelled { return nil }
+            Log.app.error("Post-mutation refresh failed: \(error)")
+            session.handle(error)
+            return error
+        }
+    }
 }

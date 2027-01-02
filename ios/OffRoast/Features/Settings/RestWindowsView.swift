@@ -6,6 +6,11 @@ struct RestWindowsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
+    private enum Action: Equatable, Sendable {
+        case toggle
+        case save
+    }
+
     @State private var enabled = false
     @State private var windows: [String: RestConfig.Window] = [:]
     @State private var decaf = RestConfig.Decaf(start: 0)
@@ -13,8 +18,7 @@ struct RestWindowsView: View {
     @State private var errorMessage: String?
     @State private var savedMessage: String?
     @State private var saveSuccesses = 0
-    @State private var isSaving = false
-    @State private var isToggling = false
+    @State private var runner = ExclusiveActionRunner<Action>()
     @State private var isConfirmingReset = false
     @State private var isConfirmingDiscard = false
     @FocusState private var isTyping: Bool
@@ -24,7 +28,8 @@ struct RestWindowsView: View {
         return windows != saved.windows || decaf != saved.decaf
     }
 
-    private var isBusy: Bool { isSaving || isToggling }
+    private var isBusy: Bool { runner.isBusy }
+    private var isSaving: Bool { runner.activeAction == .save }
     private var shouldGuardBack: Bool { isChanged || isSaving }
 
     private var validation: RestWindowsValidation {
@@ -208,19 +213,20 @@ struct RestWindowsView: View {
 
     private func setEnabled(_ value: Bool) {
         guard !isBusy, value != enabled else { return }
-        let previous = enabled
         enabled = value
         errorMessage = nil
         savedMessage = nil
-        isToggling = true
-        Task {
-            defer { isToggling = false }
+        runner.start(.toggle) {
             do throws(APIError) {
                 try await session.client.setRestWindowsEnabled(value)
-                try? await store.refresh(using: session.client)
+                saved?.enabled = value
             } catch {
-                enabled = previous
+                enabled = saved?.enabled ?? false
                 reportError(error)
+                return
+            }
+            if let refreshError = await store.refreshAfterMutation(with: session) {
+                reportRefreshError(refreshError)
             }
         }
     }
@@ -251,22 +257,25 @@ struct RestWindowsView: View {
     }
 
     private func performSave(confirmation: String, _ work: @escaping () async throws(APIError) -> Void) {
+        guard !isBusy else { return }
         errorMessage = nil
         savedMessage = nil
-        isSaving = true
-        Task {
-            defer { isSaving = false }
+        runner.start(.save) {
             do throws(APIError) {
                 try await work()
-                try? await store.refresh(using: session.client)
-                await load()
-                if errorMessage == nil {
-                    savedMessage = confirmation
-                    saveSuccesses += 1
-                    AccessibilityNotification.Announcement(confirmation).post()
-                }
             } catch {
                 reportError(error)
+                return
+            }
+            if let refreshError = await store.refreshAfterMutation(with: session) {
+                reportRefreshError(refreshError)
+                return
+            }
+            await load()
+            if errorMessage == nil {
+                savedMessage = confirmation
+                saveSuccesses += 1
+                AccessibilityNotification.Announcement(confirmation).post()
             }
         }
     }
@@ -275,5 +284,10 @@ struct RestWindowsView: View {
         errorMessage = error.localizedDescription
         AccessibilityNotification.Announcement(error.localizedDescription).post()
         session.handle(error)
+    }
+
+    private func reportRefreshError(_ error: APIError) {
+        errorMessage = error.localizedDescription
+        AccessibilityNotification.Announcement(error.localizedDescription).post()
     }
 }

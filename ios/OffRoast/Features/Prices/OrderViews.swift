@@ -13,7 +13,9 @@ struct OrderView: View {
     @State private var isEditing = false
     @State private var isAddingBag = false
     @State private var isConfirmingDelete = false
-    @State private var isBusy = false
+    @State private var runner = ActionRunner()
+
+    private var isBusy: Bool { runner.isBusy }
 
     var body: some View {
         List {
@@ -41,6 +43,7 @@ struct OrderView: View {
         .toolbar {
             if order != nil {
                 Button("Edit") { isEditing = true }
+                    .disabled(isBusy)
             }
         }
         .task { await load() }
@@ -151,6 +154,7 @@ struct OrderView: View {
                     Text("Its bags will no longer have a price.")
                 }
         }
+        .disabled(isBusy)
     }
 
     @ViewBuilder private func bagLink(_ bag: OrderDetail.PricedBag) -> some View {
@@ -214,10 +218,8 @@ struct OrderView: View {
     }
 
     private func setOrder(_ choice: OrderChoice, bag: Bag.ID) {
-        isBusy = true
-        error = nil
-        Task {
-            defer { isBusy = false }
+        runner.start {
+            error = nil
             do throws(APIError) {
                 store.replace(try await session.client.setOrder(choice, itemCents: nil, bag: bag))
                 await load()
@@ -229,15 +231,20 @@ struct OrderView: View {
     }
 
     private func delete() {
-        Task {
+        runner.start {
+            error = nil
             do throws(APIError) {
                 try await session.client.deleteOrder(id)
-                try? await store.refresh(using: session.client)
-                dismiss()
             } catch {
                 self.error = error.localizedDescription
                 session.handle(error)
+                return
             }
+            if let refreshError = await store.refreshAfterMutation(with: session) {
+                self.error = refreshError.localizedDescription
+                return
+            }
+            dismiss()
         }
     }
 }

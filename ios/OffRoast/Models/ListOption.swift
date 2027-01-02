@@ -117,7 +117,7 @@ nonisolated struct RestConfig: Decodable, Sendable {
         let decaf: Decaf
     }
 
-    let enabled: Bool
+    var enabled: Bool
     let windows: [String: Window]
     let decaf: Decaf
     let defaults: Defaults
