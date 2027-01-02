@@ -21,6 +21,7 @@
   import DateInput from "../DateInput.svelte";
   import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
+  import Icon from "../Icon.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
@@ -45,6 +46,16 @@
   } = $props();
   const sym = $derived(currencySymbol(currency));
   const inputMode = $derived(moneyInputMode(currency));
+  const returnHref = $derived(safeOrderReturnPath(returnTo));
+  const returnLabel = $derived.by(() => {
+    if (returnHref.startsWith("/bags/")) {
+      const match = /^\/bags\/(\d+)(?:[/?#]|$)/.exec(returnHref);
+      const bagId = match ? Number(match[1]) : null;
+      const bag = bagId ? currentOrder?.bags.find((b) => b.id === bagId) : null;
+      return bag?.name ?? "Back to bag";
+    }
+    return "Prices";
+  });
 
   let currentOrder = $state(untrack(() => order));
   let availableBags = $state(untrack(() => unlinkedBags));
@@ -236,7 +247,7 @@
     confirmDiscard = false;
     allowUnload = true;
     queueToast({ message: "Order deleted. Its bags no longer have a price." });
-    navigate(safeOrderReturnPath(returnTo));
+    navigate(returnHref);
   }
 
   function handleAttachBagChange() {
@@ -371,6 +382,10 @@
 
 {#if currentOrder}
   <div class="max-w-3xl">
+    <a href={route(returnHref)} class="row-action -ml-2.5 hidden gap-1 no-underline md:inline-flex">
+      <Icon name="caret-left" size={16} />
+      {returnLabel}
+    </a>
     <div class="page-head">
       <div>
         <h1 class="page-title">{currentOrder.title}</h1>

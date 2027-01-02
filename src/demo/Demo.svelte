@@ -393,7 +393,14 @@
   }
 </script>
 
-<AppHeader path={navPath} back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag"} {rewindYear} {rewindHidden} rewindOnPhones={screenData?.today.slice(5, 7) === "12"} />
+<AppHeader
+  path={navPath}
+  back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag" || screenData?.page.view === "Order"}
+  backHref={screenData?.page.view === "Order" ? screenData.page.data.returnTo : undefined}
+  {rewindYear}
+  {rewindHidden}
+  rewindOnPhones={screenData?.today.slice(5, 7) === "12"}
+/>
 <main bind:this={mainEl} id="main-content" tabindex="-1" class={mainClass(navPath)} inert={previewing} aria-busy={previewing}>
   <div class={error ? "my-6 max-w-md space-y-3" : undefined}>
     <LiveStatus

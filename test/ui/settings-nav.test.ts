@@ -87,3 +87,31 @@ test("every settings nav row insets focus outlines and aligns boundary corner ra
     expect(link.classList.contains("max-md:last:focus-visible:rounded-b-[5px]")).toBe(true);
   }
 });
+
+test("AppHeader and TabBar mark Settings active on /orders and /orders/* routes", () => {
+  for (const path of ["/orders", "/orders/77"]) {
+    const header = render(AppHeader, { props: { path } });
+    const settingsLink = header.container.querySelector<HTMLAnchorElement>("[data-settings-link]");
+    expect(settingsLink?.getAttribute("aria-current")).toBe("page");
+    header.unmount();
+
+    const tabs = render(TabBar, { props: { path } });
+    const tabLink = screen.getByRole("link", { name: "Settings" });
+    expect(tabLink.getAttribute("aria-current")).toBe("page");
+    tabs.unmount();
+  }
+});
+
+test("AppHeader [data-back] defaults to / and uses backHref when provided", () => {
+  const defaultBack = render(AppHeader, { props: { path: "/bags/7", back: true } });
+  const defaultLink = defaultBack.container.querySelector<HTMLAnchorElement>("[data-back]");
+  expect(defaultLink?.getAttribute("href")).toBe("/");
+  defaultBack.unmount();
+
+  const orderBack = render(AppHeader, {
+    props: { path: "/orders/77", back: true, backHref: "/settings/prices" },
+  });
+  const orderLink = orderBack.container.querySelector<HTMLAnchorElement>("[data-back]");
+  expect(orderLink?.getAttribute("href")).toBe("/settings/prices");
+  orderBack.unmount();
+});

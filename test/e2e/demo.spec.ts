@@ -306,4 +306,56 @@ test.describe("public /demo hydration", () => {
     await firstDesktopLink.focus();
     await expect(firstDesktopLink).toHaveCSS("outline-offset", "2px");
   });
+
+  test("shows desktop return link, Settings active state, and mobile Back fallback on /demo#/orders/*", async ({
+    page,
+    context,
+  }) => {
+    // 1. Desktop /demo#/orders/77: visible Prices back link above <h1>, Settings active, header Back hidden.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/demo#/orders/77");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const pricesReturn = page.locator("main a.row-action").first();
+    await expect(pricesReturn).toBeVisible();
+    await expect(pricesReturn).toHaveText("Prices");
+    await expect(pricesReturn).toHaveAttribute("href", "/demo#/settings/prices");
+    await expect(page.locator("header [data-settings-link]")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("header a[data-back]")).toBeHidden();
+
+    // 2. Desktop /demo#/orders/77?from=/bags/<linkedId>: inline return link uses the referring bag's name.
+    const firstBagLink = page.locator("main table tbody a").first();
+    const bagName = (await firstBagLink.textContent())?.trim() ?? "";
+    const bagHref = (await firstBagLink.getAttribute("href")) ?? "";
+    const bagPath = bagHref.replace(/^\/demo#/, "");
+    expect(bagName.length).toBeGreaterThan(0);
+    expect(bagPath).toMatch(/^\/bags\/\d+$/);
+
+    await page.goto(`/demo#/orders/77?from=${encodeURIComponent(bagPath)}`);
+    const bagReturn = page.locator("main a.row-action").first();
+    await expect(bagReturn).toBeVisible();
+    await expect(bagReturn).toHaveText(bagName);
+    await expect(bagReturn).toHaveAttribute("href", `/demo#${bagPath}`);
+
+    // 3. Mobile direct visit to /demo#/orders/77 (depth 0): inline link hidden, [data-back] visible, TabBar Settings active, Back navigates to /settings/prices.
+    const mobilePage = await context.newPage();
+    try {
+      await mobilePage.setViewportSize({ width: 390, height: 844 });
+      await mobilePage.goto("/demo#/orders/77");
+      await expect(mobilePage.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+      await expect(mobilePage.locator("main a.row-action").first()).toBeHidden();
+      const mobileBack = mobilePage.locator("header a[data-back]");
+      await expect(mobileBack).toBeVisible();
+      await expect(mobileBack).toHaveAttribute("href", "/demo#/settings/prices");
+      await expect(
+        mobilePage.locator("nav[data-tabbar]").getByRole("link", { name: "Settings", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+
+      await mobileBack.click();
+      await expect(mobilePage).toHaveURL(/\/demo#\/settings\/prices$/);
+    } finally {
+      await mobilePage.close();
+    }
+  });
 });

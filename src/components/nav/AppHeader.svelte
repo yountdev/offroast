@@ -7,12 +7,20 @@
   interface Props {
     path: string;
     back?: boolean;
+    backHref?: string;
     rewindYear?: number | null;
     rewindHidden?: boolean;
     rewindOnPhones?: boolean;
   }
 
-  let { path, back = false, rewindYear = null, rewindHidden = false, rewindOnPhones = false }: Props = $props();
+  let {
+    path,
+    back = false,
+    backHref = "/",
+    rewindYear = null,
+    rewindHidden = false,
+    rewindOnPhones = false,
+  }: Props = $props();
   const current = (href: string) => currentFor(path, href);
 </script>
 
@@ -21,7 +29,7 @@
     class="mx-auto flex max-w-[76rem] items-center gap-3 py-2 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] md:gap-2 md:py-0 lg:gap-6 lg:pl-[max(1.25rem,env(safe-area-inset-left,0px))] lg:pr-[max(1.25rem,env(safe-area-inset-right,0px))]"
   >
     {#if back}
-      <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href={route("/")} data-back>
+      <a class="-ml-2 flex min-h-11 items-center gap-1 pr-2 font-ui text-ink no-underline md:hidden" href={route(backHref || "/")} data-back>
         <Icon name="caret-left" size={22} />
         Back
       </a>
