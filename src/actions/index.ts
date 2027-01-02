@@ -4,7 +4,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { ActionError, type ActionAPIContext } from "astro:actions";
 import { z } from "astro/zod";
 import { env, waitUntil } from "cloudflare:workers";
-import { accountOverview, addPasskey, notifyPasskeyChange, PASSKEY_SAVE_ERROR } from "../lib/auth/account";
+import { accountEmail, addPasskey, notifyPasskeyChange, PASSKEY_SAVE_ERROR } from "../lib/auth/account";
 import { passesTurnstile, type SignInLimitKind, TOO_MANY_TRIES, withinSignInLimit } from "../lib/auth/abuse";
 import { relyingParty } from "../lib/auth/config";
 import {
@@ -98,7 +98,7 @@ export const server = {
     sendConfirmCode: defineSafeAction({
       handler: async (_input, ctx) => {
         await limitSignIn(ctx.request, "email");
-        const { email } = await accountOverview(env.DB, ctx.locals.session!);
+        const email = await accountEmail(env.DB, ctx.locals.session!.userId);
         const sent = await emailConfirmCode(
           env,
           relyingParty(env, ctx.request),

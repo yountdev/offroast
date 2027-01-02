@@ -128,4 +128,46 @@ describe("/settings/data SSR regression", () => {
     expect(source).not.toContain("exportSummary");
     expect(source).not.toMatch(/<ExportData\b[^>]*\bbags=/);
   });
+
+  test("uses narrow accountEmail and hasPasskey queries and passes expected props to ConfirmIdentity", async () => {
+    const extractConfirmIdentityProps = (html: string) => {
+      const islandMatch = html.match(/<astro-island\b[^>]*component-url="[^"]*ConfirmIdentity[^"]*"[^>]*>/);
+      expect(islandMatch).not.toBeNull();
+      const propsMatch = islandMatch![0].match(/\bprops=(?:"([^"]*)"|'([^']*)')/);
+      expect(propsMatch, `Expected props attribute in ${islandMatch![0]}`).not.toBeNull();
+      const rawProps = (propsMatch![1] ?? propsMatch![2]).replaceAll("&quot;", '"');
+      return JSON.parse(rawProps) as Record<string, unknown>;
+    };
+
+    const htmlWithoutPasskey = await renderDataPage();
+
+    expect(executedSql.filter((sql) => /\bFROM\s+(sessions|security_events)\b/i.test(sql))).toEqual([]);
+    const passkeyQueries = executedSql.filter((sql) => /\bFROM\s+passkeys\b/i.test(sql));
+    expect(passkeyQueries).toHaveLength(1);
+    expect(passkeyQueries[0]).toMatch(/\bLIMIT\s+1\b/i);
+    expect(passkeyQueries[0]).not.toMatch(/\bORDER\s+BY\b/i);
+    expect(executedSql).toContain("SELECT email FROM users WHERE id = ?");
+    expect(extractConfirmIdentityProps(htmlWithoutPasskey)).toEqual({
+      email: [0, "owner@example.com"],
+      hasPasskey: [0, false],
+    });
+
+    await d1.db
+      .prepare(
+        "INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, 0, '[]', ?, ?)",
+      )
+      .bind("pk-1", 1, new Uint8Array([1, 2, 3]), "MacBook", "2026-12-20T10:00:00.000Z")
+      .run();
+    executedSql.length = 0;
+
+    const htmlWithPasskey = await renderDataPage();
+    expect(executedSql.filter((sql) => /\bFROM\s+(sessions|security_events)\b/i.test(sql))).toEqual([]);
+    expect(executedSql.filter((sql) => /\bFROM\s+passkeys\b/i.test(sql))).toEqual([
+      "SELECT 1 FROM passkeys WHERE user_id = ? LIMIT 1",
+    ]);
+    expect(extractConfirmIdentityProps(htmlWithPasskey)).toEqual({
+      email: [0, "owner@example.com"],
+      hasPasskey: [0, true],
+    });
+  });
 });

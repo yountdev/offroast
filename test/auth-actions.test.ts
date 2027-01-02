@@ -292,6 +292,67 @@ describe("passkey sign-in and step-up actions", () => {
     });
   });
 
+  it("sendConfirmCode queries only users.email and skips sessions and security_events", async () => {
+    const session = await seedSession(OWNER_ID, "stepup-narrow-sess");
+    const { ctx } = makeActionContext({ session });
+    const executedSql: string[] = [];
+    const realDb = d1.db;
+
+    interface RecordedStmt extends D1PreparedStatement {
+      readonly _sql: string;
+      readonly _raw: D1PreparedStatement;
+    }
+
+    const wrapStmt = (sql: string, raw: D1PreparedStatement): RecordedStmt =>
+      ({
+        _sql: sql,
+        _raw: raw,
+        bind(...values: unknown[]) {
+          return wrapStmt(sql, raw.bind(...values));
+        },
+        first<T = unknown>(colName?: string) {
+          executedSql.push(sql);
+          return (colName === undefined ? raw.first<T>() : raw.first<T>(colName)) as Promise<T | null>;
+        },
+        run<T = Record<string, unknown>>() {
+          executedSql.push(sql);
+          return raw.run<T>();
+        },
+        all<T = Record<string, unknown>>() {
+          executedSql.push(sql);
+          return raw.all<T>();
+        },
+        raw<T = unknown[]>(options?: { columnNames?: boolean }) {
+          executedSql.push(sql);
+          return options ? raw.raw<T>(options as { columnNames: true }) : raw.raw<T>();
+        },
+      }) as unknown as RecordedStmt;
+
+    env.DB = {
+      prepare: (sql: string) => wrapStmt(sql, realDb.prepare(sql)),
+      batch: <T = unknown>(statements: D1PreparedStatement[]) => {
+        const wrapped = statements as RecordedStmt[];
+        for (const s of wrapped) executedSql.push(s._sql);
+        return realDb.batch<T>(wrapped.map((s) => s._raw));
+      },
+      exec: (sql: string) => {
+        executedSql.push(sql);
+        return realDb.exec(sql);
+      },
+      withSession: realDb.withSession?.bind(realDb),
+      dump: realDb.dump?.bind(realDb),
+    } as D1Database;
+
+    try {
+      expect(await callAction(server.auth.sendConfirmCode, undefined, ctx)).toEqual({ email: "owner@example.com" });
+    } finally {
+      env.DB = realDb;
+    }
+
+    expect(executedSql.filter((sql) => /\bFROM\s+(sessions|security_events|orders)\b/i.test(sql))).toEqual([]);
+    expect(executedSql).toContain("SELECT email FROM users WHERE id = ?");
+  });
+
   it("confirmCode handles wrong, expired, cross-user, and valid codes with session replacement", async () => {
     await d1.db
       .prepare(
