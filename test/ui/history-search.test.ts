@@ -115,18 +115,21 @@ describe("History search", () => {
   it("toggles the More filters panel and submits immediately on desktop select change", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <select name="state"><option value=""></option><option value="open">Open</option></select>
-        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
-        <div id="history-more-filters" data-more-panel hidden></div>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state"><option value=""></option><option value="open">Open</option></select>
+          <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+          <div id="history-more-filters" data-more-panel hidden></div>
+        </div>
       </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
-    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
-    const closeSpy = vi.spyOn(sheet, "close");
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const dialog = sheet.closest("dialog")!;
+    const closeSpy = vi.spyOn(dialog, "close");
 
     const stop = initHistory(go);
     const moreBtn = document.querySelector<HTMLButtonElement>("[data-more-filters]")!;
@@ -151,15 +154,17 @@ describe("History search", () => {
   it("keeps the mobile filter sheet open across multiple select changes until Apply filters is submitted", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
-        <select name="roaster" class="text-muted"><option value=""></option><option value="1">Sey</option></select>
-        <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
-        <div id="history-more-filters" data-more-panel hidden>
-          <select name="caffeine" class="text-muted"><option value=""></option><option value="decaf">Decaf</option></select>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+          <select name="roaster" class="text-muted"><option value=""></option><option value="1">Sey</option></select>
+          <button type="button" data-more-filters aria-expanded="false" aria-controls="history-more-filters"><span data-more-filters-label>More filters</span></button>
+          <div id="history-more-filters" data-more-panel hidden>
+            <select name="caffeine" class="text-muted"><option value=""></option><option value="decaf">Decaf</option></select>
+          </div>
+          <a data-clear-filters class="hidden" href="/all">Clear</a>
+          <button type="submit" data-apply-filters>Apply filters</button>
         </div>
-        <a data-clear-filters class="hidden" href="/all">Clear</a>
-        <button type="submit" data-apply-filters>Apply filters</button>
       </dialog>
     </form>`;
     vi.stubGlobal(
@@ -167,8 +172,9 @@ describe("History search", () => {
       vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
     const form = document.querySelector<HTMLFormElement>("form")!;
-    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
-    const closeSpy = vi.spyOn(sheet, "close");
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const dialog = sheet.closest("dialog")!;
+    const closeSpy = vi.spyOn(dialog, "close");
 
     const stop = initHistory(go);
     const stateSelect = form.querySelector("select[name='state']") as unknown as HTMLSelectElement;
@@ -202,16 +208,18 @@ describe("History search", () => {
   it("restores staged mobile select values when the filter sheet is dismissed without applying", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
-        <a data-clear-filters class="hidden" href="/all">Clear</a>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+          <a data-clear-filters class="hidden" href="/all">Clear</a>
+        </div>
       </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
-    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
     const stop = initHistory(go);
     const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
     const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
@@ -454,16 +462,19 @@ describe("History search", () => {
   it("auto-closes the mobile filter sheet when the viewport resizes to desktop width", () => {
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <select name="state"><option value=""></option><option value="open">Open</option></select>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state"><option value=""></option><option value="open">Open</option></select>
+        </div>
       </dialog>
     </form>`;
     const mql = new EventTarget() as MediaQueryList;
     Object.defineProperty(mql, "matches", { value: false, configurable: true });
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue(mql));
 
-    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
-    const closeSpy = vi.spyOn(sheet, "close");
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const dialog = sheet.closest("dialog")!;
+    const closeSpy = vi.spyOn(dialog, "close");
 
     const stop = initHistory(go);
 
@@ -487,19 +498,22 @@ describe("History search", () => {
     // and data-clear-filters prevents navigation, restores staged selects, and closes the sheet.
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <p data-sheet-note>Filter options</p>
-        <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
-        <a data-sheet-help href="/help/history">Help</a>
-        <a data-clear-filters class="hidden" href="/all">Clear</a>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <p data-sheet-note>Filter options</p>
+          <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+          <a data-sheet-help href="/help/history">Help</a>
+          <a data-clear-filters class="hidden" href="/all">Clear</a>
+        </div>
       </dialog>
     </form>`;
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
     );
-    const sheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
-    const closeSpy = vi.spyOn(sheet, "close");
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const dialog = sheet.closest("dialog")!;
+    const closeSpy = vi.spyOn(dialog, "close");
     const stop = initHistory(go);
 
     const note = sheet.querySelector<HTMLElement>("[data-sheet-note]")!;
@@ -514,7 +528,7 @@ describe("History search", () => {
     expect(closeSpy).toHaveBeenCalledWith("navigate");
 
     // Re-open the sheet, stage a filter without committing, then click data-clear-filters.
-    sheet.open = true;
+    dialog.open = true;
     closeSpy.mockClear();
     const stateSelect = sheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
     const clearLink = sheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;
@@ -534,13 +548,16 @@ describe("History search", () => {
     // 2. With a committed filter: data-clear-filters allows navigation, sets applying=true, and closes the sheet.
     document.body.innerHTML = `<form data-autosubmit>
       <input type="search" name="q" />
-      <dialog id="history-filters" open data-filter-sheet>
-        <select name="state"><option value=""></option><option value="sealed" selected>Sealed</option></select>
-        <a data-clear-filters href="/all">Clear</a>
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state"><option value=""></option><option value="sealed" selected>Sealed</option></select>
+          <a data-clear-filters href="/all">Clear</a>
+        </div>
       </dialog>
     </form>`;
-    const committedSheet = document.querySelector<HTMLDialogElement>("[data-filter-sheet]")!;
-    const committedCloseSpy = vi.spyOn(committedSheet, "close");
+    const committedSheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const committedDialog = committedSheet.closest("dialog")!;
+    const committedCloseSpy = vi.spyOn(committedDialog, "close");
     const stopCommitted = initHistory(go);
     const committedSelect = committedSheet.querySelector("select[name='state']") as unknown as HTMLSelectElement;
     const committedClear = committedSheet.querySelector<HTMLAnchorElement>("[data-clear-filters]")!;

@@ -11,6 +11,14 @@ type Focus = { sent: string; value: string; start: number | null; end: number | 
 type Go = (href: string, options: { history: "push" | "replace" }) => unknown;
 const reload: Go = (href, { history }) => (history === "replace" ? location.replace(href) : location.assign(href));
 
+/** Replaces the element on this page with the fetched one, when both have it. Returns the fetched one. */
+function swapIn(fetched: Document, root: Pick<Document, "querySelector">, selector: string) {
+  const next = fetched.querySelector(selector);
+  const current = root.querySelector(selector);
+  if (next && current) current.replaceWith(next);
+  return next;
+}
+
 export function initHistoryPage(go: Go) {
   if (!document.querySelector("form[data-autosubmit]")) return;
   document.addEventListener("astro:before-swap", initHistory(go), { once: true });
@@ -35,11 +43,8 @@ export function initHistory(go: Go = reload) {
     const initialValues = new Map(sheetSelects.map((el) => [el, el.value]));
     let applying = false;
 
-    const getSheetDialog = (): HTMLDialogElement | null => {
-      if (!sheet) return null;
-      if (sheet instanceof HTMLDialogElement) return sheet;
-      return sheet.closest<HTMLDialogElement>("dialog[data-mobile-sheet-dialog]");
-    };
+    // On narrow screens mobile-sheet wraps the filters in a dialog while they're open.
+    const getSheetDialog = () => sheet?.closest<HTMLDialogElement>("dialog[data-mobile-sheet-dialog]");
     const closeSheet = () => {
       const dialog = getSheetDialog();
       if (dialog?.open) dialog.close("navigate");
@@ -161,6 +166,10 @@ export function initHistory(go: Go = reload) {
       };
       safeSetItem(FOCUS_KEY, JSON.stringify(focus));
     };
+    const reloadResults = (target: string, next: string) => {
+      remember(new URLSearchParams(next).get("q") ?? "");
+      go(target, { history: "replace" });
+    };
     const liveSwap = async (target: string, next: string) => {
       inFlight?.abort();
       const controller = new AbortController();
@@ -168,35 +177,21 @@ export function initHistory(go: Go = reload) {
       try {
         const res = await fetch(target, { headers: { Accept: "text/html" }, signal: controller.signal });
         if (controller.signal.aborted) return;
-        if (!res.ok || res.redirected) {
-          remember(new URLSearchParams(next).get("q") ?? "");
-          go(target, { history: "replace" });
-          return;
-        }
+        if (!res.ok || res.redirected) return reloadResults(target, next);
         const doc = new DOMParser().parseFromString(await res.text(), "text/html");
         if (controller.signal.aborted) return;
         const nextResults = doc.querySelector("[data-history-results]");
         const curResults = document.querySelector("[data-history-results]");
-        if (!nextResults || !curResults) {
-          remember(new URLSearchParams(next).get("q") ?? "");
-          go(target, { history: "replace" });
-          return;
-        }
+        if (!nextResults || !curResults) return reloadResults(target, next);
         stopRowTags?.();
         stopTableScroll?.();
         curResults.replaceWith(nextResults);
-        const nextCount = doc.querySelector("[data-history-count]");
-        const curCount = document.querySelector("[data-history-count]");
-        if (nextCount && curCount) curCount.replaceWith(nextCount);
-        const nextClear = doc.querySelector("[data-clear-all-slot]");
-        const curClear = form.querySelector("[data-clear-all-slot]");
-        if (nextClear && curClear) curClear.replaceWith(nextClear);
+        const nextCount = swapIn(doc, document, "[data-history-count]");
+        swapIn(doc, form, "[data-clear-all-slot]");
         const nextHref = doc.querySelector<HTMLAnchorElement>("[data-clear-filters]")?.getAttribute("href");
         const curSheetClear = form.querySelector<HTMLAnchorElement>("[data-clear-filters]");
         if (nextHref && curSheetClear) curSheetClear.setAttribute("href", nextHref);
-        const nextChips = doc.querySelector("[data-active-filters]");
-        const curChips = form.querySelector("[data-active-filters]");
-        if (nextChips && curChips) curChips.replaceWith(nextChips);
+        swapIn(doc, form, "[data-active-filters]");
         const hasTable = Boolean(document.querySelector("[data-bag-table]"));
         stopRowTags = hasTable ? initBagRowTags() : undefined;
         stopTableScroll = hasTable ? initBagTableScroll() : undefined;
@@ -207,8 +202,7 @@ export function initHistory(go: Go = reload) {
         announceInRegion(document.querySelector<HTMLElement>("[data-history-status]"), message, { reannounce: true });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
-        remember(new URLSearchParams(next).get("q") ?? "");
-        go(target, { history: "replace" });
+        reloadResults(target, next);
       }
     };
     const submit = (typed = false) => {
