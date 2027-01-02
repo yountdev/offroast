@@ -58,25 +58,58 @@ nonisolated enum NoteFormat {
         let kind: Kind
     }
 
+    private static func compile(_ pattern: String) -> NSRegularExpression {
+        // Patterns are compile-time constants covered by unit tests.
+        try! NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
+    }
+
+    private static let listMarkerRegex = compile(#"^[ \t]*(?:[-*]|\d{1,9}[.)])[ \t]+"#)
+    private static let headingRegex = compile(#"^ {0,3}(#{1,6}[ \t]+)(\S.*)$"#)
+    private static let boldRegex = compile(#"(?<![\p{L}\p{N}*])(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)(?![\p{L}\p{N}*])"#)
+    private static let starItalicRegex = compile(
+        #"(?<![\p{L}\p{N}*])(\*)(?=[^\s*])([^*\n]+?)(?<=[^\s*])(\*)(?![\p{L}\p{N}*])"#
+    )
+    private static let underscoreItalicRegex = compile(
+        #"(?<![\p{L}\p{N}_/])(_)(?=[^\s_])([^_\n]+?)(?<=[^\s_])(_)(?![\p{L}\p{N}_/])"#
+    )
+
+    /// Expands an edited UTF-16 range to full lines, including the next line when a newline splits a line.
+    static func lineRange(for range: NSRange, in body: String) -> NSRange {
+        let text = body as NSString
+        let length = text.length
+        let start = max(0, min(range.location, length))
+        let end = max(start, min(range.location + max(0, range.length), length))
+        let expandedLength = (end - start) + (end < length ? 1 : 0)
+        return text.lineRange(for: NSRange(location: start, length: expandedLength))
+    }
+
     /// Where the editor dims formatting marks and shows bold and italic as they're typed.
-    static func styles(_ body: String) -> [Style] {
-        let all = NSRange(location: 0, length: (body as NSString).length)
-        var styles: [Style] = []
-        func each(_ pattern: String, _ add: (NSTextCheckingResult) -> Void) {
-            let regex = try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
-            regex?.enumerateMatches(in: body, range: all) { match, _, _ in if let match { add(match) } }
+    static func styles(_ body: String, in range: NSRange? = nil) -> [Style] {
+        let length = (body as NSString).length
+        let target: NSRange
+        if let range {
+            let start = max(0, min(range.location, length))
+            let end = max(start, min(range.location + max(0, range.length), length))
+            target = NSRange(location: start, length: end - start)
+        } else {
+            target = NSRange(location: 0, length: length)
         }
-        each(#"^[ \t]*(?:[-*]|\d{1,9}[.)])[ \t]+"#) { styles.append(Style(range: $0.range, kind: .mark)) }
-        each(#"^ {0,3}(#{1,6}[ \t]+)(\S.*)$"#) {
+        guard target.length > 0 else { return [] }
+        var styles: [Style] = []
+        func each(_ regex: NSRegularExpression, _ add: (NSTextCheckingResult) -> Void) {
+            regex.enumerateMatches(in: body, range: target) { match, _, _ in if let match { add(match) } }
+        }
+        each(listMarkerRegex) { styles.append(Style(range: $0.range, kind: .mark)) }
+        each(headingRegex) {
             styles.append(Style(range: $0.range(at: 1), kind: .mark))
             styles.append(Style(range: $0.range(at: 2), kind: .bold))
         }
-        for (pattern, kind) in [
-            (#"(?<![\p{L}\p{N}*])(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)(?![\p{L}\p{N}*])"#, Style.Kind.bold),
-            (#"(?<![\p{L}\p{N}*])(\*)(?=[^\s*])([^*\n]+?)(?<=[^\s*])(\*)(?![\p{L}\p{N}*])"#, .italic),
-            (#"(?<![\p{L}\p{N}_/])(_)(?=[^\s_])([^_\n]+?)(?<=[^\s_])(_)(?![\p{L}\p{N}_/])"#, .italic),
+        for (regex, kind) in [
+            (boldRegex, Style.Kind.bold),
+            (starItalicRegex, .italic),
+            (underscoreItalicRegex, .italic),
         ] {
-            each(pattern) {
+            each(regex) {
                 styles.append(Style(range: $0.range(at: 1), kind: .mark))
                 styles.append(Style(range: $0.range(at: 2), kind: kind))
                 styles.append(Style(range: $0.range(at: 3), kind: .mark))
