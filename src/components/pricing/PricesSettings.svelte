@@ -1,7 +1,7 @@
 <script lang="ts">
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -386,7 +386,7 @@
     const hadFocus = document.activeElement === trigger;
     if (await fetchOrdersPage(24)) {
       showAllOrders = true;
-      if (hadFocus && !hasMore && (document.activeElement === trigger || document.activeElement === document.body)) {
+      if (hadFocus && !hasMore && (document.activeElement === trigger || focusLost())) {
         void restoreFocus(
           () => toggleAllOrdersBtn,
           () => ordersSectionEl,
@@ -408,7 +408,7 @@
     ordersLoadError = "";
     if (orderFilterActive) await loadRemainingOrders();
     else await loadMoreOrders();
-    if (hadFocus && document.activeElement === document.body) {
+    if (hadFocus && focusLost()) {
       void restoreFocus(
         () => retryOrdersBtn ?? loadMoreOrdersBtn ?? toggleAllOrdersBtn,
         () => ordersSectionEl,

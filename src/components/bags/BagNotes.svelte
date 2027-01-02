@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { actions, demo } from "../../lib/client";
   import type { BagNote } from "../../lib/db/notes";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { NOTE_DRAFTS } from "../../lib/note-drafts";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDateTime } from "../../lib/ui";
@@ -69,16 +69,14 @@
   async function act(at: number | "new", work: () => Promise<{ error?: { message: string } }>, message: string, done: () => void) {
     if (busy) return;
     const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+      focusedElement();
     busy = true;
     error = null;
     const result = await work().catch(() => ({ error: { message: "That didn’t save. Check your connection and try again." } }));
     if (result.error) {
       busy = false;
       error = { at, message: result.error.message };
-      if (document.activeElement === document.body) {
+      if (focusLost()) {
         const fallback = () =>
           at === "new"
             ? (newSaveBtn ?? document.getElementById("new-note"))

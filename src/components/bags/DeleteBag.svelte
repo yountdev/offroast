@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NETWORK_ERROR, actions, demo, navigate, onNavFailed, route } from "../../lib/client";
   import { tick } from "svelte";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import LiveStatus from "../LiveStatus.svelte";
 
@@ -30,9 +30,7 @@
   async function remove() {
     if (busy) return;
     const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : confirmBtn;
+      focusedElement() ?? confirmBtn;
     busy = true;
     error = "";
     let succeeded = false;
@@ -56,7 +54,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (document.activeElement === document.body) void restoreFocus(invoker, () => confirmBtn ?? trigger);
+        if (focusLost()) void restoreFocus(invoker, () => confirmBtn ?? trigger);
       }
     }
   }

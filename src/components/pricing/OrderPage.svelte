@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { actions, navigate, onNavFailed, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../../lib/focus";
   import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
   import { guardUnsavedChanges } from "../../lib/unsaved";
@@ -245,7 +245,7 @@
     busy = false;
     if (res.error) {
       error = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     confirmDiscard = false;
@@ -262,7 +262,7 @@
       const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
       if (res.error) {
         error = res.error.message;
-        if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+        if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
         return;
       }
       succeeded = true;
@@ -328,7 +328,7 @@
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -386,7 +386,7 @@
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(trigger, () => attachPriceInput ?? attachTarget() ?? addBagLink ?? editOrderBtn);
       }
       return;

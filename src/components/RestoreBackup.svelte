@@ -3,7 +3,7 @@
   import { NETWORK_ERROR, parseApiError } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
-  import { restoreFocus } from "../lib/focus";
+  import { restoreFocus, focusLost } from "../lib/focus";
   import { plural } from "../lib/ui";
   import type { RestoreChoices, RestorePlan } from "../shared/restore-plan";
   import { inspectBackupText, MAX_BACKUP_BYTES } from "../shared/backup-preview";
@@ -113,7 +113,7 @@
       input.value = "";
       const shouldRestore =
         open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+        (focusLost() || drawerEl?.contains(document.activeElement));
       if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
@@ -126,7 +126,7 @@
       input.value = "";
       const shouldRestore =
         open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+        (focusLost() || drawerEl?.contains(document.activeElement));
       if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
@@ -137,7 +137,7 @@
       input.value = "";
       const shouldRestore =
         open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+        (focusLost() || drawerEl?.contains(document.activeElement));
       if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
       return;
     }
@@ -196,7 +196,7 @@
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
       const shouldRestore =
         open &&
-        (!document.activeElement || document.activeElement === document.body || drawerEl?.contains(document.activeElement));
+        (focusLost() || drawerEl?.contains(document.activeElement));
       if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
     }
   }

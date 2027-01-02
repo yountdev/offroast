@@ -15,7 +15,7 @@ let pendingTrigger: HTMLElement | null = null;
 
 type FocusTarget = HTMLElement | HTMLSelectElement;
 
-function shouldRestoreFocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
+function canRefocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
   const active = document.activeElement;
   return (
     !active ||
@@ -26,12 +26,8 @@ function shouldRestoreFocus(control: FocusTarget | null, menu: HTMLElement | nul
   );
 }
 
-function restoreFocus(
-  target: FocusTarget | null | undefined,
-  control: FocusTarget | null,
-  menu: HTMLElement | null,
-): void {
-  if (!target || !shouldRestoreFocus(control, menu)) return;
+function refocus(target: FocusTarget | null | undefined, control: FocusTarget | null, menu: HTMLElement | null): void {
+  if (!target || !canRefocus(control, menu)) return;
   if (target.matches(":disabled")) return;
   focusElement(target as HTMLElement);
 }
@@ -99,17 +95,17 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
       const bagName = control.dataset.bagName;
       const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
       announceInRegion(upNextError, message, { reannounce: message === prevUpNextError });
-      restoreFocus(control, control, menu);
+      refocus(control, control, menu);
       showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
     } else {
       showToast(detail || "Couldn’t update this bag. Try again.", { error: true });
       const target = !menu || menu.matches(":popover-open") ? control : menuTrigger;
-      restoreFocus(target, control, menu);
+      refocus(target, control, menu);
     }
     return false;
   }
   menu?.hidePopover?.();
-  if (menu) restoreFocus(menuTrigger, control, menu);
+  if (menu) refocus(menuTrigger, control, menu);
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
@@ -119,7 +115,7 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
   pendingRestores.add(() => {
     restoreControl();
-    restoreFocus(menu ? menuTrigger : control, control, menu);
+    refocus(menu ? menuTrigger : control, control, menu);
   });
   reloadWithToast(nextToast);
   return true;
@@ -214,7 +210,7 @@ document.addEventListener(
       const switching = Boolean(pendingTrigger && pendingTrigger !== previous);
       if (pendingTrigger === previous) pendingTrigger = null;
       if (!switching && !popover.querySelector("button:disabled")) {
-        restoreFocus(previous, null, popover);
+        refocus(previous, null, popover);
       }
       return;
     }

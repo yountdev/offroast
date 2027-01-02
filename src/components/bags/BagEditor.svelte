@@ -5,7 +5,7 @@
   import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
   import { deviceToday } from "../../lib/device-today.svelte";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
@@ -89,9 +89,7 @@
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
     if (busy) return;
     const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+      focusedElement();
     const targetKey = errorAt;
     returnFocusToMenu = false;
     busy = true;
@@ -112,7 +110,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (document.activeElement === document.body) {
+        if (focusLost()) {
           const fallback = () => {
             if (targetKey?.startsWith("freeze-")) {
               return (
@@ -137,9 +135,7 @@
   async function runLifecycle(action: BagLifecycleAction) {
     if (busy) return;
     const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+      focusedElement();
     const fromMenu = menuOpen;
     returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();
@@ -172,7 +168,7 @@
         busy = false;
         returnFocusToMenu = false;
         // Only when focus was lost: a slow failure mustn't pull someone out of what they're doing now.
-        const lost = document.activeElement === document.body || Boolean(menuEl?.contains(document.activeElement));
+        const lost = focusLost() || Boolean(menuEl?.contains(document.activeElement));
         if (lost) void restoreFocus(fromMenu ? menuButtonEl : invoker, () => primaryActionBtn ?? menuButtonEl);
       }
     }
@@ -182,7 +178,7 @@
     const open = (event as ToggleEvent).newState === "open";
     menuOpen = open;
     if (!open) {
-      if (!busy && menuEl && (menuEl.contains(document.activeElement) || document.activeElement === document.body)) {
+      if (!busy && menuEl && (menuEl.contains(document.activeElement) || focusLost())) {
         menuButtonEl?.focus();
       }
       return;

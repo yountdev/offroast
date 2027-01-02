@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { actions, onNavFailed, refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
-  import { focusAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, restoreFocus, focusLost } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import DiscardConfirm from "../DiscardConfirm.svelte";
@@ -90,7 +90,7 @@
   /** Buttons lose focus while they're disabled. */
   async function refocus(button: HTMLElement | null) {
     await tick();
-    if (document.activeElement === document.body) button?.focus();
+    if (focusLost()) button?.focus();
   }
 
   async function sendCode(event: SubmitEvent) {

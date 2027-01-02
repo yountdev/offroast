@@ -2,7 +2,7 @@
   import { actions, demo, route } from "../lib/client";
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../lib/focus";
   import { fieldErrorAttrs } from "../lib/form-error";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
@@ -318,11 +318,10 @@
     await run(row, "name", () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
     if (!rowError && expanded === row.id) {
       draft = trimmed;
-      const active = document.activeElement;
-      if (!active || active === document.body || active === saveNameBtn) {
+      if (focusLost() || document.activeElement === saveNameBtn) {
         void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`));
       }
-    } else if (rowError && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (rowError && focusLost()) {
       void restoreFocus(
         () => saveNameBtn,
         () => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`),
@@ -396,7 +395,7 @@
       },
     );
     if (rowError) {
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(
           () => confirmMergeBtn,
           () => panelEl?.querySelector<HTMLElement>(`#merge-${row.id}`),
@@ -412,7 +411,7 @@
     const nextId = adjacentRowId(row);
     await run(row, "delete", () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
     if (rowError) {
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(
           () => confirmDeleteBtn,
           () => deleteBtn,
@@ -448,7 +447,7 @@
     );
     if (rowError) {
       select.value = row.family ?? "";
-      if (!document.activeElement || document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#note-family-${row.id}`));
       }
       return;
@@ -459,7 +458,7 @@
       focusAfterRowRemoved(row, nextId);
     } else {
       await tick();
-      if (expanded === row.id && document.activeElement === document.body) {
+      if (expanded === row.id && focusLost()) {
         document.getElementById(`note-family-${row.id}`)?.focus({ preventScroll: true });
       }
     }

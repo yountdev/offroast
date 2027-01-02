@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusLost } from "../lib/focus-element";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, untrack } from "svelte";
   import { AUTH_CHANNEL, maybeQueuePasskeyToast } from "../lib/auth-client";
@@ -64,7 +65,7 @@
   /** Buttons lose focus while they're disabled. */
   async function refocus(button: HTMLElement | null) {
     await tick();
-    if (document.activeElement === document.body) button?.focus();
+    if (focusLost()) button?.focus();
   }
 
   async function changeEmail() {

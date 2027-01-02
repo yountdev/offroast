@@ -4,7 +4,7 @@
   import { actions } from "../../lib/client";
   import { getHasPasskey, registerConfirm, setHasPasskey } from "../../lib/confirm-identity.svelte";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import LiveStatus from "../LiveStatus.svelte";
 
   let { email, hasPasskey }: { email: string; hasPasskey: boolean } = $props();
@@ -28,9 +28,7 @@
     return registerConfirm(() => {
       settle?.(false);
       opener =
-        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-          ? document.activeElement
-          : null;
+        focusedElement();
       codeSent = false;
       code = error = status = "";
       busy = null;
@@ -52,7 +50,7 @@
   /** Buttons lose focus while they're disabled. */
   async function refocus(button: HTMLElement | null) {
     await tick();
-    const lost = document.activeElement === document.body || document.activeElement === dialog;
+    const lost = focusLost() || document.activeElement === dialog;
     if (dialog?.open && lost) button?.focus();
   }
 
