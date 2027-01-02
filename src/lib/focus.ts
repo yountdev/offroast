@@ -1,7 +1,7 @@
 import { tick } from "svelte";
-import { type FocusContainer, firstFocusable, focusElement } from "./focus-element";
+import { type FocusContainer, firstFocusable, focusElement, focusedElement, focusLost } from "./focus-element";
 
-export { type FocusContainer, firstFocusable, focusElement };
+export { type FocusContainer, firstFocusable, focusElement, focusedElement, focusLost };
 
 export type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);
 export type ContainerTarget = FocusContainer | null | undefined | (() => FocusContainer | null | undefined);

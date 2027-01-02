@@ -34,6 +34,17 @@ export function firstFocusable(container: FocusContainer | null | undefined): HT
   return focusableElements(container)[0] ?? null;
 }
 
+/** The focused element, or null when focus rests on the page itself. */
+export function focusedElement(): HTMLElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el !== document.body ? el : null;
+}
+
+/** Whether focus has dropped to the page, as when its control is disabled or removed. */
+export function focusLost(): boolean {
+  return !document.activeElement || document.activeElement === document.body;
+}
+
 /** Moves focus to a connected element without scrolling by default. */
 export function focusElement(
   target: HTMLElement | null | undefined,
@@ -42,4 +53,16 @@ export function focusElement(
   if (!target?.isConnected) return false;
   target.focus(options);
   return true;
+}
+
+/** Wraps Tab at the ends of a modal container. Call from its keydown handler. */
+export function trapTab(event: KeyboardEvent, container: HTMLElement) {
+  if (event.key !== "Tab" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+  const items = focusableElements(container);
+  if (items.length === 0) return;
+  const edge = event.shiftKey ? items[0] : items[items.length - 1];
+  const active = document.activeElement;
+  if (active !== edge && active !== container && container.contains(active)) return;
+  event.preventDefault();
+  focusElement(event.shiftKey ? items[items.length - 1] : items[0]);
 }

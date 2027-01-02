@@ -332,6 +332,45 @@ describe("PricesSettings delete confirmation", () => {
     const spacer = seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]');
     expect(spacer?.textContent).toBe("Remove");
   });
+
+  it("groups removal and end confirmation buttons in a non-wrapping wrapper separate from the prompt", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, { subscriptions, orders: [], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Remove\b/ }));
+
+    const group = within(row).getByRole("group", { name: "Remove Shoebox Decaf?" });
+    const prompt = within(group).getByText("Remove Shoebox Decaf?");
+    const confirmBtn = within(group).getByRole("button", { name: "Yes, remove" });
+    const keepBtn = within(group).getByRole("button", { name: "Keep" });
+
+    const wrapper = confirmBtn.parentElement!;
+    expect(wrapper).toBe(keepBtn.parentElement);
+    expect(wrapper).not.toBe(group);
+    expect(wrapper.parentElement).toBe(group);
+    expect(prompt.parentElement).toBe(group);
+    expect(wrapper.classList.contains("flex")).toBe(true);
+    expect(wrapper.classList.contains("items-center")).toBe(true);
+    expect(wrapper.classList.contains("flex-wrap")).toBe(false);
+
+    await user.click(keepBtn);
+    await user.click(within(row).getByRole("button", { name: /^End\b/ }));
+
+    const endGroup = within(row).getByRole("group", { name: "End Shoebox Decaf? Past boxes stay in Orders." });
+    const endPrompt = within(endGroup).getByText("End Shoebox Decaf? Past boxes stay in Orders.");
+    const endBtn = within(endGroup).getByRole("button", { name: "End subscription" });
+    const endKeepBtn = within(endGroup).getByRole("button", { name: "Keep" });
+
+    const endWrapper = endBtn.parentElement!;
+    expect(endWrapper).toBe(endKeepBtn.parentElement);
+    expect(endWrapper).not.toBe(endGroup);
+    expect(endWrapper.parentElement).toBe(endGroup);
+    expect(endPrompt.parentElement).toBe(endGroup);
+    expect(endWrapper.classList.contains("flex")).toBe(true);
+    expect(endWrapper.classList.contains("items-center")).toBe(true);
+    expect(endWrapper.classList.contains("flex-wrap")).toBe(false);
+  });
 });
 
 describe("PricesSettings orders toolbar and inline creation", () => {
@@ -1119,6 +1158,7 @@ describe("PricesSettings currency selector", () => {
     const control = select.closest(".settings-row-control") as HTMLElement;
     expect(control).toBeTruthy();
     expect(control.classList.contains("relative")).toBe(true);
+    expect(control.classList.contains("max-w-full")).toBe(true);
     expect(control.classList.contains("max-sm:w-full")).toBe(true);
     expect(select.classList.contains("max-sm:pr-12")).toBe(true);
 
@@ -1151,6 +1191,30 @@ describe("PricesSettings currency selector", () => {
     });
     expect(checkIconWrapper.classList.contains("opacity-100")).toBe(true);
     expect(within(control).getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("sizes #currency-select to fit full option labels on desktop while preserving mobile full-width classes", () => {
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "NZD",
+    });
+
+    const select = screen.getByLabelText("Currency");
+    const control = select.closest(".settings-row-control") as HTMLElement;
+
+    expect(control).toBeTruthy();
+    expect(control.classList.contains("max-w-full")).toBe(true);
+    expect(control.classList.contains("max-sm:w-full")).toBe(true);
+
+    expect(select.classList.contains("w-full")).toBe(true);
+    expect(select.classList.contains("max-w-full")).toBe(true);
+    expect(select.classList.contains("max-sm:pr-12")).toBe(true);
+    expect(select.classList.contains("sm:w-auto")).toBe(true);
+    expect(select.classList.contains("sm:min-w-52")).toBe(true);
+    expect(select.classList.contains("sm:w-52")).toBe(false);
   });
 
   it("keeps focus, sets aria-disabled without native disabled, and reverts mid-save changes while saving", async () => {
@@ -1895,5 +1959,79 @@ describe("PricesSettings mobile subscription sheet", () => {
     await user.click(trigger);
     expect(dialog.open).toBe(false);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("traps Tab and Shift+Tab focus inside the open mobile actions dialog", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const trigger1 = container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+
+    await user.click(trigger1);
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close actions menu" }));
+    });
+
+    const closeBtn = within(dialog).getByRole("button", { name: "Close actions menu" });
+    const editBtn = within(dialog).getByRole("button", { name: "Edit" });
+    const removeBtn = within(dialog).getByRole("button", { name: /^Remove\b/ });
+
+    // Shift+Tab on the first focusable control wraps to the last control.
+    const shiftTabFirst = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+    closeBtn.dispatchEvent(shiftTabFirst);
+    expect(shiftTabFirst.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(removeBtn);
+
+    // Tab on the last focusable control wraps back to the first control.
+    const tabLast = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    removeBtn.dispatchEvent(tabLast);
+    expect(tabLast.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Tab on a middle control is not intercepted.
+    editBtn.focus();
+    const tabMiddle = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    editBtn.dispatchEvent(tabMiddle);
+    expect(tabMiddle.defaultPrevented).toBe(false);
+
+    // Modified Tab presses are ignored.
+    closeBtn.focus();
+    const ctrlShiftTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    closeBtn.dispatchEvent(ctrlShiftTab);
+    expect(ctrlShiftTab.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(closeBtn);
+
+    await user.click(closeBtn);
+    await vi.waitFor(() => expect(dialog.open).toBe(false));
+
+    // When Remove is absent (subscription has linked boxes), Shift+Tab wraps to End.
+    const trigger3 = container.querySelector<HTMLButtonElement>('[data-sub-menu="3"]')!;
+    await user.click(trigger3);
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close actions menu" }));
+    });
+    const seyCloseBtn = within(dialog).getByRole("button", { name: "Close actions menu" });
+    const seyEndBtn = within(dialog).getByRole("button", { name: /^End\b/ });
+    const shiftTabSey = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+    seyCloseBtn.dispatchEvent(shiftTabSey);
+    expect(shiftTabSey.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(seyEndBtn);
   });
 });

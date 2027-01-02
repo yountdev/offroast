@@ -160,6 +160,7 @@ nonisolated struct NewBag: Encodable, Sendable {
     var roastDate: String?
     var roastLevel: String?
     var agtron: Int?
+    var restDays: Int?
     var state: BagState = .sealed
     var frozen: Bool?
     var caffeine: Caffeine = .regular

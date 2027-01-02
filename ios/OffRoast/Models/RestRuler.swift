@@ -26,8 +26,7 @@ nonisolated struct RestRuler: Equatable, Sendable {
         else { return nil }
         let window = status.window
         let stage = status.stage
-        // Frozen doses don't pause the ruler; only a fully frozen bag does.
-        let frozen = bag.state == .frozen
+        let frozen = bag.state == .frozen || bag.dosesFrozen
         let fadingTail = max(14, Int((Double(window.peakEnd) * 0.35).rounded()))
         let scale = Double(max(window.peakEnd + fadingTail, daysRested, 1))
         let pct = { (day: Int) -> Double in min(1, max(0, Double(day) / scale)) }
@@ -80,6 +79,14 @@ nonisolated struct RestRuler: Equatable, Sendable {
         self.readyDay = window.ready
         self.peakStartDay = window.peakStart
         self.peakEndDay = window.peakEnd
+    }
+
+    /// Guidance shown when a rested bag can't display a rest ruler because it has no roast level.
+    static func missingRoastLevelGuidance(for bag: Bag, restWindowsEnabled: Bool) -> String? {
+        guard restWindowsEnabled, bag.state != .empty, bag.daysRested != nil, bag.roastLevel == nil else {
+            return nil
+        }
+        return String(localized: "Add a roast level in Edit to show a rest window.")
     }
 
     private static func possessive(_ name: String) -> String {

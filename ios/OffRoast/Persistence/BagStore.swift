@@ -22,6 +22,8 @@ final class BagStore {
     private(set) var stats: QueueStats?
     /// The account's currency code, observed by price and Rewind views.
     private(set) var currency = "USD"
+    /// Whether rest windows are enabled for the account, cached for offline use.
+    private(set) var restWindowsEnabled = false
     /// Whether bag titles use explicit coffee names rather than composed structured fields.
     var coffeeNameEnabled: Bool { stats?.settings.coffeeNameEnabled ?? true }
 
@@ -83,6 +85,7 @@ final class BagStore {
     private static let lastHydratedDateKey = "lastHydratedDate"
     private static let statsKey = "stats"
     private static let currencyKey = "currency"
+    private static let restWindowsEnabledKey = "restWindowsEnabled"
     private static let pendingClearKey = "pendingCacheClear"
 
     var hasPendingClear: Bool { defaults.bool(forKey: Self.pendingClearKey) }
@@ -131,6 +134,7 @@ final class BagStore {
             }
         }
         currency = defaults.string(forKey: Self.currencyKey) ?? stats?.settings.currency ?? "USD"
+        restWindowsEnabled = defaults.bool(forKey: Self.restWindowsEnabledKey)
         let initialGeneration = generation
         hydrationTask = Task { [weak self] in
             guard let self else { return }
@@ -270,6 +274,23 @@ final class BagStore {
             }
         }
         guard generation == self.generation else { return }
+        do throws(APIError) {
+            let enabled = try await client.restWindowsEnabled()
+            guard generation == self.generation else { return }
+            setRestWindowsEnabled(enabled)
+        } catch {
+            guard generation == self.generation else { return }
+            if error.isUnauthorized {
+                lastError = error
+                hasLoaded = true
+                isOffline = error.isOffline
+                throw error
+            }
+            if !error.isCancelled {
+                Log.app.error("Loading rest settings during sync failed: \(error)")
+            }
+        }
+        guard generation == self.generation else { return }
         await waitForPersistence()
         guard generation == self.generation else { return }
         if persisted {
@@ -310,6 +331,12 @@ final class BagStore {
         } catch {
             Log.app.error("Encoding cached stats failed: \(error)")
         }
+    }
+
+    /// Updates the cached rest-windows setting right away when toggled in Settings or refreshed during sync.
+    func setRestWindowsEnabled(_ enabled: Bool) {
+        restWindowsEnabled = enabled
+        defaults.set(enabled, forKey: Self.restWindowsEnabledKey)
     }
 
     /// Settings just saved from the Settings tab, so the Queue reflects them before the next sync.
@@ -514,7 +541,9 @@ final class BagStore {
         defaults.removeObject(forKey: Self.lastSyncedKey)
         defaults.removeObject(forKey: Self.lastHydratedDateKey)
         defaults.removeObject(forKey: Self.statsKey)
+        defaults.removeObject(forKey: Self.restWindowsEnabledKey)
         stats = nil
+        restWindowsEnabled = false
         setCurrency("USD")
         defaults.set(true, forKey: Self.pendingClearKey)
         enqueuePersistence { [weak self] cache in

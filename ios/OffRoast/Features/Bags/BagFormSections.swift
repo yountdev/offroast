@@ -15,7 +15,7 @@ struct BagFormSections: View {
     /// Whether to say what the bag still needs. Add Bag waits until something has been typed.
     var showsRequirement = true
 
-    private enum NumericField: Hashable { case agtron, weight }
+    private enum NumericField: Hashable { case agtron, restDays, weight }
 
     @Environment(BagStore.self) private var store
     @FocusState private var focusedField: NumericField?
@@ -58,6 +58,9 @@ struct BagFormSections: View {
             }
             if store.stats?.settings.agtronEnabled == true {
                 agtron
+            }
+            if store.restWindowsEnabled {
+                restDays
             }
             weight
         } header: {
@@ -128,8 +131,7 @@ struct BagFormSections: View {
 
     @ViewBuilder private var agtron: some View {
         LabeledContent("Agtron (Ground)") {
-            TextField("Agtron", value: $edit.agtron, format: .number, prompt: Text("Optional"))
-                .keyboardType(.numberPad)
+            LiveIntegerField("Agtron", value: $edit.agtron, prompt: Text("Optional"))
                 .focused($focusedField, equals: .agtron)
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(Color.primary)
@@ -138,6 +140,49 @@ struct BagFormSections: View {
             let level = RoastLevel.reading(agtron: reading)
             if level != edit.roastLevel {
                 Button("Reads as \(level.title.lowercased()). Use It") { edit.roastLevel = level }
+            }
+        }
+    }
+
+    private func restDaysField(prompt: String) -> some View {
+        LiveIntegerField("Rest (days)", value: $edit.restDays, prompt: Text(prompt))
+            .focused($focusedField, equals: .restDays)
+            .foregroundStyle(Color.primary)
+            .accessibilityIdentifier("edit-rest-days")
+    }
+
+    @ViewBuilder private var restDays: some View {
+        let roasterRest = saved.roasterRestDays(for: edit.roaster)
+        let prompt = roasterRest.map { String(localized: "e.g. \($0)") } ?? String(localized: "Optional")
+        VStack(alignment: .leading, spacing: 6) {
+            // Stack the label above the field at accessibility sizes so neither clips.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Rest (days)")
+                    restDaysField(prompt: prompt)
+                }
+            } else {
+                LabeledContent("Rest (days)") {
+                    restDaysField(prompt: prompt).multilineTextAlignment(.trailing)
+                }
+            }
+            if edit.restDays != nil, edit.roastLevel == nil {
+                Text("Choose a roast level above to show a rest window for this bag.")
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let roasterRest {
+                let roaster = edit.roaster.trimmed
+                let days = BagStatus.days(roasterRest)
+                Text("\(roaster) suggests \(days). Fill in only if this bag says otherwise.")
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Only if the bag says something different.")
+                    .brandFont(.footnote)
+                    .foregroundStyle(Color.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -164,22 +209,10 @@ struct BagFormSections: View {
         .disabled(isOn)
     }
 
-    private var weightText: Binding<String> {
-        Binding(
-            get: { edit.amountG.map(String.init) ?? "" },
-            set: { text in
-                let digits = text.filter { $0.isASCII && $0.isNumber }
-                edit.amountG = digits.isEmpty ? nil : (Int(digits) ?? Int.max)
-            }
-        )
-    }
-
     private var weightField: some View {
-        TextField("Weight (g)", text: weightText, prompt: Text("250"))
-            .keyboardType(.numberPad)
+        LiveIntegerField("Weight (g)", value: $edit.amountG, prompt: Text("250"))
             .focused($focusedField, equals: .weight)
             .foregroundStyle(Color.primary)
-            .monospacedDigit()
             .accessibilityIdentifier("edit-weight")
     }
 

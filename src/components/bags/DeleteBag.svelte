@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NETWORK_ERROR, actions, demo, navigate, onNavFailed, route } from "../../lib/client";
   import { tick } from "svelte";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import LiveStatus from "../LiveStatus.svelte";
 
@@ -29,10 +29,7 @@
 
   async function remove() {
     if (busy) return;
-    const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : confirmBtn;
+    const invoker = focusedElement() ?? confirmBtn;
     busy = true;
     error = "";
     let succeeded = false;
@@ -56,7 +53,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (document.activeElement === document.body) void restoreFocus(invoker, () => confirmBtn ?? trigger);
+        if (focusLost()) void restoreFocus(invoker, () => confirmBtn ?? trigger);
       }
     }
   }
@@ -85,11 +82,18 @@
       </a>
     </div>
   {:else if confirming}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="flex flex-wrap items-center gap-2 font-ui text-ui" onkeydown={(e) => e.key === "Escape" && keep()}>
-      <span class="text-muted">Delete this bag?</span>
-      <button bind:this={confirmBtn} type="button" class="btn btn-danger" aria-disabled={busy || undefined} onclick={remove}>Yes, delete</button>
-      <button bind:this={keepBtn} type="button" class="btn btn-quiet" onclick={keep}>Keep</button>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      class="flex flex-wrap items-center gap-2 font-ui text-ui max-sm:w-full max-sm:flex-col max-sm:items-stretch"
+      role="group"
+      aria-labelledby="delete-bag-confirm-label"
+      onkeydown={(e) => e.key === "Escape" && keep()}
+    >
+      <span id="delete-bag-confirm-label" class="text-muted">Delete this bag?</span>
+      <span class="flex flex-nowrap items-center gap-2">
+        <button bind:this={confirmBtn} type="button" class="btn btn-danger max-sm:flex-1" aria-disabled={busy || undefined} onclick={remove}>Yes, delete</button>
+        <button bind:this={keepBtn} type="button" class="btn btn-quiet max-sm:flex-1" onclick={keep}>Keep</button>
+      </span>
     </div>
   {:else}
     <p class="m-0 font-ui text-ui text-muted">{demo ? "Removes this bag and its history. You can undo it right after." : "Removes this bag and its history. You can undo it right after, or restore it for 30 days in Settings, under Account."}</p>
