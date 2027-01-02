@@ -1,7 +1,9 @@
 <script lang="ts">
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, focusLost, restoreFocus } from "../../lib/focus";
+import { trapTab } from "../../lib/focus-element";
+  import { focusableElements, focusElement } from "../../lib/focus-element";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -386,7 +388,7 @@
     const hadFocus = document.activeElement === trigger;
     if (await fetchOrdersPage(24)) {
       showAllOrders = true;
-      if (hadFocus && !hasMore && (document.activeElement === trigger || document.activeElement === document.body)) {
+      if (hadFocus && !hasMore && (document.activeElement === trigger || focusLost())) {
         void restoreFocus(
           () => toggleAllOrdersBtn,
           () => ordersSectionEl,
@@ -408,7 +410,7 @@
     ordersLoadError = "";
     if (orderFilterActive) await loadRemainingOrders();
     else await loadMoreOrders();
-    if (hadFocus && document.activeElement === document.body) {
+    if (hadFocus && focusLost()) {
       void restoreFocus(
         () => retryOrdersBtn ?? loadMoreOrdersBtn ?? toggleAllOrdersBtn,
         () => ordersSectionEl,
@@ -593,7 +595,7 @@
       return ask(
         "sub",
         () => openEdit(sub),
-        back ?? (() => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn)),
+        back ?? (() => (sub ? rowControl(`[data-sub-edit="${sub.id}"]`, sub.id) : addSubBtn)),
       );
     }
     openEdit(sub);
@@ -737,6 +739,10 @@
     if (event.target === menuDialog) closeMenu();
   }
 
+  function onMenuKeydown(event: KeyboardEvent) {
+    if (menuDialog?.open) trapTab(event, menuDialog);
+  }
+
   $effect(() => {
     if (!openMenuSub) {
       if (menuDialog?.open) dismissMenu();
@@ -861,7 +867,7 @@
             Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
-        <div class="settings-row-control relative max-sm:w-full">
+        <div class="settings-row-control relative max-w-full max-sm:w-full">
           <FieldStatus
             status={currencyStatus}
             inline
@@ -869,7 +875,7 @@
           />
           <select
             id="currency-select"
-            class="field w-full max-sm:pr-12 sm:w-52"
+            class="field w-full max-w-full max-sm:pr-12 sm:w-auto sm:min-w-52"
             value={savingCurrency ?? pendingCurrency ?? currency}
             aria-disabled={currencyStatus === "saving" || undefined}
             {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
@@ -1008,50 +1014,54 @@
           >
             {#if confirmDelete === sub.id}
               <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-keep={sub.id}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={() => cancelDelete(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-keep={sub.id}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={() => cancelDelete(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else if confirmEnd === sub.id}
               <span id={`confirm-end-${sub.id}`} class="text-ui text-muted">End {title(sub)}? Past boxes stay in Orders.</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-end-keep={sub.id}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={() => cancelEnd(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-end-keep={sub.id}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={() => cancelEnd(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else}
               <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
@@ -1103,6 +1113,7 @@
     aria-labelledby={openMenuSub ? `sub-sheet-title-${openMenuSub.id}` : undefined}
     class="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[0.9rem] border-0 border-t border-line bg-surface p-0 text-ink shadow-[var(--shadow-float)] backdrop:bg-ink/30 sm:hidden"
     onclick={onMenuClick}
+    onkeydown={onMenuKeydown}
     onclose={onMenuClose}
   >
     {#if openMenuSub}

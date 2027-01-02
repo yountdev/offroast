@@ -3,8 +3,13 @@ import SwiftUI
 /// Precomputed menu item for an unlinked bag that can be attached to an order.
 nonisolated struct AttachableBag: Identifiable, Equatable, Sendable {
     let id: Int
-    let title: String
+    let explicitTitle: String
+    let composedTitle: String
     let subtitle: String
+
+    func title(coffeeName: Bool) -> String {
+        coffeeName ? explicitTitle : composedTitle
+    }
 
     /// Unlinked bags sorted by proximity to `orderedOn`, with pre-formatted subtitles.
     static func sorted(
@@ -29,12 +34,22 @@ nonisolated struct AttachableBag: Identifiable, Equatable, Sendable {
     private static func makeItem(for bag: Bag, formattedDate: String?) -> AttachableBag {
         let subtitle = [bag.roaster?.name, Money.grams(bag.amountG), formattedDate]
             .compactMap(\.self).joined(separator: ", ")
-        return AttachableBag(id: bag.id, title: bag.title, subtitle: subtitle)
+        return AttachableBag(
+            id: bag.id,
+            explicitTitle: bag.title(coffeeName: true),
+            composedTitle: bag.title(coffeeName: false),
+            subtitle: subtitle
+        )
     }
 }
 
 /// One order: its bags with their share of what was charged, and the charges.
 struct OrderView: View {
+    private nonisolated enum Action: Equatable, Sendable {
+        case updateBag
+        case delete
+    }
+
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -46,9 +61,10 @@ struct OrderView: View {
     @State private var isEditing = false
     @State private var isAddingBag = false
     @State private var isConfirmingDelete = false
-    @State private var runner = ActionRunner()
+    @State private var runner = ExclusiveActionRunner<Action>()
 
     private var isBusy: Bool { runner.isBusy }
+    private var isDeleting: Bool { runner.activeAction == .delete }
 
     var body: some View {
         List {
@@ -139,7 +155,7 @@ struct OrderView: View {
                             Button {
                                 setOrder(.existing(id), bag: bag.id)
                             } label: {
-                                Text(bag.title)
+                                Text(bag.title(coffeeName: store.coffeeNameEnabled))
                                 Text(bag.subtitle)
                             }
                         }
@@ -180,14 +196,24 @@ struct OrderView: View {
         }
 
         Section {
-            Button("Delete Order", role: .destructive) { isConfirmingDelete = true }
-                .foregroundStyle(Color.danger)
-                .frame(maxWidth: .infinity)
-                .confirmationDialog("Delete this order?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-                    Button("Delete Order", role: .destructive, action: delete)
-                } message: {
-                    Text("Its bags will no longer have a price.")
+            Button(role: .destructive) {
+                isConfirmingDelete = true
+            } label: {
+                if isDeleting {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Deleting Order")
+                } else {
+                    Text("Delete Order")
+                        .frame(maxWidth: .infinity)
                 }
+            }
+            .foregroundStyle(Color.danger)
+            .confirmationDialog("Delete this order?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                Button("Delete Order", role: .destructive, action: delete)
+            } message: {
+                Text("Its bags will no longer have a price.")
+            }
         }
         .disabled(isBusy)
     }
@@ -244,7 +270,7 @@ struct OrderView: View {
     }
 
     private func setOrder(_ choice: OrderChoice, bag: Bag.ID) {
-        runner.start {
+        runner.start(.updateBag) {
             error.clear()
             do throws(APIError) {
                 store.replace(try await session.client.setOrder(choice, itemCents: nil, bag: bag))
@@ -257,7 +283,7 @@ struct OrderView: View {
     }
 
     private func delete() {
-        runner.start {
+        runner.start(.delete) {
             error.clear()
             do throws(APIError) {
                 try await session.client.deleteOrder(id)

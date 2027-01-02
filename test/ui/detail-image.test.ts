@@ -220,15 +220,13 @@ describe("Detail image attachment", () => {
     expect(removeSpy).toHaveBeenCalledWith("error", expect.any(Function));
   });
 
-  it("applies columns when hasDetails is truthy and solo when falsy", () => {
+  it("always renders the Coffee panel with columns layout, including for minimal bags", () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
 
     const withDetails = render(Detail, { props: { data: detailData() } });
     const columnsGrid = withDetails.container.querySelector(".columns");
     expect(columnsGrid).not.toBeNull();
-    expect(columnsGrid?.classList.contains("solo")).toBe(false);
     expect(columnsGrid?.classList.contains("grid")).toBe(true);
-    expect(withDetails.container.querySelector(".solo")).toBeNull();
     withDetails.unmount();
 
     const minimalBag: Bag = {
@@ -248,11 +246,11 @@ describe("Detail image attachment", () => {
     const withoutDetails = render(Detail, {
       props: { data: { ...detailData(null), bag: minimalBag } },
     });
-    const soloGrid = withoutDetails.container.querySelector(".solo");
-    expect(soloGrid).not.toBeNull();
-    expect(soloGrid?.classList.contains("columns")).toBe(false);
-    expect(soloGrid?.classList.contains("grid")).toBe(true);
-    expect(withoutDetails.container.querySelector(".columns")).toBeNull();
+    const minimalColumnsGrid = withoutDetails.container.querySelector(".columns");
+    expect(minimalColumnsGrid).not.toBeNull();
+    expect(minimalColumnsGrid?.classList.contains("grid")).toBe(true);
+    expect(screen.getByRole("heading", { name: "Coffee" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add notes" })).toBeTruthy();
   });
 });
 

@@ -22,8 +22,10 @@
     /** What password managers call this account's passkeys. */
     accountName: string;
     prompt?: boolean;
+    /** Whether the account has no bags yet, so the confirmation toast links to `/add`. */
+    isNew?: boolean;
   }
-  let { initial, accountName, prompt = false }: Props = $props();
+  let { initial, accountName, prompt = false, isNew = false }: Props = $props();
 
   type PendingDiscard = { kind: "cancel"; id: string } | { kind: "rename"; passkey: Passkey } | { kind: "remove"; id: string };
 
@@ -177,7 +179,11 @@
       passkeys = [...passkeys, result.data];
       setHasPasskey(passkeys.length > 0);
       prompt = false;
-      showToast(`Added passkey "${result.data.name}".`);
+      if (isNew) {
+        showToast(`Added passkey "${result.data.name}".`, { link: { label: "Add a bag", href: "/add" } });
+      } else {
+        showToast(`Added passkey "${result.data.name}".`);
+      }
     } catch (err) {
       const name = err instanceof Error ? err.name : "";
       if (name === "InvalidStateError") error = "This device already has a passkey here.";
@@ -310,13 +316,22 @@
             Added {date(passkey.createdAt)}{passkey.lastUsedAt ? `, last used ${date(passkey.lastUsedAt)}` : ""}
           </span>
         </div>
-        <div class="settings-row-control flex-wrap justify-end">
+        <div
+          class={[
+            "settings-row-control flex-wrap justify-end",
+            confirmRemove === passkey.id && "max-sm:w-full max-sm:flex-col max-sm:items-stretch",
+          ]}
+          role={confirmRemove === passkey.id ? "group" : undefined}
+          aria-labelledby={confirmRemove === passkey.id ? "passkey-remove-confirm" : undefined}
+        >
           {#if confirmRemove === passkey.id}
-            <span class="text-ui text-muted">Remove this passkey? This signs out your other devices.</span>
-            <button type="button" class="btn btn-small btn-danger" disabled={busyAction !== null} onclick={() => remove(passkey)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>
-              {busyAction === "remove" ? "Removing…" : "Yes, remove"}
-            </button>
-            <button bind:this={keepRemoveBtn} type="button" class="btn btn-small btn-quiet" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>Keep</button>
+            <span id="passkey-remove-confirm" class="text-ui text-muted">Remove this passkey? This signs out your other devices.</span>
+            <span class="flex flex-nowrap items-center gap-2">
+              <button type="button" class="btn btn-small btn-danger max-sm:flex-1" disabled={busyAction !== null} onclick={() => remove(passkey)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>
+                {busyAction === "remove" ? "Removing…" : "Yes, remove"}
+              </button>
+              <button bind:this={keepRemoveBtn} type="button" class="btn btn-small btn-quiet max-sm:flex-1" disabled={busyAction !== null} onclick={() => cancelRemove(passkey.id)} onkeydown={(e) => onConfirmKeydown(e, passkey.id)}>Keep</button>
+            </span>
           {:else}
             <RowActionButton label="Rename" context={passkey.name} data-passkey-rename={passkey.id} disabled={busyAction !== null} onclick={() => startRename(passkey)} />
             <RowActionButton label="Remove" context={passkey.name} class="row-action row-action-danger" data-passkey-remove={passkey.id} disabled={busyAction !== null} onclick={() => startRemove(passkey.id)} />

@@ -370,6 +370,52 @@ describe("bag-actions.ts resilience and atomic compound thaws", () => {
     });
     expect(document.activeElement).toBe(document.body);
   });
+
+  it("keeps bag menu open and restores original label when a menu action fails", async () => {
+    rawActions.bags.thaw = vi.fn().mockRejectedValue(new TypeError("NetworkError"));
+
+    const menu = document.createElement("div");
+    menu.setAttribute("data-bag-menu", "");
+    const hidePopover = vi.fn();
+    menu.hidePopover = hidePopover;
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="thaw" data-id="42" data-prev-state="frozen" data-bag-name="Worka">Thaw</button>
+    `;
+    document.body.appendChild(menu);
+
+    const btn = menu.querySelector("button")!;
+    btn.click();
+
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+      expect(btn.hasAttribute("aria-busy")).toBe(false);
+      expect(btn.textContent).toBe("Thaw");
+      expect(document.querySelector("[data-toast]")?.textContent).toContain(NETWORK_ERROR);
+    });
+    expect(hidePopover).not.toHaveBeenCalled();
+  });
+
+  it("hides bag menu immediately on a successful non-board action", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: { id: 42, state: "open" } });
+
+    const menu = document.createElement("div");
+    menu.setAttribute("data-bag-menu", "");
+    const hidePopover = vi.fn();
+    menu.hidePopover = hidePopover;
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="open" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Open</button>
+    `;
+    document.body.appendChild(menu);
+
+    expect(document.querySelector("[data-board]")).toBeNull();
+    menu.querySelector("button")!.click();
+
+    await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    expect(hidePopover).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Svelte component busy-state recovery on rejected requests", () => {

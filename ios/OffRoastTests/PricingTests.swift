@@ -221,6 +221,53 @@ struct PricingTests {
         #expect(state.message == nil)
     }
 
+    @Test func inlineLoadStateTracksLoadingIgnoresCancelledAndStaleFailuresAndClearsOnRetry() {
+        var state = InlineLoadState()
+        #expect(!state.isLoading)
+        #expect(state.message == nil)
+
+        let first = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.message == nil)
+
+        // Non-401 error stops loading and surfaces inline error text.
+        let recorded1 = state.recordFailure(.transport("The Internet connection appears to be offline."), token: first)
+        #expect(recorded1)
+        #expect(!state.isLoading)
+        #expect(state.message == "The Internet connection appears to be offline.")
+
+        // Retrying clears prior error and enters loading state.
+        let retry = state.beginLoad()
+        #expect(state.isLoading)
+        #expect(state.message == nil)
+
+        // Stale failure from an earlier token must not clobber the active retry.
+        let recorded2 = state.recordFailure(
+            .server(status: 500, code: "INTERNAL", message: "Stale error"), token: first)
+        #expect(!recorded2)
+        #expect(state.isLoading)
+        #expect(state.message == nil)
+
+        // Cancelled error stops loading without recording a message.
+        let recorded3 = state.recordFailure(.cancelled, token: retry)
+        #expect(!recorded3)
+        #expect(!state.isLoading)
+        #expect(state.message == nil)
+
+        // Task cancellation flag also suppresses error messages.
+        let third = state.beginLoad()
+        let recorded4 = state.recordFailure(.transport("Cancelled"), token: third, isTaskCancelled: true)
+        #expect(!recorded4)
+        #expect(!state.isLoading)
+        #expect(state.message == nil)
+
+        // Subsequent retry succeeds and clears state.
+        let fourth = state.beginLoad()
+        state.recordSuccess(token: fourth)
+        #expect(!state.isLoading)
+        #expect(state.message == nil)
+    }
+
     @Test func formatsParsedAndRawDatesConsistently() throws {
         let parsed = try #require(LocalDate.parse("2026-12-12"))
         #expect(Money.date(parsed) == Money.date("2026-12-12"))
@@ -234,7 +281,7 @@ struct PricingTests {
             try makeBag(id: 12, name: "Two Days Before", roastDate: "2026-12-13"),
             try makeBag(id: 15, name: "Invalid Date", roastDate: "invalid-date"),
             try makeBag(id: 5, name: "Five Days Before", roastDate: "2026-12-10"),
-            try makeBag(id: 10, name: "Same Day", roastDate: "2026-12-15"),
+            try makeBag(id: 10, name: "Same Day", origin: "Ethiopia", roastDate: "2026-12-15"),
             try makeBag(id: 20, name: "Two Days After", roaster: nil, roastDate: "2026-12-17"),
             try makeBag(id: 8, name: "No Date High", roastDate: nil),
         ]
@@ -243,10 +290,24 @@ struct PricingTests {
         let dec15 = Money.date("2026-12-15")
         let dec17 = Money.date("2026-12-17")
         #expect(sorted.map(\.id) == [10, 20, 12, 5, 15, 8, 3])
-        #expect(sorted[0] == AttachableBag(id: 10, title: "Same Day", subtitle: "Sey, 250g, \(dec15)"))
-        #expect(sorted[1] == AttachableBag(id: 20, title: "Two Days After", subtitle: "250g, \(dec17)"))
-        #expect(sorted[4] == AttachableBag(id: 15, title: "Invalid Date", subtitle: "Sey, 250g, invalid-date"))
-        #expect(sorted[5] == AttachableBag(id: 8, title: "No Date High", subtitle: "Sey, 250g"))
+        #expect(
+            sorted[0]
+                == AttachableBag(
+                    id: 10, explicitTitle: "Same Day", composedTitle: "Ethiopia", subtitle: "Sey, 250g, \(dec15)"))
+        #expect(sorted[0].title(coffeeName: true) == "Same Day")
+        #expect(sorted[0].title(coffeeName: false) == "Ethiopia")
+        #expect(
+            sorted[1]
+                == AttachableBag(
+                    id: 20, explicitTitle: "Two Days After", composedTitle: "Two Days After",
+                    subtitle: "250g, \(dec17)"))
+        #expect(
+            sorted[4]
+                == AttachableBag(
+                    id: 15, explicitTitle: "Invalid Date", composedTitle: "Sey", subtitle: "Sey, 250g, invalid-date"))
+        #expect(
+            sorted[5]
+                == AttachableBag(id: 8, explicitTitle: "No Date High", composedTitle: "Sey", subtitle: "Sey, 250g"))
     }
 
     @Test func attachableBagsKeepAPIOrderWhenOrderDateIsInvalid() throws {
@@ -293,6 +354,7 @@ struct PricingTests {
         id: Int,
         name: String = "Lot",
         roaster: String? = "Sey",
+        origin: String? = nil,
         amountG: Int = 250,
         roastDate: String? = "2026-12-12",
         orderId: Int? = nil
@@ -310,6 +372,10 @@ struct PricingTests {
         if let roaster {
             let ref: [String: Any] = ["id": id, "name": roaster]
             object["roaster"] = ref
+        }
+        if let origin {
+            let ref: [String: Any] = ["id": id, "name": origin]
+            object["origin"] = ref
         }
         if let roastDate { object["roast_date"] = roastDate }
         if let orderId { object["order_id"] = orderId }

@@ -17,13 +17,44 @@ nonisolated struct InlineLoadError: Equatable, Sendable {
     }
 }
 
+/// Tracks non-cancelled load error text and in-flight loading state for inline retry controls.
+nonisolated struct InlineLoadState: Equatable, Sendable {
+    private(set) var isLoading = false
+    private(set) var error = InlineLoadError()
+    private(set) var generation = 0
+
+    var message: String? { error.message }
+
+    @discardableResult
+    mutating func beginLoad() -> Int {
+        generation += 1
+        isLoading = true
+        error.clear()
+        return generation
+    }
+
+    mutating func recordSuccess(token: Int) {
+        guard token == generation else { return }
+        isLoading = false
+        error.clear()
+    }
+
+    @discardableResult
+    mutating func recordFailure(_ error: APIError, token: Int, isTaskCancelled: Bool = false) -> Bool {
+        guard token == generation else { return false }
+        isLoading = false
+        guard !isTaskCancelled else { return false }
+        return self.error.record(error)
+    }
+}
+
 /// A bag's order and its share of the cost, on the bag page. Empty unless prices are tracked.
 struct BagPriceSection: View {
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     let bag: Bag
     @State private var order: OrderDetail?
-    @State private var error = InlineLoadError()
+    @State private var loadState = InlineLoadState()
 
     var body: some View {
         if store.tracksPrices, let id = bag.orderId {
@@ -52,21 +83,26 @@ struct BagPriceSection: View {
                         }
                     }
                 }
-                if order == nil, let message = error.message {
-                    Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Color.inkMuted)
-                    Button("Try Again") { Task { await load(id) } }
+                if order == nil {
+                    if loadState.isLoading {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if let message = loadState.message {
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Color.inkMuted)
+                        Button("Try Again") { Task { await load(id) } }
+                    }
                 }
             }
         }
     }
 
     private func load(_ id: Int) async {
+        let token = loadState.beginLoad()
         do throws(APIError) {
             order = try await session.client.order(id)
-            error.clear()
+            loadState.recordSuccess(token: token)
         } catch {
-            guard self.error.record(error) else { return }
+            guard loadState.recordFailure(error, token: token, isTaskCancelled: Task.isCancelled) else { return }
             Log.app.error("Loading order \(id) failed: \(error)")
             session.handle(error)
         }

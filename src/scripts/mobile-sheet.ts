@@ -1,4 +1,4 @@
-import { firstFocusable, focusableElements, focusElement } from "../lib/focus-element";
+import { firstFocusable, focusElement, trapTab } from "../lib/focus-element";
 
 interface SheetState {
   sheet: HTMLElement;
@@ -138,23 +138,8 @@ export function initMobileSheets(): () => void {
   document.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Tab" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const dialog = document.querySelector<HTMLDialogElement>("dialog[data-mobile-sheet-dialog][open]");
-      if (!dialog) return;
-      const items = focusableElements(dialog);
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          event.preventDefault();
-          focusElement(last);
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        event.preventDefault();
-        focusElement(first);
-      }
+      if (dialog) trapTab(event, dialog);
     },
     { signal },
   );
