@@ -48,3 +48,20 @@ nonisolated struct ErrorEnvelope: Decodable, Sendable {
 
     let error: Body
 }
+
+extension APIError {
+    /// `async let` and task groups don't carry typed throws, so this restores `APIError`.
+    nonisolated(nonsending) static func bridging<T>(
+        _ work: nonisolated(nonsending) () async throws -> T
+    ) async throws(APIError) -> T {
+        do {
+            return try await work()
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw .cancelled
+        } catch {
+            throw .transport(error.localizedDescription)
+        }
+    }
+}

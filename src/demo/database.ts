@@ -171,15 +171,45 @@ async function fresh(sqlReady: Promise<SqlJsStatic>, wasmReady: Promise<WebAssem
   }
 }
 
+const IMAGE_TABLES = ["bags", "deleted_bags"] as const;
+const REPLACED_IMAGE_KEYS = new Map(
+  Object.entries(REPLACED_IMAGES).map(([from, to]) => [`images/bags/${from}.webp`, `images/bags/${to}.webp`]),
+);
+
 /** Points a saved demo at the current sample images. Returns whether anything changed. */
 function updateImages(sql: Database) {
-  const key = (name: string) => `images/bags/${name}.webp`;
-  let changed = 0;
-  for (const table of ["bags", "deleted_bags"]) {
-    for (const [from, to] of Object.entries(REPLACED_IMAGES)) {
-      sql.run(`UPDATE ${table} SET image_key = ? WHERE image_key = ?`, [key(to), key(from)]);
-      changed += sql.getRowsModified();
+  const updates: [(typeof IMAGE_TABLES)[number], [string, string][]][] = [];
+  for (const table of IMAGE_TABLES) {
+    const rows = sql.exec(`SELECT DISTINCT image_key FROM ${table} WHERE image_key LIKE 'images/bags/%'`)[0]?.values;
+    if (!rows) continue;
+    const pairs: [string, string][] = [];
+    for (const [value] of rows) {
+      if (typeof value !== "string") continue;
+      const next = REPLACED_IMAGE_KEYS.get(value);
+      if (next) pairs.push([next, value]);
     }
+    if (pairs.length > 0) updates.push([table, pairs]);
+  }
+  if (updates.length === 0) return false;
+
+  let changed = 0;
+  sql.run("BEGIN");
+  try {
+    for (const [table, pairs] of updates) {
+      const stmt = sql.prepare(`UPDATE ${table} SET image_key = ? WHERE image_key = ?`);
+      try {
+        for (const pair of pairs) {
+          stmt.run(pair);
+          changed += sql.getRowsModified();
+        }
+      } finally {
+        stmt.free();
+      }
+    }
+    sql.run("COMMIT");
+  } catch (error) {
+    sql.run("ROLLBACK");
+    throw error;
   }
   return changed > 0;
 }

@@ -194,14 +194,23 @@ struct BagOrderSection: View {
 
     private func load() async {
         do throws(APIError) {
-            let orders = try await session.client.orders()
-            let subscriptions = try await session.client.subscriptions()
-            choices = OrderChoices(orders: orders, subscriptions: subscriptions, current: current)
+            choices = try await Self.fetchChoices(current: current, using: session.client)
             error = nil
         } catch {
             if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
+        }
+    }
+}
+
+extension BagOrderSection {
+    static func fetchChoices(current: Int?, using client: APIClient) async throws(APIError) -> OrderChoices {
+        try await APIError.bridging {
+            async let orders = client.orders()
+            async let subscriptions = client.subscriptions()
+            let (loadedOrders, loadedSubscriptions) = try await (orders, subscriptions)
+            return OrderChoices(orders: loadedOrders, subscriptions: loadedSubscriptions, current: current)
         }
     }
 }

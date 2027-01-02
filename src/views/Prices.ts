@@ -81,8 +81,12 @@ export async function loadPrices(
   db: D1Database,
   userId: number,
   currency: string = DEFAULT_CURRENCY,
+  options?: { seller?: string | null },
 ): Promise<PricesData> {
-  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
+  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, {
+    limit: PRICES_ORDER_LIMIT,
+    seller: options?.seller,
+  });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
   const [ordersRes, subRes, boxRes, sellersRes, pricedBagsRes] = await db.batch([
     ordersStmt,
@@ -97,8 +101,12 @@ export async function loadPrices(
 export async function loadPricesPage(
   db: D1Database,
   userId: number,
+  options?: { seller?: string | null },
 ): Promise<{ settings: Settings; rest: RestConfig; data: PricesData }> {
-  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, { limit: PRICES_ORDER_LIMIT });
+  const { statement: ordersStmt, limit } = ordersPageStatement(db, userId, {
+    limit: PRICES_ORDER_LIMIT,
+    seller: options?.seller,
+  });
   const [subStmt, boxStmt] = subscriptionsWithRecentBoxesStatements(db, userId, PRICES_RECENT_BOXES);
   const [settingsRes, ordersRes, subRes, boxRes, sellersRes, pricedBagsRes] = await db.batch([
     settingsQuery(db, userId),
