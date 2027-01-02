@@ -284,6 +284,13 @@ it("rejects invalid file types, files over 5 MB, and local read failures in BagP
   }
 });
 
+// The form, photo and delete sections each keep their own alert mounted.
+const photoAlert = () =>
+  document
+    .querySelector('input[type="file"]')!
+    .closest("label")!
+    .parentElement!.parentElement!.querySelector<HTMLElement>('[role="alert"]')!;
+
 it("pre-mounts a persistent alert live region and links aria-invalid and aria-describedby on BagPhoto controls", async () => {
   const fetchMock = vi.spyOn(globalThis, "fetch");
   try {
@@ -295,7 +302,7 @@ it("pre-mounts a persistent alert live region and links aria-invalid and aria-de
       "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
     );
 
-    const alert = screen.getByRole("alert");
+    const alert = photoAlert();
     expect(alert.getAttribute("aria-live")).toBe("assertive");
     expect(alert.getAttribute("aria-atomic")).toBe("true");
     expect(alert.classList.contains("block")).toBe(true);
@@ -322,7 +329,7 @@ it("pre-mounts a persistent alert live region and links aria-invalid and aria-de
     await vi.waitFor(() => {
       expect(alert.textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
     });
-    expect(screen.getByRole("alert")).toBe(alert);
+    expect(photoAlert()).toBe(alert);
     expect(photoSection.querySelector("small")).toBeNull();
     expect(fileInput.getAttribute("aria-invalid")).toBe("true");
     expect(fileInput.getAttribute("aria-describedby")).toBe(alert.id);
@@ -412,7 +419,7 @@ it("preserves and restores focus with aria-disabled guards across product image 
 
   setup(bag({ product_url: "https://example.com/coffee" }));
 
-  const alert = screen.getByRole("alert");
+  const alert = photoAlert();
   const pickBtn = screen.getByRole("button", { name: "Pick image" }) as HTMLButtonElement;
   pickBtn.focus();
   await fireEvent.click(pickBtn);
@@ -481,7 +488,7 @@ it("guards duplicate photo removal, restores focus on error, and falls back to u
     "/api/bags/1/image?v=images%2Fbags%2F1-abc.webp",
   );
 
-  const alert = screen.getByRole("alert");
+  const alert = photoAlert();
   const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
 
   await fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
