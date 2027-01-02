@@ -206,18 +206,11 @@ struct BagOrderSection: View {
 
 extension BagOrderSection {
     static func fetchChoices(current: Int?, using client: APIClient) async throws(APIError) -> OrderChoices {
-        // `async let` doesn't carry typed throws, so bridge back to `APIError`.
-        do {
+        try await APIError.bridging {
             async let orders = client.orders()
             async let subscriptions = client.subscriptions()
             let (loadedOrders, loadedSubscriptions) = try await (orders, subscriptions)
             return OrderChoices(orders: loadedOrders, subscriptions: loadedSubscriptions, current: current)
-        } catch let error as APIError {
-            throw error
-        } catch is CancellationError {
-            throw .cancelled
-        } catch {
-            throw .transport(error.localizedDescription)
         }
     }
 }

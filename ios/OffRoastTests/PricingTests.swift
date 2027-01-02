@@ -393,17 +393,12 @@ struct ConcurrentViewLoadTests {
     }
 
     @Test func orderViewFetchDataRunsOrderBagsAndOrdersInParallel() async throws {
-        let orderGate = AsyncGate()
         let bagsGate = AsyncGate()
         let ordersGate = AsyncGate()
-        let orderDetailJSON = orderDetailJSON
         let bagsJSON = bagsJSON
         let ordersJSON = ordersJSON
         let (client, _) = makeClient { request in
             switch request.path {
-            case "/api/v1/orders/1":
-                await orderGate.enterAndWait()
-                return .json(orderDetailJSON)
             case "/api/v1/bags":
                 await bagsGate.enterAndWait()
                 return .json(bagsJSON)
@@ -416,16 +411,13 @@ struct ConcurrentViewLoadTests {
             }
         }
 
-        let loadTask = Task { try await OrderView.fetchData(id: 1, using: client) }
-        await orderGate.waitUntilEntered()
+        let loadTask = Task { try await OrderView.fetchLinks(using: client) }
         await bagsGate.waitUntilEntered()
         await ordersGate.waitUntilEntered()
-        await orderGate.release()
         await bagsGate.release()
         await ordersGate.release()
 
         let loaded = try await loadTask.value
-        #expect(loaded.order.id == 1)
         #expect(loaded.unlinked.map(\.id) == [2])
         #expect(loaded.sellers == ["Sey"])
     }

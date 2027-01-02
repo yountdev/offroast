@@ -246,12 +246,13 @@ struct OrderView: View {
 
     private func load() async {
         do throws(APIError) {
-            let loaded = try await Self.fetchData(id: id, using: session.client)
-            order = loaded.order
-            attachableBags = AttachableBag.sorted(
-                from: loaded.unlinked, orderedOn: loaded.order.orderedOn, coffeeName: store.coffeeNameEnabled)
-            sellers = loaded.sellers
+            let loaded = try await session.client.order(id)
+            order = loaded
             error.clear()
+            let links = try await Self.fetchLinks(using: session.client)
+            attachableBags = AttachableBag.sorted(
+                from: links.unlinked, orderedOn: loaded.orderedOn, coffeeName: store.coffeeNameEnabled)
+            sellers = links.sellers
         } catch {
             guard self.error.record(error) else { return }
             session.handle(error)
@@ -288,31 +289,17 @@ struct OrderView: View {
 }
 
 extension OrderView {
-    nonisolated struct LoadedData: Sendable {
-        let order: OrderDetail
-        let unlinked: [Bag]
-        let sellers: [String]
-    }
-
-    static func fetchData(id: Int, using client: APIClient) async throws(APIError) -> LoadedData {
-        // `async let` doesn't carry typed throws, so bridge back to `APIError`.
-        do {
-            async let order = client.order(id)
+    /// What the order screen needs besides the order itself.
+    static func fetchLinks(using client: APIClient) async throws(APIError) -> (unlinked: [Bag], sellers: [String]) {
+        try await APIError.bridging {
             // Fresh, since a cached bag may not say which order it's in.
             async let bags = client.bags()
             async let orders = client.orders()
-            let (loadedOrder, loadedBags, loadedOrders) = try await (order, bags, orders)
-            return LoadedData(
-                order: loadedOrder,
-                unlinked: loadedBags.filter { $0.orderId == nil },
-                sellers: OrderChoices(orders: loadedOrders, subscriptions: [], current: nil).sellers
+            let (loadedBags, loadedOrders) = try await (bags, orders)
+            return (
+                loadedBags.filter { $0.orderId == nil },
+                OrderChoices(orders: loadedOrders, subscriptions: [], current: nil).sellers
             )
-        } catch let error as APIError {
-            throw error
-        } catch is CancellationError {
-            throw .cancelled
-        } catch {
-            throw .transport(error.localizedDescription)
         }
     }
 }

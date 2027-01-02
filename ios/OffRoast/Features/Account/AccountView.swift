@@ -216,8 +216,7 @@ extension AccountView {
         let otherSessions = details.sessions.filter { !$0.current }
         var firstError: APIError?
         if !otherSessions.isEmpty {
-            // `withThrowingTaskGroup` doesn't carry typed throws, so bridge back to `APIError`.
-            do {
+            try await APIError.bridging {
                 try await withThrowingTaskGroup(of: RevocationOutcome.self) { group in
                     var nextIndex = 0
                     func enqueueNext() {
@@ -250,12 +249,6 @@ extension AccountView {
                         enqueueNext()
                     }
                 }
-            } catch let error as APIError {
-                throw error
-            } catch is CancellationError {
-                throw .cancelled
-            } catch {
-                throw .transport(error.localizedDescription)
             }
         }
         if let firstError {
