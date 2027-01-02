@@ -98,12 +98,15 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
     }
     if (path.startsWith("/settings")) {
       const list = (Object.keys(LIST_PAGES) as ListKey[]).find((k) => LIST_PAGES[k].href === path);
+      const initialSeller = path === "/settings/prices" ? (url?.searchParams.get("seller")?.trim() ?? "") : "";
       const [{ getRestConfig }, { listOptions }, prices] = await Promise.all([
         import("../lib/db/rest"),
         import("../lib/db/options"),
         path === "/settings/prices"
           ? import("../views/Prices").then(({ emptyPrices, loadPrices }) =>
-              settings.price_tracking ? loadPrices(db, OWNER_ID, settings.currency) : emptyPrices(),
+              settings.price_tracking
+                ? loadPrices(db, OWNER_ID, settings.currency, { seller: initialSeller || null })
+                : emptyPrices(),
             )
           : null,
       ]);
@@ -111,7 +114,7 @@ export async function load(store: Awaited<ReturnType<typeof open>>) {
         view: "Settings",
         list,
         prices,
-        initialSeller: path === "/settings/prices" ? (url?.searchParams.get("seller")?.trim() ?? "") : "",
+        initialSeller,
         rest: await getRestConfig(db, OWNER_ID),
         options: await listOptions(db, OWNER_ID),
       } as const;

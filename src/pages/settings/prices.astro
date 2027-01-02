@@ -6,9 +6,9 @@ import { loadPricesPage } from "../../views/Prices";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const { settings, rest, data } = await loadPricesPage(env.DB, userId);
-const loaded = { settings, rest };
 const initialSeller = Astro.url.searchParams.get("seller")?.trim() ?? "";
+const { settings, rest, data } = await loadPricesPage(env.DB, userId, { seller: initialSeller || null });
+const loaded = { settings, rest };
 ---
 
 <SettingsShell page="prices" title="Prices" {loaded}>

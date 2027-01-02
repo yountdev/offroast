@@ -274,10 +274,19 @@ const ordersCursor = z.object({
   ordered_on: isoDate,
   id,
 });
+const optionalOrdersFilter = z
+  .string()
+  .trim()
+  .max(120)
+  .nullable()
+  .transform((v) => (v ? v : undefined))
+  .optional();
 export const ordersPageInput = z
   .object({
     limit: z.number().int().min(1).max(100).default(24),
     cursor: ordersCursor.nullable().optional(),
+    seller: optionalOrdersFilter,
+    query: optionalOrdersFilter,
   })
   .default({ limit: 24 });
 export type OrdersCursor = z.output<typeof ordersCursor>;

@@ -142,21 +142,48 @@
   let toggleAllOrdersBtn = $state<HTMLButtonElement>();
   let retryOrdersBtn = $state<HTMLButtonElement>();
 
+  const ORDERS_PAGE_LIMIT = 24;
+  const SEARCH_DEBOUNCE_MS = 250;
+
   let loadedSubs = $state<PricesSubscription[]>(untrack(() => subscriptions));
   let loadedOrders = $state<OrderListItem[]>(untrack(() => orders));
-  let loadedSubBoxes = $state<OrderListItem[]>(untrack(() => subscriptionBoxes));
+  let loadedSubBoxes = $state<OrderListItem[]>(
+    untrack(() => {
+      const seen = new Set(subscriptionBoxes.map((b) => b.id));
+      return [...subscriptionBoxes, ...orders.filter((o) => o.box && !seen.has(o.id))];
+    }),
+  );
   let hasMore = $state(untrack(() => hasMoreOrders));
   let ordersCursor = $state<OrdersCursor | null>(untrack(() => nextOrdersCursor));
   let loadingMoreOrders = $state(false);
   let ordersLoadError = $state("");
+  let unfilteredCache = $state<{
+    orders: OrderListItem[];
+    hasMore: boolean;
+    cursor: OrdersCursor | null;
+  } | null>(
+    untrack(() =>
+      initialSeller.trim()
+        ? null
+        : { orders, hasMore: hasMoreOrders, cursor: nextOrdersCursor },
+    ),
+  );
 
   let orderQuery = $state("");
   let orderSeller = $state(untrack(() => initialSeller.trim()));
+  let appliedQuery = $state("");
+  let appliedSeller = $state(untrack(() => initialSeller.trim()));
   let showAllOrders = $state(false);
   const sellerOptions = $derived(sellers.map((name) => ({ name })));
   const ordersById = $derived(new Map([...loadedSubBoxes, ...loadedOrders].map((o) => [o.id, o])));
   const hasPricingData = $derived(
-    loadedSubs.length > 0 || loadedOrders.length > 0 || loadedSubBoxes.length > 0 || hasMore || hasPricedBags,
+    loadedSubs.length > 0 ||
+      loadedOrders.length > 0 ||
+      (unfilteredCache?.orders.length ?? 0) > 0 ||
+      loadedSubBoxes.length > 0 ||
+      hasMore ||
+      Boolean(unfilteredCache?.hasMore) ||
+      hasPricedBags,
   );
   const INLINE_BOX_CAP = 6;
   const allSubBoxes = (sub: PricesSubscription): OrderListItem[] =>
@@ -180,21 +207,27 @@
     return { visible, hiddenCount, total: all.length, overflowCount: 0 };
   };
   const hasBoxes = (sub: PricesSubscription) => ("boxIds" in sub ? sub.boxIds.length > 0 : sub.boxes.length > 0);
+  const canFilterLocally = $derived(unfilteredCache !== null && !unfilteredCache.hasMore);
   const orderFilterSellers = $derived(
     [
       ...new Set([
-        ...(hasMore ? sellers : []),
+        ...(!canFilterLocally ? sellers : []),
         ...(orderSeller ? [orderSeller] : []),
-        ...loadedOrders.map((o) => o.seller).filter((s): s is string => Boolean(s)),
+        ...(canFilterLocally ? unfilteredCache!.orders : loadedOrders)
+          .map((o) => o.seller)
+          .filter((s): s is string => Boolean(s)),
       ]),
     ].sort((a, b) => a.localeCompare(b)),
   );
   const orderFilterActive = $derived(Boolean(orderQuery.trim() || orderSeller));
   const orderSummaryText = (o: OrderListItem) =>
     formatOrderSummary(o.bags, o.expected, o.total_cents, o.shipping_cents, currency);
-  const filteredOrders = $derived.by(() => {
+  const displayedOrders = $derived.by(() => {
+    if (!canFilterLocally) return loadedOrders;
     const q = orderQuery.trim().toLowerCase();
-    return loadedOrders.filter((o) => {
+    const base = unfilteredCache!.orders;
+    if (!orderSeller && !q) return base;
+    return base.filter((o) => {
       if (orderSeller && o.seller !== orderSeller) return false;
       if (!q) return true;
       const haystack = `${o.label} ${orderSummaryText(o)} ${o.ordered_on} ${o.seller ?? ""}`.toLowerCase();
@@ -206,9 +239,9 @@
   const ended = $derived(loadedSubs.filter((s) => s.ended));
   const shownSubs = $derived(showEnded ? [...current, ...ended] : current);
   const openMenuSub = $derived(openMenu === null ? null : (shownSubs.find((s) => s.id === openMenu) ?? null));
-  const shownOrders = $derived(orderFilterActive || showAllOrders ? filteredOrders : filteredOrders.slice(0, 12));
+  const shownOrders = $derived(orderFilterActive || showAllOrders ? displayedOrders : displayedOrders.slice(0, 12));
   const showEmptyOrdersError = $derived(
-    shownOrders.length === 0 && !creatingOrder && loadedOrders.length > 0 && !loadingMoreOrders && Boolean(ordersLoadError),
+    shownOrders.length === 0 && !creatingOrder && !loadingMoreOrders && Boolean(ordersLoadError),
   );
 
   function handleTrackingChange(_: unknown, on: boolean) {
@@ -325,6 +358,12 @@
         loadedSubs = loadedSubs.map((sub) => rescaleSub(sub, prev, value));
         loadedOrders = loadedOrders.map((order) => rescaleOrderItem(order, prev, value));
         loadedSubBoxes = loadedSubBoxes.map((box) => rescaleOrderItem(box, prev, value));
+        if (unfilteredCache) {
+          unfilteredCache = {
+            ...unfilteredCache,
+            orders: unfilteredCache.orders.map((order) => rescaleOrderItem(order, prev, value)),
+          };
+        }
       }
       if (editing !== null) {
         draft = reformatDraft(draft, prev, value);
@@ -351,54 +390,108 @@
   }
 
   let destroyed = false;
+  let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let ordersRequestId = 0;
   $effect(() => () => {
     destroyed = true;
     clearTimeout(currencyTimer);
+    clearTimeout(searchDebounceTimer);
   });
 
-  async function fetchOrdersPage(limit: number) {
-    if (loadingMoreOrders || !hasMore || !ordersCursor) return false;
+  function buildOrdersPageInput(
+    limit: number,
+    options: { cursor?: OrdersCursor | null; seller?: string; query?: string } = {},
+  ) {
+    const input: { limit: number; cursor?: OrdersCursor | null; seller?: string; query?: string } = { limit };
+    if (options.cursor) input.cursor = options.cursor;
+    if (options.seller) input.seller = options.seller;
+    if (options.query) input.query = options.query;
+    return input;
+  }
+
+  async function fetchOrdersPage(
+    limit: number,
+    { mode, seller = "", query = "", cursor = null }: { mode: "append" | "replace"; seller?: string; query?: string; cursor?: OrdersCursor | null },
+  ) {
+    if (mode === "append" && (loadingMoreOrders || !hasMore || !cursor)) return false;
+    const reqId = ++ordersRequestId;
     loadingMoreOrders = true;
     ordersLoadError = "";
+    if (mode === "replace") {
+      loadedOrders = [];
+      hasMore = false;
+      ordersCursor = null;
+    }
     try {
-      const res = await actions.pricing.ordersPage({ limit, cursor: ordersCursor });
-      if (destroyed) return false;
+      const res = await actions.pricing.ordersPage(buildOrdersPageInput(limit, { cursor, seller, query }));
+      if (destroyed || reqId !== ordersRequestId) return false;
       if (res.error) {
         ordersLoadError = res.error.message;
         return false;
       }
-      const seen = new Set(loadedOrders.map((o) => o.id));
-      const appended = res.data.orders.filter((o) => !seen.has(o.id));
-      loadedOrders = [...loadedOrders, ...appended];
+      if (mode === "replace") {
+        loadedOrders = res.data.orders;
+      } else {
+        const seen = new Set(loadedOrders.map((o) => o.id));
+        const appended = res.data.orders.filter((o) => !seen.has(o.id));
+        loadedOrders = [...loadedOrders, ...appended];
+      }
       hasMore = res.data.hasMore;
       ordersCursor = res.data.nextCursor;
+      if (!seller && !query) {
+        unfilteredCache = { orders: loadedOrders, hasMore, cursor: ordersCursor };
+      }
       return true;
     } catch {
-      if (!destroyed) ordersLoadError = NETWORK_ERROR;
+      if (!destroyed && reqId === ordersRequestId) ordersLoadError = NETWORK_ERROR;
       return false;
     } finally {
-      loadingMoreOrders = false;
+      if (reqId === ordersRequestId) loadingMoreOrders = false;
     }
+  }
+
+  async function applyServerFilter(seller: string, query: string) {
+    appliedSeller = seller;
+    appliedQuery = query;
+    return fetchOrdersPage(ORDERS_PAGE_LIMIT, { mode: "replace", seller, query });
+  }
+
+  function restoreUnfilteredCache() {
+    if (!unfilteredCache) return;
+    clearTimeout(searchDebounceTimer);
+    ordersRequestId += 1;
+    loadingMoreOrders = false;
+    ordersLoadError = "";
+    appliedSeller = "";
+    appliedQuery = "";
+    loadedOrders = unfilteredCache.orders;
+    hasMore = unfilteredCache.hasMore;
+    ordersCursor = unfilteredCache.cursor;
+  }
+
+  function clearOrderFilters() {
+    orderQuery = "";
+    orderSeller = "";
   }
 
   async function loadMoreOrders() {
     const trigger = loadMoreOrdersBtn;
     const hadFocus = document.activeElement === trigger;
-    if (await fetchOrdersPage(24)) {
-      showAllOrders = true;
+    if (
+      await fetchOrdersPage(ORDERS_PAGE_LIMIT, {
+        mode: "append",
+        seller: appliedSeller,
+        query: appliedQuery,
+        cursor: ordersCursor,
+      })
+    ) {
+      if (!orderFilterActive) showAllOrders = true;
       if (hadFocus && !hasMore && (document.activeElement === trigger || document.activeElement === document.body)) {
         void restoreFocus(
-          () => toggleAllOrdersBtn,
+          () => (!orderFilterActive ? toggleAllOrdersBtn : undefined),
           () => ordersSectionEl,
         );
       }
-    }
-  }
-
-  async function loadRemainingOrders() {
-    while (!destroyed && tracking && orderFilterActive && hasMore && ordersCursor && !ordersLoadError) {
-      const ok = await fetchOrdersPage(100);
-      if (!ok) break;
     }
   }
 
@@ -406,26 +499,53 @@
     if (loadingMoreOrders) return;
     const hadFocus = Boolean(trigger && document.activeElement === trigger);
     ordersLoadError = "";
-    if (orderFilterActive) await loadRemainingOrders();
-    else await loadMoreOrders();
+    if (hasMore && ordersCursor) {
+      await loadMoreOrders();
+    } else {
+      await applyServerFilter(orderSeller, orderQuery.trim());
+    }
     if (hadFocus && document.activeElement === document.body) {
       void restoreFocus(
-        () => retryOrdersBtn ?? loadMoreOrdersBtn ?? toggleAllOrdersBtn,
+        () => retryOrdersBtn ?? loadMoreOrdersBtn ?? (!orderFilterActive ? toggleAllOrdersBtn : undefined),
         () => ordersSectionEl,
       );
     }
   }
 
   $effect(() => {
-    void orderQuery;
-    void orderSeller;
-    ordersLoadError = "";
-  });
-
-  $effect(() => {
-    if (tracking && orderFilterActive && hasMore && ordersCursor && !loadingMoreOrders && !ordersLoadError) {
-      void loadRemainingOrders();
+    const seller = orderSeller;
+    const query = orderQuery.trim();
+    if (!tracking) {
+      clearTimeout(searchDebounceTimer);
+      return;
     }
+    const prevSeller = untrack(() => appliedSeller);
+    const prevQuery = untrack(() => appliedQuery);
+    if (seller === prevSeller && query === prevQuery) return;
+
+    clearTimeout(searchDebounceTimer);
+    ordersLoadError = "";
+
+    if (!seller && !query && untrack(() => unfilteredCache !== null)) {
+      restoreUnfilteredCache();
+      return;
+    }
+
+    if (untrack(() => canFilterLocally)) {
+      appliedSeller = seller;
+      appliedQuery = query;
+      return;
+    }
+
+    if (seller !== prevSeller) {
+      void applyServerFilter(seller, query);
+      return;
+    }
+
+    searchDebounceTimer = setTimeout(() => {
+      if (destroyed || !tracking) return;
+      void applyServerFilter(seller, query);
+    }, SEARCH_DEBOUNCE_MS);
   });
 
   function openNewOrder() {
@@ -1328,56 +1448,46 @@
         </a>
       </li>{/each}
     {#if shownOrders.length === 0 && !creatingOrder}
-      {#if loadedOrders.length === 0}
+      {#if loadingMoreOrders}
         <li class="settings-row">
-          <span class="settings-row-hint">No orders yet.</span>
-        </li>
-      {:else if loadingMoreOrders}
-        <li class="settings-row">
-          <span class="settings-row-hint">Searching older orders…</span>
+          <span class="settings-row-hint">{orderFilterActive ? "Searching orders…" : "Loading orders…"}</span>
         </li>
       {:else if ordersLoadError}
         <li class="settings-row settings-row-wrap">
-          <p class="note note-error flex-[1_1_16rem] text-ui" aria-hidden="true">Couldn’t search older orders: {ordersLoadError}</p>
+          <p class="note note-error flex-[1_1_16rem] text-ui" aria-hidden="true">
+            {orderFilterActive ? `Couldn’t search orders: ${ordersLoadError}` : `Couldn’t load orders: ${ordersLoadError}`}
+          </p>
           <div class="settings-row-control">
             <button bind:this={retryOrdersBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={loadingMoreOrders || undefined} onclick={(e) => void retryOrdersSearch(e.currentTarget)}>
-              Retry search
+              {orderFilterActive ? "Retry search" : "Retry"}
             </button>
-            <button
-              type="button"
-              class="btn btn-small btn-quiet"
-              onclick={() => {
-                orderQuery = "";
-                orderSeller = "";
-              }}
-            >
+            {#if orderFilterActive}
+              <button type="button" class="btn btn-small btn-quiet" onclick={clearOrderFilters}>
+                Clear filters
+              </button>
+            {/if}
+          </div>
+        </li>
+      {:else if orderFilterActive}
+        <li class="settings-row settings-row-wrap">
+          <span class="settings-row-hint">No orders match.</span>
+          <div class="settings-row-control">
+            <button type="button" class="btn btn-small btn-quiet" onclick={clearOrderFilters}>
               Clear filters
             </button>
           </div>
         </li>
       {:else}
-        <li class="settings-row settings-row-wrap">
-          <span class="settings-row-hint">No orders match.</span>
-          <div class="settings-row-control">
-            <button
-              type="button"
-              class="btn btn-small btn-quiet"
-              onclick={() => {
-                orderQuery = "";
-                orderSeller = "";
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
+        <li class="settings-row">
+          <span class="settings-row-hint">No orders yet.</span>
         </li>
       {/if}
     {/if}
   </ul>
   {#if hasMore && !showEmptyOrdersError}<button bind:this={loadMoreOrdersBtn} type="button" class="row-action mt-2" aria-disabled={loadingMoreOrders || undefined} onclick={() => void loadMoreOrders()}>
       {loadingMoreOrders ? "Loading…" : "Show more orders"}
-    </button>{:else if !orderFilterActive && filteredOrders.length > 12}<button bind:this={toggleAllOrdersBtn} type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
-      {showAllOrders ? "Show fewer" : `Show all ${filteredOrders.length}`}
+    </button>{:else if !orderFilterActive && displayedOrders.length > 12}<button bind:this={toggleAllOrdersBtn} type="button" class="row-action mt-2" onclick={() => (showAllOrders = !showAllOrders)}>
+      {showAllOrders ? "Show fewer" : `Show all ${displayedOrders.length}`}
     </button>{/if}
   <div class={["flex flex-wrap items-center gap-x-3 gap-y-1", ordersLoadError && !showEmptyOrdersError ? "mt-2" : ""]}>
     <LiveStatus

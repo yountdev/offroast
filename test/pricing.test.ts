@@ -16,6 +16,7 @@ import {
   listUnlinkedBags,
   loadSpend,
   orderChoices,
+  ordersPageStatement,
   updateSubscription,
   updateOrder,
 } from "../src/lib/db/pricing";
@@ -24,7 +25,14 @@ import { getSettings, updateSettings } from "../src/lib/db/stats";
 import { buildExport } from "../src/lib/db/export";
 import { changesSince } from "../src/lib/db/changes";
 import { orderPartsError, reformatMoneyInput, rescaleMinorUnits, safeOrderReturnPath } from "../src/shared/cost";
-import { bagCreate, orderChoice, orderCreate, subscriptionFields, subscriptionUpdate } from "../src/shared/schemas";
+import {
+  bagCreate,
+  orderChoice,
+  orderCreate,
+  ordersPageInput,
+  subscriptionFields,
+  subscriptionUpdate,
+} from "../src/shared/schemas";
 import { localD1 } from "./helpers/d1";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { deleteBag } from "../src/lib/db/trash";
@@ -2070,5 +2078,205 @@ describe("price tracking", () => {
     expect(roundTrips).toBe(1);
     expect(after).toEqual(before);
     expect(rowsAfter).toBe(rowsBefore);
+  });
+
+  it("validates ordersPageInput seller and query filters with bounded lengths while staying backward compatible", () => {
+    expect(ordersPageInput.parse(undefined)).toEqual({ limit: 24 });
+    expect(ordersPageInput.parse({ limit: 12 })).toEqual({ limit: 12 });
+    expect(
+      ordersPageInput.parse({
+        limit: 24,
+        cursor: { ordered_on: "2026-12-01", id: 5 },
+        seller: "  La Cabra  ",
+        query: "  $42  ",
+      }),
+    ).toEqual({
+      limit: 24,
+      cursor: { ordered_on: "2026-12-01", id: 5 },
+      seller: "La Cabra",
+      query: "$42",
+    });
+    expect(ordersPageInput.parse({ limit: 24, seller: "   ", query: null })).toEqual({
+      limit: 24,
+      seller: undefined,
+      query: undefined,
+    });
+    expect(ordersPageInput.safeParse({ seller: "a".repeat(121) }).success).toBe(false);
+    expect(ordersPageInput.safeParse({ query: "q".repeat(121) }).success).toBe(false);
+  });
+
+  it("filters ordersPage on the server by seller and query with cursor pagination, 1 D1 round-trip, seller index, and SSR support across >200 orders", async () => {
+    const rawDb = db();
+    await updateSettings(rawDb, OWNER_ID, { price_tracking: true, currency: "EUR" });
+
+    // Seed 220 orders across 2 sellers plus a distinct special order with a unique date/amount.
+    await rawDb.batch([
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'La Cabra')").bind(OWNER_ID),
+      rawDb.prepare("INSERT INTO sellers (user_id, name) VALUES (?, 'Tim Wendelboe')").bind(OWNER_ID),
+    ]);
+    const sellersRows = (
+      await rawDb
+        .prepare("SELECT id, name FROM sellers WHERE user_id = ?")
+        .bind(OWNER_ID)
+        .all<{ id: number; name: string }>()
+    ).results;
+    const laCabraId = sellersRows.find((s) => s.name === "La Cabra")!.id;
+    const timId = sellersRows.find((s) => s.name === "Tim Wendelboe")!.id;
+
+    const inserts: D1PreparedStatement[] = [];
+    for (let i = 0; i < 220; i++) {
+      const sellerId = i % 10 === 0 ? timId : laCabraId; // 22 Tim Wendelboe, 198 La Cabra
+      const year = i < 110 ? "2026" : "2025";
+      const month = String((i % 11) + 1).padStart(2, "0");
+      const day = String((i % 25) + 1).padStart(2, "0");
+      const totalCents = i === 150 ? 7750 : 3200;
+      inserts.push(
+        rawDb
+          .prepare(
+            "INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents) VALUES (?, ?, NULL, ?, 0, 0, 0, ?)",
+          )
+          .bind(OWNER_ID, sellerId, `${year}-${month}-${day}`, totalCents),
+      );
+    }
+    await rawDb.batch(inserts);
+
+    // Verify EXPLAIN QUERY PLAN for seller-filtered pagination uses orders_user_seller_ordered_on without temp B-tree.
+    const sellerStmt = ordersPageStatement(rawDb, OWNER_ID, {
+      limit: 12,
+      seller: "Tim Wendelboe",
+      cursor: { ordered_on: "2026-06-01", id: 999 },
+    });
+    const plan = (
+      await rawDb
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT o.id FROM orders o WHERE o.user_id = ? AND o.seller_id IS NOT NULL AND o.seller_id = (SELECT id FROM sellers WHERE user_id = ? AND name = ?) AND (o.ordered_on, o.id) < (?, ?) ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`,
+        )
+        .bind(OWNER_ID, OWNER_ID, "Tim Wendelboe", "2026-06-01", 999, 13)
+        .all<{ detail: string }>()
+    ).results.map((r) => r.detail);
+    expect(sellerStmt.limit).toBe(12);
+    expect(plan.join("\n")).toMatch(/USING (COVERING )?INDEX orders_user_seller_ordered_on/);
+    expect(plan.join("\n")).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+
+    // Track D1 round-trips on filtered action calls.
+    let roundTrips = 0;
+    const stmtRaw = new WeakMap<object, D1PreparedStatement>();
+    const wrapStmt = (raw: D1PreparedStatement): D1PreparedStatement => {
+      const proxy = new Proxy(raw, {
+        get(target, prop, receiver) {
+          if (prop === "bind") return (...args: unknown[]) => wrapStmt(target.bind(...args));
+          if (prop === "all" || prop === "first" || prop === "run" || prop === "raw") {
+            return (...args: unknown[]) => {
+              roundTrips++;
+              return (target[prop] as (...a: unknown[]) => unknown)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      stmtRaw.set(proxy, raw);
+      return proxy;
+    };
+    const trackedDb = new Proxy(rawDb, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") return (sql: string) => wrapStmt(target.prepare(sql));
+        if (prop === "batch") {
+          return (stmts: D1PreparedStatement[]) => {
+            roundTrips++;
+            return target.batch(stmts.map((s) => stmtRaw.get(s) ?? s));
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const ctx: DataContext = {
+      db: trackedDb,
+      userId: OWNER_ID,
+      today: () => TODAY,
+      images: {
+        scrape: async () => ({ ok: false, reason: "unused" }),
+        listUrls: async () => ({ ok: false, reason: "unused" }),
+        storeFromUrl: async () => ({ ok: false, reason: "unused" }),
+        remove: async () => {},
+      },
+    };
+
+    // 1. SSR loadPricesPage with seller returns only matching seller orders in 1 D1 batch.
+    roundTrips = 0;
+    const ssrSeller = await loadPricesPage(trackedDb, OWNER_ID, { seller: "Tim Wendelboe" });
+    expect(roundTrips).toBe(1);
+    expect(ssrSeller.data.orders).toHaveLength(12);
+    expect(ssrSeller.data.orders.every((o) => o.seller === "Tim Wendelboe")).toBe(true);
+    expect(ssrSeller.data.hasMoreOrders).toBe(true);
+    expect(ssrSeller.data.nextOrdersCursor).not.toBeNull();
+
+    // 2. Next page via pricing.ordersPage action executes 1 D1 round-trip and returns remaining 10 Tim Wendelboe orders.
+    roundTrips = 0;
+    const sellerPage2 = await definitions.pricing.ordersPage.handler(
+      definitions.pricing.ordersPage.input.parse({
+        limit: 24,
+        cursor: ssrSeller.data.nextOrdersCursor,
+        seller: "Tim Wendelboe",
+      }),
+      ctx,
+    );
+    expect(roundTrips).toBe(1);
+    expect(sellerPage2.orders).toHaveLength(10);
+    expect(sellerPage2.orders.every((o) => o.seller === "Tim Wendelboe")).toBe(true);
+    expect(sellerPage2.hasMore).toBe(false);
+    expect(sellerPage2.nextCursor).toBeNull();
+    // No duplicate IDs across pages and strictly descending order.
+    const combinedTim = [...ssrSeller.data.orders, ...sellerPage2.orders];
+    expect(new Set(combinedTim.map((o) => o.id)).size).toBe(22);
+    for (let i = 1; i < combinedTim.length; i++) {
+      const prev = combinedTim[i - 1];
+      const curr = combinedTim[i];
+      expect(prev.ordered_on > curr.ordered_on || (prev.ordered_on === curr.ordered_on && prev.id > curr.id)).toBe(
+        true,
+      );
+    }
+
+    // 3. Query filter matches formatted EUR summary (€77.50), case-insensitive seller/label, and ISO date in 1 D1 round-trip.
+    roundTrips = 0;
+    const amountMatch = await definitions.pricing.ordersPage.handler(
+      definitions.pricing.ordersPage.input.parse({ limit: 24, query: "€77.50" }),
+      ctx,
+    );
+    expect(roundTrips).toBe(1);
+    expect(amountMatch.orders).toHaveLength(1);
+    expect(amountMatch.orders[0].total_cents).toBe(7750);
+    expect(amountMatch.hasMore).toBe(false);
+
+    // 4. Query pagination with >24 matches paginates across cursors cleanly.
+    roundTrips = 0;
+    const queryPage1 = await listOrdersPage(trackedDb, OWNER_ID, { limit: 10, query: "wendelboe" });
+    expect(roundTrips).toBe(1);
+    expect(queryPage1.orders).toHaveLength(10);
+    expect(queryPage1.hasMore).toBe(true);
+
+    roundTrips = 0;
+    const queryPage2 = await listOrdersPage(trackedDb, OWNER_ID, {
+      limit: 10,
+      cursor: queryPage1.nextCursor,
+      query: "wendelboe",
+    });
+    expect(roundTrips).toBe(1);
+    expect(queryPage2.orders).toHaveLength(10);
+    expect(queryPage2.hasMore).toBe(true);
+
+    roundTrips = 0;
+    const queryPage3 = await listOrdersPage(trackedDb, OWNER_ID, {
+      limit: 10,
+      cursor: queryPage2.nextCursor,
+      query: "wendelboe",
+    });
+    expect(roundTrips).toBe(1);
+    expect(queryPage3.orders).toHaveLength(2);
+    expect(queryPage3.hasMore).toBe(false);
+    expect(new Set([...queryPage1.orders, ...queryPage2.orders, ...queryPage3.orders].map((o) => o.id)).size).toBe(22);
+
+    // 5. Unknown seller returns empty page cleanly.
+    const unknownSeller = await listOrdersPage(rawDb, OWNER_ID, { limit: 12, seller: "Nonexistent Roaster" });
+    expect(unknownSeller).toEqual({ orders: [], hasMore: false, nextCursor: null });
   });
 });

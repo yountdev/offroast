@@ -416,31 +416,72 @@ export async function listOrders(db: D1Database, userId: number, currency?: stri
 }
 export type OrderListItem = Awaited<ReturnType<typeof listOrders>>[number];
 
+interface OrdersPageOptions {
+  limit?: number;
+  cursor?: OrdersCursor | null;
+  seller?: string | null;
+  query?: string | null;
+}
+
+function matchesOrderQuery(item: OrderListItem, lowerQuery: string): boolean {
+  const haystack = `${item.label} ${item.summary} ${item.ordered_on} ${item.seller ?? ""}`.toLowerCase();
+  return haystack.includes(lowerQuery);
+}
+
 export function ordersPageStatement(
   db: D1Database,
   userId: number,
-  options: { limit?: number; cursor?: OrdersCursor | null } = {},
-): { statement: D1PreparedStatement; limit: number } {
+  options: OrdersPageOptions = {},
+): { statement: D1PreparedStatement; limit: number; query: string | null } {
   const limit = Math.max(1, Math.min(100, options.limit ?? 12));
   const cursor = options.cursor ?? null;
-  const statement = cursor
-    ? db
-        .prepare(
-          `${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? AND (o.ordered_on, o.id) < (?, ?) ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`,
-        )
-        .bind(userId, cursor.ordered_on, cursor.id, limit + 1)
-    : db
-        .prepare(`${ORDER_SUMMARY_SELECT} WHERE o.user_id = ? ORDER BY o.ordered_on DESC, o.id DESC LIMIT ?`)
-        .bind(userId, limit + 1);
-  return { statement, limit };
+  const seller = options.seller?.trim() || null;
+  const query = options.query?.trim() || null;
+  const where = ["o.user_id = ?"];
+  const params: unknown[] = [userId];
+  if (seller) {
+    where.push(`o.seller_id IS NOT NULL AND o.seller_id = ${SELLER_ID_SUBQUERY}`);
+    params.push(userId, seller);
+  }
+  if (cursor) {
+    where.push("(o.ordered_on, o.id) < (?, ?)");
+    params.push(cursor.ordered_on, cursor.id);
+  }
+  let sql = `${ORDER_SUMMARY_SELECT} WHERE ${where.join(" AND ")} ORDER BY o.ordered_on DESC, o.id DESC`;
+  if (!query) {
+    sql += " LIMIT ?";
+    params.push(limit + 1);
+  }
+  return { statement: db.prepare(sql).bind(...params), limit, query };
 }
 
-export function parseOrdersPage(result: D1Result, limit: number, currency: string = DEFAULT_CURRENCY) {
+export function parseOrdersPage(
+  result: D1Result,
+  limit: number,
+  currency: string = DEFAULT_CURRENCY,
+  query?: string | null,
+) {
   const results = result.results as unknown as OrderSummaryRow[];
-  const hasMore = results.length > limit;
-  const pageRows = hasMore ? results.slice(0, limit) : results;
-  const orders = pageRows.map((o) => toOrderListItem(o, currency));
-  const last = pageRows.at(-1);
+  const q = query?.trim().toLowerCase() ?? "";
+  let orders: OrderListItem[];
+  let hasMore: boolean;
+  if (q) {
+    const matched: OrderListItem[] = [];
+    for (const row of results) {
+      const item = toOrderListItem(row, currency);
+      if (matchesOrderQuery(item, q)) {
+        matched.push(item);
+        if (matched.length > limit) break;
+      }
+    }
+    hasMore = matched.length > limit;
+    orders = hasMore ? matched.slice(0, limit) : matched;
+  } else {
+    hasMore = results.length > limit;
+    const pageRows = hasMore ? results.slice(0, limit) : results;
+    orders = pageRows.map((o) => toOrderListItem(o, currency));
+  }
+  const last = orders.at(-1);
   const nextCursor: OrdersCursor | null = hasMore && last ? { ordered_on: last.ordered_on, id: last.id } : null;
   return { orders, hasMore, nextCursor };
 }
@@ -448,13 +489,13 @@ export function parseOrdersPage(result: D1Result, limit: number, currency: strin
 export async function listOrdersPage(
   db: D1Database,
   userId: number,
-  options: { limit?: number; cursor?: OrdersCursor | null } = {},
+  options: OrdersPageOptions = {},
   currency?: string,
 ) {
-  const { statement, limit } = ordersPageStatement(db, userId, options);
-  if (currency !== undefined) return parseOrdersPage(await statement.all(), limit, currency);
+  const { statement, limit, query } = ordersPageStatement(db, userId, options);
+  if (currency !== undefined) return parseOrdersPage(await statement.all(), limit, currency, query);
   const [pageRows, setting] = await db.batch([statement, currencySettingStatement(db, userId)]);
-  return parseOrdersPage(pageRows, limit, parseCurrencySetting(setting));
+  return parseOrdersPage(pageRows, limit, parseCurrencySetting(setting), query);
 }
 
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
