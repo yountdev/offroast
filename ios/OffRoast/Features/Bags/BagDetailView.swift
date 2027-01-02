@@ -70,7 +70,7 @@ struct BagDetailView: View {
         .inlineTitleSpacing()
         .warmBackground()
         .animation(.default, value: bag)
-        .navigationTitle(bag.title)
+        .navigationTitle(bag.title(coffeeName: store.coffeeNameEnabled))
         .toolbarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
@@ -172,14 +172,16 @@ struct BagDetailView: View {
             typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        let coffeeName = store.coffeeNameEnabled
+        let showsRoaster = bag.usesExplicitName(coffeeName: coffeeName) || !bag.composeTitle().usedRoaster
         return layout {
             PhotoButton(bag: bag, error: $photoError)
             VStack(alignment: .leading, spacing: 4) {
-                Text(bag.title)
+                Text(bag.title(coffeeName: coffeeName))
                     .brandFont(.title2, weight: .bold)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if let roaster = bag.roaster {
+                if showsRoaster, let roaster = bag.roaster {
                     Text(roaster.name)
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)

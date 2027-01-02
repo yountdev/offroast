@@ -133,9 +133,11 @@ nonisolated struct BagEdit: Equatable, Sendable {
         tastingNotes = bag.tastingNotes.map(\.name)
     }
 
-    /// Mirrors the server: a bag needs a name, origin, process, variety or roaster.
+    /// Mirrors `hasBagIdentity` on the website: any identifying field lets the bag be saved.
     var isIdentifiable: Bool {
-        [name, roaster, origin].contains { !$0.trimmed.isEmpty } || !processing.isEmpty || !varietals.isEmpty
+        [name, roaster, origin, region, producer, farm].contains { !$0.trimmed.isEmpty }
+            || processing.contains { !$0.trimmed.isEmpty }
+            || varietals.contains { !$0.trimmed.isEmpty }
     }
 
     /// Something the server will reject before it's sent.

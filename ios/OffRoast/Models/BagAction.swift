@@ -57,17 +57,18 @@ nonisolated enum BagAction: String, CaseIterable, Identifiable, Sendable {
     var isDestructive: Bool { self == .delete }
 
     /// Said after the action, with an undo when it can be reversed cleanly.
-    func confirmation(for bag: Bag) -> String {
+    func confirmation(for bag: Bag, coffeeName: Bool) -> String {
+        let title = bag.fullTitle(coffeeName: coffeeName)
         switch self {
-        case .open: String(localized: "Opened \(bag.fullTitle)")
-        case .freeze: String(localized: "Froze \(bag.fullTitle)")
-        case .thaw: String(localized: "Thawed \(bag.fullTitle)")
-        case .finish: String(localized: "Finished \(bag.fullTitle)")
-        case .putBack: String(localized: "Reopened \(bag.fullTitle)")
-        case .seal: String(localized: "Sealed \(bag.fullTitle)")
-        case .freezeDoses: String(localized: "Froze doses of \(bag.fullTitle)")
-        case .thawDoses: String(localized: "Thawed doses of \(bag.fullTitle)")
-        case .delete: String(localized: "Deleted \(bag.fullTitle)")
+        case .open: return String(localized: "Opened \(title)")
+        case .freeze: return String(localized: "Froze \(title)")
+        case .thaw: return String(localized: "Thawed \(title)")
+        case .finish: return String(localized: "Finished \(title)")
+        case .putBack: return String(localized: "Reopened \(title)")
+        case .seal: return String(localized: "Sealed \(title)")
+        case .freezeDoses: return String(localized: "Froze doses of \(title)")
+        case .thawDoses: return String(localized: "Thawed doses of \(title)")
+        case .delete: return String(localized: "Deleted \(title)")
         }
     }
 

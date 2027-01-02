@@ -60,4 +60,19 @@ struct BagActionTests {
         #expect(BagAction.trailingSwipes(BagAction.available(for: .open)) == [.delete, .freeze])
         #expect(BagAction.trailingSwipes(BagAction.available(for: .frozen)) == [.delete])
     }
+
+    @Test func confirmationFollowsCoffeeNameSetting() throws {
+        let object: [String: Any] = [
+            "id": 7, "name": "Kamwangi AA", "state": "sealed", "caffeine": "regular", "amount_g": 250,
+            "roaster": ["id": 1, "name": "Hydrangea"],
+            "origin": ["id": 2, "name": "Kenya"],
+            "processing": [["id": 3, "name": "Washed", "family": NSNull()]],
+            "varietals": [["id": 4, "name": "SL28", "family": NSNull()]],
+            "tasting_notes": [Any](),
+        ]
+        let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(BagAction.open.confirmation(for: bag, coffeeName: true) == "Opened Hydrangea Kamwangi AA")
+        #expect(BagAction.open.confirmation(for: bag, coffeeName: false) == "Opened Hydrangea Washed Kenya SL28")
+        #expect(BagAction.delete.confirmation(for: bag, coffeeName: false) == "Deleted Hydrangea Washed Kenya SL28")
+    }
 }
