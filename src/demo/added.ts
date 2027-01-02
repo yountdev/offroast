@@ -7,6 +7,8 @@ export interface AddedBags {
   photo(key: string): File | null;
   /** Stops offering these bags in this browser. The demo keeps them. */
   markImported(keys: string[]): void;
+  /** Releases the underlying SQLite database handle. Safe to call more than once. */
+  close(): void;
 }
 
 const IMPORTED = "offroast:imported-demo-bags";
@@ -70,21 +72,43 @@ export async function readAddedBags(): Promise<AddedBags | null> {
   ]);
   const SQL = await init({ locateFile: () => wasm });
   const sql = new SQL.Database(snapshot);
-  const bags = addedBags(sql, imported());
-  if (!bags.length) return null;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      sql.close();
+    } catch {}
+  };
+  let bags: AddedBags["bags"];
+  try {
+    bags = addedBags(sql, imported());
+  } catch (error) {
+    close();
+    throw error;
+  }
+  if (!bags.length) {
+    close();
+    return null;
+  }
   return {
     bags,
+    close,
     markImported(keys) {
+      if (closed) return;
       const done = imported();
       for (const key of keys) {
-        const [bag] = rows(sql, `SELECT created_at FROM bags WHERE id = ${Number(key)}`);
-        if (bag) done.add(`${key} ${bag.created_at}`);
+        try {
+          const [bag] = rows(sql, `SELECT created_at FROM bags WHERE id = ${Number(key)}`);
+          if (bag) done.add(`${key} ${bag.created_at}`);
+        } catch {}
       }
       try {
         localStorage.setItem(IMPORTED, JSON.stringify([...done]));
       } catch {}
     },
     photo(key) {
+      if (closed) throw new Error("The demo database is closed");
       const [photo] = rows(
         sql,
         `SELECT p.data, p.mime FROM photos p JOIN bags b ON b.image_key = p.key WHERE b.id = ${Number(key)}`,
