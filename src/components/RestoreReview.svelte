@@ -227,13 +227,13 @@
 
 {#if plan.bags.changed.length}
   <section class="border-t border-line" aria-labelledby="review-differs">
-    <div class="flex flex-wrap items-center justify-between gap-2 py-3">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <h3 id="review-differs" class="m-0 text-ui font-semibold text-ink">
         Different from yours <span class="font-normal text-muted tabular-nums">{plan.bags.changed.length}</span>
       </h3>
       {#if plan.bags.changed.length > 1}
         <div class="flex gap-3">
-          <button class="row-action whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, false))}>
+          <button class="row-action -ml-2.5 whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, false))}>
             Keep all mine
           </button>
           <button class="row-action -mr-2.5 whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, true))}>
