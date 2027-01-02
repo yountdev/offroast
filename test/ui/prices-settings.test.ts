@@ -283,6 +283,41 @@ describe("PricesSettings delete confirmation", () => {
     expect(within(airworksRow).queryByText("Remove Airworks?")).toBeNull();
   });
 
+  it("keeps focus and shows Ending… while ending a subscription, and retains focus on error", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data?: Record<string, never>; error?: { message: string } }) => void;
+    pricing.updateSubscription.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    render(PricesSettings, { subscriptions, orders: [], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^End\b/ }));
+
+    const confirmBtn = within(row).getByRole("button", { name: "End subscription" });
+    const endClick = user.click(confirmBtn);
+
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("Ending…");
+    });
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(confirmBtn);
+
+    resolveUpdate({ error: { message: "Couldn’t end subscription." } });
+    await endClick;
+
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("End subscription");
+    });
+    expect(confirmBtn.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(confirmBtn);
+    expect(within(row).getByRole("alert").textContent).toContain("Couldn’t end subscription.");
+  });
+
   it("preserves the alignment spacer on non-deletable rows with boxes", () => {
     render(PricesSettings, {
       subscriptions,
@@ -1291,6 +1326,7 @@ describe("PricesSettings currency selector", () => {
       expect(update).toHaveBeenCalledWith({ currency: "JPY" });
     });
     expect((select as unknown as HTMLSelectElement).value).toBe("JPY");
+    expect(document.activeElement).toBe(select);
     expect(screen.getByText(/¥20 plus ¥5 shipping/)).toBeTruthy();
     expect(screen.getByText("2 bags, ¥20 incl. ¥4 shipping")).toBeTruthy();
 
@@ -1304,8 +1340,67 @@ describe("PricesSettings currency selector", () => {
       expect(update).toHaveBeenCalledWith({ currency: "USD" });
     });
     expect((select as unknown as HTMLSelectElement).value).toBe("USD");
+    expect(document.activeElement).toBe(select);
     expect(screen.getByText(/\$20 plus \$5 shipping/)).toBeTruthy();
     expect(screen.getByText("2 bags, $20 incl. $4 shipping")).toBeTruthy();
+  });
+
+  it("restores focus to #currency-select after confirmed zero-decimal switch fails and skips restoring when focus moved away", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data?: { currency: string }; error?: { message: string } }) => void;
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Couldn’t switch currency." } })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      );
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [makeSub({ id: 1, seller: "Shoebox", price_cents: 2000, box_cents: 2000 })],
+      orders: [],
+      sellers: ["Shoebox"],
+      tracking: true,
+      currency: "USD",
+    });
+
+    const selectEl = screen.getByLabelText("Currency");
+    const select = selectEl as unknown as HTMLSelectElement;
+    await user.selectOptions(selectEl, "JPY");
+    await user.click(screen.getByRole("button", { name: "Switch to JPY" }));
+
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    expect(select.value).toBe("USD");
+    expect(document.getElementById("currency-error")?.textContent).toContain("Couldn’t switch currency.");
+    expect(document.activeElement).toBe(select);
+
+    // If focus moves outside the confirmation group before a slow save resolves, do not steal focus.
+    await user.selectOptions(selectEl, "JPY");
+    const confirmBtn = screen.getByRole("button", { name: "Switch to JPY" });
+    const confirmClick = user.click(confirmBtn);
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("Switching…");
+    });
+    expect(document.activeElement).toBe(confirmBtn);
+
+    const addSubBtn = screen.getByRole("button", { name: "Add subscription" });
+    addSubBtn.focus();
+    expect(document.activeElement).toBe(addSubBtn);
+
+    resolveUpdate({ data: { currency: "JPY" } });
+    await confirmClick;
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    });
+    expect(select.value).toBe("JPY");
+    expect(document.activeElement).toBe(addSubBtn);
   });
 
   it("confirms when hasPricedBags is true even without orders or subscriptions, and saves immediately when no pricing data exists", async () => {
