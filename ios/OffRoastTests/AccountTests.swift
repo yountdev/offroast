@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import OffRoast
@@ -289,5 +290,155 @@ struct ConfirmIdentityStateTests {
         #expect(state.canTryAgainEmail)
         #expect(!state.canRequestCode)
         #expect(state.requestEmail == nil)
+    }
+}
+
+@MainActor
+@Suite("Sign Out Everywhere")
+struct AccountSignOutEverywhereTests {
+    private let base = URL(string: "https://api.test/")!
+
+    private func makeClient(_ handler: @escaping StubProtocol.Handler) -> (client: APIClient, stub: StubSession) {
+        let stub = StubSession(handler)
+        return (APIClient(baseURL: base, token: "t", session: stub.session), stub)
+    }
+
+    private func accountJSON(sessions: [(id: String, current: Bool)]) -> String {
+        let rows = sessions.map {
+            #"{"id":"\#($0.id)","kind":"bearer","label":"Device \#($0.id)","last_used_at":"2026-12-14T16:03:26.074Z","current":\#($0.current ? "true" : "false")}"#
+        }.joined(separator: ",")
+        return
+            #"{"email":"a@b.example","time_zone":"America/New_York","deleting_at":null,"sessions":[\#(rows)],"activity":[]}"#
+    }
+
+    @Test func midLoopFailureRemovesRevokedDevicesContinuesRemainingAndReloadsWithoutSigningOut() async {
+        let initialJSON = accountJSON(sessions: [("cur", true), ("d1", false), ("d2", false), ("d3", false)])
+        let reloadedJSON = accountJSON(sessions: [("cur", true), ("d2", false)])
+        let accountCalls = Mutex(0)
+
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/v1/account"):
+                let count = accountCalls.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                return .json(count == 1 ? initialJSON : reloadedJSON)
+            case ("DELETE", "/api/v1/account/sessions/d1"):
+                return .empty(status: 204)
+            case ("DELETE", "/api/v1/account/sessions/d2"):
+                return .json(#"{"error":{"code":"SERVER_ERROR","message":"Device d2 failed"}}"#, status: 500)
+            case ("DELETE", "/api/v1/account/sessions/d3"):
+                return .empty(status: 204)
+            default:
+                Issue.record("Unexpected request: \(request.method ?? "") \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        var account: AccountDetails?
+        var removedIDs: [String] = []
+        var signedOut = false
+
+        do throws(APIError) {
+            try await AccountView.revokeOtherSessionsAndSignOut(
+                using: client,
+                updateAccount: { account = $0 },
+                removeSession: { id in
+                    removedIDs.append(id)
+                    account?.sessions.removeAll { $0.id == id }
+                },
+                signOut: { signedOut = true }
+            )
+            Issue.record("Expected mid-loop failure to throw.")
+        } catch {
+            if case .server(500, "SERVER_ERROR", _) = error {
+                // Expected first error.
+            } else {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+
+        #expect(removedIDs == ["d1", "d3"])
+        #expect(!signedOut)
+        #expect(account?.sessions.map(\.id) == ["cur", "d2"])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/account",
+                "DELETE /api/v1/account/sessions/d1",
+                "DELETE /api/v1/account/sessions/d2",
+                "DELETE /api/v1/account/sessions/d3",
+                "GET /api/v1/account",
+            ])
+    }
+
+    @Test func unauthorizedRevocationStopsImmediatelyAndPropagates() async {
+        let initialJSON = accountJSON(sessions: [("cur", true), ("d1", false), ("d2", false)])
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/v1/account"):
+                return .json(initialJSON)
+            case ("DELETE", "/api/v1/account/sessions/d1"):
+                return .json(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again"}}"#, status: 401)
+            default:
+                Issue.record("Unexpected request after 401: \(request.method ?? "") \(request.path)")
+                return .empty(status: 500)
+            }
+        }
+
+        var account: AccountDetails?
+        var signedOut = false
+
+        do throws(APIError) {
+            try await AccountView.revokeOtherSessionsAndSignOut(
+                using: client,
+                updateAccount: { account = $0 },
+                removeSession: { id in account?.sessions.removeAll { $0.id == id } },
+                signOut: { signedOut = true }
+            )
+            Issue.record("Expected unauthorized revocation to throw.")
+        } catch {
+            #expect(error.isUnauthorized)
+        }
+
+        #expect(!signedOut)
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/account",
+                "DELETE /api/v1/account/sessions/d1",
+            ])
+    }
+
+    @Test func allRevocationsSucceedingSignsOutCurrentSession() async throws {
+        let initialJSON = accountJSON(sessions: [("cur", true), ("d1", false), ("d2", false)])
+        let (client, stub) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/v1/account"):
+                return .json(initialJSON)
+            case ("DELETE", "/api/v1/account/sessions/d1"), ("DELETE", "/api/v1/account/sessions/d2"):
+                return .empty(status: 204)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        var account: AccountDetails?
+        var signedOut = false
+
+        try await AccountView.revokeOtherSessionsAndSignOut(
+            using: client,
+            updateAccount: { account = $0 },
+            removeSession: { id in account?.sessions.removeAll { $0.id == id } },
+            signOut: { signedOut = true }
+        )
+
+        #expect(signedOut)
+        #expect(account?.sessions.map(\.id) == ["cur"])
+        #expect(
+            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
+                "GET /api/v1/account",
+                "DELETE /api/v1/account/sessions/d1",
+                "DELETE /api/v1/account/sessions/d2",
+            ])
     }
 }
