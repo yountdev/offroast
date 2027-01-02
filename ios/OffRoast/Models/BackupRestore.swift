@@ -387,6 +387,31 @@ nonisolated struct RestoreReviewState: Equatable, Sendable {
         settings = Dictionary(uniqueKeysWithValues: preview.plan.settings.map { ($0.key, $0.take) })
     }
 
+    /// Creates a refreshed review state from a new preview while preserving choices
+    /// for items and settings still present in the refreshed plan.
+    init(preview: RestorePreview, preserving previous: RestoreReviewState?) {
+        self.init(preview: preview)
+        guard let previous else { return }
+
+        let newBagIDs = Set(preview.plan.bags.new.map(\.id))
+        let newOrderIDs = Set(preview.plan.orders.new.map(\.id))
+        let newSubscriptionIDs = Set(preview.plan.subscriptions.new.map(\.id))
+        let newNoteIDs = Set(preview.plan.bags.notes.map(\.id))
+        let changedBagIDs = Set(preview.plan.bags.changed.map(\.id))
+
+        skipBags = previous.skipBags.intersection(newBagIDs)
+        skipOrders = previous.skipOrders.intersection(newOrderIDs)
+        skipSubscriptions = previous.skipSubscriptions.intersection(newSubscriptionIDs)
+        skipNotes = previous.skipNotes.intersection(newNoteIDs)
+        updateBags = previous.updateBags.intersection(changedBagIDs)
+
+        for setting in preview.plan.settings {
+            if let previousChoice = previous.settings[setting.key] {
+                settings[setting.key] = previousChoice
+            }
+        }
+    }
+
     func chosenCount(for kind: AdditionKind) -> Int {
         switch kind {
         case .bags: plan.bags.new.count - skipBags.count
@@ -524,5 +549,217 @@ nonisolated struct RestoreReviewState: Equatable, Sendable {
         for setting in plan.settings {
             settings[setting.key] = useBackup
         }
+    }
+}
+
+/// Account email lookup state for `RestoreBackupView`, kept separate from backup preview and merge errors.
+nonisolated struct RestoreAccountState: Equatable, Sendable {
+    var email: String?
+    var isLoading = false
+    var loadError: String?
+
+    var canTryAgain: Bool { email == nil && loadError != nil }
+
+    mutating func beginLoad() -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        loadError = nil
+        return true
+    }
+
+    mutating func finishLoad(email: String) {
+        isLoading = false
+        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.email = trimmed.isEmpty ? nil : trimmed
+        loadError = nil
+    }
+
+    mutating func failLoad(_ error: APIError) {
+        isLoading = false
+        if error.isCancelled { return }
+        if error.isUnauthorized {
+            loadError = nil
+            return
+        }
+        loadError = error.localizedDescription
+    }
+}
+
+/// Workflow and UI state for `RestoreBackupView`, extracted for unit testing.
+nonisolated struct RestoreBackupState: Equatable, Sendable {
+    struct MergePayload: Equatable, Sendable {
+        let data: Data
+        let reviewed: String
+        let choices: RestoreChoices
+    }
+
+    var account = RestoreAccountState()
+    var fileName = ""
+    var backupData: Data?
+    var review: RestoreReviewState?
+    var completionMessage: String?
+    /// Stale-review notice or merge error rendered at the top of the review form.
+    var bannerNotice: String?
+    /// Incremented whenever `bannerNotice` is set so the view scrolls the banner into view.
+    var bannerRevision = 0
+    /// File-selection or preview error rendered in the picker section.
+    var actionError: String?
+    var isReadingBackup = false
+    var isMerging = false
+
+    var email: String? { account.email }
+    var accountLoadError: String? { account.loadError }
+    var isLoadingAccount: Bool { account.isLoading }
+    var canTryAgainAccount: Bool { account.canTryAgain }
+
+    var isWorking: Bool { isReadingBackup || isMerging }
+    var shouldGuardBack: Bool { review != nil || isMerging }
+    var hasRetainedBackup: Bool { backupData != nil }
+    var canRetryPreview: Bool { backupData != nil && review == nil && completionMessage == nil && !isWorking }
+
+    var isMergeDisabled: Bool {
+        guard let review else { return true }
+        return isWorking || !review.canMerge || account.isLoading || account.canTryAgain
+    }
+
+    mutating func beginAccountLoad() -> Bool {
+        let previousAccountError = account.loadError
+        guard account.beginLoad() else { return false }
+        if let previousAccountError, bannerNotice == previousAccountError {
+            bannerNotice = nil
+        }
+        return true
+    }
+
+    mutating func finishAccountLoad(email: String) {
+        account.finishLoad(email: email)
+    }
+
+    mutating func failAccountLoad(_ error: APIError) {
+        account.failLoad(error)
+    }
+
+    mutating func cancelAccountLoad() {
+        account.isLoading = false
+    }
+
+    mutating func beginFileRead(fileName: String) {
+        self.fileName = fileName
+        backupData = nil
+        review = nil
+        completionMessage = nil
+        bannerNotice = nil
+        actionError = nil
+        isReadingBackup = true
+    }
+
+    mutating func failFileRead(_ message: String) {
+        isReadingBackup = false
+        fileName = ""
+        backupData = nil
+        review = nil
+        bannerNotice = nil
+        actionError = message
+    }
+
+    mutating func storeValidatedBackup(_ data: Data) {
+        backupData = data
+    }
+
+    mutating func beginPreview(preservingReview: Bool) {
+        isReadingBackup = true
+        actionError = nil
+        if !preservingReview {
+            bannerNotice = nil
+        }
+    }
+
+    mutating func finishPreview(_ preview: RestorePreview, staleNotice: String? = nil) {
+        isReadingBackup = false
+        actionError = nil
+        review = RestoreReviewState(preview: preview, preserving: staleNotice == nil ? nil : review)
+        if let staleNotice {
+            setBannerNotice(staleNotice)
+        } else {
+            bannerNotice = nil
+        }
+    }
+
+    mutating func failPreview(_ error: APIError) {
+        isReadingBackup = false
+        if error.isCancelled { return }
+        review = nil
+        bannerNotice = nil
+        actionError = error.localizedDescription
+    }
+
+    mutating func cancelReadingBackup() {
+        isReadingBackup = false
+    }
+
+    mutating func beginMerge() -> MergePayload? {
+        guard !isWorking, let data = backupData, let review else { return nil }
+        isMerging = true
+        bannerNotice = nil
+        actionError = nil
+        return MergePayload(data: data, reviewed: review.reviewed, choices: review.choices)
+    }
+
+    /// Blocks merge when the account email could not be loaded before recent sign-in confirmation.
+    mutating func blockMergeForMissingEmail() -> String {
+        isMerging = false
+        let message =
+            account.loadError
+            ?? String(localized: "Couldn't load your account email. Try again before merging.")
+        if account.loadError == nil {
+            account.loadError = message
+        }
+        setBannerNotice(message)
+        return message
+    }
+
+    mutating func finishMerge(summary: RestoreSummary) -> String {
+        isMerging = false
+        let message = BackupRestore.formatCompletion(summary)
+        completionMessage = message
+        fileName = ""
+        backupData = nil
+        review = nil
+        bannerNotice = nil
+        actionError = nil
+        return message
+    }
+
+    mutating func failMerge(_ error: APIError) {
+        isMerging = false
+        if error.isCancelled { return }
+        setBannerNotice(error.localizedDescription)
+    }
+
+    mutating func cancelMerge() {
+        isMerging = false
+    }
+
+    /// Clears backup data, review selections, completion state, and notices while keeping account email state.
+    mutating func resetSelection() {
+        fileName = ""
+        backupData = nil
+        review = nil
+        completionMessage = nil
+        bannerNotice = nil
+        actionError = nil
+        isReadingBackup = false
+        isMerging = false
+    }
+
+    /// Clears all state, including account email and backup data, on sign-out or store generation change.
+    mutating func resetForSignOut() {
+        account = RestoreAccountState()
+        resetSelection()
+    }
+
+    private mutating func setBannerNotice(_ message: String) {
+        bannerNotice = message
+        bannerRevision += 1
     }
 }

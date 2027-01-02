@@ -1,5 +1,6 @@
 ---
 import App from "../layouts/App.astro";
+import ImportDemoBags from "./account/ImportDemoBags.svelte";
 import View from "../views/Queue.svelte";
 import { loadQueue } from "../views/Queue";
 import { todayIn } from "../shared/dates";
@@ -9,7 +10,9 @@ const { userId, timeZone } = Astro.locals.session!;
 const data = await loadQueue(env.DB, userId, todayIn(timeZone));
 ---
 <App settings={data.settings} title="Queue">
-  <View {data} search={Astro.url.search} />
+  <View {data} search={Astro.url.search}>
+    {data.isNew && <ImportDemoBags client:idle variant="queue" />}
+  </View>
 </App>
 
 <script>

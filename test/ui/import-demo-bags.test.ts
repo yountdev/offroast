@@ -4,15 +4,19 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AddedBags } from "../../src/demo/added";
 
-const { importDemoBags, readAddedBags, shrinkPhoto } = vi.hoisted(() => ({
+const { importDemoBags, readAddedBags, shrinkPhoto, refresh, reloadWithToast } = vi.hoisted(() => ({
   importDemoBags: vi.fn(),
   readAddedBags: vi.fn(),
   shrinkPhoto: vi.fn(async (file: File) => file),
+  refresh: vi.fn(),
+  reloadWithToast: vi.fn(),
 }));
 
 vi.mock("astro:actions", () => ({ actions: { account: { importDemoBags } } }));
 vi.mock("../../src/demo/added", () => ({ readAddedBags }));
 vi.mock("../../src/lib/shrink-photo", () => ({ shrinkPhoto }));
+vi.mock("../../src/lib/client", () => ({ refresh }));
+vi.mock("../../src/lib/toast", () => ({ reloadWithToast }));
 
 import ImportDemoBags from "../../src/components/account/ImportDemoBags.svelte";
 
@@ -40,6 +44,8 @@ beforeEach(() => {
   importDemoBags.mockReset();
   readAddedBags.mockReset();
   shrinkPhoto.mockReset().mockImplementation(async (file: File) => file);
+  refresh.mockReset();
+  reloadWithToast.mockReset();
 });
 
 afterEach(() => {
@@ -320,4 +326,55 @@ it("keeps the database open until a running import finishes after unmount", asyn
   finish({ data: { bags: [{ id: 10, key: "1", photo: false }] } });
   await waitFor(() => expect(found.close).toHaveBeenCalled());
   expect(found.markImported).toHaveBeenCalledWith(["1"]);
+});
+
+it("queue variant copies demo bags and refreshes the queue immediately on clean import", async () => {
+  const found = makeBags(2, false);
+  readAddedBags.mockResolvedValue(found);
+  importDemoBags.mockResolvedValue({
+    data: {
+      bags: [
+        { id: 10, key: "1", photo: false },
+        { id: 11, key: "2", photo: false },
+      ],
+    },
+  });
+
+  render(ImportDemoBags, { variant: "queue" });
+  const user = userEvent.setup();
+
+  expect(await screen.findByText("Copy 2 bags from the demo")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Copy 2 bags" }));
+
+  await waitFor(() => expect(reloadWithToast).toHaveBeenCalledWith({ message: "Imported 2 demo bags." }));
+  expect(found.close).toHaveBeenCalledTimes(1);
+});
+
+it("queue variant shows partial photo failure feedback and refreshes when the user chooses See your bags", async () => {
+  const found = makeBags(2, true);
+  readAddedBags.mockResolvedValue(found);
+  importDemoBags.mockResolvedValue({
+    data: {
+      bags: [
+        { id: 10, key: "1", photo: true },
+        { id: 11, key: "2", photo: true },
+      ],
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => ({ ok: !url.includes("/11/") })),
+  );
+
+  render(ImportDemoBags, { variant: "queue" });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Copy 2 bags" }));
+
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("a photo didn’t copy"));
+  expect(reloadWithToast).not.toHaveBeenCalled();
+  expect(found.markImported).toHaveBeenCalledWith(["1"]);
+
+  const seeBtn = screen.getByRole("button", { name: "See your bags" });
+  await user.click(seeBtn);
+  expect(refresh).toHaveBeenCalledTimes(1);
 });

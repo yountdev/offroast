@@ -68,7 +68,7 @@ private struct BagActionHandling: ViewModifier {
             )
             // An alert, not an action sheet: a swipe or menu leaves nothing on screen for a sheet to point at.
             .alert(
-                "Delete \(pendingDelete?.fullTitle ?? "")?",
+                "Delete \(pendingDelete?.fullTitle(coffeeName: store.coffeeNameEnabled) ?? "")?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 presenting: pendingDelete
             ) { bag in
@@ -98,7 +98,7 @@ private struct BagActionHandling: ViewModifier {
             do throws(APIError) {
                 try await store.perform(action, on: bag, using: session.client)
                 if let change = store.lastChange, change.id != previousChangeID {
-                    AccessibilityNotification.Announcement(change.message).post()
+                    AccessibilityNotification.Announcement(change.message(coffeeName: store.coffeeNameEnabled)).post()
                 }
             } catch {
                 self.error = error
@@ -154,7 +154,7 @@ private struct UndoBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(change.message)
+            Text(change.message(coffeeName: store.coffeeNameEnabled))
                 .brandFont(.subheadline)
                 .lineLimit(2)
             Spacer(minLength: 0)
