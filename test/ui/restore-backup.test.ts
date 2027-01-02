@@ -858,6 +858,357 @@ describe("RestoreBackup.svelte", () => {
       unregister();
     }
   });
+
+  it("preserves review choices and expanded sections across drawer collapse and shows a collapsed review cue", async () => {
+    const richPlan: RestorePlan = {
+      bags: {
+        new: Array.from({ length: 7 }, (_, i) => ({
+          id: i + 10,
+          title: `New Bag ${i + 1}`,
+          detail: "Sey, 250g",
+        })),
+        changed: Array.from({ length: 4 }, (_, i) => ({
+          id: i + 1,
+          title: `Changed Bag ${i + 1}`,
+          detail: "250g",
+          differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+        })),
+        notes: [],
+        same: 0,
+      },
+      orders: { new: [{ id: 9, title: "Sey", detail: "Dec 1, 2026, $24.00" }], same: 0 },
+      subscriptions: { new: [], same: 0 },
+      settings: [{ key: "weekly_grams", label: "Coffee a week", yours: "200g", backup: "300g", take: false }],
+      lists: [],
+      problems: [],
+    };
+    const summary = {
+      updated: 1,
+      added: {
+        bags: 6,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 1,
+      },
+      skipped: {
+        bags: 0,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        return Response.json(body.preview ? { ok: true, plan: richPlan, reviewed: "rev-rich" } : { ok: true, summary });
+      }),
+    );
+
+    const { container } = render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 7 bags and 1 order." });
+
+    // Expand changed bags and choose backup for Changed Bag 4.
+    await fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+    const changedBag4Group = screen.getByRole("radiogroup", { name: "Which version of Changed Bag 4" });
+    await fireEvent.click(within(changedBag4Group).getByRole("radio", { name: "Use backup" }));
+
+    // Expand New bags, reveal all 7, and uncheck New Bag 7.
+    await fireEvent.click(screen.getByRole("button", { name: "Show new bags" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Show all 7" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: /New Bag 7/ }));
+
+    // Expand New orders and uncheck the order.
+    await fireEvent.click(screen.getByRole("button", { name: "Show new orders" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
+
+    // Expand Settings and choose backup value.
+    await fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    await fireEvent.click(screen.getByRole("radio", { name: "Use 300g" }));
+
+    // Collapse the drawer and verify the collapsed status cue.
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(container.querySelector("#restore-drawer")).toBeNull();
+    expect(screen.getByText(/Review in progress for offroast-2026-12-28\.json/)).toBeTruthy();
+    const resumeBtn = screen.getByRole("button", { name: "Resume review" });
+    expect(resumeBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Reopen the drawer and verify every choice and expanded section stayed intact.
+    await fireEvent.click(resumeBtn);
+    expect(container.querySelectorAll('[data-list="changed"] > li')).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Show all 4" })).toBeNull();
+    expect(
+      (
+        within(screen.getByRole("radiogroup", { name: "Which version of Changed Bag 4" })).getByRole("radio", {
+          name: "Use backup",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+
+    expect(container.querySelectorAll('[data-list="bags"] > li')).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: "Show all 7" })).toBeNull();
+    expect((screen.getByRole("checkbox", { name: /New Bag 7/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: /Dec 1, 2026/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("radio", { name: "Use 300g" }) as HTMLInputElement).checked).toBe(true);
+
+    // Merging sends the exact preserved RestoreChoices payload.
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 8 changes" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("updated 1 bag"));
+    expect(bodies[1]).toMatchObject({
+      reviewed: "rev-rich",
+      choices: {
+        update: [4],
+        skip: { bags: [16], orders: [9], subscriptions: [], notes: [] },
+        settings: { weekly_grams: true },
+      },
+    });
+  });
+
+  it("disables the drawer toggle while previewing or merging so progress, errors, and completion stay visible", async () => {
+    const summary = {
+      updated: 0,
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
+    };
+    let resolvePreview!: (res: Response) => void;
+    let resolveMerge!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          return new Promise<Response>((resolve) => {
+            resolvePreview = resolve;
+          });
+        }
+        return new Promise<Response>((resolve) => {
+          resolveMerge = resolve;
+        });
+      }),
+    );
+
+    const { container } = render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const closeBtn = screen.getByRole("button", { name: "Close" }) as HTMLButtonElement;
+    expect(closeBtn.disabled).toBe(false);
+
+    // During loadReview(), toggle button is disabled and clicking it does not collapse the drawer.
+    const changePromise = fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() => expect(closeBtn.getAttribute("aria-disabled")).toBe("true"));
+    await fireEvent.click(closeBtn);
+    expect(container.querySelector("#restore-drawer")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reading…" })).toBeTruthy();
+
+    resolvePreview(Response.json({ ok: true, plan: PLAN, reviewed: "abc" }));
+    await changePromise;
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    expect(closeBtn.getAttribute("aria-disabled")).toBeNull();
+
+    // During mergeReviewed(), toggle button is disabled so "Merging…" and inline errors stay visible.
+    const firstMerge = fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    await waitFor(() => expect(closeBtn.getAttribute("aria-disabled")).toBe("true"));
+    await fireEvent.click(closeBtn);
+    expect(container.querySelector("#restore-drawer")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Merging…" })).toBeTruthy();
+
+    resolveMerge(Response.json({ error: "Merge failed temporarily." }, { status: 500 }));
+    await firstMerge;
+    await waitFor(() => expect(closeBtn.getAttribute("aria-disabled")).toBeNull());
+    expect(screen.getByText("Merge failed temporarily.", { selector: ".note-error" })).toBeTruthy();
+
+    // Retry merge and confirm completion banner stays visible.
+    const secondMerge = fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    await waitFor(() => expect(closeBtn.getAttribute("aria-disabled")).toBe("true"));
+    resolveMerge(Response.json({ ok: true, summary }));
+    await secondMerge;
+    await waitFor(() => expect(closeBtn.getAttribute("aria-disabled")).toBeNull());
+    expect(screen.getByRole("link", { name: "View your bags" })).toBeTruthy();
+  });
+
+  it("guards page unload and in-app navigation while busy or reviewing and releases after Back or completion", async () => {
+    const summary = {
+      updated: 0,
+      added: {
+        bags: 1,
+        roasters: 1,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 1,
+        subscriptions: 0,
+        sellers: 0,
+        settings: 0,
+      },
+      skipped: {
+        bags: 3,
+        roasters: 0,
+        origins: 0,
+        tags: 0,
+        freezes: 0,
+        notes: 0,
+        orders: 0,
+        subscriptions: 0,
+        sellers: 0,
+      },
+    };
+    const isGuarded = () => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(unload);
+      const leave = new Event("offroast:before-leave", { cancelable: true });
+      window.dispatchEvent(leave);
+      return { unload: unload.defaultPrevented, leave: leave.defaultPrevented };
+    };
+
+    let resolvePreview!: (res: Response) => void;
+    let resolveMerge!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          return new Promise<Response>((resolve) => {
+            resolvePreview = resolve;
+          });
+        }
+        return new Promise<Response>((resolve) => {
+          resolveMerge = resolve;
+        });
+      }),
+    );
+
+    render(RestoreBackup);
+    expect(isGuarded()).toEqual({ unload: false, leave: false });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(isGuarded()).toEqual({ unload: false, leave: false });
+
+    // Guard activates while preview is loading (busy=true).
+    const firstUpload = fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() => expect(isGuarded()).toEqual({ unload: true, leave: true }));
+
+    // Guard stays active when review is loaded, even after collapsing the drawer.
+    resolvePreview(Response.json({ ok: true, plan: PLAN, reviewed: "rev-1" }));
+    await firstUpload;
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    expect(isGuarded()).toEqual({ unload: true, leave: true });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(isGuarded()).toEqual({ unload: true, leave: true });
+
+    // Reopen and click Back -> releases guard and restores default collapsed label.
+    await fireEvent.click(screen.getByRole("button", { name: "Resume review" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(isGuarded()).toEqual({ unload: false, leave: false });
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+
+    // Load again, merge, and verify guard stays active during merge and releases on completion.
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const secondUpload = fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() => expect(isGuarded()).toEqual({ unload: true, leave: true }));
+    resolvePreview(Response.json({ ok: true, plan: PLAN, reviewed: "rev-2" }));
+    await secondUpload;
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+    const mergePromise = fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+    await waitFor(() => expect(isGuarded()).toEqual({ unload: true, leave: true }));
+    resolveMerge(Response.json({ ok: true, summary }));
+    await mergePromise;
+    await screen.findByRole("link", { name: "View your bags" });
+    expect(isGuarded()).toEqual({ unload: false, leave: false });
+  });
+
+  it("resets lifted draft state cleanly when REVIEW_STALE reloads the plan", async () => {
+    let previewCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          previewCalls += 1;
+          return Response.json({ ok: true, plan: PLAN, reviewed: `rev-${previewCalls}` });
+        }
+        return Response.json(
+          { code: "REVIEW_STALE", error: "Your account changed while you were reviewing. Check the updated list." },
+          { status: 409 },
+        );
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+
+    // Customize conflict radio, open orders group and skip order, open settings and choose backup value.
+    await fireEvent.click(screen.getByRole("radio", { name: "Use backup" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Show new orders" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: /Dec 1, 2026/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    await fireEvent.click(screen.getByRole("radio", { name: "Use 300g" }));
+
+    // Trigger REVIEW_STALE reload and verify draft state resets to defaults while keeping drawer open with error.
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 3 changes" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Your account changed while you were reviewing. Check the updated list.", {
+          selector: ".note-error",
+        }),
+      ).toBeTruthy(),
+    );
+    expect((screen.getByRole("radio", { name: "Keep mine" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: /Dec 1, 2026/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Use 300g" })).toBeNull();
+    expect(screen.getByText("1 setting differs, keeping yours")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge 2 changes" })).toBeTruthy();
+  });
 });
 
 function makeEmptyPlan(overrides: Partial<RestorePlan> = {}): RestorePlan {
@@ -1215,5 +1566,98 @@ describe("RestoreReview.svelte", () => {
     await fireEvent.click(screen.getByRole("radio", { name: "Use Light: ready 14d, peak 21–42d" }));
     expect(screen.getByText(/changes 2 settings/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Merge 3 changes" })).toBeTruthy();
+  });
+
+  it("pairs Back and Merge in a shared action wrapper and rounds the bottom corners of the drawer and sticky bar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ok: true,
+          plan: makeEmptyPlan({
+            bags: {
+              new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }],
+              changed: [
+                {
+                  id: 2,
+                  title: "Kamwangi",
+                  detail: "250g",
+                  differences: [{ label: "State", yours: "Open", backup: "Finished" }],
+                },
+              ],
+              notes: [],
+              same: 0,
+            },
+          }),
+          reviewed: "abc",
+        }),
+      ),
+    );
+
+    const { container } = render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+
+    const drawer = container.querySelector<HTMLElement>("#restore-drawer");
+    expect(drawer).not.toBeNull();
+    expect(drawer?.classList.contains("rounded-b-md")).toBe(true);
+
+    await fireEvent.change(screen.getByLabelText("Backup JSON file"), {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag." });
+
+    const actionsBar = container.querySelector<HTMLElement>("[data-form-actions]");
+    expect(actionsBar).not.toBeNull();
+    expect(actionsBar?.classList.contains("rounded-b-md")).toBe(true);
+
+    const tally = screen.getByText(/Adds 1,/);
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    const mergeBtn = screen.getByRole("button", { name: "Merge 1 change" });
+
+    expect(backBtn.parentElement).toBe(mergeBtn.parentElement);
+    const buttonGroup = backBtn.parentElement as HTMLElement;
+    expect(buttonGroup).not.toBe(tally.parentElement);
+    expect(buttonGroup.contains(tally)).toBe(false);
+    expect(actionsBar?.contains(buttonGroup)).toBe(true);
+    expect(buttonGroup.classList.contains("flex")).toBe(true);
+    expect(buttonGroup.classList.contains("flex-wrap")).toBe(true);
+    expect(buttonGroup.classList.contains("justify-end")).toBe(true);
+
+    const outerRow = tally.parentElement as HTMLElement;
+    expect(outerRow.contains(buttonGroup)).toBe(true);
+    expect(outerRow.classList.contains("gap-x-3")).toBe(true);
+    expect(outerRow.classList.contains("gap-y-2")).toBe(true);
+  });
+
+  it("keeps the button wrapper right-aligned when there are no changed bags or nothing new", async () => {
+    const { container, rerender } = render(RestoreReview, {
+      props: {
+        plan: makeEmptyPlan({
+          bags: { new: [{ id: 1, title: "Worka", detail: "Sey, 250g" }], changed: [], notes: [], same: 0 },
+        }),
+        busy: false,
+        error: "",
+        onMerge: vi.fn(),
+        onBack: vi.fn(),
+      },
+    });
+
+    const actionsBar = container.querySelector<HTMLElement>("[data-form-actions]");
+    expect(actionsBar?.classList.contains("rounded-b-md")).toBe(true);
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    const mergeBtn = screen.getByRole("button", { name: "Merge 1 change" });
+    expect(backBtn.parentElement).toBe(mergeBtn.parentElement);
+    expect(backBtn.parentElement?.classList.contains("justify-end")).toBe(true);
+
+    await rerender({
+      plan: makeEmptyPlan({ bags: { new: [], changed: [], notes: [], same: 2 } }),
+      busy: false,
+      error: "",
+      onMerge: vi.fn(),
+      onBack: vi.fn(),
+    });
+    const backOnly = screen.getByRole("button", { name: "Back" });
+    expect(screen.queryByRole("button", { name: /Merge/ })).toBeNull();
+    expect(backOnly.parentElement?.classList.contains("justify-end")).toBe(true);
   });
 });

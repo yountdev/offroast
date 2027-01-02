@@ -204,21 +204,16 @@ nonisolated enum HistoryEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-private struct HistoryEditor: View {
-    @Environment(SessionStore.self) private var session
-    @Environment(BagStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    let bag: Bag
+struct HistoryEditState: Equatable {
     let entry: HistoryEntry
+    let hasExistingDate: Bool
+    let initialStartDay: String
+    let initialEndDay: String?
 
-    @State private var start: Date
-    @State private var end: Date
-    @State private var isSaving = false
-    @State private var isConfirmingRemove = false
-    @State private var error: String?
+    var start: Date
+    var end: Date
 
-    init(bag: Bag, entry: HistoryEntry) {
-        self.bag = bag
+    init(bag: Bag, entry: HistoryEntry, now: Date = .now) {
         self.entry = entry
         let (from, to): (String?, String?) =
             switch entry {
@@ -227,10 +222,45 @@ private struct HistoryEditor: View {
             case .freeze(let freeze): (freeze.startedOn, freeze.endedOn)
             case .finished: (bag.emptiedOn, nil)
             }
-        _start = State(initialValue: from.flatMap(LocalDate.parse) ?? .now)
-        _end = State(initialValue: to.flatMap(LocalDate.parse) ?? .now)
+        let initialStart = from.flatMap(LocalDate.parse) ?? now
+        let initialEnd = to.flatMap(LocalDate.parse) ?? now
+        hasExistingDate = from != nil
+        initialStartDay = LocalDate.string(from: initialStart)
+        initialEndDay = to != nil ? LocalDate.string(from: initialEnd) : nil
+        start = initialStart
+        end = initialEnd
     }
 
+    var hasEdits: Bool {
+        if LocalDate.string(from: start) != initialStartDay { return true }
+        if let initialEndDay, LocalDate.string(from: end) != initialEndDay { return true }
+        return false
+    }
+
+    func canSave(isSaving: Bool) -> Bool {
+        !isSaving && (hasEdits || !hasExistingDate)
+    }
+}
+
+private struct HistoryEditor: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let bag: Bag
+    let entry: HistoryEntry
+
+    @State private var editState: HistoryEditState
+    @State private var runner = ActionRunner()
+    @State private var isConfirmingRemove = false
+    @State private var error: String?
+
+    init(bag: Bag, entry: HistoryEntry) {
+        self.bag = bag
+        self.entry = entry
+        _editState = State(initialValue: HistoryEditState(bag: bag, entry: entry))
+    }
+
+    private var isSaving: Bool { runner.isBusy }
     private var roasted: Date { bag.roastDate.flatMap(LocalDate.parse) ?? .distantPast }
 
     var body: some View {
@@ -242,12 +272,20 @@ private struct HistoryEditor: View {
                         case .roasted:
                             EmptyView()
                         case .opened:
-                            picker("Opened", $start, from: roasted, to: bag.emptiedOn.flatMap(LocalDate.parse) ?? .now)
+                            picker(
+                                "Opened", $editState.start, from: roasted,
+                                to: bag.emptiedOn.flatMap(LocalDate.parse) ?? .now)
                         case .freeze(let freeze):
-                            picker("Froze", $start, from: roasted, to: freeze.endedOn == nil ? .now : end)
-                            if freeze.endedOn != nil { picker("Thawed", $end, from: start, to: .now) }
+                            picker(
+                                "Froze", $editState.start, from: roasted,
+                                to: freeze.endedOn == nil ? .now : editState.end)
+                            if freeze.endedOn != nil {
+                                picker("Thawed", $editState.end, from: editState.start, to: .now)
+                            }
                         case .finished:
-                            picker("Finished", $start, from: bag.openedOn.flatMap(LocalDate.parse) ?? roasted, to: .now)
+                            picker(
+                                "Finished", $editState.start,
+                                from: bag.openedOn.flatMap(LocalDate.parse) ?? roasted, to: .now)
                         }
                     } footer: {
                         if let error { SectionNote(error: error) }
@@ -273,18 +311,16 @@ private struct HistoryEditor: View {
                     }
                 }
                 .warmRows()
+                .disabled(isSaving)
             }
             .warmBackground()
             .navigationTitle(entry.title(for: bag))
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(isSaving)
-                }
-            }
+            .editorToolbar(
+                hasEdits: editState.hasEdits,
+                canSave: editState.canSave(isSaving: isSaving),
+                isSaving: isSaving,
+                onSave: save
+            )
         }
         .presentationDetents([.medium])
     }
@@ -297,11 +333,11 @@ private struct HistoryEditor: View {
     private func save() {
         switch entry {
         case .roasted: break
-        case .opened: patch(.openedOn, .string(LocalDate.string(from: start)))
-        case .finished: patch(.emptiedOn, .string(LocalDate.string(from: start)))
+        case .opened: patch(.openedOn, .string(LocalDate.string(from: editState.start)))
+        case .finished: patch(.emptiedOn, .string(LocalDate.string(from: editState.start)))
         case .freeze(let freeze):
-            let from = LocalDate.string(from: start)
-            let to = freeze.endedOn == nil ? nil : LocalDate.string(from: end)
+            let from = LocalDate.string(from: editState.start)
+            let to = freeze.endedOn == nil ? nil : LocalDate.string(from: editState.end)
             run { () async throws(APIError) in
                 try await session.client.editFreeze(freeze.id, startedOn: from, endedOn: to)
             }
@@ -315,10 +351,9 @@ private struct HistoryEditor: View {
     }
 
     private func run(_ request: @escaping () async throws(APIError) -> Bag) {
-        isSaving = true
+        guard !isSaving else { return }
         error = nil
-        Task {
-            defer { isSaving = false }
+        runner.start {
             do throws(APIError) {
                 store.replace(try await request())
                 dismiss()

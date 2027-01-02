@@ -169,4 +169,65 @@ test.describe("price tracking and orders", () => {
       .first<{ order_id: number | null; item_cents: number | null }>();
     expect(savedUnpriced).toEqual({ order_id: orderId, item_cents: null });
   });
+
+  test("shows desktop inline return link and Settings active state, and navigates mobile Back to returnTo on direct visit", async ({
+    page,
+    worker,
+    seedAuth,
+  }) => {
+    await seedAuth();
+
+    await worker.db
+      .prepare("INSERT OR REPLACE INTO settings (user_id, key, value) VALUES (1, 'price_tracking', '1')")
+      .run();
+
+    const seller = await worker.db
+      .prepare("INSERT INTO sellers (user_id, name) VALUES (1, 'H&S') RETURNING id")
+      .first<{ id: number }>();
+
+    const order = await worker.db
+      .prepare("INSERT INTO orders (user_id, seller_id, ordered_on, total_cents) VALUES (1, ?, ?, 3200) RETURNING id")
+      .bind(seller!.id, daysAgoIso(5))
+      .first<{ id: number }>();
+    const orderId = order!.id;
+
+    const bag = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, state, roast_date, amount_g, order_id, updated_at) VALUES (1, 'Karimikui AA', 'sealed', ?, 250, ?, ?) RETURNING id",
+      )
+      .bind(daysAgoIso(6), orderId, isoTimestampDaysAgo(6))
+      .first<{ id: number }>();
+    const bagId = bag!.id;
+
+    // 1. Desktop direct visit to /orders/[id]: visible Prices return link, hidden [data-back], Settings active.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/orders/${orderId}`);
+    const pricesReturn = page.locator("main").getByRole("link", { name: "Prices", exact: true });
+    await expect(pricesReturn).toBeVisible();
+    await expect(pricesReturn).toHaveAttribute("href", "/settings/prices");
+    await expect(page.locator("header [data-settings-link]")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("header [data-back]")).toBeHidden();
+
+    // 2. Desktop visit from a linked bag (?from=/bags/[id]): inline link labeled with bag name.
+    await page.goto(`/orders/${orderId}?from=${encodeURIComponent(`/bags/${bagId}`)}`);
+    const bagReturn = page.locator("main a.row-action").first();
+    await expect(bagReturn).toBeVisible();
+    await expect(bagReturn).toHaveText("Karimikui AA");
+    await expect(bagReturn).toHaveAttribute("href", `/bags/${bagId}`);
+
+    // 3. Mobile direct visit (history depth 0): inline link hidden, header [data-back] visible, TabBar Settings active, Back navigates to returnTo.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/orders/${orderId}?from=${encodeURIComponent(`/bags/${bagId}`)}`);
+    await expect(page.locator("main a.row-action").first()).toBeHidden();
+    const mobileBack = page.locator("header a[data-back]");
+    await expect(mobileBack).toBeVisible();
+    await expect(mobileBack).toHaveAttribute("href", `/bags/${bagId}`);
+    await expect(page.locator("nav[data-tabbar]").getByRole("link", { name: "Settings", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await mobileBack.click();
+    await expect(page).toHaveURL(new RegExp(`/bags/${bagId}$`));
+  });
 });

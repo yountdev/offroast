@@ -1,6 +1,6 @@
 import { handleBagMenuKeydown, positionBagMenu } from "../lib/bag-menu-dom";
 import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
-import { NETWORK_ERROR, onNavFailed } from "../lib/client";
+import { NETWORK_ERROR, demo, onNavFailed } from "../lib/client";
 import { focusElement } from "../lib/focus-element";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
@@ -13,9 +13,10 @@ const pendingRestores = new Set<() => void>();
 const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
 let pendingTrigger: HTMLElement | null = null;
 
+// The Workers types merge into Element, so a select no longer counts as an HTMLElement.
 type FocusTarget = HTMLElement | HTMLSelectElement;
 
-function shouldRestoreFocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
+function canRefocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
   const active = document.activeElement;
   return (
     !active ||
@@ -26,12 +27,8 @@ function shouldRestoreFocus(control: FocusTarget | null, menu: HTMLElement | nul
   );
 }
 
-function restoreFocus(
-  target: FocusTarget | null | undefined,
-  control: FocusTarget | null,
-  menu: HTMLElement | null,
-): void {
-  if (!target || !shouldRestoreFocus(control, menu)) return;
+function refocus(target: FocusTarget | null | undefined, control: FocusTarget | null, menu: HTMLElement | null): void {
+  if (!target || !canRefocus(control, menu)) return;
   if (target.matches(":disabled")) return;
   focusElement(target as HTMLElement);
 }
@@ -99,27 +96,33 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
       const bagName = control.dataset.bagName;
       const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
       announceInRegion(upNextError, message, { reannounce: message === prevUpNextError });
-      restoreFocus(control, control, menu);
+      refocus(control, control, menu);
       showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
     } else {
       showToast(detail || "Couldn’t update this bag. Try again.", { error: true });
       const target = !menu || menu.matches(":popover-open") ? control : menuTrigger;
-      restoreFocus(target, control, menu);
+      refocus(target, control, menu);
     }
     return false;
   }
+  if (menu) {
+    menu.hidePopover?.();
+    refocus(menuTrigger, control, menu);
+  }
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
-    menu?.hidePopover?.();
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
     if (toast) showToast(toast.message, { tone: toast.tone, undo: toast.undo });
     return true;
   }
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
+  // The row is stale until the redraw, so its menu must not send the same change twice. The demo redraws at once.
+  const lockedTrigger = demo ? null : menuTrigger;
+  lockedTrigger?.setAttribute("aria-disabled", "true");
   pendingRestores.add(() => {
+    lockedTrigger?.removeAttribute("aria-disabled");
     restoreControl();
-    menu?.hidePopover?.();
-    restoreFocus(menu ? menuTrigger : control, control, menu);
+    refocus(menu ? menuTrigger : control, control, menu);
   });
   reloadWithToast(nextToast);
   return true;
@@ -185,6 +188,10 @@ document.addEventListener(
       "[data-bag-menu-button][popovertarget]",
     );
     if (!trigger) return;
+    if (trigger.getAttribute("aria-disabled") === "true") {
+      event.preventDefault();
+      return;
+    }
     const targetId = trigger.getAttribute("popovertarget");
     if (!targetId) return;
     const popover = document.getElementById(targetId);
@@ -214,7 +221,7 @@ document.addEventListener(
       const switching = Boolean(pendingTrigger && pendingTrigger !== previous);
       if (pendingTrigger === previous) pendingTrigger = null;
       if (!switching && !popover.querySelector("button:disabled")) {
-        restoreFocus(previous, null, popover);
+        refocus(previous, null, popover);
       }
       return;
     }

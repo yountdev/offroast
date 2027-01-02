@@ -425,4 +425,48 @@ test.describe("bags, frozen doses, and R2 photo upload", () => {
       .first<{ name: string; state: string }>();
     expect(restoredRow).toEqual({ name: "Kirinyaga Peaberry", state: "empty" });
   });
+
+  test("adds, reorders, and removes tasting notes inline in the Coffee panel", async ({ page, worker, seedAuth }) => {
+    const { userId } = await seedAuth();
+    const { meta } = await worker.db
+      .prepare(
+        "INSERT INTO bags (user_id, name, amount_g, state, roast_date) VALUES (?, 'Worka Sakaro', 250, 'open', ?)",
+      )
+      .bind(userId, daysAgoIso(14))
+      .run();
+    const bagId = Number(meta.last_row_id);
+
+    await page.goto(`/bags/${bagId}`);
+    await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+
+    // Minimal bag with zero tasting notes still renders Coffee panel and Add notes button.
+    await expect(page.getByRole("heading", { name: "Coffee", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add notes" }).click();
+
+    const combobox = page.getByRole("combobox", { name: "Tasting notes" });
+    await expect(combobox).toBeFocused();
+    await combobox.fill("Bergamot");
+    await combobox.press("Enter");
+    await combobox.fill("White peach");
+    await combobox.press("Enter");
+    await combobox.fill("Jasmine");
+    await combobox.press("Enter");
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator("[data-toast-title]", { hasText: "Tasting notes saved." })).toBeVisible();
+    await expect(page.locator("[data-tag-item]")).toHaveText(["Bergamot", "White peach", "Jasmine"]);
+
+    // Edit again: reorder Jasmine earlier and remove Bergamot.
+    await page.getByRole("button", { name: /Edit tasting notes/i }).click();
+    await page.getByRole("button", { name: "Jasmine", exact: true }).click();
+    await page.getByRole("button", { name: /Earlier/i }).click();
+    await page.getByRole("button", { name: "Remove Bergamot" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(page.locator("[data-tag-item]")).toHaveText(["Jasmine", "White peach"]);
+
+    // Verify persistence across reload.
+    await page.reload();
+    await expect(page.locator("[data-tag-item]")).toHaveText(["Jasmine", "White peach"]);
+  });
 });

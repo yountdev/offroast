@@ -24,6 +24,8 @@ final class BagStore {
     private(set) var currency = "USD"
     /// Whether rest windows are enabled for the account, cached for offline use.
     private(set) var restWindowsEnabled = false
+    /// Whether bag titles use explicit coffee names rather than composed structured fields.
+    var coffeeNameEnabled: Bool { stats?.settings.coffeeNameEnabled ?? true }
 
     @ObservationIgnored let cache: BagCacheActor
     @ObservationIgnored private let defaults: UserDefaults
@@ -368,7 +370,7 @@ final class BagStore {
         let action: BagAction
         let before: Bag
         var pendingFreezeID: Freeze.ID? = nil
-        var message: String { action.confirmation(for: before) }
+        func message(coffeeName: Bool) -> String { action.confirmation(for: before, coffeeName: coffeeName) }
     }
 
     private(set) var lastChange: Change?

@@ -314,12 +314,14 @@ struct BagStoreTests {
                 weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
         defaults.set(try APIClient.encoder.encode(stats), forKey: "stats")
         let reloaded = BagStore(container: container, defaults: defaults)
+        #expect(reloaded.coffeeNameEnabled)
 
         let settings = AccountSettings(
             weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
         reloaded.settingsChanged(settings)
 
         #expect(reloaded.stats?.settings == settings)
+        #expect(!reloaded.coffeeNameEnabled)
         #expect(reloaded.stats?.weeklyGrams == 100)
         #expect(reloaded.stats?.gramsOnHand == 500)
         #expect(reloaded.stats?.bagsOnHand == 2)
@@ -328,9 +330,11 @@ struct BagStoreTests {
 
     @Test func settingsChangedDoesNothingWithoutStats() throws {
         let (store, _, _) = makeStore()
+        #expect(store.coffeeNameEnabled)
         store.settingsChanged(
             AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
+        #expect(store.coffeeNameEnabled)
     }
 
     @Test func finishedBagsOrdersDescendingWithMissingDatesLast() throws {

@@ -26,8 +26,17 @@ nonisolated enum BagStatus {
     }
 
     /// Where the coffee is from and how it was processed, as in "Honduras, Washed".
-    static func place(for bag: Bag) -> String {
-        ([bag.origin?.name].compactMap(\.self) + bag.processing.map(\.name)).joined(separator: ", ")
+    /// Omits origin and process when the title is composed from those fields, showing only an unused region or farm.
+    static func place(for bag: Bag, coffeeName: Bool) -> String {
+        if bag.usesExplicitName(coffeeName: coffeeName) {
+            return
+                ([bag.origin?.name.trimmed].compactMap { $0?.isEmpty == false ? $0 : nil }
+                + bag.processing.map { $0.name.trimmed }.filter { !$0.isEmpty })
+                .joined(separator: ", ")
+        }
+        let composed = bag.composeTitle()
+        guard !composed.usedExtra else { return "" }
+        return [bag.region, bag.farm].compactMap { $0?.trimmed }.first { !$0.isEmpty } ?? ""
     }
 }
 
