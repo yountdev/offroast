@@ -28,6 +28,7 @@ final class BagStore {
     @ObservationIgnored private let persistsCursor: Bool
     @ObservationIgnored private let imageLoader: BagImageLoader
     @ObservationIgnored private let today: () -> String
+    @ObservationIgnored private let encodeStats: (QueueStats) throws -> Data
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var syncForcesRefresh = false
     @ObservationIgnored private var hydrationTask: Task<Void, Never>?
@@ -80,6 +81,9 @@ final class BagStore {
     private static let lastHydratedDateKey = "lastHydratedDate"
     private static let statsKey = "stats"
     private static let currencyKey = "currency"
+    private static let pendingClearKey = "pendingCacheClear"
+
+    var hasPendingClear: Bool { defaults.bool(forKey: Self.pendingClearKey) }
 
     convenience init(
         container: ModelContainer,
@@ -87,14 +91,16 @@ final class BagStore {
         persistsCursor: Bool = true,
         saveContext: (@Sendable () throws -> Void)? = nil,
         imageLoader: BagImageLoader = .shared,
-        today: @escaping () -> String = { LocalDate.today }
+        today: @escaping () -> String = { LocalDate.today },
+        encodeStats: @escaping (QueueStats) throws -> Data = { try APIClient.encoder.encode($0) }
     ) {
         self.init(
             cache: BagCacheActor(modelContainer: container, saveContext: saveContext),
             defaults: defaults,
             persistsCursor: persistsCursor,
             imageLoader: imageLoader,
-            today: today
+            today: today,
+            encodeStats: encodeStats
         )
     }
 
@@ -103,17 +109,24 @@ final class BagStore {
         defaults: UserDefaults = .standard,
         persistsCursor: Bool = true,
         imageLoader: BagImageLoader = .shared,
-        today: @escaping () -> String = { LocalDate.today }
+        today: @escaping () -> String = { LocalDate.today },
+        encodeStats: @escaping (QueueStats) throws -> Data = { try APIClient.encoder.encode($0) }
     ) {
         self.cache = cache
         self.defaults = defaults
         self.persistsCursor = persistsCursor
         self.imageLoader = imageLoader
         self.today = today
+        self.encodeStats = encodeStats
         lastSynced = defaults.object(forKey: Self.lastSyncedKey) as? Date
         lastHydratedDate = defaults.string(forKey: Self.lastHydratedDateKey)
-        stats = defaults.data(forKey: Self.statsKey).flatMap {
-            try? APIClient.decoder.decode(QueueStats.self, from: $0)
+        if let data = defaults.data(forKey: Self.statsKey) {
+            do {
+                stats = try APIClient.decoder.decode(QueueStats.self, from: data)
+            } catch {
+                Log.app.error("Decoding cached stats failed: \(error)")
+                stats = nil
+            }
         }
         currency = defaults.string(forKey: Self.currencyKey) ?? stats?.settings.currency ?? "USD"
         let initialGeneration = generation
@@ -124,6 +137,12 @@ final class BagStore {
     }
 
     private func hydrate(generation: Int) async {
+        if defaults.bool(forKey: Self.pendingClearKey) {
+            let cleared = await enqueuePersistenceReturning { await $0.clear(generation: generation) }
+            guard generation == self.generation else { return }
+            guard cleared else { return }
+            defaults.removeObject(forKey: Self.pendingClearKey)
+        }
         let cached = await cache.loadBags()
         guard generation == self.generation, !hasMutatedBags else { return }
         bags = cached
@@ -237,7 +256,9 @@ final class BagStore {
                 isOffline = error.isOffline
                 throw error
             }
-            Log.app.error("Loading stats during sync failed: \(error)")
+            if !error.isCancelled {
+                Log.app.error("Loading stats during sync failed: \(error)")
+            }
         }
         guard generation == self.generation else { return }
         await waitForPersistence()
@@ -275,7 +296,11 @@ final class BagStore {
     private func setStats(_ fresh: QueueStats) {
         stats = fresh
         setCurrency(fresh.settings.currency ?? "USD")
-        defaults.set(try? APIClient.encoder.encode(fresh), forKey: Self.statsKey)
+        do {
+            defaults.set(try encodeStats(fresh), forKey: Self.statsKey)
+        } catch {
+            Log.app.error("Encoding cached stats failed: \(error)")
+        }
     }
 
     /// Settings just saved from the Settings tab, so the Queue reflects them before the next sync.
@@ -372,7 +397,10 @@ final class BagStore {
     }
 
     func reload(_ id: Bag.ID, using client: APIClient) async throws(APIError) {
-        replace(try await client.bag(id))
+        let generation = generation
+        let bag = try await client.bag(id)
+        guard generation == self.generation else { return }
+        replace(bag)
     }
 
     /// Uploads a prepared JPEG. The bytes go straight into the image cache, so the new photo shows without a download.
@@ -389,17 +417,25 @@ final class BagStore {
     }
 
     func setPhoto(from url: URL, for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        let generation = generation
         try await client.setImage(from: url, for: id)
+        guard generation == self.generation else { return }
         try await reload(id, using: client)
     }
 
     func setTastingNotes(_ names: [String], for id: Bag.ID, using client: APIClient) async throws(APIError) {
-        replace(try await client.setTastingNotes(names, for: id))
+        let generation = generation
+        let updated = try await client.setTastingNotes(names, for: id)
+        guard generation == self.generation else { return }
+        replace(updated)
     }
 
     func removePhoto(for id: Bag.ID, using client: APIClient) async throws(APIError) {
+        let generation = generation
         try await client.removeImage(for: id)
+        guard generation == self.generation else { return }
         await imageLoader.remove(bagID: id)
+        guard generation == self.generation else { return }
         try await reload(id, using: client)
     }
 
@@ -459,7 +495,28 @@ final class BagStore {
         defaults.removeObject(forKey: Self.statsKey)
         stats = nil
         setCurrency("USD")
-        enqueuePersistence { await $0.clear(generation: generation) }
+        defaults.set(true, forKey: Self.pendingClearKey)
+        enqueuePersistence { [weak self] cache in
+            let cleared = await cache.clear(generation: generation)
+            guard cleared else { return }
+            await self?.finishClear(generation: generation)
+        }
+    }
+
+    /// Retries a pending sign-out cache clear on foreground activation.
+    func retryPendingClearIfNeeded() {
+        guard defaults.bool(forKey: Self.pendingClearKey) else { return }
+        let generation = generation
+        enqueuePersistence { [weak self] cache in
+            let cleared = await cache.clear(generation: generation)
+            guard cleared else { return }
+            await self?.finishClear(generation: generation)
+        }
+    }
+
+    private func finishClear(generation: Int) {
+        guard generation == self.generation else { return }
+        defaults.removeObject(forKey: Self.pendingClearKey)
     }
 
     /// Waits for startup hydration and all queued background persistence operations to complete.

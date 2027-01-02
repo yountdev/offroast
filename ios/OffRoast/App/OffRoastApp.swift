@@ -108,6 +108,7 @@ struct RootView: View {
                 if session.isSignedIn { Task { await BackgroundRefresh.schedule() } }
             case .active:
                 session.reloadTokenIfNeeded()
+                bags.retryPendingClearIfNeeded()
                 if wasInBackground {
                     wasInBackground = false
                     sync()

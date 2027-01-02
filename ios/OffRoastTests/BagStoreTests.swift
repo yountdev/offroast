@@ -1420,6 +1420,195 @@ struct BagStoreTests {
         #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["PUT /api/v1/bags/21/image"])
     }
 
+    @Test func clearBlocksInFlightReload() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 30, name: "Before"))
+        let gate = AsyncGate()
+        let staleJSON = try bagJSON(id: 30, name: "Stale")
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            return .json(staleJSON)
+        }
+
+        let task = Task { try await store.reload(30, using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        store.insert(try makeBag(id: 30, name: "New Account"))
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.map(\.name) == ["New Account"])
+    }
+
+    @Test func clearBlocksInFlightSetPhotoFromURL() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 31, name: "URL Photo"))
+        let gate = AsyncGate()
+        let key = "users/1/images/bags/31-late.jpg"
+        let (client, stub) = makeClient { request in
+            if request.method == "POST" {
+                await gate.enterAndWait()
+                return .json(#"{"image_key":"\#(key)"}"#)
+            }
+            return .empty(status: 500)
+        }
+
+        let task = Task {
+            try await store.setPhoto(from: URL(string: "https://roaster.example/bag.jpg")!, for: 31, using: client)
+        }
+        await gate.waitUntilEntered()
+        store.clear()
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["POST /api/v1/bags/31/image/url"])
+    }
+
+    @Test func clearBlocksInFlightSetTastingNotes() async throws {
+        let (store, _, _) = makeStore()
+        store.insert(try makeBag(id: 32, name: "Notes Bag"))
+        let gate = AsyncGate()
+        let updatedJSON = try bagJSON(
+            id: 32, name: "Notes Bag",
+            tastingNotes: [["id": 1, "name": "Stale Note", "family": "stone"]])
+        let (client, _) = makeClient { _ in
+            await gate.enterAndWait()
+            return .json(updatedJSON)
+        }
+
+        let task = Task { try await store.setTastingNotes(["Stale Note"], for: 32, using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        store.insert(try makeBag(id: 32, name: "New Account"))
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.map(\.name) == ["New Account"])
+        #expect(store.bags.first?.tastingNotes.isEmpty == true)
+    }
+
+    @Test func clearBlocksInFlightRemovePhoto() async throws {
+        let (loader, directory) = makeImageLoader()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (store, _, _) = makeStore(imageLoader: loader)
+        store.insert(try makeBag(id: 33, name: "Photo Bag"))
+
+        let gate = AsyncGate()
+        let (client, stub) = makeClient { request in
+            if request.method == "DELETE" {
+                await gate.enterAndWait()
+                return .empty(status: 204)
+            }
+            return .empty(status: 500)
+        }
+
+        let task = Task { try await store.removePhoto(for: 33, using: client) }
+        await gate.waitUntilEntered()
+        store.clear()
+        await loader.removeAll()
+        let newAccountKey = "users/2/images/bags/33-fresh.jpg"
+        await loader.store(tinyJPEG(), for: newAccountKey, bagID: 33)
+        await gate.release()
+        try await task.value
+
+        #expect(store.bags.isEmpty)
+        #expect(await loader.cached(newAccountKey) != nil)
+        #expect(stub.requests.map { "\($0.method ?? "") \($0.path)" } == ["DELETE /api/v1/bags/33/image"])
+    }
+
+    // MARK: - Sign-out clear retries and error resilience
+
+    @Test func failedClearSetsPendingFlagPreventsReloadAndClearsOnRetry() async throws {
+        let (seed, container, defaults) = makeStore()
+        seed.insert(try makeBag(id: 1, name: "Prior Session"))
+        seed.cacheNotes([BagNote(id: 10, body: "Private", createdAt: "2026-12-20T00:00:00.000Z")], for: 1)
+        await seed.waitForPersistence()
+        #expect(try cachedBagCount(container) == 1)
+        #expect(try cachedNoteCount(container) == 1)
+
+        // Failing save during clear sets pending flag and leaves rows on disk.
+        let failingStore = BagStore(
+            container: container, defaults: defaults, saveContext: { throw SaveFailure() })
+        await failingStore.waitForPersistence()
+        failingStore.clear()
+        await failingStore.waitForPersistence()
+        #expect(failingStore.bags.isEmpty)
+        #expect(failingStore.hasPendingClear)
+        #expect(try cachedBagCount(container) == 1)
+        #expect(try cachedNoteCount(container) == 1)
+
+        // Relaunch while save still fails: retries clear, keeps bags empty, and keeps flag set.
+        let shouldFail = Mutex(true)
+        let relaunched = BagStore(
+            container: container,
+            defaults: defaults,
+            saveContext: {
+                if shouldFail.withLock({ $0 }) { throw SaveFailure() }
+            }
+        )
+        await relaunched.waitForPersistence()
+        #expect(relaunched.bags.isEmpty)
+        #expect(!relaunched.hasLoaded)
+        #expect(relaunched.hasPendingClear)
+        #expect(try cachedBagCount(container) == 1)
+        #expect(try cachedNoteCount(container) == 1)
+
+        // Foreground retry once persistence recovers: deletes stale rows and clears pending flag.
+        shouldFail.withLock { $0 = false }
+        relaunched.retryPendingClearIfNeeded()
+        await relaunched.waitForPersistence()
+        #expect(relaunched.bags.isEmpty)
+        #expect(!relaunched.hasPendingClear)
+        #expect(try cachedBagCount(container) == 0)
+        #expect(try cachedNoteCount(container) == 0)
+
+        // Also verify recovery directly during init() when a pending clear exists.
+        seed.insert(try makeBag(id: 2, name: "Prior Session 2"))
+        await seed.waitForPersistence()
+        let failingAgain = BagStore(
+            container: container, defaults: defaults, saveContext: { throw SaveFailure() })
+        await failingAgain.waitForPersistence()
+        failingAgain.clear()
+        await failingAgain.waitForPersistence()
+        #expect(failingAgain.hasPendingClear)
+        #expect(try cachedBagCount(container) == 1)
+
+        let recoveredOnInit = BagStore(container: container, defaults: defaults)
+        await recoveredOnInit.waitForPersistence()
+        #expect(recoveredOnInit.bags.isEmpty)
+        #expect(!recoveredOnInit.hasPendingClear)
+        #expect(try cachedBagCount(container) == 0)
+    }
+
+    @Test func setStatsPreservesExistingStoredStatsWhenEncodingFails() throws {
+        let originalData = try encodedStats()
+        defaults.set(originalData, forKey: "stats")
+
+        let store = BagStore(
+            container: container,
+            defaults: defaults,
+            encodeStats: { _ in throw SaveFailure() }
+        )
+        #expect(store.stats != nil)
+
+        store.settingsChanged(
+            AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
+
+        #expect(store.stats?.weeklyGrams == 100)
+        #expect(defaults.data(forKey: "stats") == originalData)
+    }
+
+    @Test func cachedNotesHandlesFetchFailureWithoutCrashing() async {
+        let cache = BagCacheActor(modelContainer: container, beforeFetch: { throw SaveFailure() })
+        let store = BagStore(cache: cache, defaults: defaults)
+        await store.waitForPersistence()
+
+        let notes = await store.cachedNotes(for: 1)
+        #expect(store.bags.isEmpty)
+        #expect(notes.isEmpty)
+    }
+
     // MARK: - Day rollover & forced refresh
 
     @Test func syncRefreshesBagsOnDayRolloverEvenWhenChangesAreEmpty() async throws {

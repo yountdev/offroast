@@ -1,3 +1,4 @@
+import OSLog
 import Photos
 import SwiftUI
 import Synchronization
@@ -43,9 +44,23 @@ nonisolated enum RewindShareCard {
     static func removeFiles() {
         removals.add(1, ordering: .sequentiallyConsistent)
         let folder = URL.temporaryDirectory
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
-        where name.hasPrefix("off-roast-rewind-") {
-            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return
+        } catch {
+            Log.app.error("Listing temporary Rewind files failed: \(error.localizedDescription, privacy: .private)")
+            return
+        }
+        for name in names where name.hasPrefix("off-roast-rewind-") {
+            do {
+                try FileManager.default.removeItem(at: folder.appending(path: name))
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                // File already absent.
+            } catch {
+                Log.app.error("Removing Rewind share card failed: \(error.localizedDescription, privacy: .private)")
+            }
         }
     }
 
@@ -57,7 +72,14 @@ nonisolated enum RewindShareCard {
         guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: url, options: .atomic)
         if removals.load(ordering: .sequentiallyConsistent) != before {
-            try? FileManager.default.removeItem(at: url)
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                // File already removed.
+            } catch {
+                Log.app.error(
+                    "Removing cancelled Rewind share card failed: \(error.localizedDescription, privacy: .private)")
+            }
             throw CancellationError()
         }
         return url
