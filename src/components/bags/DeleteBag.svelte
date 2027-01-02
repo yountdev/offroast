@@ -74,11 +74,18 @@
       </a>
     </div>
   {:else if confirming}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="flex flex-wrap items-center gap-2 font-ui text-ui" onkeydown={(e) => e.key === "Escape" && keep()}>
-      <span class="text-muted">Delete this bag?</span>
-      <button type="button" class="btn btn-danger" disabled={busy} onclick={remove}>Yes, delete</button>
-      <button bind:this={keepBtn} type="button" class="btn btn-quiet" onclick={keep}>Keep</button>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      class="flex flex-wrap items-center gap-2 font-ui text-ui max-sm:w-full max-sm:flex-col max-sm:items-stretch"
+      role="group"
+      aria-labelledby="delete-bag-confirm-label"
+      onkeydown={(e) => e.key === "Escape" && keep()}
+    >
+      <span id="delete-bag-confirm-label" class="text-muted">Delete this bag?</span>
+      <span class="flex flex-nowrap items-center gap-2">
+        <button type="button" class="btn btn-danger max-sm:flex-1" disabled={busy} onclick={remove}>Yes, delete</button>
+        <button bind:this={keepBtn} type="button" class="btn btn-quiet max-sm:flex-1" onclick={keep}>Keep</button>
+      </span>
     </div>
   {:else}
     <p class="m-0 font-ui text-ui text-muted">{demo ? "Removes this bag and its history. You can undo it right after." : "Removes this bag and its history. You can undo it right after, or restore it for 30 days in Settings, under Account."}</p>
