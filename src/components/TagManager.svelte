@@ -1,8 +1,8 @@
 <script lang="ts">
   import { actions, demo, route } from "../lib/client";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
-  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus, focusLostOrOn, refocusIfLost } from "../lib/focus";
   import { fieldErrorAttrs } from "../lib/form-error";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
@@ -285,15 +285,25 @@
     }
   }
 
+  async function refreshAfterUndo() {
+    try {
+      await refresh();
+    } catch {
+      // The undo worked, so the list catches up on reload.
+    }
+  }
+
+  const errorFor = (id: number) => (rowError?.id === id ? rowError : null);
+
+  function clearRowError(id: number) {
+    if (errorFor(id)) rowError = null;
+  }
+
   function undoMerge(undo: MergeUndo) {
     return async () => {
       const { error: err } = await actions.options.undoMerge(undo);
       if (err) return void showToast(err.message, { error: true });
-      try {
-        await refresh();
-      } catch {
-        // the restore worked; the list catches up on reload
-      }
+      await refreshAfterUndo();
       showToast(`Restored ${undo.from.name}.`);
     };
   }
@@ -302,11 +312,7 @@
     return async () => {
       const { error: err } = await actions.options.update({ table: "tags", id: row.id, family: previousFamily });
       if (err) return void showToast(err.message, { error: true });
-      try {
-        await refresh();
-      } catch {
-        // the restore worked; the list catches up on reload
-      }
+      await refreshAfterUndo();
       showToast(`${row.name} is now ${previousFamily ? FAMILY_LABEL[previousFamily] : "unassigned"}.`);
     };
   }
@@ -318,11 +324,11 @@
     await run(row, "name", () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
     if (!rowError && expanded === row.id) {
       draft = trimmed;
-      if (focusLost() || document.activeElement === saveNameBtn) {
+      if (focusLostOrOn(saveNameBtn)) {
         void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`));
       }
-    } else if (rowError && focusLost()) {
-      void restoreFocus(
+    } else if (rowError) {
+      void refocusIfLost(
         () => saveNameBtn,
         () => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`),
       );
@@ -395,12 +401,10 @@
       },
     );
     if (rowError) {
-      if (focusLost()) {
-        void restoreFocus(
-          () => confirmMergeBtn,
-          () => panelEl?.querySelector<HTMLElement>(`#merge-${row.id}`),
-        );
-      }
+      void refocusIfLost(
+        () => confirmMergeBtn,
+        () => panelEl?.querySelector<HTMLElement>(`#merge-${row.id}`),
+      );
       return;
     }
     if (!all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
@@ -411,12 +415,10 @@
     const nextId = adjacentRowId(row);
     await run(row, "delete", () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
     if (rowError) {
-      if (focusLost()) {
-        void restoreFocus(
-          () => confirmDeleteBtn,
-          () => deleteBtn,
-        );
-      }
+      void refocusIfLost(
+        () => confirmDeleteBtn,
+        () => deleteBtn,
+      );
       return;
     }
     if (!all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
@@ -430,7 +432,7 @@
     const previousFamily = row.family ?? null;
     const nextFamily = (select.value || null) as Family | null;
     if (nextFamily === previousFamily) {
-      if (rowError?.id === row.id) rowError = null;
+      clearRowError(row.id);
       return;
     }
 
@@ -447,20 +449,15 @@
     );
     if (rowError) {
       select.value = row.family ?? "";
-      if (focusLost()) {
-        void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#note-family-${row.id}`));
-      }
+      void refocusIfLost(() => panelEl?.querySelector<HTMLElement>(`#note-family-${row.id}`));
       return;
     }
     if (movesGroup) {
       const active = document.activeElement;
       if (active && active !== document.body && active.id !== `note-family-${row.id}`) return;
       focusAfterRowRemoved(row, nextId);
-    } else {
-      await tick();
-      if (expanded === row.id && focusLost()) {
-        document.getElementById(`note-family-${row.id}`)?.focus({ preventScroll: true });
-      }
+    } else if (expanded === row.id) {
+      void refocusIfLost(() => document.getElementById(`note-family-${row.id}`));
     }
   }
 
@@ -578,10 +575,8 @@
               id={`name-${row.id}`}
               class="field field-small max-w-64 flex-1"
               bind:value={draft}
-              {...fieldErrorAttrs(rowError?.id === row.id && rowError.field === "name", `row-error-${row.id}`)}
-              oninput={() => {
-                if (rowError?.id === row.id) rowError = null;
-              }}
+              {...fieldErrorAttrs(errorFor(row.id)?.field === "name", `row-error-${row.id}`)}
+              oninput={() => clearRowError(row.id)}
             />
             {#if draft.trim() !== row.name}
               <button bind:this={saveNameBtn} type="submit" class="btn btn-small" aria-disabled={busy || !draft.trim() || undefined}>Save name</button>
@@ -615,7 +610,7 @@
               class="field field-small max-w-64"
               value={row.family ?? ""}
               aria-disabled={busy || undefined}
-              {...fieldErrorAttrs(rowError?.id === row.id && rowError.field === "family", `row-error-${row.id}`)}
+              {...fieldErrorAttrs(errorFor(row.id)?.field === "family", `row-error-${row.id}`)}
               onchange={(e) => void setFamily(row, e.currentTarget)}
             >
               <option value="">No family</option>
@@ -642,7 +637,7 @@
                 bind:value={mergeInto}
                 onchange={() => {
                   confirmMerge = false;
-                  if (rowError?.id === row.id) rowError = null;
+                  clearRowError(row.id);
                 }}
               >
                 <option value={null}>Pick a {meta.singular}…</option>
@@ -689,7 +684,7 @@
 
         <LiveStatus
           id={`row-error-${row.id}`}
-          message={rowError?.id === row.id ? rowError.message : ""}
+          message={errorFor(row.id)?.message ?? ""}
           politeness="alert"
           visibility="visible"
           class="note note-error block empty:hidden"

@@ -2,7 +2,7 @@
   import { NETWORK_ERROR, actions, demo } from "../../lib/client";
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
-  import { focusAfterTick, restoreFocus, focusLost } from "../../lib/focus";
+  import { focusAfterTick, focusLostOrOn, refocusIfLost, restoreFocus } from "../../lib/focus";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { bagImageSrc } from "../../lib/ui";
   import {
@@ -53,75 +53,49 @@
     },
   });
 
-  function restoreFocusIfLost(
-    target: () => HTMLElement | null | undefined,
-    fallback: () => HTMLElement | null | undefined = () => uploadInput,
-  ) {
-    if (focusLost()) {
-      void restoreFocus(target, fallback);
-    }
-  }
+  const focusPicker = () => void restoreFocus(() => pickTrigger, () => uploadInput);
 
   function guardUploadClick(event: MouseEvent) {
     if (busy) event.preventDefault();
   }
 
-  async function pickProductImage() {
-    if (busy) return;
-    busyAction = "pick";
+  /** Sends one photo request and shows why if it fails. Resolves with nothing then. */
+  async function attempt<T>(
+    kind: "pick" | "remove",
+    send: () => Promise<{ data?: T; error?: { message: string } }>,
+  ): Promise<{ data: T } | undefined> {
+    busyAction = kind;
     error = "";
-    let singleUrl: string | null = null;
-    let failed = false;
     try {
-      const res = await actions.bags.listImages({ id: bag.id });
-      if (res.error) {
-        error = res.error.message;
-        failed = true;
-        return;
-      }
-      if (res.data.urls.length === 1) {
-        singleUrl = res.data.urls[0];
-      } else {
-        imageChoices = res.data.urls;
-      }
+      const res = await send();
+      if (!res.error) return { data: res.data as T };
+      error = res.error.message;
     } catch {
       error = NETWORK_ERROR;
-      failed = true;
     } finally {
       busyAction = null;
-      if (failed) restoreFocusIfLost(() => pickTrigger);
     }
-    if (singleUrl) {
-      await selectImageChoice(singleUrl, pickTrigger);
-    }
+  }
+
+  async function pickProductImage() {
+    if (busy) return;
+    const res = await attempt("pick", () => actions.bags.listImages({ id: bag.id }));
+    if (!res) return void refocusIfLost(() => pickTrigger, () => uploadInput);
+    if (res.data.urls.length === 1) await selectImageChoice(res.data.urls[0], pickTrigger);
+    else imageChoices = res.data.urls;
   }
 
   async function selectImageChoice(imageUrl: string, trigger?: HTMLElement) {
     if (busy) return;
-    busyAction = "pick";
-    error = "";
-    let failed = false;
-    try {
-      const saved = await actions.bags.setImageFromUrl({ id: bag.id, imageUrl });
-      if (saved.error) {
-        error = saved.error.message;
-        failed = true;
-        return;
-      }
-      objectUrl.revoke();
-      imageKey = saved.data.image_key;
-      previewSrc = bagImageSrc({ id: bag.id, image_key: saved.data.image_key });
-      imgStatus = "loading";
-      imageChoices = [];
-      showToast("Photo updated.", { tone: "open" });
-      void restoreFocus(() => pickTrigger, () => uploadInput);
-    } catch {
-      error = NETWORK_ERROR;
-      failed = true;
-    } finally {
-      busyAction = null;
-      if (failed) restoreFocusIfLost(() => trigger ?? pickTrigger, () => pickTrigger ?? uploadInput);
-    }
+    const saved = await attempt("pick", () => actions.bags.setImageFromUrl({ id: bag.id, imageUrl }));
+    if (!saved) return void refocusIfLost(() => trigger ?? pickTrigger, () => pickTrigger ?? uploadInput);
+    objectUrl.revoke();
+    imageKey = saved.data.image_key;
+    previewSrc = bagImageSrc({ id: bag.id, image_key: saved.data.image_key });
+    imgStatus = "loading";
+    imageChoices = [];
+    showToast("Photo updated.", { tone: "open" });
+    focusPicker();
   }
 
   const runUploadPhoto = createBagPhotoUploadHandler({
@@ -149,37 +123,22 @@
     }
     if (!input.files?.[0]) return;
     await runUploadPhoto(event);
-    if (focusLost() || document.activeElement === uploadInput) {
+    if (focusLostOrOn(uploadInput)) {
       void restoreFocus(() => uploadInput);
     }
   }
 
   async function removePhoto() {
     if (busy) return;
-    busyAction = "remove";
-    error = "";
-    let failed = false;
-    try {
-      const res = await actions.bags.removeImage({ id: bag.id });
-      if (res.error) {
-        error = res.error.message;
-        failed = true;
-        return;
-      }
-      objectUrl.revoke();
-      imageKey = null;
-      previewSrc = null;
-      imgStatus = "loading";
-      confirmRemove = false;
-      showToast("Photo removed.", { tone: "muted" });
-      void restoreFocus(() => pickTrigger, () => uploadInput);
-    } catch {
-      error = NETWORK_ERROR;
-      failed = true;
-    } finally {
-      busyAction = null;
-      if (failed) restoreFocusIfLost(() => confirmRemoveBtn, () => pickTrigger ?? uploadInput);
-    }
+    const res = await attempt("remove", () => actions.bags.removeImage({ id: bag.id }));
+    if (!res) return void refocusIfLost(() => confirmRemoveBtn, () => pickTrigger ?? uploadInput);
+    objectUrl.revoke();
+    imageKey = null;
+    previewSrc = null;
+    imgStatus = "loading";
+    confirmRemove = false;
+    showToast("Photo removed.", { tone: "muted" });
+    focusPicker();
   }
 
   function keep() {
@@ -189,7 +148,7 @@
 
   function dismissChoices() {
     imageChoices = [];
-    void restoreFocus(() => pickTrigger, () => uploadInput);
+    focusPicker();
   }
 </script>
 

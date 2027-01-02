@@ -45,6 +45,11 @@ export function focusLost(): boolean {
   return !document.activeElement || document.activeElement === document.body;
 }
 
+/** Whether focus is on `el` or has dropped to the page, so moving it won't pull anyone away from something else. */
+export function focusLostOrOn(el: Element | null | undefined): boolean {
+  return focusLost() || (!!el && document.activeElement === el);
+}
+
 /** Moves focus to a connected element without scrolling by default. */
 export function focusElement(
   target: HTMLElement | null | undefined,

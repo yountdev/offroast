@@ -1,7 +1,14 @@
 import { tick } from "svelte";
-import { type FocusContainer, firstFocusable, focusElement, focusedElement, focusLost } from "./focus-element";
+import {
+  type FocusContainer,
+  firstFocusable,
+  focusElement,
+  focusedElement,
+  focusLost,
+  focusLostOrOn,
+} from "./focus-element";
 
-export { type FocusContainer, firstFocusable, focusElement, focusedElement, focusLost };
+export { type FocusContainer, firstFocusable, focusElement, focusedElement, focusLost, focusLostOrOn };
 
 export type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);
 export type ContainerTarget = FocusContainer | null | undefined | (() => FocusContainer | null | undefined);
@@ -43,4 +50,13 @@ export async function restoreFocus(
   const primary = resolveElement(target);
   if (primary) return focusElement(primary, options);
   return focusElement(fallback ? resolveElement(fallback) : null, options);
+}
+
+/**
+ * `restoreFocus` for a control that may have dropped focus by being disabled while it worked. Does nothing
+ * if focus is still somewhere after the update.
+ */
+export async function refocusIfLost(target: FocusTarget, fallback?: FocusTarget, options?: FocusOptions) {
+  await tick();
+  return focusLost() && restoreFocus(target, fallback, options);
 }

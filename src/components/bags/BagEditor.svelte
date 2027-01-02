@@ -5,7 +5,7 @@
   import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
   import { deviceToday } from "../../lib/device-today.svelte";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement, refocusIfLost } from "../../lib/focus";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
@@ -86,13 +86,22 @@
     ].filter((x): x is { label: string; href: string | null } => Boolean(x)),
   );
 
-  async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
+  /**
+   * Saves a change made in the history. `at` is the row its error shows under, and `rowControl` is where
+   * focus goes after a failure if whatever started it is gone.
+   */
+  async function act(
+    at: string,
+    work: () => Promise<{ error?: { message: string } }>,
+    afterToast: ToastSpec,
+    rowControl: () => HTMLElement | null | undefined,
+  ) {
     if (busy) return;
     const invoker = focusedElement();
-    const targetKey = errorAt;
     returnFocusToMenu = false;
     busy = true;
     error = "";
+    errorAt = at;
     let succeeded = false;
     try {
       const result = await work();
@@ -109,24 +118,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (focusLost()) {
-          const fallback = () => {
-            if (targetKey?.startsWith("freeze-")) {
-              return (
-                freezeEditEl?.querySelector<HTMLElement>("button") ??
-                historyEl?.querySelector<HTMLElement>(`[data-freeze-edit="${targetKey.slice(7)}"]`)
-              );
-            }
-            if (targetKey) {
-              return (
-                dateEditEl?.querySelector<HTMLElement>("button") ??
-                historyEl?.querySelector<HTMLElement>(`[data-date-edit="${targetKey}"]`)
-              );
-            }
-            return menuButtonEl;
-          };
-          void restoreFocus(invoker, fallback);
-        }
+        void refocusIfLost(invoker, rowControl);
       }
     }
   }
@@ -221,10 +213,17 @@
     void restoreFocus(() => historyEl?.querySelector<HTMLElement>(`[data-freeze-remove="${id}"]`));
   }
 
-  const saveFreeze = (f: Freeze) => {
-    if (busy) return;
-    errorAt = `freeze-${f.id}`;
-    return act(
+  const freezeControl = (id: number) => () =>
+    freezeEditEl?.querySelector<HTMLElement>("button") ??
+    historyEl?.querySelector<HTMLElement>(`[data-freeze-edit="${id}"]`);
+
+  const dateControl = (field: DateField) => () =>
+    dateEditEl?.querySelector<HTMLElement>("button") ??
+    historyEl?.querySelector<HTMLElement>(`[data-date-edit="${field}"]`);
+
+  const saveFreeze = (f: Freeze) =>
+    act(
+      `freeze-${f.id}`,
       () =>
         actions.bags.editFreeze({
           id: f.id,
@@ -233,8 +232,16 @@
           today,
         }),
       { message: "Freeze updated." },
+      freezeControl(f.id),
     );
-  };
+
+  const deleteFreeze = (f: Freeze) =>
+    act(
+      `freeze-${f.id}`,
+      () => actions.bags.deleteFreeze({ id: f.id, today }),
+      { message: "Freeze removed." },
+      freezeControl(f.id),
+    );
 
   const frozenFrom = $derived(bag.state === "frozen" ? bag.freezes.find((f) => f.ended_on === null)?.state_before : undefined);
   const showOpened = $derived(Boolean(bag.opened_on) || bag.state === "open" || bag.state === "empty" || frozenFrom === "open");
@@ -323,13 +330,13 @@
     void restoreFocus(() => historyEl?.querySelector<HTMLElement>(`[data-date-edit="${field}"]`));
   }
 
-  const saveDate = (field: DateField, value: string | null) => {
-    if (busy) return;
-    errorAt = field;
-    return act(() => actions.bags.update({ id: bag.id, [DATE_KEY[field]]: value, today }), {
-      message: DATE_SAVED[field],
-    });
-  };
+  const saveDate = (field: DateField, value: string | null) =>
+    act(
+      field,
+      () => actions.bags.update({ id: bag.id, [DATE_KEY[field]]: value, today }),
+      { message: DATE_SAVED[field] },
+      dateControl(field),
+    );
 </script>
 
 <svelte:window onscroll={() => { if (menuOpen && !busy) menuEl?.hidePopover?.(); }} />
@@ -476,11 +483,7 @@
                           type="button"
                           class="{linkButton} font-semibold text-danger hover:text-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
                           aria-disabled={busy || undefined}
-                          onclick={() => {
-                            if (busy) return;
-                            errorAt = entry.key;
-                            void act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
-                          }}
+                          onclick={() => void deleteFreeze(f)}
                         >
                           Confirm remove<span class="sr-only"> {freezeContext(f)}</span>
                         </button>
