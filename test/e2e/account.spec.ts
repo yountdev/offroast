@@ -40,6 +40,8 @@ test.describe("account export and deletion recovery", () => {
     await expect(page.getByText("Data backup")).toBeVisible();
     await expect(page.getByText(/Bag photos are not included/i).first()).toBeVisible();
 
+    // Astro drops `ssr` once an island has hydrated; an earlier click does nothing.
+    await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
     await page.getByRole("button", { name: "Restore" }).click();
 
     const backupDate = daysAgoIso(2);
