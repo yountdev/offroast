@@ -403,7 +403,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry fetch" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Product page returned HTTP 403.",
+      );
     });
     expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
 
@@ -462,7 +464,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Could not save changes.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Could not save changes.",
+      );
     });
     expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
 
@@ -508,7 +512,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry fetch" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Product page returned HTTP 403.",
+      );
     });
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -862,14 +868,18 @@ describe("Detail inline photoless upload and shared validation", () => {
       const badType = new File(["not an image"], "notes.pdf", { type: "application/pdf" });
       await fireEvent.change(input, { target: { files: [badType] } });
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Choose a JPEG, PNG, WebP, AVIF, or GIF image.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
 
       const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.gif", { type: "image/gif" });
       await fireEvent.change(input, { target: { files: [oversized] } });
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Choose an image under 5 MB.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
@@ -889,7 +899,9 @@ describe("Detail inline photoless upload and shared validation", () => {
       await fireEvent.change(input, { target: { files: [file] } });
 
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Couldn’t read that image. Try another file.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
