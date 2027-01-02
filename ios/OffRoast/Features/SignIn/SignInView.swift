@@ -164,9 +164,7 @@ struct SignInView: View {
 
     private var pausedMessage: some View {
         Group {
-            if let date = options?.pausedUntil.flatMap({
-                try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true))
-            }) {
+            if let date = options?.pausedUntil.flatMap(Date.init(serverTimestamp:)) {
                 Text("Sign-ups are paused. Try again after \(date, format: .dateTime.month().day().hour().minute()).")
             } else {
                 Text("Sign-ups are paused for now. Try again later.")

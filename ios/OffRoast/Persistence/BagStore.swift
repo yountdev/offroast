@@ -269,15 +269,7 @@ final class BagStore {
         case .success(let fresh):
             setStats(fresh)
         case .failure(let error):
-            if error.isUnauthorized {
-                lastError = error
-                hasLoaded = true
-                isOffline = error.isOffline
-                throw error
-            }
-            if !error.isCancelled {
-                Log.app.error("Loading stats during sync failed: \(error)")
-            }
+            try endSyncIfSignedOut(error, loading: "stats")
         }
         guard generation == self.generation else { return }
         do throws(APIError) {
@@ -286,15 +278,7 @@ final class BagStore {
             setRestWindowsEnabled(enabled)
         } catch {
             guard generation == self.generation else { return }
-            if error.isUnauthorized {
-                lastError = error
-                hasLoaded = true
-                isOffline = error.isOffline
-                throw error
-            }
-            if !error.isCancelled {
-                Log.app.error("Loading rest settings during sync failed: \(error)")
-            }
+            try endSyncIfSignedOut(error, loading: "rest settings")
         }
         guard generation == self.generation else { return }
         await waitForPersistence()
@@ -309,6 +293,19 @@ final class BagStore {
             lastError = nil
         }
         isOffline = false
+    }
+
+    /// A piece of the sync that fails is logged and skipped, but an expired sign-in ends the whole sync.
+    private func endSyncIfSignedOut(_ error: APIError, loading piece: String) throws(APIError) {
+        if error.isUnauthorized {
+            lastError = error
+            hasLoaded = true
+            isOffline = error.isOffline
+            throw error
+        }
+        if !error.isCancelled {
+            Log.app.error("Loading \(piece, privacy: .public) during sync failed: \(error)")
+        }
     }
 
     private nonisolated static func fetchStats(using client: APIClient) async -> Result<QueueStats, APIError> {

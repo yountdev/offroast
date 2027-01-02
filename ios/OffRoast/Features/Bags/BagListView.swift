@@ -525,10 +525,9 @@ private struct BagHeadline: View {
     var body: some View {
         let lines = typeSize.isAccessibilitySize ? nil : 1
         let coffeeName = store.coffeeNameEnabled
-        let showsRoaster = bag.usesExplicitName(coffeeName: coffeeName) || !bag.composeTitle().usedRoaster
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if showsRoaster, let roaster = bag.roaster?.name {
+                if bag.showsRoasterBesideTitle(coffeeName: coffeeName), let roaster = bag.roaster?.name {
                     Text(roaster)
                         .brandFont(.footnote)
                         .foregroundStyle(Color.inkMuted)

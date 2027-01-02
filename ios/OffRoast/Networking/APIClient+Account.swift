@@ -121,14 +121,7 @@ extension APIClient {
         guard (200..<300).contains(response.statusCode) else {
             throw error(from: data, status: response.statusCode, method: method, path: path)
         }
-        do {
-            return try Self.decoder.decode(Response.self, from: data)
-        } catch {
-            Log.network.error(
-                "\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)"
-            )
-            throw .decoding(String(describing: error))
-        }
+        return try decode(data, from: method, path)
     }
 }
 

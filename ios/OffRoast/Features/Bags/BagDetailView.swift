@@ -177,7 +177,6 @@ struct BagDetailView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         let coffeeName = store.coffeeNameEnabled
-        let showsRoaster = bag.usesExplicitName(coffeeName: coffeeName) || !bag.composeTitle().usedRoaster
         return layout {
             PhotoButton(bag: bag, error: $photoError)
             VStack(alignment: .leading, spacing: 4) {
@@ -185,7 +184,7 @@ struct BagDetailView: View {
                     .brandFont(.title2, weight: .bold)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if showsRoaster, let roaster = bag.roaster {
+                if bag.showsRoasterBesideTitle(coffeeName: coffeeName), let roaster = bag.roaster {
                     Text(roaster.name)
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)
@@ -246,7 +245,7 @@ struct BagDetailView: View {
 
     /// "Today", or the month and day, with the year only when it isn't this one.
     private func shortDate(_ value: String?) -> String? {
-        guard let date = value.flatMap(Self.parseDate) else { return nil }
+        guard let date = value.flatMap(LocalDate.parse) else { return nil }
         if Calendar.current.isDateInToday(date) { return String(localized: "Today") }
         let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
         return date.formatted(thisYear ? .dateTime.month().day() : .dateTime.month().day().year())
@@ -318,7 +317,7 @@ struct BagDetailView: View {
     }
 
     private func date(_ value: String?) -> String? {
-        value.flatMap(Self.parseDate)?.formatted(.dateTime.month().day().year())
+        value.flatMap(LocalDate.parse)?.formatted(.dateTime.month().day().year())
     }
 
     private func load() async {
@@ -335,10 +334,6 @@ struct BagDetailView: View {
         } catch {
             Log.app.error("Loading bag \(initial.id) failed: \(error)")
         }
-    }
-
-    private static func parseDate(_ value: String) -> Date? {
-        try? Date(value, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
     }
 }
 
