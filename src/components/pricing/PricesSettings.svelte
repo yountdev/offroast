@@ -331,7 +331,14 @@ import { trapTab } from "../../lib/focus-element";
   function cancelCurrencyChange() {
     if (currencyStatus === "saving") return;
     pendingCurrency = null;
-    void restoreFocus(() => document.getElementById("currency-select"));
+    focusCurrencySelect();
+  }
+
+  const focusCurrencySelect = () => void restoreFocus(() => document.getElementById("currency-select"));
+
+  /** For when a save ends: if focus was on the confirmation that's about to go away, moves it to the select. */
+  function returnFocusFromConfirm() {
+    if (currencyConfirmEl?.contains(document.activeElement)) focusCurrencySelect();
   }
 
   function onCurrencyConfirmKeydown(event: KeyboardEvent) {
@@ -356,7 +363,7 @@ import { trapTab } from "../../lib/focus-element";
       const { error: err } = await actions.settings.update({ currency: value });
       if (destroyed) return;
       if (err) throw new Error(err.message);
-      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
+      returnFocusFromConfirm();
       currency = value;
       pendingCurrency = null;
       savingCurrency = null;
@@ -380,18 +387,16 @@ import { trapTab } from "../../lib/focus-element";
         initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
       }
       currencyStatus = "saved";
-      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
       if (destroyed) return;
-      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
+      returnFocusFromConfirm();
       savingCurrency = null;
       pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
-      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
     }
   }
 
@@ -911,6 +916,21 @@ import { trapTab } from "../../lib/focus-element";
     return run(work, message, action);
   }
 
+  function togglePause(sub: PricesSubscription, restoreTo?: PendingDiscard["back"]) {
+    return changeSub(
+      () => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }),
+      sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`,
+      { id: sub.id, kind: "pause" },
+      restoreTo,
+    );
+  }
+
+  function pauseLabel(sub: PricesSubscription) {
+    const saving = busy && busyAction?.id === sub.id && busyAction.kind === "pause";
+    if (saving) return sub.active ? "Pausing…" : "Resuming…";
+    return sub.active ? "Pause" : "Resume";
+  }
+
   function fail(field: NonNullable<typeof invalid>, message: string) {
     invalid = field;
     error = message;
@@ -1184,13 +1204,12 @@ import { trapTab } from "../../lib/focus-element";
             {:else}
               <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
-                label={busy && busyAction?.id === sub.id && busyAction.kind === "pause" ? (sub.active ? "Pausing…" : "Resuming…") : sub.active ? "Pause" : "Resume"}
+                label={pauseLabel(sub)}
                 context={title(sub)}
                 title={sub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}
                 class="row-action min-w-[4.75rem] justify-center"
                 aria-disabled={busy || undefined}
-                onclick={(e) =>
-                  rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }), sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`, { id: sub.id, kind: "pause" }), e.currentTarget)}
+                onclick={(e) => rowAction(() => void togglePause(sub), e.currentTarget)}
               />
               {#if !sub.ended}<RowActionButton
                   label="End"
@@ -1262,20 +1281,11 @@ import { trapTab } from "../../lib/focus-element";
             onclick={() => {
               const sub = openMenuSub;
               const opener = () => menuTrigger(sub.id);
-              rowAction(
-                () =>
-                  void changeSub(
-                    () => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }),
-                    sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`,
-                    { id: sub.id, kind: "pause" },
-                    opener,
-                  ),
-                opener,
-              );
+              rowAction(() => void togglePause(sub, opener), opener);
             }}
           >
             <span class="text-body font-medium text-ink">
-              {busy && busyAction?.id === openMenuSub.id && busyAction.kind === "pause" ? (openMenuSub.active ? "Pausing…" : "Resuming…") : openMenuSub.active ? "Pause" : "Resume"}
+              {pauseLabel(openMenuSub)}
             </span>
             <span class="text-label text-muted">{openMenuSub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}</span>
           </button>

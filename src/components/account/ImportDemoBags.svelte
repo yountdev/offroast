@@ -98,6 +98,12 @@
   }
 </script>
 
+{#snippet importButton(verb: "Copy" | "Import")}
+  <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
+    {progress || `${verb} ${plural(count, "bag")}`}
+  </button>
+{/snippet}
+
 {#if found}
   {#if variant === "queue"}
     <div class="mt-6 border-t border-line pt-5">
@@ -114,9 +120,7 @@
             See your {count === 1 ? "bag" : "bags"}
           </button>
         {:else}
-          <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
-            {progress || `Copy ${plural(count, "bag")}`}
-          </button>
+          {@render importButton("Copy")}
         {/if}
       </div>
     </div>
@@ -136,9 +140,7 @@
           {#if done}
             <a bind:this={doneAction} class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
           {:else}
-            <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
-              {progress || `Import ${plural(count, "bag")}`}
-            </button>
+            {@render importButton("Import")}
           {/if}
         </div>
       </div>
