@@ -1,7 +1,9 @@
 <script lang="ts">
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, focusLost, restoreFocus } from "../../lib/focus";
+import { trapTab } from "../../lib/focus-element";
+  import { focusableElements, focusElement } from "../../lib/focus-element";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -593,7 +595,7 @@
       return ask(
         "sub",
         () => openEdit(sub),
-        back ?? (() => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn)),
+        back ?? (() => (sub ? rowControl(`[data-sub-edit="${sub.id}"]`, sub.id) : addSubBtn)),
       );
     }
     openEdit(sub);
@@ -735,6 +737,10 @@
 
   function onMenuClick(event: MouseEvent) {
     if (event.target === menuDialog) closeMenu();
+  }
+
+  function onMenuKeydown(event: KeyboardEvent) {
+    if (menuDialog?.open) trapTab(event, menuDialog);
   }
 
   $effect(() => {
@@ -1107,6 +1113,7 @@
     aria-labelledby={openMenuSub ? `sub-sheet-title-${openMenuSub.id}` : undefined}
     class="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[0.9rem] border-0 border-t border-line bg-surface p-0 text-ink shadow-[var(--shadow-float)] backdrop:bg-ink/30 sm:hidden"
     onclick={onMenuClick}
+    onkeydown={onMenuKeydown}
     onclose={onMenuClose}
   >
     {#if openMenuSub}

@@ -216,6 +216,313 @@ struct RestoreAccountStateTests {
     }
 }
 
+@Suite("Restore review reconciliation")
+struct RestoreReviewReconciliationTests {
+    private func makePreview(
+        reviewed: String,
+        newBags: [Int] = [],
+        changedBags: [Int] = [],
+        notes: [Int] = [],
+        orders: [Int] = [],
+        subscriptions: [Int] = [],
+        settings: [(key: String, take: Bool)] = []
+    ) -> RestorePreview {
+        RestorePreview(
+            plan: RestorePlan(
+                bags: RestorePlan.Bags(
+                    new: newBags.map { RestorePlanItem(id: $0, title: "Bag \($0)", detail: "") },
+                    changed: changedBags.map {
+                        RestorePlanChangedBag(id: $0, title: "Changed \($0)", detail: "", differences: [])
+                    },
+                    notes: notes.map { RestorePlanNoteItem(id: $0, title: "Notes \($0)", detail: "", notes: ["Note"]) },
+                    same: 0
+                ),
+                orders: RestorePlan.Group(
+                    new: orders.map { RestorePlanItem(id: $0, title: "Order \($0)", detail: "") },
+                    same: 0
+                ),
+                subscriptions: RestorePlan.Group(
+                    new: subscriptions.map { RestorePlanItem(id: $0, title: "Sub \($0)", detail: "") },
+                    same: 0
+                ),
+                settings: settings.map {
+                    RestorePlanSetting(key: $0.key, label: $0.key, yours: "A", backup: "B", take: $0.take)
+                },
+                lists: [],
+                problems: []
+            ),
+            reviewed: reviewed
+        )
+    }
+
+    @Test func preservesMatchingSelectionsDropsRemovedItemsAndDefaultsNewItems() {
+        let initialPreview = makePreview(
+            reviewed: "rev-1",
+            newBags: [1, 2],
+            changedBags: [10, 11],
+            notes: [20, 21],
+            orders: [30, 31],
+            subscriptions: [40, 41],
+            settings: [("currency", false), ("price_tracking", true), ("removed_setting", true)]
+        )
+        var previous = RestoreReviewState(preview: initialPreview)
+        previous.skipBags = [1, 2]
+        previous.updateBags = [10, 11]
+        previous.skipNotes = [20, 21]
+        previous.skipOrders = [30, 31]
+        previous.skipSubscriptions = [40, 41]
+        previous.settings["currency"] = true
+        previous.settings["price_tracking"] = false
+        previous.settings["removed_setting"] = false
+
+        let refreshedPreview = makePreview(
+            reviewed: "rev-2",
+            newBags: [2, 3],
+            changedBags: [11, 12],
+            notes: [21, 22],
+            orders: [31, 32],
+            subscriptions: [41, 42],
+            settings: [
+                ("currency", false), ("price_tracking", true), ("new_default_on", true), ("new_default_off", false),
+            ]
+        )
+
+        let reconciled = RestoreReviewState(preview: refreshedPreview, preserving: previous)
+
+        #expect(reconciled.reviewed == "rev-2")
+        #expect(reconciled.skipBags == [2])
+        #expect(reconciled.chosenCount(for: .bags) == 1)
+        #expect(reconciled.updateBags == [11])
+        #expect(reconciled.updatingCount == 1)
+        #expect(reconciled.skipNotes == [21])
+        #expect(reconciled.chosenCount(for: .notes) == 1)
+        #expect(reconciled.skipOrders == [31])
+        #expect(reconciled.chosenCount(for: .orders) == 1)
+        #expect(reconciled.skipSubscriptions == [41])
+        #expect(reconciled.chosenCount(for: .subscriptions) == 1)
+        #expect(
+            reconciled.settings == [
+                "currency": true,
+                "price_tracking": false,
+                "new_default_on": true,
+                "new_default_off": false,
+            ])
+        #expect(reconciled.choices.skip.bags == [2])
+        #expect(reconciled.choices.update == [11])
+    }
+
+    @Test func nilPreviousAppliesServerDefaults() {
+        let preview = makePreview(
+            reviewed: "rev-1",
+            newBags: [1],
+            changedBags: [10],
+            settings: [("currency", false), ("price_tracking", true)]
+        )
+        let state = RestoreReviewState(preview: preview, preserving: nil)
+        #expect(state.skipBags.isEmpty)
+        #expect(state.updateBags.isEmpty)
+        #expect(state.settings == ["currency": false, "price_tracking": true])
+    }
+}
+
+@Suite("Restore backup state")
+struct RestoreBackupStateTests {
+    private let sampleBackup = Data(#"{"format":"offroast","version":1,"bags":[]}"#.utf8)
+
+    private func samplePreview(
+        reviewed: String = "rev-1",
+        newBags: [Int] = [1, 2],
+        changedBags: [Int] = [10],
+        settings: [(key: String, take: Bool)] = [("currency", false)]
+    ) -> RestorePreview {
+        RestorePreview(
+            plan: RestorePlan(
+                bags: RestorePlan.Bags(
+                    new: newBags.map { RestorePlanItem(id: $0, title: "Bag \($0)", detail: "") },
+                    changed: changedBags.map {
+                        RestorePlanChangedBag(id: $0, title: "Changed \($0)", detail: "", differences: [])
+                    },
+                    notes: [],
+                    same: 0
+                ),
+                orders: RestorePlan.Group(new: [], same: 0),
+                subscriptions: RestorePlan.Group(new: [], same: 0),
+                settings: settings.map {
+                    RestorePlanSetting(key: $0.key, label: $0.key, yours: "USD", backup: "EUR", take: $0.take)
+                },
+                lists: [],
+                problems: []
+            ),
+            reviewed: reviewed
+        )
+    }
+
+    private func sampleSummary() -> RestoreSummary {
+        RestoreSummary(
+            updated: 0,
+            added: RestoreSummary.Added(
+                bags: 1,
+                roasters: 0,
+                origins: 0,
+                tags: 0,
+                freezes: 0,
+                notes: 0,
+                orders: 0,
+                subscriptions: 0,
+                sellers: 0,
+                settings: 0
+            ),
+            skipped: RestoreSummary.Skipped(
+                bags: 0,
+                roasters: 0,
+                origins: 0,
+                tags: 0,
+                freezes: 0,
+                notes: 0,
+                orders: 0,
+                subscriptions: 0,
+                sellers: 0
+            )
+        )
+    }
+
+    @Test func previewFailurePreservesBackupDataAndAllowsRetry() {
+        var state = RestoreBackupState()
+        #expect(!state.shouldGuardBack)
+        #expect(!state.canRetryPreview)
+
+        state.beginFileRead(fileName: "offroast-2027-01-01.json")
+        state.storeValidatedBackup(sampleBackup)
+        state.beginPreview(preservingReview: false)
+        state.failPreview(.transport("Network lost"))
+
+        #expect(!state.isReadingBackup)
+        #expect(state.review == nil)
+        #expect(state.backupData == sampleBackup)
+        #expect(state.fileName == "offroast-2027-01-01.json")
+        #expect(state.actionError == "Network lost")
+        #expect(state.hasRetainedBackup)
+        #expect(state.canRetryPreview)
+        #expect(!state.shouldGuardBack)
+
+        state.beginPreview(preservingReview: false)
+        #expect(state.actionError == nil)
+        #expect(!state.canRetryPreview)
+        state.finishPreview(samplePreview())
+
+        #expect(state.review != nil)
+        #expect(state.actionError == nil)
+        #expect(!state.canRetryPreview)
+        #expect(state.shouldGuardBack)
+    }
+
+    @Test func staleReviewRefreshReconcilesSelectionsAndUpdatesBannerRevision() {
+        var state = RestoreBackupState()
+        state.finishAccountLoad(email: "a@b.example")
+        state.beginFileRead(fileName: "backup.json")
+        state.storeValidatedBackup(sampleBackup)
+        state.finishPreview(samplePreview(reviewed: "rev-1", newBags: [1, 2], changedBags: [10]))
+
+        state.review?.skipBags.insert(2)
+        state.review?.updateBags.insert(10)
+        state.review?.settings["currency"] = true
+
+        let payload = state.beginMerge()
+        #expect(payload != nil)
+        #expect(state.isMerging)
+        #expect(state.shouldGuardBack)
+
+        state.beginPreview(preservingReview: true)
+        state.finishPreview(
+            samplePreview(
+                reviewed: "rev-2",
+                newBags: [2, 3],
+                changedBags: [10, 11],
+                settings: [("currency", false), ("price_tracking", true)]
+            ),
+            staleNotice: "Your account changed. Review the updated plan."
+        )
+        state.cancelMerge()
+
+        #expect(!state.isMerging)
+        #expect(state.shouldGuardBack)
+        #expect(state.bannerNotice == "Your account changed. Review the updated plan.")
+        #expect(state.bannerRevision == 1)
+        #expect(state.review?.reviewed == "rev-2")
+        #expect(state.review?.skipBags == [2])
+        #expect(state.review?.updateBags == [10])
+        #expect(state.review?.settings == ["currency": true, "price_tracking": true])
+
+        state.failMerge(.server(status: 500, code: "SERVER_ERROR", message: "Merge failed"))
+        #expect(state.bannerNotice == "Merge failed")
+        #expect(state.bannerRevision == 2)
+        #expect(state.review != nil)
+
+        state.failMerge(.server(status: 500, code: "SERVER_ERROR", message: "Merge failed"))
+        #expect(state.bannerRevision == 3)
+    }
+
+    @Test func missingEmailBlocksMergeAndAccountReloadRecovers() {
+        var state = RestoreBackupState()
+        state.beginFileRead(fileName: "backup.json")
+        state.storeValidatedBackup(sampleBackup)
+        state.finishPreview(samplePreview())
+
+        #expect(!state.isMergeDisabled)
+        let started = state.beginAccountLoad()
+        #expect(started)
+        #expect(state.isMergeDisabled)
+
+        state.failAccountLoad(.transport("Offline"))
+        #expect(state.canTryAgainAccount)
+        #expect(state.isMergeDisabled)
+
+        let blockedMessage = state.blockMergeForMissingEmail()
+        #expect(blockedMessage == "Offline")
+        #expect(state.bannerNotice == "Offline")
+        #expect(state.bannerRevision == 1)
+        #expect(!state.isMerging)
+
+        let retryStarted = state.beginAccountLoad()
+        #expect(retryStarted)
+        state.finishAccountLoad(email: "a@b.example")
+        #expect(state.email == "a@b.example")
+        #expect(!state.canTryAgainAccount)
+        #expect(state.bannerNotice == nil)
+        #expect(!state.isMergeDisabled)
+    }
+
+    @Test func completionAndSignOutClearBackupDataAndGuards() {
+        var state = RestoreBackupState()
+        state.finishAccountLoad(email: "a@b.example")
+        state.beginFileRead(fileName: "backup.json")
+        state.storeValidatedBackup(sampleBackup)
+        state.finishPreview(samplePreview())
+        _ = state.beginMerge()
+
+        let message = state.finishMerge(summary: sampleSummary())
+        #expect(message.contains("1 bag"))
+        #expect(state.completionMessage == message)
+        #expect(state.backupData == nil)
+        #expect(state.review == nil)
+        #expect(state.fileName.isEmpty)
+        #expect(!state.isMerging)
+        #expect(!state.shouldGuardBack)
+        #expect(state.email == "a@b.example")
+
+        state.beginFileRead(fileName: "another.json")
+        state.storeValidatedBackup(sampleBackup)
+        state.finishPreview(samplePreview())
+        state.resetForSignOut()
+
+        #expect(state.email == nil)
+        #expect(state.backupData == nil)
+        #expect(state.review == nil)
+        #expect(state.fileName.isEmpty)
+        #expect(!state.shouldGuardBack)
+    }
+}
+
 @Suite("Confirm identity state")
 struct ConfirmIdentityStateTests {
     @Test func trimsInitialEmailAndRequiresLoadWhenNilOrBlank() {

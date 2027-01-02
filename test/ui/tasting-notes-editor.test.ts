@@ -1,7 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetTastingNoteOptionsCache } from "../../src/components/bags/tasting-note-options";
 import * as clientMod from "../../src/lib/client";
 import type { Bag } from "../../src/lib/db/bags";
 import * as toastMod from "../../src/lib/toast";
@@ -85,7 +84,7 @@ function makeOptionsResponse() {
 }
 
 beforeEach(() => {
-  resetTastingNoteOptionsCache();
+  sessionStorage.clear();
   rawActions.options = {
     list: vi.fn().mockResolvedValue(makeOptionsResponse()),
   };
@@ -94,6 +93,7 @@ beforeEach(() => {
   };
   vi.spyOn(clientMod, "refresh").mockImplementation(() => {});
   vi.spyOn(toastMod, "showToast").mockImplementation(() => "toast-id");
+  vi.spyOn(toastMod, "reloadWithToast").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -122,7 +122,7 @@ describe("Inline tasting notes editing in Detail Coffee panel", () => {
     expect(screen.getByRole("button", { name: "Add notes" })).toBeTruthy();
   });
 
-  it("opens Picker inline, caches saved suggestions, adds/reorders/saves via partial patch, shows toast, and restores focus", async () => {
+  it("opens Picker inline, loads saved suggestions, adds/reorders/saves via partial patch, shows toast, and restores focus", async () => {
     const user = userEvent.setup();
     const optionsList = vi.fn().mockResolvedValue(makeOptionsResponse());
     let resolveUpdate!: (val: unknown) => void;
@@ -143,7 +143,7 @@ describe("Inline tasting notes editing in Detail Coffee panel", () => {
     const combobox = screen.getByRole("combobox", { name: "Tasting notes" });
     expect(document.activeElement).toBe(combobox);
 
-    // Saved suggestions load once via actions.options.list and filter to tasting_note tags.
+    // Saved suggestions load via actions.options.list and filter to tasting_note tags.
     await waitFor(() => {
       expect(optionsList).toHaveBeenCalledTimes(1);
     });
@@ -188,8 +188,7 @@ describe("Inline tasting notes editing in Detail Coffee panel", () => {
       expect(screen.queryByRole("combobox", { name: "Tasting notes" })).toBeNull();
     });
 
-    expect(toastMod.showToast).toHaveBeenCalledWith("Tasting notes saved.", { tone: "open" });
-    expect(clientMod.refresh).toHaveBeenCalledTimes(1);
+    expect(toastMod.reloadWithToast).toHaveBeenCalledWith({ message: "Tasting notes saved.", tone: "open" });
 
     // Updated chips render in order and focus returns to Edit button.
     const chips = [...document.querySelectorAll("[data-tag-item]")].map((el) => el.textContent?.trim());
@@ -197,9 +196,25 @@ describe("Inline tasting notes editing in Detail Coffee panel", () => {
     const restoredEditBtn = screen.getByRole("button", { name: /Edit tasting notes/i });
     expect(document.activeElement).toBe(restoredEditBtn);
 
-    // Opening again reuses session cache without calling actions.options.list again.
+    // Each edit fetches again, so renames made in Lists show up.
     await user.click(restoredEditBtn);
-    expect(optionsList).toHaveBeenCalledTimes(1);
+    expect(optionsList).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an unsaved draft when the page redraws, and drops it on Cancel", async () => {
+    const user = userEvent.setup();
+    const data = makeDetailData({ tasting_notes: [] });
+    const first = render(Detail, { props: { data } });
+
+    await user.click(screen.getByRole("button", { name: "Add notes" }));
+    await user.type(screen.getByRole("combobox", { name: "Tasting notes" }), "Bergamot{Enter}");
+    first.unmount();
+
+    render(Detail, { props: { data } });
+    await screen.findByRole("button", { name: "Remove Bergamot" });
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(sessionStorage).toHaveLength(0));
   });
 
   it("cancels without mutating the bag and restores focus to trigger button", async () => {

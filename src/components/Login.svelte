@@ -55,7 +55,7 @@
     let channel: BroadcastChannel | undefined;
     try {
       channel = new BroadcastChannel(AUTH_CHANNEL);
-      channel.onmessage = () => window.location.assign(signup ? "/welcome" : "/");
+      channel.onmessage = () => window.location.assign("/");
     } catch {
       // BroadcastChannel may be unavailable in restricted contexts.
     }
@@ -150,8 +150,8 @@
         codeError = result.error.message;
         return;
       }
-      maybeQueuePasskeyToast(result.data.suggestPasskey);
-      window.location.assign(result.data.isNew ? "/welcome" : "/");
+      maybeQueuePasskeyToast(result.data.suggestPasskey, { isNew: result.data.isNew });
+      window.location.assign("/");
     } finally {
       busy = null;
       if (codeError) void refocus(event.submitter);

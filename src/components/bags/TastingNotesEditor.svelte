@@ -1,19 +1,21 @@
+<script module lang="ts">
+  // The redraw after a save remounts this component, which hands focus back here.
+  let refocusBagId: number | null = null;
+</script>
+
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { NETWORK_ERROR, actions, refresh } from "../../lib/client";
-  import type { Bag, TagRef } from "../../lib/db/bags";
+  import { onMount, untrack } from "svelte";
+  import { NETWORK_ERROR, actions } from "../../lib/client";
+  import type { Bag } from "../../lib/db/bags";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
-  import { showToast } from "../../lib/toast";
+  import { safeGetJson, safeRemoveItem, safeSetItem } from "../../lib/storage";
+  import { reloadWithToast } from "../../lib/toast";
+  import { guardUnsavedChanges } from "../../lib/unsaved";
   import { FAMILY_TONE } from "../../lib/ui";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import Picker from "./Picker.svelte";
   import TagChips from "./TagChips.svelte";
-  import {
-    getCachedTastingNoteOptions,
-    loadTastingNoteOptions,
-    mergeTastingNoteOptions,
-  } from "./tasting-note-options";
   import { newNoteTone, type PickerOption } from "./types";
 
   interface Props {
@@ -29,10 +31,12 @@
   let draft = $state<string[]>([]);
   let busy = $state(false);
   let error = $state("");
-  let localNotes = $state<TagRef[] | undefined>(undefined);
-  let savedOptions = $state<PickerOption[]>(getCachedTastingNoteOptions() ?? []);
+  let savedOptions = $state.raw<PickerOption[]>([]);
 
-  const displayedNotes = $derived(localNotes ?? bag.tasting_notes);
+  // Reassigned on save, until the refreshed bag arrives.
+  let displayedNotes = $derived(bag.tasting_notes);
+  const draftKey = untrack(() => `tasting-draft:${bag.id}:${bag.created_at}`);
+  let storageFailed = false;
 
   const pickerOptions = $derived.by(() => {
     const byLower = new Map<string, PickerOption>();
@@ -54,39 +58,40 @@
     return draft.some((name, index) => name !== current[index]);
   });
 
-  let lastBagId = untrack(() => bag.id);
-  let lastPropNotes = untrack(() => bag.tasting_notes);
+  onMount(() => {
+    const kept = safeGetJson<string[]>(draftKey);
+    if (kept) {
+      draft = kept;
+      editing = true;
+      void loadOptions();
+    }
+    if (refocusBagId === bag.id) {
+      refocusBagId = null;
+      void restoreFocus(triggerButton);
+    }
+    return guardUnsavedChanges(() => storageFailed && editing && isDirty);
+  });
+
   $effect(() => {
-    const nextBagId = bag.id;
-    const nextPropNotes = bag.tasting_notes;
-    if (nextBagId !== lastBagId) {
-      lastBagId = nextBagId;
-      lastPropNotes = nextPropNotes;
-      editing = false;
-      busy = false;
-      error = "";
-      draft = [];
-      localNotes = undefined;
-      return;
-    }
-    if (nextPropNotes !== lastPropNotes) {
-      lastPropNotes = nextPropNotes;
-      localNotes = undefined;
-    }
+    if (editing && isDirty) storageFailed = !safeSetItem(draftKey, JSON.stringify(draft));
+    else safeRemoveItem(draftKey);
   });
 
   function triggerButton(): HTMLButtonElement | null {
     return rootEl?.querySelector<HTMLButtonElement>("[data-tasting-notes-trigger]") ?? null;
   }
 
-  async function ensureOptionsLoaded() {
-    const cached = getCachedTastingNoteOptions();
-    if (cached) {
-      savedOptions = cached;
-      return;
+  /** Fetched on every edit, so renames and deletes made in Lists show up. */
+  async function loadOptions() {
+    try {
+      const { data } = await actions.options.list();
+      if (!data) return;
+      savedOptions = data.tags
+        .filter((tag) => tag.kind === "tasting_note")
+        .map((tag) => ({ name: tag.name, tone: tag.family ? FAMILY_TONE[tag.family] : null }));
+    } catch {
+      // Suggestions are a convenience: notes can still be typed.
     }
-    const loaded = await loadTastingNoteOptions();
-    if (loaded) savedOptions = loaded;
   }
 
   function startEditing() {
@@ -94,7 +99,7 @@
     draft = displayedNotes.map((t) => t.name);
     error = "";
     editing = true;
-    void ensureOptionsLoaded();
+    void loadOptions();
     void focusAfterTick(() => editorEl?.querySelector<HTMLInputElement>('input[role="combobox"]'));
   }
 
@@ -122,14 +127,10 @@
         error = res.error.message;
         return;
       }
-      const updatedNotes = res.data?.tasting_notes;
-      if (updatedNotes) {
-        localNotes = updatedNotes;
-        savedOptions = mergeTastingNoteOptions(updatedNotes);
-      }
+      if (res.data?.tasting_notes) displayedNotes = res.data.tasting_notes;
       editing = false;
-      showToast("Tasting notes saved.", { tone: "open" });
-      refresh();
+      refocusBagId = bag.id;
+      reloadWithToast({ message: "Tasting notes saved.", tone: "open" });
       await restoreFocus(triggerButton);
     } catch {
       error = NETWORK_ERROR;
