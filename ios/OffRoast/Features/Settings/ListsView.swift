@@ -11,6 +11,7 @@ struct OptionListView: View {
     @State private var query = ""
     @State private var errorMessage: String?
     @State private var undo: MergeUndo?
+    @State private var runner = ActionRunner()
     @AppStorage("notesByFamily") private var groupsByFamily = true
     /// Groups opened or closed by hand. Cleared by each new search, so its matches show.
     @State private var expanded: [String: Bool] = [:]
@@ -38,8 +39,9 @@ struct OptionListView: View {
                 if let undo {
                     Section {
                         Button("Undo Merge of \(undo.from.name)", systemImage: "arrow.uturn.backward") {
-                            Task { await revert(undo) }
+                            runner.start { await revert(undo) }
                         }
+                        .disabled(runner.isBusy)
                     }
                 }
                 if showsMainSection {
@@ -159,15 +161,21 @@ struct OptionListView: View {
     }
 
     private func revert(_ merge: MergeUndo) async {
+        errorMessage = nil
         do throws(APIError) {
             try await session.client.undoMerge(merge)
             undo = nil
-            try? await store.refresh(using: session.client)
-            await load()
         } catch {
             errorMessage = error.localizedDescription
             session.handle(error)
+            return
         }
+        if let refreshError = await store.refreshAfterMutation(with: session) {
+            await load()
+            errorMessage = refreshError.localizedDescription
+            return
+        }
+        await load()
     }
 }
 
@@ -250,9 +258,11 @@ private struct OptionEditView: View {
     @State private var mergeTarget: ListOption?
     @State private var isConfirmingMerge = false
     @State private var isConfirmingDelete = false
-    @State private var isSaving = false
+    @State private var runner = ActionRunner()
     @State private var errorMessage: String?
     @FocusState private var isTypingDays: Bool
+
+    private var isSaving: Bool { runner.isBusy }
 
     init(
         list: OptionList, option: ListOption, others: [ListOption], restEnabled: Bool,
@@ -381,22 +391,21 @@ private struct OptionEditView: View {
     }
 
     private func save() {
-        guard !isSaving else { return }
-        isSaving = true
-        errorMessage = nil
-        Task {
-            defer { isSaving = false }
-            let result = await editState.save(using: session.client)
+        runner.start {
+            errorMessage = nil
+            var draft = editState
+            let result = await draft.save(using: session.client)
+            editState = draft
             if let error = result.error {
                 errorMessage = error.localizedDescription
                 session.handle(error)
                 if result.didPersistAny, !error.isUnauthorized {
-                    try? await store.refresh(using: session.client)
+                    await store.refreshAfterMutation(with: session)
                     await changed(nil)
                 }
                 return
             }
-            try? await store.refresh(using: session.client)
+            await store.refreshAfterMutation(with: session)
             await changed(nil)
             dismiss()
         }
@@ -413,20 +422,18 @@ private struct OptionEditView: View {
     }
 
     private func perform(undo: @escaping () -> MergeUndo? = { nil }, _ work: @escaping () async throws -> Void) {
-        guard !isSaving else { return }
-        isSaving = true
-        errorMessage = nil
-        Task {
-            defer { isSaving = false }
+        runner.start {
+            errorMessage = nil
             do {
                 try await work()
-                try? await store.refresh(using: session.client)
-                await changed(undo())
-                dismiss()
             } catch {
                 errorMessage = error.localizedDescription
                 if let error = error as? APIError { session.handle(error) }
+                return
             }
+            await store.refreshAfterMutation(with: session)
+            await changed(undo())
+            dismiss()
         }
     }
 }

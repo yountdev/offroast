@@ -2181,6 +2181,74 @@ struct BagStoreTests {
         #expect(store.undoingChangeID == nil)
         #expect(store.bags.map(\.id) == [2])
     }
+
+    @Test func refreshAfterMutationUpdatesBagsAndReturnsNilOnSuccess() async {
+        let (store, _, _) = makeStore()
+        let refreshedBags = bagsJSON(id: 9, name: "Refreshed")
+        let (session, _) = makeSession { request in
+            if request.url?.path == "/api/v1/bags" {
+                return (200, ["Content-Type": "application/json"], refreshedBags)
+            }
+            return (404, [:], Data())
+        }
+
+        let error = await store.refreshAfterMutation(with: session)
+
+        #expect(error == nil)
+        #expect(store.bags.map(\.id) == [9])
+        #expect(session.isSignedIn)
+    }
+
+    @Test func refreshAfterMutationClearsSessionOnUnauthorized() async {
+        let (store, _, _) = makeStore()
+        let (session, box) = makeSession { _ in
+            (
+                401, ["Content-Type": "application/json"],
+                Data(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again."}}"#.utf8)
+            )
+        }
+
+        let error = await store.refreshAfterMutation(with: session)
+
+        #expect(error?.isUnauthorized == true)
+        #expect(!session.isSignedIn)
+        #expect(box.token == nil)
+    }
+
+    @Test func refreshAfterMutationSurfacesNonAuthErrorAndKeepsSession() async {
+        let (store, _, _) = makeStore()
+        let (session, box) = makeSession { _ in
+            (
+                500, ["Content-Type": "application/json"],
+                Data(#"{"error":{"code":"INTERNAL","message":"Temporary outage."}}"#.utf8)
+            )
+        }
+        let expectedToken = box.token
+
+        let error = await store.refreshAfterMutation(with: session)
+
+        #expect(error == .server(status: 500, code: "INTERNAL", message: "Temporary outage."))
+        #expect(session.isSignedIn)
+        #expect(box.token == expectedToken)
+    }
+
+    @Test func refreshAfterMutationIgnoresCancellationAndSignedOutState() async {
+        let (store, _, _) = makeStore()
+        let (signedOutSession, _) = makeSession(token: nil) { _ in
+            Issue.record("Signed-out session should not issue a refresh request.")
+            return (200, [:], Data("[]".utf8))
+        }
+        #expect(await store.refreshAfterMutation(with: signedOutSession) == nil)
+
+        let (session, box) = makeSession { _ in throw URLError(.cancelled) }
+        let expectedToken = box.token
+
+        let error = await store.refreshAfterMutation(with: session)
+
+        #expect(error == nil)
+        #expect(session.isSignedIn)
+        #expect(box.token == expectedToken)
+    }
 }
 
 private nonisolated struct SaveFailure: Error {}

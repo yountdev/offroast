@@ -12,8 +12,10 @@ struct SubscriptionDetailView: View {
     @State private var isEditing = false
     @State private var isConfirmingEnd = false
     @State private var isConfirmingRemove = false
-    @State private var isBusy = false
+    @State private var runner = ActionRunner()
     @State private var error = InlineLoadError()
+
+    private var isBusy: Bool { runner.isBusy }
 
     private static let firstBoxes = 6
 
@@ -109,6 +111,7 @@ struct SubscriptionDetailView: View {
         .toolbar(removing: .title)
         .toolbar {
             Button("Edit") { isEditing = true }
+                .disabled(isBusy)
         }
         .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) {
             SubscriptionEditor(subscription: sub, sellers: sellers, currency: store.currency)
@@ -138,10 +141,8 @@ struct SubscriptionDetailView: View {
     }
 
     private func change(_ body: SubscriptionBody) {
-        isBusy = true
-        error.clear()
-        Task {
-            defer { isBusy = false }
+        runner.start {
+            error.clear()
             do throws(APIError) {
                 try await session.client.updateSubscription(id, body)
                 await load()
@@ -153,7 +154,8 @@ struct SubscriptionDetailView: View {
     }
 
     private func remove() {
-        Task {
+        runner.start {
+            error.clear()
             do throws(APIError) {
                 try await session.client.deleteSubscription(id)
                 dismiss()
