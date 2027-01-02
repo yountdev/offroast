@@ -248,13 +248,16 @@ it("rejects invalid file types, files over 5 MB, and local read failures in BagP
   const fetchMock = vi.spyOn(globalThis, "fetch");
   try {
     const { container } = setup(bag({}));
+    const photoSection = container.querySelector<HTMLElement>('[data-form-section="photo"]')!;
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
 
     await fireEvent.change(fileInput, {
       target: { files: [new File(["pdf"], "doc.pdf", { type: "application/pdf" })] },
     });
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+      expect(photoSection.querySelector('[role="alert"]')?.textContent).toBe(
+        "Choose a JPEG, PNG, WebP, AVIF, or GIF image.",
+      );
     });
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -262,7 +265,7 @@ it("rejects invalid file types, files over 5 MB, and local read failures in BagP
       target: { files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.gif", { type: "image/gif" })] },
     });
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+      expect(photoSection.querySelector('[role="alert"]')?.textContent).toBe("Choose an image under 5 MB.");
     });
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -271,7 +274,9 @@ it("rejects invalid file types, files over 5 MB, and local read failures in BagP
       target: { files: [new File([new Uint8Array([0xff, 0xd8])], "bad.jpg", { type: "image/jpeg" })] },
     });
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+      expect(photoSection.querySelector('[role="alert"]')?.textContent).toBe(
+        "Couldn’t read that image. Try another file.",
+      );
     });
     expect(fetchMock).not.toHaveBeenCalled();
   } finally {

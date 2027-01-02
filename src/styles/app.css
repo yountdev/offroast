@@ -91,7 +91,7 @@
     @apply fixed inset-auto m-0 hidden min-w-40 rounded-md border border-line bg-surface p-1 font-ui text-ink shadow-float open:grid;
   }
   .bag-menu-item {
-    @apply flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60;
+    @apply flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded px-3 text-left transition-colors duration-100 motion-reduce:transition-none hover:bg-sunken focus-visible:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60 aria-disabled:cursor-progress aria-disabled:opacity-60;
   }
   .chip-plain {
     @apply border border-line;

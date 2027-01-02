@@ -623,13 +623,15 @@ describe("bag control recovery on offline navigation failure", () => {
     await vi.waitFor(() => expect(rawActions.bags.freeze).toHaveBeenCalledOnce());
     await flushMicrotasks();
 
-    expect(trigger.disabled).toBe(true);
-    expect(freezeBtn.disabled).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    expect(trigger.disabled).toBe(false);
+    expect(freezeBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(freezeBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
 
-    await vi.waitFor(() => expect(trigger.disabled).toBe(false));
-    expect(freezeBtn.disabled).toBe(false);
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-disabled")).toBeNull());
+    expect(freezeBtn.getAttribute("aria-disabled")).toBeNull();
     await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
 
     // History date edit also unlocks on nav failure.
@@ -638,10 +640,11 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(saveBtn);
     await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(saveBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
-    await vi.waitFor(() => expect(saveBtn.disabled).toBe(false));
+    await vi.waitFor(() => expect(saveBtn.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("DosesBand keeps Thaw doses disabled on success, then unlocks on nav failure", async () => {
@@ -654,10 +657,11 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(btn);
     await vi.waitFor(() => expect(rawActions.bags.thaw).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(btn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
-    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    await vi.waitFor(() => expect(btn.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("DeleteBag transitions to a post-delete /all recovery link without re-enabling Yes, delete on nav failure", async () => {
@@ -670,7 +674,8 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(confirmBtn);
     await vi.waitFor(() => expect(rawActions.bags.delete).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(confirmBtn.disabled).toBe(true);
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(confirmBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/all", "https://offroast.app"));
 
@@ -694,6 +699,7 @@ describe("bag control recovery on offline navigation failure", () => {
     notifyNavFailed(new URL("/stats", "https://offroast.app"));
     await flushMicrotasks();
 
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(btn.disabled).toBe(false);
   });
 });

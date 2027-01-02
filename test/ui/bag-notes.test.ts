@@ -58,7 +58,7 @@ it("brings a half-written note back, and keeps it when saving fails", async () =
   setup();
   await waitFor(() => expect(box().value).toBe("Half"));
   await fireEvent.click(button("Save note"));
-  expect((await screen.findByRole("alert")).textContent).toContain("limit of 100 notes");
+  await waitFor(() => expect(document.getElementById("new-note-error")?.textContent).toContain("limit of 100 notes"));
   expect(box().value).toBe("Half");
   expect(localStorage.getItem(KEY)).toBe("Half");
 });
@@ -67,7 +67,9 @@ it("refuses a note that's too long before sending it", async () => {
   setup();
   await fireEvent.input(box(), { target: { value: "x".repeat(5001) } });
   await fireEvent.click(button("Save note"));
-  expect(screen.getByRole("alert").textContent).toBe("A note can be at most 5,000 characters. This one has 5,001.");
+  expect(document.getElementById("new-note-error")?.textContent).toBe(
+    "A note can be at most 5,000 characters. This one has 5,001.",
+  );
   expect(actions.notes.add).not.toHaveBeenCalled();
 });
 
