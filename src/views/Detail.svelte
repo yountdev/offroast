@@ -152,18 +152,20 @@
     }
   }
 
+  /** Where focus goes once the photo recovery panel it was in has gone. */
+  const focusSummary = () =>
+    restoreFocus(
+      () => firstFocusable(summaryEl),
+      () => summaryEl,
+    );
+
   async function dismissRecovery() {
     if (!bag || recoveryBusy) return;
     if (!bag.image_scrape_error && !retryFailed) {
       const shouldMoveFocus = focusInRecovery();
       recoveryDismissed = true;
       recoveryError = "";
-      if (shouldMoveFocus) {
-        await restoreFocus(
-          () => firstFocusable(summaryEl),
-          () => summaryEl,
-        );
-      }
+      if (shouldMoveFocus) await focusSummary();
       return;
     }
     recoveryAction = "dismiss";
@@ -183,12 +185,7 @@
     } finally {
       recoveryAction = null;
     }
-    if (shouldMoveFocus) {
-      await restoreFocus(
-        () => firstFocusable(summaryEl),
-        () => summaryEl,
-      );
-    }
+    if (shouldMoveFocus) await focusSummary();
   }
 
   async function uploadPhotoInline(event: Event) {
