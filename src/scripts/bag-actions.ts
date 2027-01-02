@@ -78,18 +78,15 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     }
     return false;
   }
+  control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
-    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
     if (toast) showToast(toast.message, { tone: toast.tone, undo: toast.undo });
     return true;
   }
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
-  pendingRestores.add(() => {
-    restoreControl();
-    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
-  });
+  pendingRestores.add(restoreControl);
   reloadWithToast(nextToast);
   return true;
 }

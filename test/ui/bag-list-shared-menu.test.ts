@@ -1,14 +1,19 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import BagList from "../../src/components/bags/BagList.svelte";
-import { bagFullTitle } from "../../src/shared/bag-title";
 import type { Bag } from "../../src/lib/db/bags";
+import { bagFullTitle } from "../../src/shared/bag-title";
+import { actions as rawActions } from "../helpers/astro-actions";
+import { flushMicrotasks } from "../helpers/timing";
 
 beforeAll(async () => {
   await import("../../src/scripts/bag-actions");
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const makeBag = (over: Partial<Bag> = {}): Bag => ({
   id: 1,
@@ -182,5 +187,35 @@ describe("BagList responsive views and shared popover menu", () => {
     for (const trigger of allTriggers) {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
     }
+  });
+
+  it("hides the shared popover and resets aria-expanded on non-board routes when an action succeeds", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: { id: 1, state: "open" } });
+
+    const { container } = render(BagList, {
+      props: { bags: [makeBag({ id: 1, name: "Finca La Soledad Bourbon", state: "sealed" })], menu: true },
+    });
+    expect(document.querySelector("[data-board]")).toBeNull();
+
+    const popover = container.querySelector<HTMLElement>("#bag-menu")!;
+    const trigger = container.querySelector<HTMLButtonElement>("[data-bag-cards] [data-bag-menu-button]")!;
+    const hidePopover = vi.fn(() => {
+      dispatchToggle(popover, "closed");
+    });
+    popover.hidePopover = hidePopover;
+
+    trigger.click();
+    dispatchToggle(popover, "open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    const openItem = popover.querySelector<HTMLButtonElement>('button[data-bag-action="open"]')!;
+    openItem.click();
+
+    await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 });
