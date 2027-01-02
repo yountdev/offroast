@@ -830,4 +830,141 @@ describe("browser demo", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("skips all UPDATE statements on a returning open() when demo images are current", async () => {
+    const statements: string[] = [];
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.doMock("sql.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("sql.js")>();
+      const wrappedInit = async (config?: Parameters<typeof actual.default>[0]) => {
+        const SQL = await actual.default(config);
+        class TrackedDatabase extends SQL.Database {
+          override run(sql: string, params?: Parameters<typeof SQL.Database.prototype.run>[1]) {
+            statements.push(sql);
+            return super.run(sql, params);
+          }
+          override exec(sql: string, params?: Parameters<typeof SQL.Database.prototype.exec>[1]) {
+            statements.push(sql);
+            return super.exec(sql, params);
+          }
+          override prepare(sql: string, params?: Parameters<typeof SQL.Database.prototype.prepare>[1]) {
+            statements.push(sql);
+            return super.prepare(sql, params);
+          }
+        }
+        return { ...SQL, Database: TrackedDatabase };
+      };
+      return { ...actual, default: wrappedInit };
+    });
+
+    try {
+      const { open: openFresh } = await import("../src/demo/database");
+      const first = await openFresh();
+      expect(first.seededToday).toBeDefined();
+
+      statements.length = 0;
+      const returning = await openFresh();
+      expect(returning.seededToday).toBeUndefined();
+      expect(statements.filter((sql) => /\bUPDATE\b/i.test(sql))).toEqual([]);
+      expect(statements.filter((sql) => /^(BEGIN|COMMIT|ROLLBACK)\b/i.test(sql))).toEqual([]);
+      expect(statements.filter((sql) => /SELECT DISTINCT image_key FROM (bags|deleted_bags)/.test(sql))).toHaveLength(
+        2,
+      );
+    } finally {
+      vi.doUnmock("sql.js");
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("batches legacy image updates in one transaction and rolls back on failure", async () => {
+    const runs: string[] = [];
+    const prepares: string[] = [];
+    let failOnUpdate = false;
+    let freedUpdateStatements = 0;
+
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.doMock("sql.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("sql.js")>();
+      const wrappedInit = async (config?: Parameters<typeof actual.default>[0]) => {
+        const SQL = await actual.default(config);
+        class TrackedDatabase extends SQL.Database {
+          override run(sql: string, params?: Parameters<typeof SQL.Database.prototype.run>[1]) {
+            runs.push(sql);
+            return super.run(sql, params);
+          }
+          override prepare(sql: string, params?: Parameters<typeof SQL.Database.prototype.prepare>[1]) {
+            prepares.push(sql);
+            const stmt = super.prepare(sql, params);
+            if (/^UPDATE (bags|deleted_bags) SET image_key = \? WHERE image_key = \?$/.test(sql)) {
+              const origRun = stmt.run.bind(stmt);
+              const origFree = stmt.free.bind(stmt);
+              stmt.run = (values) => {
+                if (failOnUpdate) throw new Error("simulated update failure");
+                return origRun(values);
+              };
+              stmt.free = () => {
+                freedUpdateStatements += 1;
+                return origFree();
+              };
+            }
+            return stmt;
+          }
+        }
+        return { ...SQL, Database: TrackedDatabase };
+      };
+      return { ...actual, default: wrappedInit };
+    });
+
+    const file = (name: string) => `images/bags/${name}.webp`;
+    try {
+      const { open: openFresh } = await import("../src/demo/database");
+      const first = await openFresh();
+      await first.write(async (db) => {
+        await db.prepare("UPDATE bags SET image_key = ? WHERE id = 1").bind(file("1-79abf5b8e265")).run();
+        await db.prepare("UPDATE bags SET image_key = ? WHERE id = 4").bind(file("4-acf3eaff145d")).run();
+        await db.prepare("UPDATE bags SET image_key = ? WHERE id = 13").bind(file("13-9bd4610356b9")).run();
+        await deleteBag(db, OWNER_ID, 13);
+      });
+
+      runs.length = 0;
+      prepares.length = 0;
+      freedUpdateStatements = 0;
+
+      const migrated = await openFresh();
+      expect(migrated.seededToday).toBeUndefined();
+      expect(runs.filter((sql) => sql === "BEGIN")).toHaveLength(1);
+      expect(runs.filter((sql) => sql === "COMMIT")).toHaveLength(1);
+      expect(runs.filter((sql) => sql === "ROLLBACK")).toHaveLength(0);
+      expect(prepares).toEqual([
+        "UPDATE bags SET image_key = ? WHERE image_key = ?",
+        "UPDATE deleted_bags SET image_key = ? WHERE image_key = ?",
+      ]);
+      expect(freedUpdateStatements).toBe(2);
+      expect(await migrated.db.prepare("SELECT image_key FROM bags WHERE id = 1").first()).toEqual({
+        image_key: file(REPLACED_IMAGES["1-79abf5b8e265"]),
+      });
+      expect(await migrated.db.prepare("SELECT image_key FROM deleted_bags").first()).toEqual({
+        image_key: file(REPLACED_IMAGES["13-9bd4610356b9"]),
+      });
+
+      // Verify rollback and statement cleanup when an update throws.
+      runs.length = 0;
+      prepares.length = 0;
+      freedUpdateStatements = 0;
+      failOnUpdate = true;
+
+      await expect(openFresh()).rejects.toThrow("simulated update failure");
+      expect(runs.filter((sql) => sql === "BEGIN")).toHaveLength(1);
+      expect(runs.filter((sql) => sql === "COMMIT")).toHaveLength(0);
+      expect(runs.filter((sql) => sql === "ROLLBACK")).toHaveLength(1);
+      expect(freedUpdateStatements).toBe(1);
+    } finally {
+      vi.doUnmock("sql.js");
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  });
 });
