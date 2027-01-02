@@ -386,6 +386,92 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
   }
 });
 
+it("logs rejected multipart abort errors and still propagates the original dump error", async () => {
+  const sql = largeDump();
+  const keys = ["daily/abort-err", "monthly/abort-err"];
+  const partBytes = 256;
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    // 1. One abort rejects while the other succeeds; original uploadPart error is rethrown.
+    {
+      const { bucket, objects, multipart } = fakeBucket();
+      const origCreate = bucket.createMultipartUpload.bind(bucket);
+      bucket.createMultipartUpload = async (key, options) => {
+        const upload = await origCreate(key, options);
+        const origUploadPart = upload.uploadPart.bind(upload);
+        const origAbort = upload.abort.bind(upload);
+        upload.uploadPart = async (partNumber, value) => {
+          if (key === keys[1] && partNumber === 2) throw new Error("part upload failed");
+          return origUploadPart(partNumber, value);
+        };
+        upload.abort = async () => {
+          if (key === keys[0]) throw new Error("abort failed for daily");
+          return origAbort();
+        };
+        return upload;
+      };
+
+      await expect(saveDump(config, bucket, keys, api([READY], sql), 0, partBytes)).rejects.toThrow(
+        "part upload failed",
+      );
+      expect(multipart).toHaveLength(2);
+      expect(multipart[0]!.completed).toBe(false);
+      expect(multipart[1]!.aborted).toBe(true);
+      expect(objects.size).toBe(0);
+      expect(errSpy).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        level: "error",
+        event: "backup.multipart_abort_failed",
+        key: keys[0],
+        errorName: "Error",
+        errorMessage: "abort failed for daily",
+      });
+    }
+
+    // 2. Both aborts reject; both are logged with redacted secrets and original pause error is rethrown.
+    {
+      errSpy.mockClear();
+      const { bucket, objects } = fakeBucket();
+      let paused = false;
+      const origCreate = bucket.createMultipartUpload.bind(bucket);
+      bucket.createMultipartUpload = async (key, options) => {
+        const upload = await origCreate(key, options);
+        const origUploadPart = upload.uploadPart.bind(upload);
+        upload.uploadPart = async (partNumber, value) => {
+          const res = await origUploadPart(partNumber, value);
+          if (partNumber === 1) paused = true;
+          return res;
+        };
+        upload.abort = async () => {
+          throw new Error(`abort failed for ${key} with ${config.token}`);
+        };
+        return upload;
+      };
+
+      await expect(
+        saveDump({ ...config, paused: () => paused }, bucket, keys, api([READY], sql), 0, partBytes),
+      ).rejects.toThrow("Maintenance started");
+      expect(objects.size).toBe(0);
+      expect(errSpy).toHaveBeenCalledTimes(2);
+      const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      for (const key of keys) {
+        expect(entries).toContainEqual(
+          expect.objectContaining({
+            level: "error",
+            event: "backup.multipart_abort_failed",
+            key,
+            errorName: "Error",
+            errorMessage: `abort failed for ${key} with [redacted]`,
+          }),
+        );
+      }
+    }
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
 it("runs head and put calls concurrently across keys", async () => {
   const { bucket, objects } = fakeBucket();
   const keys = ["daily/concurrent", "monthly/concurrent"];

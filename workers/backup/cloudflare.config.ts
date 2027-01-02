@@ -42,6 +42,7 @@ export default defineConfig({
         name: "offroast",
         id: "d4af1d30-737e-4cf4-a1a3-01da4fb19bf8",
       }),
+      // Bucket lifecycle rules: expire daily/ after 35 days, monthly/ after 85 days, and temporary offsite-manifests/ after 7 days.
       DUMPS: bindings.r2({
         name: "offroast-dumps",
       }),

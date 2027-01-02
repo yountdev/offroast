@@ -636,6 +636,68 @@ test("preserves original upload error if manifest cleanup also throws", async ()
   }
 });
 
+test("deletes partial manifests across prior and failed batches when planCopy fails mid-batch", async () => {
+  const extraPhotos = Array.from({ length: 12 }, (_, i) => `images/bags/batch-${String(i).padStart(2, "0")}.webp`);
+  for (const name of extraPhotos) await d1.bucket.put(name, `photo ${name}`);
+  const base = dumps(dumpOf([...PHOTOS, ...extraPhotos]));
+  const deletedKeys: string[] = [];
+  const DUMPS = {
+    ...base,
+    put: vi.fn(async (key: string, value: string | Uint8Array) => {
+      if (key.endsWith("/12.json")) throw new Error("R2 put failed on 12");
+      if (key.endsWith("/14.json")) await new Promise((resolve) => setTimeout(resolve, 15));
+      return base.put(key, value);
+    }),
+    delete: vi.fn(async (keys: string | string[]) => {
+      deletedKeys.push(...(Array.isArray(keys) ? keys : [keys]));
+      return base.delete(keys);
+    }),
+  } as unknown as R2Bucket;
+
+  // 16 pieces total (15 photos + 1 purged): batch 0 is 0..9, batch 1 is 10..15.
+  await expect(planCopy(env({ DUMPS }), KEY, Date.now(), 1, DAY)).rejects.toThrow("R2 put failed on 12");
+  expect(deletedKeys).toHaveLength(16);
+  const prefix = deletedKeys[0]!.slice(0, deletedKeys[0]!.lastIndexOf("/") + 1);
+  expect(prefix).toMatch(new RegExp(`^offsite-manifests/${DAY}/`));
+  expect(deletedKeys).toEqual(Array.from({ length: 16 }, (_, i) => `${prefix}${i}.json`));
+  expect((await DUMPS.list({ prefix: "offsite-manifests/" })).objects).toEqual([]);
+});
+
+test("logs partial manifest cleanup failure and preserves original planCopy write error", async () => {
+  const base = dumps();
+  const deletedKeys: string[] = [];
+  const DUMPS = {
+    ...base,
+    put: vi.fn(async (key: string, value: string | Uint8Array) => {
+      if (key.endsWith("/2.json")) throw new Error("R2 put failed");
+      return base.put(key, value);
+    }),
+    delete: vi.fn(async (keys: string | string[]) => {
+      deletedKeys.push(...(Array.isArray(keys) ? keys : [keys]));
+      throw new Error("R2 delete failed");
+    }),
+  } as unknown as R2Bucket;
+
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(planCopy(env({ DUMPS }), KEY, Date.now(), 1, DAY)).rejects.toThrow("R2 put failed");
+    expect(DUMPS.delete).toHaveBeenCalledOnce();
+    expect(deletedKeys).toHaveLength(4);
+    expect(vi.mocked(errSpy).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "failed_to_clean_up_partial_off_site_manifest",
+        manifestPrefix: expect.stringMatching(new RegExp(`^offsite-manifests/${DAY}/`)),
+        attemptedCount: 4,
+        errorName: "Error",
+        errorMessage: "R2 delete failed",
+      }),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
 test("bounds piece step concurrency to 2 and preserves manifest.files order", async () => {
   const { files, request } = backblaze();
   let active = 0;
