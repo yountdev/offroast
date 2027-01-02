@@ -12,9 +12,9 @@ function buildTopicDom() {
       </ul>
     </nav>
     <div class="help-doc" data-help-doc>
-      <h2 id="sec-a" tabindex="-1"><a class="help-anchor" href="#sec-a">#</a>Section A</h2>
+      <h2 id="sec-a" tabindex="-1">Section A<a class="help-anchor" href="#sec-a" aria-hidden="true" tabindex="-1">#</a></h2>
       <p>Body A</p>
-      <h2 id="sec-b" tabindex="-1"><a class="help-anchor" href="#sec-b">#</a>Section B</h2>
+      <h2 id="sec-b" tabindex="-1">Section B<a class="help-anchor" href="#sec-b" aria-hidden="true" tabindex="-1">#</a></h2>
       <p>Body B</p>
     </div>
     <nav aria-label="On this page" data-help-toc data-help-toc-desktop>
@@ -81,6 +81,14 @@ describe("help topic page script", () => {
     flushRaf();
     expect(desktopLinks[0].getAttribute("aria-current")).toBe("location");
     expect(desktopLinks[1].getAttribute("aria-current")).toBeNull();
+
+    // Clicking a trailing .help-anchor focuses its heading cleanly.
+    const anchorB = headingB.querySelector<HTMLAnchorElement>(".help-anchor")!;
+    anchorB.click();
+    expect(document.activeElement).toBe(headingB);
+    expect(location.hash).toBe("#sec-b");
+    expect(desktopLinks[1].getAttribute("aria-current")).toBe("location");
+    expect(desktopLinks[0].getAttribute("aria-current")).toBeNull();
   });
 
   test("cleans up window listeners on astro:page-load navigation", async () => {

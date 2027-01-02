@@ -34,11 +34,21 @@
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
 
+  const MAX_LIST_HEIGHT = 256;
+  const MIN_LIST_HEIGHT = 88;
+  const VIEWPORT_MARGIN = 8;
+  const DROPDOWN_GAP = 4;
+  const DROPDOWN_CHROME = 12;
+
   let query = $state(untrack(() => (multiple ? "" : ((value as string | null) ?? ""))));
   let open = $state(false);
   let active = $state(0);
   let escaped = false;
   let input: HTMLInputElement;
+  let listbox = $state<HTMLUListElement | undefined>();
+  let notice = $state<HTMLDivElement | undefined>();
+  let dropdownAbove = $state(false);
+  let listMaxHeight = $state(MAX_LIST_HEIGHT);
 
   // A single value changed from outside (cleared by another field) shows up in the box.
   $effect(() => {
@@ -172,6 +182,59 @@
     document.getElementById(`${uid}-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
   });
 
+  function updateDropdownPlacement() {
+    if (!anchor) return;
+    const anchorRect = anchor.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewportTop = vv?.offsetTop ?? 0;
+    const viewportBottom = vv ? viewportTop + vv.height : window.innerHeight;
+
+    let floor = viewportBottom;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-tabbar], [data-form-actions]")) {
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0 || rect.top <= viewportTop) continue;
+      floor = Math.min(floor, rect.top);
+    }
+
+    const spaceBelow = floor - VIEWPORT_MARGIN - (anchorRect.bottom + DROPDOWN_GAP);
+    const spaceAbove = anchorRect.top - DROPDOWN_GAP - (viewportTop + VIEWPORT_MARGIN);
+    const noticeHeight = notice ? Math.max(notice.offsetHeight, notice.getBoundingClientRect().height) + (items.length > 0 ? 4 : 0) : 0;
+    const chromeHeight = DROPDOWN_CHROME + noticeHeight;
+    const naturalListHeight = items.length === 0 ? 0 : listbox && listbox.scrollHeight > 0 ? listbox.scrollHeight : MAX_LIST_HEIGHT;
+    const neededHeight = Math.min(MAX_LIST_HEIGHT, naturalListHeight) + chromeHeight;
+
+    const flipAbove = spaceBelow < neededHeight && spaceAbove > spaceBelow;
+    const availableSpace = flipAbove ? spaceAbove : spaceBelow;
+
+    dropdownAbove = flipAbove;
+    listMaxHeight = Math.min(MAX_LIST_HEIGHT, Math.max(MIN_LIST_HEIGHT, Math.floor(availableSpace - chromeHeight)));
+  }
+
+  $effect(() => {
+    if (inlineDropdown || (!hasOptions && !hasNotice)) {
+      dropdownAbove = false;
+      listMaxHeight = MAX_LIST_HEIGHT;
+      return;
+    }
+
+    const update = updateDropdownPlacement;
+    update();
+
+    const vv = window.visualViewport;
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+    };
+  });
+
   function canonical(name: string) {
     return optionByLower.get(lc(name))?.name ?? name.trim();
   }
@@ -245,6 +308,7 @@
   let drag = $state<{ name: string; dx: number; dy: number; spot: DropSpot | null } | null>(null);
   // Positions are measured from the field's corner, so they hold when the page scrolls.
   let field: HTMLElement;
+  let anchor = $state<HTMLElement>();
   let press: { name: string; id: number; x: number; y: number; at: { clientX: number; clientY: number }; moved: boolean; boxes: Box[]; hold?: ReturnType<typeof setTimeout> } | null = null;
   // The click that ends a drag or a hold shouldn't also select the note. On touchscreens it can come a moment later.
   let dragged = false;
@@ -398,109 +462,144 @@
   }}
 />
 
-<div class="relative grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
+<div class="grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
   <div class="flex flex-wrap items-baseline justify-between gap-x-2">
     <label class="stack" for={`${uid}-input`}>{label}</label>
     {#if required}<span id={`${uid}-req`} class="text-label text-muted">Required</span>{/if}
     {#if movable}<span id={`${uid}-move`} class="font-ui text-label text-muted">Drag or select a note to move it</span>{/if}
   </div>
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    bind:this={field}
-    {@attach holdStill}
-    class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
-    onclick={(e) => {
-      if (e.target === e.currentTarget) {
-        input?.focus();
-        openList();
-      }
-    }}
-  >
-    {#if multiple}
-      {#each chosen as name, i (name)}
-        {const tone = $derived(colored ? toneOf(name) : null)}
-        {const held = $derived(drag?.name === name)}
-        <span
-          bind:this={chips[i]}
-          class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}
-          style:transform={held ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined}
-        >
-          {#if drag?.spot?.beside === i}
-            <span data-drop class={`pointer-events-none absolute -inset-y-0.5 z-20 w-0.5 rounded-full bg-accent ${drag.spot.side === "before" ? "-left-[0.21rem]" : "-right-[0.21rem]"}`}></span>
-          {/if}
-          {#if movable}
-            <button
-              type="button"
-              class={`hit-inline -my-1 inline-flex min-w-6 touch-manipulation items-center rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
-              aria-pressed={selected === name}
-              aria-describedby={`${uid}-move`}
-              onclick={(e) => onchipclick(e, name)}
-              onpointerdown={(e) => onpointerdown(e, name)}
-              onkeydown={(e) => onchipkeydown(e, name)}>{name}</button>
-          {:else}
-            {name}
-          {/if}
-          <button type="button" class="hit-icon -my-1 inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
-        </span>
-      {/each}
-    {/if}
-    <input
-      bind:this={input}
-      id={`${uid}-input`}
-      role="combobox"
-      aria-expanded={hasOptions}
-      aria-controls={hasOptions ? `${uid}-list` : undefined}
-      aria-activedescendant={hasOptions && items[active] ? `${uid}-opt-${active}` : undefined}
-      aria-autocomplete="list"
-      aria-required={required ? "true" : undefined}
-      aria-invalid={invalid ? "true" : undefined}
-      aria-describedby={[required ? `${uid}-req` : null, describedBy, hasNotice ? `${uid}-notice` : null].filter(Boolean).join(" ") || undefined}
-      autocomplete="off"
-      class={`min-h-8 w-0 min-w-24 scroll-mb-36 ${multiple ? "first:pl-[0.35rem] " : ""}flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]`}
-      autocapitalize={casing === "sentence" ? "sentences" : "words"}
-      placeholder={effectivePlaceholder}
-      bind:value={query}
-      oninput={() => {
-        escaped = false;
-        open = true;
-        active = 0;
+  <div bind:this={anchor} class="relative grid grid-cols-[minmax(0,1fr)] gap-[0.35rem]">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+        bind:this={field}
+      {@attach holdStill}
+      class={`field flex h-auto cursor-text flex-wrap items-center gap-[0.3rem] py-[0.35rem] pr-2 ${multiple ? "pl-2 pointer-coarse:py-1" : "pl-[0.85rem] pointer-coarse:py-0"} ${invalid ? "border-danger has-[input:focus]:outline-danger" : "has-[input:focus]:outline-accent"} has-[input:focus]:outline-2 has-[input:focus]:-outline-offset-1`}
+      onclick={(e) => {
+        if (e.target === e.currentTarget) {
+          input?.focus();
+          openList();
+        }
       }}
-      onfocus={() => {
-        escaped = false;
-        if (openOnFocus) open = true;
-        active = 0;
-        selected = null;
-      }}
-      onclick={openList}
-      onblur={() => {
-        open = false;
-        if (!escaped) commitTyped();
-        escaped = false;
-      }}
-      {onkeydown}
-    />
-    {#if !multiple && query}
-      <button
-        type="button"
-        class="hit-icon inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-muted"
-        aria-label={`Clear ${label}`}
-        onmousedown={(e) => e.preventDefault()}
-        onclick={() => {
-          query = "";
-          value = null;
+    >
+      {#if multiple}
+        {#each chosen as name, i (name)}
+          {const tone = $derived(colored ? toneOf(name) : null)}
+          {const held = $derived(drag?.name === name)}
+          <span
+            bind:this={chips[i]}
+            class={`${tone ? `chip tone-${tone}` : "chip chip-plain bg-surface"} relative ${held ? "z-10 shadow-float" : ""} ${selected === name ? "outline-2 outline-offset-1 outline-ink has-[[aria-pressed]:focus-visible]:outline-accent" : ""}`}
+            style:transform={held ? `translate(${drag!.dx}px, ${drag!.dy}px)` : undefined}
+          >
+            {#if drag?.spot?.beside === i}
+              <span data-drop class={`pointer-events-none absolute -inset-y-0.5 z-20 w-0.5 rounded-full bg-accent ${drag.spot.side === "before" ? "-left-[0.21rem]" : "-right-[0.21rem]"}`}></span>
+            {/if}
+            {#if movable}
+              <button
+                type="button"
+                class={`hit-inline -my-1 inline-flex min-w-6 touch-manipulation items-center rounded border-0 bg-transparent p-0 font-ui text-inherit select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:outline-0 pointer-coarse:-my-1.5 pointer-coarse:min-w-8 ${held ? "cursor-grabbing" : "cursor-grab"}`}
+                aria-pressed={selected === name}
+                aria-describedby={`${uid}-move`}
+                onclick={(e) => onchipclick(e, name)}
+                onpointerdown={(e) => onpointerdown(e, name)}
+                onkeydown={(e) => onchipkeydown(e, name)}>{name}</button>
+            {:else}
+              {name}
+            {/if}
+            <button type="button" class="hit-icon -my-1 inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-base text-inherit focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5" aria-label={`Remove ${name}`} onclick={() => remove(name)}><Icon name="x" size={14} /></button>
+          </span>
+        {/each}
+      {/if}
+      <input
+        bind:this={input}
+        id={`${uid}-input`}
+        role="combobox"
+        aria-expanded={hasOptions}
+        aria-controls={hasOptions ? `${uid}-list` : undefined}
+        aria-activedescendant={hasOptions && items[active] ? `${uid}-opt-${active}` : undefined}
+        aria-autocomplete="list"
+        aria-required={required ? "true" : undefined}
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={[required ? `${uid}-req` : null, describedBy, hasNotice ? `${uid}-notice` : null].filter(Boolean).join(" ") || undefined}
+        autocomplete="off"
+        class={`min-h-8 w-0 min-w-24 scroll-mb-36 ${multiple ? "first:pl-[0.35rem] " : ""}flex-[1_1_6rem] border-0 bg-transparent font-ui text-ink outline-0 pointer-coarse:min-h-[calc(2.75rem-2px)]`}
+        autocapitalize={casing === "sentence" ? "sentences" : "words"}
+        placeholder={effectivePlaceholder}
+        bind:value={query}
+        oninput={() => {
           escaped = false;
           open = true;
           active = 0;
-          input.focus();
-        }}>
-        <Icon name="x" />
-      </button>
+        }}
+        onfocus={() => {
+          escaped = false;
+          if (openOnFocus) open = true;
+          active = 0;
+          selected = null;
+        }}
+        onclick={openList}
+        onblur={() => {
+          open = false;
+          if (!escaped) commitTyped();
+          escaped = false;
+        }}
+        {onkeydown}
+      />
+      {#if !multiple && query}
+        <button
+          type="button"
+          class="hit-icon inline-flex cursor-pointer items-center justify-center border-0 bg-transparent px-[0.1rem] py-0 leading-none opacity-70 text-muted"
+          aria-label={`Clear ${label}`}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => {
+            query = "";
+            value = null;
+            escaped = false;
+            open = true;
+            active = 0;
+            input.focus();
+          }}>
+          <Icon name="x" />
+        </button>
+      {/if}
+    </div>
+    {#if casingHints.length}
+      <div class="grid gap-1 font-ui text-label text-muted">
+        {#each casingHints as hint (hint.name)}
+          <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Usually {casing === "title" ? "Title Case" : "Sentence case"}: <strong class="font-medium text-ink">{hint.suggested}</strong>
+            </span>
+            <button
+              type="button"
+              class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-label font-semibold text-accent underline underline-offset-2 pointer-coarse:px-1"
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
+            >
+              Use “{hint.suggested}”
+            </button>
+          </p>
+        {/each}
+      </div>
     {/if}
-  </div>
   {#if hasOptions || hasNotice}
-    <div class={[inlineDropdown ? "mt-1" : "absolute top-full right-0 left-0 z-30 mt-1", "rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float"]}>
+    <div
+      data-placement={inlineDropdown ? undefined : dropdownAbove ? "top" : "bottom"}
+      class={[
+        inlineDropdown
+          ? "mt-1"
+          : `absolute right-0 left-0 z-30 ${dropdownAbove ? "bottom-full mb-1" : "top-full mt-1"}`,
+        "rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float",
+      ]}
+    >
       {#if items.length > 0}
-        <ul class={["m-0 list-none overflow-y-auto p-0", inlineDropdown ? "max-h-44" : "max-h-64"]} id={`${uid}-list`} role="listbox" aria-label={label}>
+        <ul
+          bind:this={listbox}
+          class={["m-0 list-none overflow-y-auto p-0", inlineDropdown ? "max-h-44" : "max-h-64"]}
+          style:max-height={inlineDropdown ? undefined : `${listMaxHeight}px`}
+          id={`${uid}-list`}
+          role="listbox"
+          aria-label={label}
+        >
           {#each items as item, i (item.name + item.isNew)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <li
@@ -524,7 +623,7 @@
         </ul>
       {/if}
       {#if search.alreadyChosen || search.truncated}
-        <div id={`${uid}-notice`} role="status" aria-live="polite" class={items.length > 0 ? "mt-1 border-t border-line" : undefined}>
+        <div bind:this={notice} id={`${uid}-notice`} role="status" aria-live="polite" class={items.length > 0 ? "mt-1 border-t border-line" : undefined}>
           {#if search.alreadyChosen}
             <p class="m-0 px-[0.6rem] py-[0.45rem] text-label text-muted">Already added</p>
           {/if}
@@ -537,6 +636,7 @@
       {/if}
     </div>
   {/if}
+  </div>
   {#if movable && selected !== null && place >= 0}
     <div role="group" aria-label={`Move ${selected}`} class="flex items-center gap-2 font-ui text-label text-muted">
       <span class="mr-auto tabular-nums">{place + 1} of {chosen.length}</span>
@@ -550,23 +650,4 @@
   {/if}
   {#if ordered}<p class="sr-only" role="status">{announcement}</p>{/if}
   {#if casing}<LiveStatus message={casingAnnouncement} visibility="sr-only" debounce={250} />{/if}
-  {#if casingHints.length}
-    <div class="grid gap-1 font-ui text-label text-muted">
-      {#each casingHints as hint (hint.name)}
-        <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>
-            Usually {casing === "title" ? "Title Case" : "Sentence case"}: <strong class="font-medium text-ink">{hint.suggested}</strong>
-          </span>
-          <button
-            type="button"
-            class="hit-inline inline-flex cursor-pointer items-center border-0 bg-transparent p-0 font-ui text-label font-semibold text-accent underline underline-offset-2 pointer-coarse:px-1"
-            onmousedown={(e) => e.preventDefault()}
-            onclick={() => applySuggestion(hint.name, hint.suggested, hint.committed)}
-          >
-            Use “{hint.suggested}”
-          </button>
-        </p>
-      {/each}
-    </div>
-  {/if}
 </div>

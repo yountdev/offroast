@@ -34,6 +34,17 @@ export function firstFocusable(container: FocusContainer | null | undefined): HT
   return focusableElements(container)[0] ?? null;
 }
 
+/** The focused element, or null when focus rests on the page itself. */
+export function focusedElement(): HTMLElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el !== document.body ? el : null;
+}
+
+/** Whether focus has dropped to the page, as when its control is disabled or removed. */
+export function focusLost(): boolean {
+  return !document.activeElement || document.activeElement === document.body;
+}
+
 /** Moves focus to a connected element without scrolling by default. */
 export function focusElement(
   target: HTMLElement | null | undefined,

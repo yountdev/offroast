@@ -141,4 +141,33 @@ describe("DeleteBag restore undo toast", () => {
     expect(document.querySelector("[data-toast]")).toBeNull();
     expect(document.activeElement).toBe(outside);
   });
+
+  it("groups Yes, delete and Keep in a non-wrapping mobile row with role=group and restores focus on Escape", async () => {
+    render(DeleteBag, { props: { id: 17, title: "Washed Gesha" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Delete bag" }));
+
+    const group = screen.getByRole("group", { name: "Delete this bag?" });
+    const prompt = screen.getByText("Delete this bag?");
+    const confirmBtn = screen.getByRole("button", { name: "Yes, delete" });
+    const keepBtn = screen.getByRole("button", { name: "Keep" });
+    const buttonGroup = confirmBtn.parentElement!;
+
+    expect(group.getAttribute("aria-labelledby")).toBe(prompt.id);
+    expect(prompt.id).not.toBe("");
+    expect(group.className).toContain("max-sm:w-full");
+    expect(group.className).toContain("max-sm:flex-col");
+    expect(group.className).toContain("max-sm:items-stretch");
+    expect(prompt.parentElement).toBe(group);
+    expect(buttonGroup.tagName).toBe("SPAN");
+    expect(buttonGroup.parentElement).toBe(group);
+    expect(keepBtn.parentElement).toBe(buttonGroup);
+    expect(buttonGroup.className).toContain("flex-nowrap");
+    expect(confirmBtn.className).toContain("max-sm:flex-1");
+    expect(keepBtn.className).toContain("max-sm:flex-1");
+
+    confirmBtn.focus();
+    await fireEvent.keyDown(confirmBtn, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Delete this bag?" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete bag" }));
+  });
 });

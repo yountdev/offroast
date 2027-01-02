@@ -3,7 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { photoEdge } from "../lib/photo-edge";
   import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
-  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, restoreFocus, focusLost } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import {
     PHOTO_ACCEPT,
@@ -220,7 +220,7 @@
         () => enlargePhotoBtn,
         () => firstFocusable(summaryEl) ?? summaryEl,
       );
-    } else if (!uploaded && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (!uploaded && focusLost()) {
       await focusAfterTick(input);
     }
   }
