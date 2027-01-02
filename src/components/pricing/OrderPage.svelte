@@ -2,9 +2,10 @@
   import { untrack } from "svelte";
   import { actions, navigate, onNavFailed, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
+  import { bagFullTitle } from "../../shared/bag-title";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
     currencySymbol,
@@ -85,13 +86,10 @@
   let leaveLink = $state<HTMLAnchorElement>();
   const returnPath = $derived(safeOrderReturnPath(returnTo));
   const returnLabel = $derived.by(() => {
-    if (returnPath.startsWith("/bags/")) {
-      const match = /^\/bags\/(\d+)(?:[/?#]|$)/.exec(returnPath);
-      const bagId = match ? Number(match[1]) : null;
-      const bag = bagId ? currentOrder?.bags.find((b) => b.id === bagId) : null;
-      return bag?.name ?? "Back to bag";
-    }
-    return returnPath.startsWith("/settings/prices") ? "Prices" : "Settings";
+    if (!returnPath.startsWith("/bags/")) return returnPath.startsWith("/settings/prices") ? "Prices" : "Settings";
+    const bagId = Number(/^\/bags\/(\d+)(?:[/?#]|$)/.exec(returnPath)?.[1]);
+    const bag = currentOrder?.bags.find((b) => b.id === bagId);
+    return bag ? bagFullTitle(bag) : "Back to bag";
   });
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
@@ -376,8 +374,7 @@
       return;
     }
     const picked = availableBags.find((b) => b.id === bagId);
-    const active = document.activeElement;
-    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
+    const trigger = focusedElement();
     bagBusy = true;
     bagError = "";
     attachPriceInvalid = false;

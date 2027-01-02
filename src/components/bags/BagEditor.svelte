@@ -88,8 +88,7 @@
 
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
     if (busy) return;
-    const invoker =
-      focusedElement();
+    const invoker = focusedElement();
     const targetKey = errorAt;
     returnFocusToMenu = false;
     busy = true;
@@ -134,8 +133,7 @@
 
   async function runLifecycle(action: BagLifecycleAction) {
     if (busy) return;
-    const invoker =
-      focusedElement();
+    const invoker = focusedElement();
     const fromMenu = menuOpen;
     returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();

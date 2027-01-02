@@ -27,8 +27,7 @@
     setHasPasskey(hasPasskey);
     return registerConfirm(() => {
       settle?.(false);
-      opener =
-        focusedElement();
+      opener = focusedElement();
       codeSent = false;
       code = error = status = "";
       busy = null;

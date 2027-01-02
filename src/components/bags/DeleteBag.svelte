@@ -29,8 +29,7 @@
 
   async function remove() {
     if (busy) return;
-    const invoker =
-      focusedElement() ?? confirmBtn;
+    const invoker = focusedElement() ?? confirmBtn;
     busy = true;
     error = "";
     let succeeded = false;

@@ -1,6 +1,6 @@
 import { handleBagMenuKeydown, positionBagMenu } from "../lib/bag-menu-dom";
 import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
-import { NETWORK_ERROR, onNavFailed } from "../lib/client";
+import { NETWORK_ERROR, demo, onNavFailed } from "../lib/client";
 import { focusElement } from "../lib/focus-element";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
@@ -13,6 +13,7 @@ const pendingRestores = new Set<() => void>();
 const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
 let pendingTrigger: HTMLElement | null = null;
 
+// The Workers types merge into Element, so a select no longer counts as an HTMLElement.
 type FocusTarget = HTMLElement | HTMLSelectElement;
 
 function canRefocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
@@ -104,8 +105,10 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     }
     return false;
   }
-  menu?.hidePopover?.();
-  if (menu) refocus(menuTrigger, control, menu);
+  if (menu) {
+    menu.hidePopover?.();
+    refocus(menuTrigger, control, menu);
+  }
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
@@ -113,7 +116,11 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     return true;
   }
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
+  // The row is stale until the redraw, so its menu must not send the same change twice. The demo redraws at once.
+  const lockedTrigger = demo ? null : menuTrigger;
+  lockedTrigger?.setAttribute("aria-disabled", "true");
   pendingRestores.add(() => {
+    lockedTrigger?.removeAttribute("aria-disabled");
     restoreControl();
     refocus(menu ? menuTrigger : control, control, menu);
   });
@@ -181,6 +188,10 @@ document.addEventListener(
       "[data-bag-menu-button][popovertarget]",
     );
     if (!trigger) return;
+    if (trigger.getAttribute("aria-disabled") === "true") {
+      event.preventDefault();
+      return;
+    }
     const targetId = trigger.getAttribute("popovertarget");
     if (!targetId) return;
     const popover = document.getElementById(targetId);

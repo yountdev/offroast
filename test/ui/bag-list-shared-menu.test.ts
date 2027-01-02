@@ -218,4 +218,22 @@ describe("BagList responsive views and shared popover menu", () => {
     expect(hidePopover).toHaveBeenCalledOnce();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("keeps the menu shut until the list redraws, so a change can't be sent twice", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: { id: 1, state: "open" } });
+    const { container } = render(BagList, { props: { bags: [makeBag()], menu: true } });
+    const popover = container.querySelector<HTMLElement>("#bag-menu")!;
+    const trigger = container.querySelector<HTMLButtonElement>("[data-bag-cards] [data-bag-menu-button]")!;
+    popover.hidePopover = () => dispatchToggle(popover, "closed");
+
+    trigger.click();
+    dispatchToggle(popover, "open");
+    popover.querySelector<HTMLButtonElement>('button[data-bag-action="open"]')!.click();
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-disabled")).toBe("true"));
+
+    const again = new MouseEvent("click", { bubbles: true, cancelable: true });
+    trigger.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(true);
+  });
 });

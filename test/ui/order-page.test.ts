@@ -1086,7 +1086,7 @@ describe("OrderPage inline bag linking and delete return path", () => {
     render(OrderPage, {
       props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", returnTo: "/bags/2" },
     });
-    const bagReturnLink = screen.getAllByRole("link", { name: "El Paraiso" })[0];
+    const bagReturnLink = screen.getAllByRole("link", { name: /El Paraiso$/ })[0];
     expect(bagReturnLink.getAttribute("href")).toBe("/bags/2");
     expect(bagReturnLink.classList.contains("row-action")).toBe(true);
 

@@ -68,8 +68,7 @@
 
   async function act(at: number | "new", work: () => Promise<{ error?: { message: string } }>, message: string, done: () => void) {
     if (busy) return;
-    const invoker =
-      focusedElement();
+    const invoker = focusedElement();
     busy = true;
     error = null;
     const result = await work().catch(() => ({ error: { message: "That didn’t save. Check your connection and try again." } }));

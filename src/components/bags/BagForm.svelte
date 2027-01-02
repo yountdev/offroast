@@ -796,8 +796,7 @@
         ? event.submitter
         : null;
     // Disabling the fields while saving drops focus, so remember where it was.
-    const invoker =
-      focusedElement() ?? submitter;
+    const invoker = focusedElement() ?? submitter;
     const addAnother = Boolean(submitAndAddAnother && (submitter?.value === "another" || (skipRoastDate && pendingAddAnother)));
     const nextErrors: Partial<Record<FieldKey, string>> = {};
     let nextBadExtras: string[] = [];

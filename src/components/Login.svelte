@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { focusLost } from "../lib/focus-element";
   import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
   import { onMount, tick, untrack } from "svelte";
   import { AUTH_CHANNEL, maybeQueuePasskeyToast } from "../lib/auth-client";
   import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
+  import { focusLost } from "../lib/focus";
   import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 

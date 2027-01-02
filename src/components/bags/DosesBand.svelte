@@ -29,8 +29,7 @@
 
   async function thaw() {
     if (busy) return;
-    const invoker =
-      focusedElement() ?? thawBtn;
+    const invoker = focusedElement() ?? thawBtn;
     busy = true;
     error = "";
     let succeeded = false;

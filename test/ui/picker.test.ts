@@ -617,9 +617,9 @@ describe("Picker, dropdown placement", () => {
   };
 
   const mockFieldRect = (input: HTMLElement, top: number, bottom: number) => {
-    const field = input.closest<HTMLElement>(".field")!;
-    field.getBoundingClientRect = () => new DOMRect(16, top, 358, bottom - top);
-    return field;
+    const anchor = input.closest<HTMLElement>(".field")!.parentElement!;
+    anchor.getBoundingClientRect = () => new DOMRect(16, top, 358, bottom - top);
+    return anchor;
   };
 
   const addBottomChrome = (attr: "data-tabbar" | "data-form-actions", top: number, display = "block") => {

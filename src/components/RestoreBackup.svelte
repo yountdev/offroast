@@ -97,6 +97,12 @@
     }
   }
 
+  async function refocusDrawer() {
+    if (open && (focusLost() || drawerEl?.contains(document.activeElement))) {
+      await restoreFocus(() => chooseButton, () => toggleBtn);
+    }
+  }
+
   async function handleFileChange(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -111,10 +117,7 @@
     if (file.size > MAX_BACKUP_BYTES) {
       error = "This backup file is too large (maximum 5 MB).";
       input.value = "";
-      const shouldRestore =
-        open &&
-        (focusLost() || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -124,10 +127,7 @@
     } catch {
       error = "Couldn't read the selected file.";
       input.value = "";
-      const shouldRestore =
-        open &&
-        (focusLost() || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -135,10 +135,7 @@
     if (!result.ok) {
       error = result.error;
       input.value = "";
-      const shouldRestore =
-        open &&
-        (focusLost() || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
       return;
     }
 
@@ -194,10 +191,7 @@
     } else {
       review = null;
       error = outcome.error?.message ?? "Couldn't read this backup right now. Try again in a moment.";
-      const shouldRestore =
-        open &&
-        (focusLost() || drawerEl?.contains(document.activeElement));
-      if (shouldRestore) await restoreFocus(() => chooseButton, () => toggleBtn);
+      await refocusDrawer();
     }
   }
 

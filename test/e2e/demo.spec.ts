@@ -377,7 +377,7 @@ test.describe("public /demo hydration", () => {
     await page.goto(`/demo#/orders/77?from=${encodeURIComponent(bagPath)}`);
     const bagReturn = page.locator("main a.row-action").first();
     await expect(bagReturn).toBeVisible();
-    await expect(bagReturn).toHaveText(bagName);
+    await expect(bagReturn).toHaveText(new RegExp(`${bagName}$`));
     await expect(bagReturn).toHaveAttribute("href", `/demo#${bagPath}`);
 
     // 3. Mobile direct visit to /demo#/orders/77 (depth 0): inline link hidden, [data-back] visible, TabBar Settings active, Back navigates to /settings/prices.
@@ -400,5 +400,18 @@ test.describe("public /demo hydration", () => {
     } finally {
       await mobilePage.close();
     }
+  });
+
+  test("the casing suggestion stays clickable while the list is open", async ({ page }) => {
+    await page.goto("/demo#/add");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const process = page.getByRole("combobox", { name: "Process" });
+    await process.fill("zz honey");
+    const use = page.getByRole("button", { name: /^Use “/ });
+    await expect(use).toBeVisible();
+    await expect(page.getByRole("option", { name: /zz honey/ })).toBeVisible();
+    await use.click();
+    await expect(process).toHaveValue("Zz Honey");
   });
 });

@@ -395,7 +395,7 @@
 
 <AppHeader
   path={navPath}
-  back={screenData?.page.view === "Bag" || screenData?.page.view === "Edit bag" || screenData?.page.view === "Add a bag" || screenData?.page.view === "Order"}
+  back={["Bag", "Edit bag", "Add a bag", "Order"].includes(screenData?.page.view ?? "")}
   backHref={screenData?.page.view === "Order" ? screenData.page.data.returnTo : undefined}
   {rewindYear}
   {rewindHidden}
