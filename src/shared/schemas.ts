@@ -25,12 +25,12 @@ export const readNote = <T extends { name: string; family?: string | null }>(not
 export const optionTable = z.enum(OPTION_TABLES);
 export const id = z.number().int().positive();
 export const roastLevel = z.enum(ROAST_LEVELS);
-const agtron = z.number().int().min(0).max(150);
-const restDays = z.number().int().min(0).max(365);
+export const agtron = z.number().int().min(0).max(150);
+export const restDays = z.number().int().min(0).max(365);
 
 const name = z.string().trim().min(1).max(120);
 const bagName = z.string().trim().max(120);
-const optionalName = z
+export const optionalName = z
   .string()
   .trim()
   .max(120)
@@ -44,7 +44,7 @@ const patchName = z
   .nullable()
   .optional()
   .transform((v) => (v === undefined ? undefined : v || null));
-const optionalUrl = z
+export const optionalUrl = z
   .string()
   .trim()
   .max(500)
@@ -65,7 +65,7 @@ const tagList = z
   .max(200)
   .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i));
 
-const cents = z.number().int().min(0).max(MAX_MONEY_UNITS);
+export const cents = z.number().int().min(0).max(MAX_MONEY_UNITS);
 const sellerName = z.string().trim().min(1).max(120);
 
 /** Which order a bag belongs to: none, one that exists, or a new one created with the bag. */

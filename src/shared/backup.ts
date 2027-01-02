@@ -8,6 +8,11 @@ import {
   isoDate,
   noteBody,
   restSettingsUpdate,
+  agtron,
+  cents,
+  optionalName,
+  optionalUrl,
+  restDays,
   roastLevel,
   settingsUpdate,
   storedFamily,
@@ -16,24 +21,6 @@ import {
 export { MAX_BACKUP_BYTES };
 
 const name = z.string().trim().min(1).max(120);
-const optionalName = z
-  .string()
-  .trim()
-  .max(120)
-  .nullable()
-  .optional()
-  .transform((v) => (v ? v : null));
-const optionalUrl = z
-  .string()
-  .trim()
-  .max(500)
-  .nullable()
-  .optional()
-  .transform((v) => (v ? v : null))
-  .refine((v) => v === null || /^https?:\/\/.+/i.test(v), "Use an http:// or https:// URL");
-const cents = z.number().int().min(0).max(10_000_000);
-const restDays = z.number().int().min(0).max(365);
-const agtron = z.number().int().min(0).max(150);
 const flag = z.union([z.boolean(), z.number().int().min(0).max(1)]).transform((v): 0 | 1 => (v ? 1 : 0));
 const timestamp = z
   .string()
