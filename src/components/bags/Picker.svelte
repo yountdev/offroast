@@ -24,9 +24,11 @@
     invalid?: boolean;
     describedBy?: string;
     openOnFocus?: boolean;
+    /** Render the suggestions list in normal flow instead of floating over controls below. */
+    inlineDropdown?: boolean;
   }
 
-  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy, openOnFocus = true }: Props = $props();
+  let { label, options, multiple = false, colored = false, toneForNew, ordered = false, casing, value = $bindable(), placeholder, required = false, invalid = false, describedBy, openOnFocus = true, inlineDropdown = false }: Props = $props();
   const effectivePlaceholder = $derived(placeholder ?? (multiple ? "Search or add…" : "Select or add…"));
 
   const uid = $props.id();
@@ -211,7 +213,7 @@
   }
 
   $effect(() => {
-    if (!hasOptions && !hasNotice) {
+    if (inlineDropdown || (!hasOptions && !hasNotice)) {
       dropdownAbove = false;
       listMaxHeight = MAX_LIST_HEIGHT;
       return;
@@ -581,14 +583,19 @@
     {/if}
   {#if hasOptions || hasNotice}
     <div
-      data-placement={dropdownAbove ? "top" : "bottom"}
-      class={`absolute right-0 left-0 z-30 rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float ${dropdownAbove ? "bottom-full mb-1" : "top-full mt-1"}`}
+      data-placement={inlineDropdown ? undefined : dropdownAbove ? "top" : "bottom"}
+      class={[
+        inlineDropdown
+          ? "mt-1"
+          : `absolute right-0 left-0 z-30 ${dropdownAbove ? "bottom-full mb-1" : "top-full mt-1"}`,
+        "rounded-md border border-line bg-surface p-[0.3rem] font-ui shadow-float",
+      ]}
     >
       {#if items.length > 0}
         <ul
           bind:this={listbox}
-          class="m-0 max-h-64 list-none overflow-y-auto p-0"
-          style:max-height={`${listMaxHeight}px`}
+          class={["m-0 list-none overflow-y-auto p-0", inlineDropdown ? "max-h-44" : "max-h-64"]}
+          style:max-height={inlineDropdown ? undefined : `${listMaxHeight}px`}
           id={`${uid}-list`}
           role="listbox"
           aria-label={label}

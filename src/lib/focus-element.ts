@@ -54,3 +54,15 @@ export function focusElement(
   target.focus(options);
   return true;
 }
+
+/** Wraps Tab at the ends of a modal container. Call from its keydown handler. */
+export function trapTab(event: KeyboardEvent, container: HTMLElement) {
+  if (event.key !== "Tab" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+  const items = focusableElements(container);
+  if (items.length === 0) return;
+  const edge = event.shiftKey ? items[0] : items[items.length - 1];
+  const active = document.activeElement;
+  if (active !== edge && active !== container && container.contains(active)) return;
+  event.preventDefault();
+  focusElement(event.shiftKey ? items[items.length - 1] : items[0]);
+}

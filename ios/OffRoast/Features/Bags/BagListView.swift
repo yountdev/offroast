@@ -50,7 +50,9 @@ struct QueueView: View {
     /// Searching looks through every bag on hand, whatever the filter.
     private var shown: [Bag] {
         isSearching
-            ? store.bags.filter { $0.isOnHand && $0.matches(query) }.sorted(by: RestQueue.compareQueue) : visible
+            ? store.bags.filter { $0.isOnHand && $0.matches(query, coffeeName: store.coffeeNameEnabled) }.sorted(
+                by: RestQueue.compareQueue)
+            : visible
     }
 
     /// The website's rule: shown on everything but Open, when the setting is on.
@@ -158,7 +160,9 @@ struct QueueView: View {
 
     @ViewBuilder private var emptyState: some View {
         if isSearching, shown.isEmpty {
-            let finished = store.bags.count { $0.state == .empty && $0.matches(query) }
+            let finished = store.bags.count {
+                $0.state == .empty && $0.matches(query, coffeeName: store.coffeeNameEnabled)
+            }
             if finished > 0 {
                 ContentUnavailableView {
                     EmptyTitle("None on Hand", systemImage: "magnifyingglass")
@@ -343,7 +347,10 @@ struct HistoryView: View {
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let finished =
             hasQuery || !filter.isEmpty
-            ? allFinished.filter { (!hasQuery || $0.matches(query)) && (filter.isEmpty || filter.includes($0)) }
+            ? allFinished.filter {
+                (!hasQuery || $0.matches(query, coffeeName: store.coffeeNameEnabled))
+                    && (filter.isEmpty || filter.includes($0))
+            }
             : allFinished
         let months = months(for: finished)
 
@@ -511,14 +518,17 @@ struct BagRow: View {
 
 /// Roaster, name, then origin and process, each cut to one line except at accessibility sizes.
 private struct BagHeadline: View {
+    @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
     let bag: Bag
 
     var body: some View {
         let lines = typeSize.isAccessibilitySize ? nil : 1
+        let coffeeName = store.coffeeNameEnabled
+        let showsRoaster = bag.usesExplicitName(coffeeName: coffeeName) || !bag.composeTitle().usedRoaster
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let roaster = bag.roaster?.name {
+                if showsRoaster, let roaster = bag.roaster?.name {
                     Text(roaster)
                         .brandFont(.footnote)
                         .foregroundStyle(Color.inkMuted)
@@ -534,10 +544,10 @@ private struct BagHeadline: View {
                         .fixedSize()
                 }
             }
-            Text(bag.title)
+            Text(bag.title(coffeeName: coffeeName))
                 .brandFont(.headline)
                 .accessibilityIdentifier("bag-title")
-            let place = BagStatus.place(for: bag)
+            let place = BagStatus.place(for: bag, coffeeName: coffeeName)
             if !place.isEmpty {
                 Text(place)
                     .brandFont(.subheadline)

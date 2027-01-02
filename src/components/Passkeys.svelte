@@ -22,8 +22,10 @@
     /** What password managers call this account's passkeys. */
     accountName: string;
     prompt?: boolean;
+    /** Whether the account has no bags yet, so the confirmation toast links to `/add`. */
+    isNew?: boolean;
   }
-  let { initial, accountName, prompt = false }: Props = $props();
+  let { initial, accountName, prompt = false, isNew = false }: Props = $props();
 
   type PendingDiscard = { kind: "cancel"; id: string } | { kind: "rename"; passkey: Passkey } | { kind: "remove"; id: string };
 
@@ -177,7 +179,11 @@
       passkeys = [...passkeys, result.data];
       setHasPasskey(passkeys.length > 0);
       prompt = false;
-      showToast(`Added passkey "${result.data.name}".`);
+      if (isNew) {
+        showToast(`Added passkey "${result.data.name}".`, { link: { label: "Add a bag", href: "/add" } });
+      } else {
+        showToast(`Added passkey "${result.data.name}".`);
+      }
     } catch (err) {
       const name = err instanceof Error ? err.name : "";
       if (name === "InvalidStateError") error = "This device already has a passkey here.";

@@ -1492,3 +1492,7 @@ export async function deleteFreeze(db: D1Database, userId: number, id: number, t
   await db.prepare("DELETE FROM freezes WHERE user_id = ? AND id = ?").bind(userId, id).run();
   return getBag(db, userId, freeze.bag_id, today);
 }
+
+export async function hasAnyBag(db: D1Database, userId: number): Promise<boolean> {
+  return Boolean(await db.prepare("SELECT 1 FROM bags WHERE user_id = ? LIMIT 1").bind(userId).first());
+}

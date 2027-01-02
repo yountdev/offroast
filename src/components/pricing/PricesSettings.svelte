@@ -2,7 +2,7 @@
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, focusLost, restoreFocus } from "../../lib/focus";
-  import { focusableElements, focusElement } from "../../lib/focus-element";
+  import { trapTab } from "../../lib/focus-element";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -739,22 +739,7 @@
   }
 
   function onMenuKeydown(event: KeyboardEvent) {
-    if (event.key !== "Tab" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (!menuDialog?.open) return;
-    const items = focusableElements(menuDialog);
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey) {
-      if (active === first || active === menuDialog || !menuDialog.contains(active)) {
-        event.preventDefault();
-        focusElement(last);
-      }
-    } else if (active === last || active === menuDialog || !menuDialog.contains(active)) {
-      event.preventDefault();
-      focusElement(first);
-    }
+    if (menuDialog?.open) trapTab(event, menuDialog);
   }
 
   $effect(() => {
