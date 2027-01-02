@@ -377,13 +377,19 @@
             </div>
           {:else}
             <div
+              bind:this={recoveryEl}
               data-photo-upload
               class="photo-upload flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line px-4 py-2.5 font-ui lg:px-5 lg:py-3"
             >
               <div class="min-w-0 flex-1">
-                {#if recoveryError}
-                  <p class="note note-error m-0 text-label" role="alert">{recoveryError}</p>
-                {:else}
+                <LiveStatus
+                  id="photo-upload-error"
+                  message={recoveryError}
+                  politeness="alert"
+                  visibility="visible"
+                  class="note note-error m-0 block text-label empty:hidden"
+                />
+                {#if !recoveryError}
                   <p class="m-0 text-label text-muted">No photo yet.</p>
                 {/if}
               </div>
@@ -395,7 +401,13 @@
                   type="file"
                   accept={PHOTO_ACCEPT}
                   class="sr-only"
-                  disabled={recoveryBusy}
+                  aria-disabled={recoveryBusy || undefined}
+                  aria-busy={recoveryBusy || undefined}
+                  aria-invalid={recoveryError ? "true" : undefined}
+                  aria-describedby={recoveryError ? "photo-upload-error" : undefined}
+                  onclick={(event) => {
+                    if (recoveryBusy) event.preventDefault();
+                  }}
                   onchange={uploadPhotoInline}
                 />
               </label>

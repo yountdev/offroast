@@ -23,21 +23,24 @@ actor BagCacheActor: ModelActor {
     /// In-memory mirror of persisted `Bag` values so full-refresh diffing avoids re-decoding unchanged rows.
     private var lastPersistedBags: [Int: Bag] = [:]
     private let saveHook: (@Sendable () throws -> Void)?
+    private let beforeFetchHook: (@Sendable () throws -> Void)?
     private(set) var metrics = Metrics()
 
-    init(modelContainer: ModelContainer, saveContext: (@Sendable () throws -> Void)? = nil) {
+    init(
+        modelContainer: ModelContainer,
+        saveContext: (@Sendable () throws -> Void)? = nil,
+        beforeFetch: (@Sendable () throws -> Void)? = nil
+    ) {
         let modelContext = ModelContext(modelContainer)
         self.modelExecutor = DefaultSerialModelExecutor(modelContext: modelContext)
         self.modelContainer = modelContainer
         self.saveHook = saveContext
+        self.beforeFetchHook = beforeFetch
     }
 
     private func saveModelContext() throws {
-        if let saveHook {
-            try saveHook()
-        } else {
-            try modelContext.save()
-        }
+        try saveHook?()
+        try modelContext.save()
     }
 
     func resetMetrics() {
@@ -47,7 +50,14 @@ actor BagCacheActor: ModelActor {
     /// Loads and decodes all cached bags off `@MainActor`, ordered by `position`.
     func loadBags() -> [Bag] {
         let descriptor = FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)])
-        let cached = (try? modelContext.fetch(descriptor)) ?? []
+        let cached: [CachedBag]
+        do {
+            try beforeFetchHook?()
+            cached = try modelContext.fetch(descriptor)
+        } catch {
+            Log.app.error("Loading cached bags failed: \(error)")
+            return []
+        }
         var decoded: [Bag] = []
         decoded.reserveCapacity(cached.count)
         var mirror: [Int: Bag] = [:]
@@ -81,6 +91,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Replacing cached bag \(bag.id) failed: \(error)")
         }
     }
@@ -109,6 +120,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Inserting cached bag \(bag.id) failed: \(error)")
         }
     }
@@ -128,6 +140,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags.removeValue(forKey: id)
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Removing cached bag \(id) failed: \(error)")
         }
     }
@@ -139,6 +152,7 @@ actor BagCacheActor: ModelActor {
         do {
             let existing = try modelContext.fetch(FetchDescriptor<CachedBag>())
             var existingByID = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var nextPersistedBags = lastPersistedBags
             var didChange = false
 
             for (position, bag) in fresh.enumerated() {
@@ -157,18 +171,18 @@ actor BagCacheActor: ModelActor {
                         row.payload = try encodeBag(bag)
                         didChange = true
                     }
-                    lastPersistedBags[bag.id] = bag
+                    nextPersistedBags[bag.id] = bag
                 } else {
                     let payload = try encodeBag(bag)
                     modelContext.insert(CachedBag(id: bag.id, position: position, payload: payload))
-                    lastPersistedBags[bag.id] = bag
+                    nextPersistedBags[bag.id] = bag
                     didChange = true
                 }
             }
 
             for removed in existingByID.values {
                 modelContext.delete(removed)
-                lastPersistedBags.removeValue(forKey: removed.id)
+                nextPersistedBags.removeValue(forKey: removed.id)
                 didChange = true
             }
 
@@ -176,8 +190,10 @@ actor BagCacheActor: ModelActor {
                 try saveModelContext()
                 metrics.bagSaves += 1
             }
+            lastPersistedBags = nextPersistedBags
             return true
         } catch {
+            modelContext.rollback()
             Log.app.error("Syncing the bag cache failed: \(error)")
             return false
         }
@@ -269,6 +285,7 @@ actor BagCacheActor: ModelActor {
             metrics.noteSaves += 1
             return true
         } catch {
+            modelContext.rollback()
             Log.app.error("Applying changes failed: \(error)")
             return false
         }
@@ -280,7 +297,13 @@ actor BagCacheActor: ModelActor {
             predicate: #Predicate { $0.bagID == bagID },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.id, order: .reverse)]
         )
-        return ((try? modelContext.fetch(descriptor)) ?? []).map(\.note)
+        do {
+            try beforeFetchHook?()
+            return try modelContext.fetch(descriptor).map(\.note)
+        } catch {
+            Log.app.error("Loading cached notes for bag \(bagID, privacy: .public) failed: \(error)")
+            return []
+        }
     }
 
     /// Replaces a bag's saved notes, skipping the disk write when they are unchanged.
@@ -302,21 +325,28 @@ actor BagCacheActor: ModelActor {
             try saveModelContext()
             metrics.noteSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Caching notes for bag \(bagID) failed: \(error)")
         }
     }
 
     /// Wipes all cached bags and notes and advances `minGeneration` so earlier writes are ignored.
-    func clear(generation: Int) {
-        guard generation >= minGeneration else { return }
+    @discardableResult
+    func clear(generation: Int) -> Bool {
+        guard generation >= minGeneration else { return true }
         minGeneration = generation
-        lastPersistedBags.removeAll()
         do {
-            try modelContext.delete(model: CachedBag.self)
-            try modelContext.delete(model: CachedNote.self)
-            try modelContext.save()
+            // Row by row, since a batch delete reaches the store before the save and can't be rolled back.
+            for row in try modelContext.fetch(FetchDescriptor<CachedBag>()) { modelContext.delete(row) }
+            for row in try modelContext.fetch(FetchDescriptor<CachedNote>()) { modelContext.delete(row) }
+            try saveModelContext()
+            lastPersistedBags.removeAll()
+            return true
         } catch {
+            modelContext.rollback()
+            lastPersistedBags.removeAll()
             Log.app.error("Clearing the bag cache failed: \(error)")
+            return false
         }
     }
 

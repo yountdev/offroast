@@ -198,12 +198,9 @@ export default {
             ),
           { fields: { cron: controller.cron }, extraSecrets: [env.D1_EXPORT_TOKEN] },
         ),
-        runLoggedJob(
-          "activity.check_failed",
-          () =>
-            watchActivity(env, controller.scheduledTime, (subject, text) => emailOwner(env, subject, text, "activity")),
-          { fields: { cron: controller.cron } },
-        ),
+        watchActivity(env, controller.scheduledTime, (subject, text) => emailOwner(env, subject, text, "activity"), {
+          cron: controller.cron,
+        }),
       ]);
       if (emailResult.status === "rejected") {
         log.error("email_limits_check_failed", errorFields(emailResult.reason, [env.EMAIL_LIMITS_TOKEN]));

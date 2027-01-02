@@ -35,8 +35,14 @@ export function initHistory(go: Go = reload) {
     const initialValues = new Map(sheetSelects.map((el) => [el, el.value]));
     let applying = false;
 
+    const getSheetDialog = (): HTMLDialogElement | null => {
+      if (!sheet) return null;
+      if (sheet instanceof HTMLDialogElement) return sheet;
+      return sheet.closest<HTMLDialogElement>("dialog[data-mobile-sheet-dialog]");
+    };
     const closeSheet = () => {
-      if (sheet instanceof HTMLDialogElement && sheet.open) sheet.close("navigate");
+      const dialog = getSheetDialog();
+      if (dialog?.open) dialog.close("navigate");
     };
     const desktop = typeof matchMedia === "function" ? matchMedia("(min-width: 40rem)") : null;
     const isDesktop = () => desktop === null || desktop.matches;
@@ -226,7 +232,7 @@ export function initHistory(go: Go = reload) {
       }
       if (typed) remember(params.get("q") ?? "");
       else {
-        applying = sheet instanceof HTMLDialogElement && sheet.open;
+        applying = Boolean(getSheetDialog()?.open);
         safeRemoveItem(FOCUS_KEY);
         closeSheet();
       }

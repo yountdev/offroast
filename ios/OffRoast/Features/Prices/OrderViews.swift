@@ -9,11 +9,13 @@ struct OrderView: View {
     @State private var order: OrderDetail?
     @State private var sellers: [String] = []
     @State private var unlinked: [Bag] = []
-    @State private var error: String?
+    @State private var error = InlineLoadError()
     @State private var isEditing = false
     @State private var isAddingBag = false
     @State private var isConfirmingDelete = false
-    @State private var isBusy = false
+    @State private var runner = ActionRunner()
+
+    private var isBusy: Bool { runner.isBusy }
 
     var body: some View {
         List {
@@ -25,8 +27,8 @@ struct OrderView: View {
         .warmBackground()
         .overlay {
             if order == nil {
-                if let error {
-                    LoadErrorView("Couldn't Load Order", message: error) {
+                if let message = error.message {
+                    LoadErrorView("Couldn't Load Order", message: message) {
                         await load()
                     }
                 } else {
@@ -41,9 +43,11 @@ struct OrderView: View {
         .toolbar {
             if order != nil {
                 Button("Edit") { isEditing = true }
+                    .disabled(isBusy)
             }
         }
         .task { await load() }
+        .refreshable { await load() }
         .sheet(isPresented: $isEditing, onDismiss: reloadOnDismiss) {
             if let order { OrderEditor(order: order, sellers: sellers, currency: store.currency) }
         }
@@ -111,11 +115,14 @@ struct OrderView: View {
                     }
                 }
             }
+            if error.message != nil {
+                Button("Try Again") { Task { await load() } }
+            }
         } header: {
             SectionTitle(Text("Bags"), count: order.bags.count)
         } footer: {
-            if let error {
-                SectionNote(error: error)
+            if let message = error.message {
+                SectionNote(error: message)
             } else if !order.bags.isEmpty {
                 SectionNote(order.split == "item price" ? "Split by item price." : "Split by weight.")
             }
@@ -151,6 +158,7 @@ struct OrderView: View {
                     Text("Its bags will no longer have a price.")
                 }
         }
+        .disabled(isBusy)
     }
 
     @ViewBuilder private func bagLink(_ bag: OrderDetail.PricedBag) -> some View {
@@ -200,44 +208,43 @@ struct OrderView: View {
     private func load() async {
         do throws(APIError) {
             order = try await session.client.order(id)
-            error = nil
+            error.clear()
             // Fresh, since a cached bag may not say which order it's in.
             let bags = try await session.client.bags()
             unlinked = bags.filter { $0.orderId == nil }
             let orders = try await session.client.orders()
             sellers = OrderChoices(orders: orders, subscriptions: [], current: nil).sellers
         } catch {
-            if error.isCancelled { return }
-            self.error = error.localizedDescription
+            guard self.error.record(error) else { return }
             session.handle(error)
         }
     }
 
     private func setOrder(_ choice: OrderChoice, bag: Bag.ID) {
-        isBusy = true
-        error = nil
-        Task {
-            defer { isBusy = false }
+        runner.start {
+            error.clear()
             do throws(APIError) {
                 store.replace(try await session.client.setOrder(choice, itemCents: nil, bag: bag))
                 await load()
             } catch {
-                self.error = error.localizedDescription
+                guard self.error.record(error) else { return }
                 session.handle(error)
             }
         }
     }
 
     private func delete() {
-        Task {
+        runner.start {
+            error.clear()
             do throws(APIError) {
                 try await session.client.deleteOrder(id)
-                try? await store.refresh(using: session.client)
-                dismiss()
             } catch {
-                self.error = error.localizedDescription
+                guard self.error.record(error) else { return }
                 session.handle(error)
+                return
             }
+            await store.refreshAfterMutation(with: session)
+            dismiss()
         }
     }
 }

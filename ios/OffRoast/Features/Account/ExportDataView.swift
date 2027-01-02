@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -82,7 +83,7 @@ struct ExportDataView: View {
                 .presentationDetents([.medium, .large])
                 .onDisappear { ExportFile.removeAll() }
         }
-        .confirmsRecentSignIn(recent, email: state.email ?? "")
+        .confirmsRecentSignIn(recent, email: state.email)
     }
 
     private var roasted: some View {
@@ -184,10 +185,16 @@ struct ExportDataView: View {
                 do {
                     file = try ExportFile(data: download.data, name: download.filename)
                 } catch {
+                    if !(error is CancellationError) {
+                        Log.app.error("Writing export file failed: \(error.localizedDescription, privacy: .private)")
+                    }
                     state.failExport(error.localizedDescription, isFullBackup: isFullBackup)
                     AccessibilityNotification.Announcement(error.localizedDescription).post()
                 }
             } catch {
+                if !error.isCancelled {
+                    Log.app.error("Exporting data failed: \(error.localizedDescription, privacy: .private)")
+                }
                 state.failExport(error.localizedDescription, isFullBackup: isFullBackup)
                 AccessibilityNotification.Announcement(error.localizedDescription).post()
                 session.handle(error)
@@ -280,7 +287,13 @@ struct ExportFile: Identifiable {
     }
 
     static func removeAll() {
-        try? FileManager.default.removeItem(at: folder)
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Export folder already absent.
+        } catch {
+            Log.app.error("Removing export files failed: \(error.localizedDescription, privacy: .private)")
+        }
     }
 }
 

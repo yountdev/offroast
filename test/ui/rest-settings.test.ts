@@ -64,8 +64,11 @@ it("shows toggle errors directly below the master switch even when disabling fai
   const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Could not disable." } });
   actions.settings = { setRestEnabled };
   render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
-  await fireEvent.click(screen.getByRole("switch"));
-  expect((await screen.findByRole("alert")).textContent).toBe("Could not disable.");
+  const toggle = screen.getByRole("switch");
+  await fireEvent.click(toggle);
+  const alert = await screen.findByText("Could not disable.", { selector: '#rest-toggle-error[role="alert"]' });
+  expect(alert.textContent).toBe("Could not disable.");
+  expect(toggle.getAttribute("aria-describedby")).toBe("rest-toggle-hint rest-toggle-error");
 });
 
 it("clears the reset banner on manual edit and prevents concurrent master-switch toggles", async () => {
@@ -104,7 +107,8 @@ it("focuses the first invalid milestone on save and never writes invalid windows
     await fireEvent.input(peakEnd, { target: { value } });
     await fireEvent.click(save);
     expect(document.activeElement).toBe(peakEnd);
-    expect(screen.getByRole("alert").textContent).toContain(message);
+    expect(peakEnd.getAttribute("aria-describedby")).toBe("ultralight-rest-error");
+    expect(document.getElementById("ultralight-rest-error")?.textContent).toContain(message);
   }
   expect(updateRest).not.toHaveBeenCalled();
 });
@@ -180,7 +184,7 @@ describe("RestWindowSettings opt-in callout", () => {
     await user.click(toggle);
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Couldn’t save.");
+      expect(document.getElementById("rest-toggle-error")?.textContent).toContain("Couldn’t save.");
     });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByText(calloutCopy)).toBeNull();
@@ -197,10 +201,120 @@ describe("RestWindowSettings opt-in callout", () => {
     await user.click(toggle);
 
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("Couldn't reach Off Roast.");
+      expect(document.getElementById("rest-toggle-error")?.textContent).toContain("Couldn't reach Off Roast.");
     });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByText(calloutCopy)).toBeNull();
     expect(screen.getByRole("heading", { name: "Ready and peak by roast level" })).toBeTruthy();
+  });
+});
+
+describe("RestWindowSettings focus retention and aria-disabled guards", () => {
+  it("keeps focus on the master switch using aria-disabled while toggling is in flight", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<{ data: { ok: boolean } }>();
+    const setRestEnabled = vi.fn().mockReturnValue(pending.promise);
+    actions.settings = { setRestEnabled };
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" }) as HTMLButtonElement;
+    await user.click(toggle);
+
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(toggle);
+
+    await user.click(toggle);
+    expect(setRestEnabled).toHaveBeenCalledTimes(1);
+
+    pending.resolve({ data: { ok: true } });
+    await vi.waitFor(() => {
+      expect(toggle.getAttribute("aria-disabled")).toBeNull();
+    });
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("keeps focus on Save during and after saving and guards clean or in-flight submits", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<{ data: typeof DEFAULT_REST_CONFIG }>();
+    const updateRest = vi.fn().mockReturnValue(pending.promise);
+    actions.settings = { updateRest };
+    render(RestWindowSettings, { initial: ENABLED, defaults: DEFAULT_REST_CONFIG });
+
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+
+    // Clicking Save while clean is a no-op and keeps focus on Save.
+    await user.click(save);
+    expect(updateRest).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(save);
+
+    const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
+    await fireEvent.input(peakEnd, { target: { value: "120" } });
+    expect(save.getAttribute("aria-disabled")).toBeNull();
+
+    await user.click(save);
+    expect(updateRest).toHaveBeenCalledTimes(1);
+    expect(save.disabled).toBe(false);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(save);
+
+    // Duplicate click while busy and Discard while busy are both ignored.
+    await user.click(save);
+    expect(updateRest).toHaveBeenCalledTimes(1);
+    const discard = screen.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement;
+    expect(discard.disabled).toBe(false);
+    expect(discard.getAttribute("aria-disabled")).toBe("true");
+    await user.click(discard);
+    expect((peakEnd as HTMLInputElement).value).toBe("120");
+
+    save.focus();
+    pending.resolve({ data: DEFAULT_REST_CONFIG });
+    await vi.waitFor(() => {
+      expect(save.textContent).toBe("Save");
+    });
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(save);
+  });
+
+  it("keeps focus on Reset to defaults and restores focus on Cancel reset and Discard changes", async () => {
+    const user = userEvent.setup();
+    const initial = structuredClone(ENABLED);
+    initial.windows.ultralight.peak_end = 110;
+    render(RestWindowSettings, { initial, defaults: DEFAULT_REST_CONFIG });
+
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    const reset = screen.getByRole("button", { name: "Reset to defaults" }) as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    expect(reset.getAttribute("aria-disabled")).toBeNull();
+
+    // Clicking Reset to defaults marks it aria-disabled while keeping focus on it.
+    await user.click(reset);
+    expect(reset.disabled).toBe(false);
+    expect(reset.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(reset);
+
+    // Clicking Reset again while already at defaults is a no-op.
+    await user.click(reset);
+    expect(screen.getByRole("button", { name: "Cancel reset" })).toBeTruthy();
+
+    // Clicking Cancel reset unmounts Cancel reset and restores focus to Reset to defaults.
+    await user.click(screen.getByRole("button", { name: "Cancel reset" }));
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(reset);
+    });
+    expect(screen.queryByRole("button", { name: "Cancel reset" })).toBeNull();
+
+    // Editing shows Discard changes; clicking it unmounts Discard changes and restores focus to Save.
+    const peakEnd = screen.getByLabelText("Ultralight peak to (days)") as HTMLInputElement;
+    await fireEvent.input(peakEnd, { target: { value: "120" } });
+    const discard = screen.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement;
+    await user.click(discard);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(save);
+    });
+    expect(peakEnd.value).toBe("110");
+    expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
   });
 });

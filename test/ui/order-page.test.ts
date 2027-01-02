@@ -19,6 +19,7 @@ const showToast = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/client", () => ({
   actions: { bags, pricing },
   navigate,
+  onNavFailed: () => () => {},
   route: (path: string) => path,
 }));
 vi.mock("../../src/lib/toast", () => ({
@@ -864,5 +865,198 @@ describe("OrderPage inline bag linking and delete return path", () => {
       }),
     ).toBeNull();
     expect(bags.update).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus on #order-attach-item-price during Enter submission and after a bags.update error", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    let resolveUpdate!: (value: { error: { message: string } }) => void;
+    bags.update.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    await selectAttachBag(user, "3");
+    const priceInput = screen.getByLabelText("Item price ($)") as HTMLInputElement;
+    await user.type(priceInput, "22.00{Enter}");
+
+    expect(bags.update).toHaveBeenCalledTimes(1);
+    expect(bags.update).toHaveBeenCalledWith({
+      id: 3,
+      order: { kind: "existing", id: 10 },
+      item_cents: 2200,
+    });
+    expect(priceInput.readOnly).toBe(true);
+    expect(priceInput.disabled).toBe(false);
+    expect(priceInput.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(priceInput);
+
+    // Repeated Enter while busy does not double-submit
+    await user.keyboard("{Enter}");
+    expect(bags.update).toHaveBeenCalledTimes(1);
+
+    resolveUpdate({ error: { message: "Could not attach bag." } });
+    await vi.waitFor(() => {
+      expect(document.getElementById("order-bag-error")?.textContent).toBe("Could not attach bag.");
+    });
+
+    expect(priceInput.readOnly).toBe(false);
+    expect(priceInput.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(priceInput);
+  });
+
+  it("keeps split confirmation mounted and focused during pending confirmation and after a bags.update error", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    let resolveUpdate!: (value: { error: { message: string } }) => void;
+    bags.update.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    await selectAttachBag(user, "3");
+    await user.click(screen.getByRole("button", { name: "Attach" }));
+
+    const confirmGroup = screen.getByRole("group", {
+      name: "Attaching without a price will switch all bags in this order to weight splitting.",
+    });
+    const confirmBtn = within(confirmGroup).getByRole("button", { name: "Attach & split by weight" });
+    await user.click(confirmBtn);
+
+    expect(bags.update).toHaveBeenCalledTimes(1);
+    expect(bags.update).toHaveBeenCalledWith({
+      id: 3,
+      order: { kind: "existing", id: 10 },
+      item_cents: null,
+    });
+    expect(confirmGroup.isConnected).toBe(true);
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(confirmBtn);
+
+    // Escape does not dismiss while busy
+    await user.keyboard("{Escape}");
+    expect(confirmGroup.isConnected).toBe(true);
+
+    resolveUpdate({ error: { message: "Server busy." } });
+    await vi.waitFor(() => {
+      expect(document.getElementById("order-bag-error")?.textContent).toBe("Server busy.");
+    });
+
+    expect(confirmGroup.isConnected).toBe(true);
+    expect(confirmBtn.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(confirmBtn);
+
+    // User can still switch to entering a price after the error
+    await user.click(within(confirmGroup).getByRole("button", { name: "Enter price" }));
+    expect(
+      screen.queryByRole("group", {
+        name: "Attaching without a price will switch all bags in this order to weight splitting.",
+      }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Item price ($)"));
+  });
+
+  it("restores focus on attach error only when focus dropped to document.body", async () => {
+    const user = userEvent.setup();
+    const initialOrder = makeOrder({
+      expected: 1,
+      split: "item price",
+      bags: [
+        {
+          id: 1,
+          name: "Kamwangi",
+          roaster: "La Cabra",
+          roaster_id: 1,
+          amount_g: 250,
+          roast_date: "2026-12-08",
+          item_cents: 1800,
+          order_id: 10,
+          cost_cents: 4200,
+          cost_per_100g_cents: 1680,
+        },
+      ],
+    });
+    let resolveUpdate!: (value: { error: { message: string } }) => void;
+    bags.update.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    render(OrderPage, {
+      props: { order: initialOrder, sellers: ["La Cabra"], unlinkedBags, today: "2026-12-20", currency: "USD" },
+    });
+
+    await selectAttachBag(user, "3");
+    const priceInput = screen.getByLabelText("Item price ($)") as HTMLInputElement;
+    await user.type(priceInput, "22{Enter}");
+
+    // Simulate focus dropping to document.body while request is in flight
+    priceInput.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    resolveUpdate({ error: { message: "Network error." } });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(priceInput);
+    });
+
+    // If the user manually moves focus elsewhere while busy, error recovery does not steal focus
+    await user.keyboard("{Enter}");
+    const editBtn = screen.getByRole("button", { name: "Edit order" });
+    editBtn.focus();
+    expect(document.activeElement).toBe(editBtn);
+
+    resolveUpdate({ error: { message: "Still failing." } });
+    await vi.waitFor(() => {
+      expect(document.getElementById("order-bag-error")?.textContent).toBe("Still failing.");
+    });
+    expect(document.activeElement).toBe(editBtn);
   });
 });

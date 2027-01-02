@@ -1,3 +1,5 @@
+import Foundation
+import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,8 +9,7 @@ struct RestoreBackupView: View {
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var recent = RecentSignIn()
-    @State private var email: String?
-    @State private var isLoadingAccount = false
+    @State private var account = RestoreAccountState()
     @State private var isPickingFile = false
     @State private var isReadingBackup = false
     @State private var isMerging = false
@@ -41,7 +42,7 @@ struct RestoreBackupView: View {
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.json]) { result in
             handleFileSelection(result)
         }
-        .confirmsRecentSignIn(recent, email: email ?? "")
+        .confirmsRecentSignIn(recent, email: account.email)
     }
 
     @ViewBuilder
@@ -57,11 +58,19 @@ struct RestoreBackupView: View {
                 }
             }
             .disabled(isWorking)
+            if account.canTryAgain {
+                Button("Try Again") {
+                    Task { await loadAccount() }
+                }
+                .disabled(account.isLoading)
+            }
         } header: {
             SectionTitle(title: "Backup File")
         } footer: {
             if let error {
                 SectionNote(error: error)
+            } else if let accountError = account.loadError {
+                SectionNote(error: accountError)
             } else {
                 SectionNote(
                     "Full or partial exports up to 5 MB. You review every change before anything is saved. Bag photos aren’t in the file."
@@ -400,6 +409,12 @@ struct RestoreBackupView: View {
                 }
                 .disabled(isWorking || !state.canMerge)
             }
+            if account.canTryAgain {
+                Button("Try Again") {
+                    Task { await loadAccount() }
+                }
+                .disabled(account.isLoading || isWorking)
+            }
             Button("Choose a Different File") {
                 resetSelection()
                 isPickingFile = true
@@ -408,6 +423,8 @@ struct RestoreBackupView: View {
         } footer: {
             if let error {
                 SectionNote(error: error)
+            } else if let accountError = account.loadError {
+                SectionNote(error: accountError)
             }
         }
     }
@@ -472,13 +489,16 @@ struct RestoreBackupView: View {
     }
 
     private func loadAccount() async {
-        guard !isLoadingAccount else { return }
-        isLoadingAccount = true
-        defer { isLoadingAccount = false }
+        guard account.beginLoad() else { return }
         do throws(APIError) {
-            email = try await session.client.accountDetails().email
+            let details = try await session.client.accountDetails()
+            account.finishLoad(email: details.email)
         } catch {
+            account.failLoad(error)
             if error.isCancelled { return }
+            Log.app.error(
+                "Loading account for restore failed: \(error.localizedDescription, privacy: .private)"
+            )
             session.handle(error)
         }
     }
@@ -558,7 +578,7 @@ struct RestoreBackupView: View {
 
         Task {
             defer { isMerging = false }
-            if email == nil {
+            if account.email == nil {
                 await loadAccount()
             }
             do throws(APIError) {
@@ -592,5 +612,38 @@ struct RestoreBackupView: View {
                 session.handle(error)
             }
         }
+    }
+}
+
+/// Account email lookup state for `RestoreBackupView`, kept separate from backup preview and merge errors.
+nonisolated struct RestoreAccountState: Equatable, Sendable {
+    var email: String?
+    var isLoading = false
+    var loadError: String?
+
+    var canTryAgain: Bool { email == nil && loadError != nil }
+
+    mutating func beginLoad() -> Bool {
+        guard !isLoading else { return false }
+        isLoading = true
+        loadError = nil
+        return true
+    }
+
+    mutating func finishLoad(email: String) {
+        isLoading = false
+        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.email = trimmed.isEmpty ? nil : trimmed
+        loadError = nil
+    }
+
+    mutating func failLoad(_ error: APIError) {
+        isLoading = false
+        if error.isCancelled { return }
+        if error.isUnauthorized {
+            loadError = nil
+            return
+        }
+        loadError = error.localizedDescription
     }
 }

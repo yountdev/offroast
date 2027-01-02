@@ -25,6 +25,7 @@ vi.mock("../../src/lib/client", async () => {
     demo: false,
     route: (path: string) => path,
     navigate: clientNavMocks.navigate,
+    onNavFailed: () => () => {},
     refresh: clientNavMocks.refresh,
   };
 });

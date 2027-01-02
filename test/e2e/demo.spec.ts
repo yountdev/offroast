@@ -306,4 +306,17 @@ test.describe("public /demo hydration", () => {
     await firstDesktopLink.focus();
     await expect(firstDesktopLink).toHaveCSS("outline-offset", "2px");
   });
+
+  test("returns focus to the actions button after cancelling a subscription edit on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/demo#/settings/prices");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const actions = page.locator("[data-sub-menu]").first();
+    await actions.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    await expect(actions).toBeFocused();
+  });
 });

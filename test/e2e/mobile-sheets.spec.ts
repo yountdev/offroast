@@ -32,9 +32,7 @@ async function getNonIgnoredDialogNodes(page: import("playwright/test").Page) {
 }
 
 test.describe("native modal dialog sheets", () => {
-  test("desktop pages expose zero dialog nodes in the accessibility tree for closed inline sheets", async ({
-    page,
-  }) => {
+  test("desktop pages expose zero dialog nodes and zero invalid roles for closed inline sheets", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
     const helpRes = await page.goto("/help/bags");
@@ -44,12 +42,22 @@ test.describe("native modal dialog sheets", () => {
       await page.evaluate(() => {
         const el = document.getElementById("help-menu");
         return {
+          tagName: el?.tagName ?? null,
           role: el?.getAttribute("role"),
           labelledBy: el?.getAttribute("aria-labelledby"),
           dataLabelledBy: el?.getAttribute("data-sheet-labelledby"),
+          dialogCount: document.querySelectorAll("dialog").length,
+          genericRoleCount: document.querySelectorAll('[role="generic"]').length,
         };
       }),
-    ).toEqual({ role: "generic", labelledBy: null, dataLabelledBy: "help-menu-title" });
+    ).toEqual({
+      tagName: "DIV",
+      role: null,
+      labelledBy: null,
+      dataLabelledBy: "help-menu-title",
+      dialogCount: 0,
+      genericRoleCount: 0,
+    });
     expect(await getNonIgnoredDialogNodes(page)).toEqual([]);
 
     await page.goto("/demo#/all");
@@ -59,12 +67,22 @@ test.describe("native modal dialog sheets", () => {
       await page.evaluate(() => {
         const el = document.getElementById("history-filters");
         return {
+          tagName: el?.tagName ?? null,
           role: el?.getAttribute("role"),
           labelledBy: el?.getAttribute("aria-labelledby"),
           dataLabelledBy: el?.getAttribute("data-sheet-labelledby"),
+          dialogCount: document.querySelectorAll("dialog").length,
+          genericRoleCount: document.querySelectorAll('[role="generic"]').length,
         };
       }),
-    ).toEqual({ role: "generic", labelledBy: null, dataLabelledBy: "history-filters-title" });
+    ).toEqual({
+      tagName: "DIV",
+      role: null,
+      labelledBy: null,
+      dataLabelledBy: "history-filters-title",
+      dialogCount: 0,
+      genericRoleCount: 0,
+    });
     expect(await getNonIgnoredDialogNodes(page)).toEqual([]);
   });
   for (const viewport of [
@@ -84,19 +102,24 @@ test.describe("native modal dialog sheets", () => {
       await expect(dialog).toBeVisible();
 
       const state = await page.evaluate(() => {
-        const el = document.getElementById("history-filters");
+        const sheet = document.getElementById("history-filters");
+        const wrapper = sheet?.closest("dialog[data-mobile-sheet-dialog]") ?? null;
         return {
-          isDialog: el instanceof HTMLDialogElement,
-          isModal: Boolean(el?.matches(":modal")),
-          role: el?.getAttribute("role"),
-          labelledBy: el?.getAttribute("aria-labelledby"),
-          activeInside: Boolean(el && document.activeElement && el.contains(document.activeElement)),
+          sheetTag: sheet?.tagName ?? null,
+          sheetRole: sheet?.getAttribute("role"),
+          isDialog: wrapper instanceof HTMLDialogElement,
+          isModal: Boolean(wrapper?.matches(":modal")),
+          wrapperRole: wrapper?.getAttribute("role"),
+          labelledBy: wrapper?.getAttribute("aria-labelledby"),
+          activeInside: Boolean(wrapper && document.activeElement && wrapper.contains(document.activeElement)),
         };
       });
       expect(state).toEqual({
+        sheetTag: "DIV",
+        sheetRole: null,
         isDialog: true,
         isModal: true,
-        role: null,
+        wrapperRole: null,
         labelledBy: "history-filters-title",
         activeInside: true,
       });
@@ -110,7 +133,7 @@ test.describe("native modal dialog sheets", () => {
       await expect(dialog).toBeVisible();
 
       // Tab and Shift+Tab stay trapped inside the sheet.
-      await assertFocusTrapped(page, "#history-filters");
+      await assertFocusTrapped(page, "dialog[data-mobile-sheet-dialog]");
 
       // Escape closes and restores focus to trigger.
       await page.keyboard.press("Escape");
@@ -138,17 +161,17 @@ test.describe("native modal dialog sheets", () => {
       await expect
         .poll(() =>
           page.evaluate(() => {
-            const el = document.getElementById("history-filters") as HTMLDialogElement | null;
+            const el = document.getElementById("history-filters");
             return {
-              open: Boolean(el?.open),
-              isModal: Boolean(el?.matches(":modal")),
+              tagName: el?.tagName ?? null,
+              hasDialogWrapper: Boolean(document.querySelector("dialog[data-mobile-sheet-dialog]")),
               role: el?.getAttribute("role"),
               labelledBy: el?.getAttribute("aria-labelledby"),
               display: el ? getComputedStyle(el).display : null,
             };
           }),
         )
-        .toEqual({ open: false, isModal: false, role: "generic", labelledBy: null, display: "contents" });
+        .toEqual({ tagName: "DIV", hasDialogWrapper: false, role: null, labelledBy: null, display: "contents" });
       await expect(page.getByRole("combobox", { name: "State" })).toBeVisible();
       expect(await getNonIgnoredDialogNodes(page)).toEqual([]);
     });
@@ -170,24 +193,27 @@ test.describe("native modal dialog sheets", () => {
     await expect(dialog.getByRole("button", { name: "Close help topics" })).toBeVisible();
 
     const initialState = await page.evaluate(() => {
-      const el = document.getElementById("help-menu");
-      const current = el?.querySelector('a[aria-current="page"]');
+      const sheet = document.getElementById("help-menu");
+      const wrapper = sheet?.closest("dialog[data-mobile-sheet-dialog]") ?? null;
+      const current = sheet?.querySelector('a[aria-current="page"]');
       return {
-        isModal: Boolean(el?.matches(":modal")),
-        role: el?.getAttribute("role"),
-        labelledBy: el?.getAttribute("aria-labelledby"),
+        sheetTag: sheet?.tagName ?? null,
+        isModal: Boolean(wrapper?.matches(":modal")),
+        wrapperRole: wrapper?.getAttribute("role"),
+        labelledBy: wrapper?.getAttribute("aria-labelledby"),
         focusedCurrent: Boolean(current && document.activeElement === current),
       };
     });
     expect(initialState).toEqual({
+      sheetTag: "DIV",
       isModal: true,
-      role: null,
+      wrapperRole: null,
       labelledBy: "help-menu-title",
       focusedCurrent: true,
     });
     expect(await getNonIgnoredDialogNodes(page)).toEqual([{ role: "dialog", name: "Help topics" }]);
 
-    await assertFocusTrapped(page, "#help-menu");
+    await assertFocusTrapped(page, "dialog[data-mobile-sheet-dialog]");
 
     // Escape closes and restores focus.
     await page.keyboard.press("Escape");
@@ -197,10 +223,14 @@ test.describe("native modal dialog sheets", () => {
       .poll(() =>
         page.evaluate(() => {
           const el = document.getElementById("help-menu");
-          return { role: el?.getAttribute("role"), labelledBy: el?.getAttribute("aria-labelledby") };
+          return {
+            hasDialogWrapper: Boolean(document.querySelector("dialog[data-mobile-sheet-dialog]")),
+            role: el?.getAttribute("role"),
+            labelledBy: el?.getAttribute("aria-labelledby"),
+          };
         }),
       )
-      .toEqual({ role: "generic", labelledBy: null });
+      .toEqual({ hasDialogWrapper: false, role: null, labelledBy: null });
 
     // Widening past 64rem closes open sheet and renders inline grid sidebar.
     await trigger.click();
@@ -209,17 +239,17 @@ test.describe("native modal dialog sheets", () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const el = document.getElementById("help-menu") as HTMLDialogElement | null;
+          const el = document.getElementById("help-menu");
           return {
-            open: Boolean(el?.open),
-            isModal: Boolean(el?.matches(":modal")),
+            tagName: el?.tagName ?? null,
+            hasDialogWrapper: Boolean(document.querySelector("dialog[data-mobile-sheet-dialog]")),
             role: el?.getAttribute("role"),
             labelledBy: el?.getAttribute("aria-labelledby"),
             display: el ? getComputedStyle(el).display : null,
           };
         }),
       )
-      .toEqual({ open: false, isModal: false, role: "generic", labelledBy: null, display: "grid" });
+      .toEqual({ tagName: "DIV", hasDialogWrapper: false, role: null, labelledBy: null, display: "grid" });
     await expect(page.locator('#help-menu a[aria-current="page"]')).toBeVisible();
     expect(await getNonIgnoredDialogNodes(page)).toEqual([]);
   });

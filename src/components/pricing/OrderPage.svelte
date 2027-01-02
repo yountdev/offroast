@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { actions, navigate, route } from "../../lib/client";
+  import { actions, navigate, onNavFailed, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
@@ -71,6 +71,8 @@
   let confirmDelete = $state(false);
   let confirmDiscard = $state(false);
   let allowUnload = $state(false);
+  let deleted = $state(false);
+  let deleteNavFailed = $state(false);
   let draft = $state<Draft>({ ...emptyDraft });
   let initialDraft = $state<Draft>({ ...emptyDraft });
   let editOrderBtn = $state<HTMLButtonElement>();
@@ -79,6 +81,8 @@
   let keepEditingBtn = $state<HTMLButtonElement>();
   let deleteOrderBtn = $state<HTMLButtonElement>();
   let keepDeleteBtn = $state<HTMLButtonElement>();
+  let leaveLink = $state<HTMLAnchorElement>();
+  const returnPath = $derived(safeOrderReturnPath(returnTo));
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
   let attachPriceInput = $state<HTMLInputElement>();
@@ -120,6 +124,23 @@
   });
 
   $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (deleted) {
+        busy = false;
+        confirmDelete = false;
+        confirmDiscard = false;
+        editing = false;
+        allowUnload = false;
+        deleteNavFailed = true;
+        void focusAfterTick(() => leaveLink);
+        return;
+      }
+      if (busy) return;
+      allowUnload = false;
+    }),
+  );
 
   function startEdit() {
     if (!currentOrder) return;
@@ -226,17 +247,23 @@
     if (!currentOrder || busy) return;
     const selectHadFocus = document.activeElement === attachTarget();
     busy = true;
-    const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
-    busy = false;
-    if (res.error) {
-      error = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
-      return;
+    let succeeded = false;
+    try {
+      const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
+      if (res.error) {
+        error = res.error.message;
+        if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+        return;
+      }
+      succeeded = true;
+      deleted = true;
+      confirmDiscard = false;
+      allowUnload = true;
+      queueToast({ message: "Order deleted. Its bags no longer have a price." });
+      navigate(returnPath);
+    } finally {
+      if (!succeeded) busy = false;
     }
-    confirmDiscard = false;
-    allowUnload = true;
-    queueToast({ message: "Order deleted. Its bags no longer have a price." });
-    navigate(safeOrderReturnPath(returnTo));
   }
 
   function handleAttachBagChange() {
@@ -339,16 +366,19 @@
       return;
     }
     const picked = availableBags.find((b) => b.id === bagId);
-    const selectHadFocus = document.activeElement === attachTarget();
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
     bagBusy = true;
     bagError = "";
     attachPriceInvalid = false;
-    confirmSplitFallback = false;
+    if (!confirmWeightSplit) confirmSplitFallback = false;
     const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: item.value });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (document.activeElement === document.body) {
+        void restoreFocus(trigger, () => attachPriceInput ?? attachTarget() ?? addBagLink ?? editOrderBtn);
+      }
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -360,16 +390,40 @@
       availableBags = availableBags.filter((b) => b.id !== bagId);
       selectedBagId = "";
       attachItemPrice = "";
+      confirmSplitFallback = false;
       showToast(switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast);
       void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
+    confirmSplitFallback = false;
     const switchedToWeight = wasItemPrice && item.value === null;
     reloadWithToast({ message: switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast });
   }
 </script>
 
-{#if currentOrder}
+{#if deleted && deleteNavFailed}
+  <div class="max-w-3xl">
+    <div class="page-head">
+      <h1 class="page-title">Order deleted</h1>
+    </div>
+    <section class="grid gap-3 rounded-md border border-line bg-surface p-5 sm:p-6">
+      <p class="m-0 font-ui text-ui text-muted">This order was deleted, but we couldn’t open the next page while offline.</p>
+      <div>
+        <a
+          bind:this={leaveLink}
+          class="btn btn-quiet no-underline"
+          href={route(returnPath)}
+          onclick={(e) => {
+            e.preventDefault();
+            navigate(returnPath);
+          }}
+        >
+          {returnPath === "/settings/prices" ? "Go to Prices" : "Go back"}
+        </a>
+      </div>
+    </section>
+  </div>
+{:else if currentOrder}
   <div class="max-w-3xl">
     <div class="page-head">
       <div>
@@ -484,7 +538,8 @@
                       bind:this={attachPriceInput}
                       class="field field-small w-24 tabular-nums placeholder:normal-nums"
                       inputmode={inputMode}
-                      disabled={busy || bagBusy}
+                      readonly={busy || bagBusy}
+                      aria-disabled={busy || bagBusy || undefined}
                       placeholder="Optional"
                       bind:value={attachItemPrice}
                       oninput={handleAttachPriceInput}

@@ -2,11 +2,12 @@
   import { untrack } from "svelte";
   import { NETWORK_ERROR, actions, onNavFailed } from "../../lib/client";
   import { deviceToday } from "../../lib/device-today.svelte";
-  import { focusAfterTick } from "../../lib/focus";
+  import { restoreFocus } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
   import Icon from "../Icon.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { id, name, since, today: serverToday }: { id: number; name: string; since: string; today: string } = $props();
   const day = deviceToday(untrack(() => serverToday));
@@ -22,11 +23,16 @@
       if (!refreshing) return;
       refreshing = false;
       busy = false;
-      if (document.activeElement === document.body) void focusAfterTick(() => thawBtn);
+      if (document.activeElement === document.body) void restoreFocus(() => thawBtn);
     }),
   );
 
   async function thaw() {
+    if (busy) return;
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : thawBtn;
     busy = true;
     error = "";
     let succeeded = false;
@@ -42,7 +48,10 @@
     } catch {
       error = NETWORK_ERROR;
     } finally {
-      if (!succeeded) busy = false;
+      if (!succeeded) {
+        busy = false;
+        if (document.activeElement === document.body) void restoreFocus(invoker, () => thawBtn);
+      }
     }
   }
 </script>
@@ -60,12 +69,17 @@
       bind:this={thawBtn}
       type="button"
       class="btn btn-small btn-quiet ml-auto bg-surface max-sm:ml-11 hover:border-muted hover:bg-[color-mix(in_srgb,var(--color-surface)_85%,var(--color-ink))]"
-      disabled={busy}
+      aria-disabled={busy || undefined}
       onclick={thaw}
     >
       <Icon name="box-arrow-up" size={16} />
       Thaw doses
     </button>
   </div>
-  {#if error}<p class="note note-error m-0" role="alert">{error}</p>{/if}
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility="visible"
+    class="note note-error m-0 block empty:hidden"
+  />
 </div>
