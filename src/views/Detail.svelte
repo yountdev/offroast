@@ -3,7 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { photoEdge } from "../lib/photo-edge";
   import { NETWORK_ERROR, actions, demo, route } from "../lib/client";
-  import { firstFocusable, focusAfterTick, restoreFocus } from "../lib/focus";
+  import { firstFocusable, focusAfterTick, restoreFocus, focusLost } from "../lib/focus";
   import { showToast } from "../lib/toast";
   import {
     PHOTO_ACCEPT,
@@ -20,7 +20,7 @@
   import BagEditor from "../components/bags/BagEditor.svelte";
   import CaffeineChip from "../components/bags/CaffeineChip.svelte";
   import BagNotes from "../components/bags/BagNotes.svelte";
-  import TagChips from "../components/bags/TagChips.svelte";
+  import TastingNotesEditor from "../components/bags/TastingNotesEditor.svelte";
   import RestTimeline from "../components/bags/RestTimeline.svelte";
   import { type Bag } from "../lib/db/bags";
   import { bagImageSrc, caffeineSummary, formatDate, formatGrams, plural } from "../lib/ui";
@@ -41,18 +41,6 @@
   );
   const mobile = typeof matchMedia === "function" ? new MediaQuery("(width < 64rem)") : null;
   const dark = typeof matchMedia === "function" ? new MediaQuery("(prefers-color-scheme: dark)") : null;
-  const hasCoffee = $derived(
-    Boolean(
-      bag &&
-        ((roastLevel && bag.roast_level) ||
-          (agtron && bag.agtron !== null) ||
-          (restConfig?.enabled && bag.rest_days !== null) ||
-          bag.processing.length ||
-          bag.varietals.length ||
-          bag.tasting_notes.length ||
-          cafInfo),
-    ),
-  );
   const provenance = $derived(
     bag
       ? [
@@ -65,7 +53,7 @@
   );
 
   const hasPurchase = $derived(Boolean(price || bag?.product_url));
-  const hasDetails = $derived(hasCoffee || provenance.length || (hasPurchase && !mobile?.current));
+  let editingTastingNotes = $state(false);
   let viewer: HTMLDialogElement;
   let summaryEl = $state<HTMLElement>();
   let recoveryEl = $state<HTMLDivElement>();
@@ -232,7 +220,7 @@
         () => enlargePhotoBtn,
         () => firstFocusable(summaryEl) ?? summaryEl,
       );
-    } else if (!uploaded && (!document.activeElement || document.activeElement === document.body)) {
+    } else if (!uploaded && focusLost()) {
       await focusAfterTick(input);
     }
   }
@@ -240,7 +228,7 @@
 
 {#if bag}<div class="max-w-3xl lg:max-w-none">
     <BagEditor {bag} {today} {coffeeName}>
-      {#snippet children(history)}<div class={["grid grid-cols-1 items-start gap-4 lg:gap-5", hasDetails ? "columns" : "solo"]}>
+      {#snippet children(history)}<div class="columns grid grid-cols-1 items-start gap-4 lg:gap-5">
         <section bind:this={summaryEl} tabindex="-1" class="summary min-w-0 overflow-hidden rounded-md border border-line bg-surface">
           {#if since}
             <DosesBand id={bag.id} name={title} {since} {today} />{/if}
@@ -453,65 +441,61 @@
           </dl>
         {/snippet}
 
-        {#if hasDetails}
-          <section class="profile min-w-0 rounded-md border border-line bg-surface p-4 lg:px-5">
-            {#if hasCoffee}
-              <h2 class="panel-heading">Coffee</h2>
-              <dl class="facts">
-              {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div>
-                  <dt class="text-label text-muted">Roast</dt>
-                  <dd class="m-0 text-ui text-ink">
-                    {[roastLevel && bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </dd>
-                </div>{/if}
-              {#if bag.processing.length > 0}<div>
-                  <dt class="text-label text-muted">Process</dt>
-                  <dd class="m-0 text-ui text-ink">{bag.processing.map((tag) => tag.name).join(", ")}</dd>
-                </div>{/if}
-              {#if bag.varietals.length > 0}<div>
-                  <dt class="text-label text-muted">Variety</dt>
-                  <dd class="m-0 text-ui text-ink">{bag.varietals.map((tag) => tag.name).join(", ")}</dd>
-                </div>{/if}
-              {#if bag.tasting_notes.length > 0}<div class="tasting">
-                  <dt class="text-label text-muted">Tasting notes</dt>
-                  <dd class="m-0">
-                    <TagChips tags={bag.tasting_notes} colored />
-                  </dd>
-                </div>{/if}
-              {#if restConfig?.enabled && bag.rest_days !== null}<div>
-                  <dt class="text-label text-muted">Rest</dt>
-                  <dd class="m-0 text-ui tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
-                </div>{/if}
-              {#if cafInfo}<div>
-                  <dt class="text-label text-muted">Caffeine</dt>
-                  <dd class="m-0">
-                    <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
-                  </dd>
-                </div>{/if}
-              </dl>
-            {/if}
-            {#if provenance.length}
-              <h2 class="panel-heading">Origin</h2>
-              <dl class="facts">
-              {#each provenance as row}<div>
-                  <dt class="text-label text-muted">{row.label}</dt>
-                  <dd class="m-0 text-ui text-ink">
-                    {row.value}
-                  </dd>
-                </div>{/each}
-              </dl>
-            {/if}
-            {#if hasPurchase && !mobile?.current}
-              <h2 class="panel-heading flex flex-wrap items-baseline justify-between gap-2">
-                Purchase
-                {#if price}{@render productLink()}{/if}
-              </h2>
-              {@render purchase()}
-            {/if}
-          </section>
-        {/if}
+        <section class="profile min-w-0 rounded-md border border-line bg-surface p-4 lg:px-5">
+          <h2 class="panel-heading">Coffee</h2>
+          <dl class="facts">
+          {#if (roastLevel && bag.roast_level) || (agtron && bag.agtron !== null)}<div>
+              <dt class="text-label text-muted">Roast</dt>
+              <dd class="m-0 text-ui text-ink">
+                {[roastLevel && bag.roast_level && ROAST_LEVEL_LABEL[bag.roast_level], agtron && bag.agtron !== null && `Agtron ${bag.agtron}`]
+                  .filter(Boolean)
+                  .join(", ")}
+              </dd>
+            </div>{/if}
+          {#if bag.processing.length > 0}<div>
+              <dt class="text-label text-muted">Process</dt>
+              <dd class="m-0 text-ui text-ink">{bag.processing.map((tag) => tag.name).join(", ")}</dd>
+            </div>{/if}
+          {#if bag.varietals.length > 0}<div>
+              <dt class="text-label text-muted">Variety</dt>
+              <dd class="m-0 text-ui text-ink">{bag.varietals.map((tag) => tag.name).join(", ")}</dd>
+            </div>{/if}
+          <div class={["tasting", editingTastingNotes && "editing"]}>
+              <dt class={["text-label text-muted", editingTastingNotes && "sr-only"]}>Tasting notes</dt>
+              <dd class={["m-0", editingTastingNotes && "col-span-full"]}>
+                <TastingNotesEditor {bag} {today} bind:editing={editingTastingNotes} />
+              </dd>
+            </div>
+          {#if restConfig?.enabled && bag.rest_days !== null}<div>
+              <dt class="text-label text-muted">Rest</dt>
+              <dd class="m-0 text-ui tabular-nums text-ink">{plural(bag.rest_days, "day")}</dd>
+            </div>{/if}
+          {#if cafInfo}<div>
+              <dt class="text-label text-muted">Caffeine</dt>
+              <dd class="m-0">
+                <CaffeineChip caffeine={bag.caffeine} decafMethod={bag.decaf_method} lowCafReason={bag.low_caf_reason} />
+              </dd>
+            </div>{/if}
+          </dl>
+          {#if provenance.length}
+            <h2 class="panel-heading">Origin</h2>
+            <dl class="facts">
+            {#each provenance as row}<div>
+                <dt class="text-label text-muted">{row.label}</dt>
+                <dd class="m-0 text-ui text-ink">
+                  {row.value}
+                </dd>
+              </div>{/each}
+            </dl>
+          {/if}
+          {#if hasPurchase && !mobile?.current}
+            <h2 class="panel-heading flex flex-wrap items-baseline justify-between gap-2">
+              Purchase
+              {#if price}{@render productLink()}{/if}
+            </h2>
+            {@render purchase()}
+          {/if}
+        </section>
 
         <div class="notes col-span-full min-w-0">
           <BagNotes {bag} {notes} {timeZone} />
@@ -547,6 +531,7 @@
     gap: 0.5rem;
   }
   .tasting :global(.chip) { padding-inline: 0.375rem; }
+  .facts > .tasting.editing { grid-template-columns: minmax(0, 1fr); }
   @media (width < 24rem) {
     .facts > .tasting { grid-template-columns: 1fr; }
   }
@@ -620,10 +605,6 @@
     .columns:not(:has(figure)):has(.history > :global(*)) .profile { grid-column: 2; grid-row: 1 / 3; }
     .columns:not(:has(figure)):has(.history > :global(*)) .history { grid-column: 1; grid-row: 2 / 4; }
     .columns:not(:has(figure)):has(.history > :global(*)) .notes { grid-column: 2; grid-row: 3; }
-    .solo { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; }
-    .solo .summary { grid-column: 1; grid-row: 1; }
-    .solo .history { grid-column: 1; grid-row: 2; }
-    .solo .notes { grid-column: 2; grid-row: 1 / 3; }
     figure { height: 23rem; border-top-width: 1px; }
     figure:not(.matched) button { padding: 1rem; }
   }

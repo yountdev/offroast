@@ -217,6 +217,49 @@ describe("Uniform control heights and DESIGN.md tokens", () => {
     expect(showBagsLink.classList.contains("inline-flex")).toBe(true);
     expect(showBagsLink.classList.contains("items-center")).toBe(true);
   });
+
+  it("flattens the tasting notes toolbar with full-width mobile search and sibling controls", () => {
+    const options = {
+      roasters: [],
+      origins: [],
+      tags: [
+        { id: 1, kind: "tasting_note", name: "Jasmine", family: "pink", bags: 2 },
+        { id: 2, kind: "tasting_note", name: "Bergamot", family: "orange", bags: 1 },
+      ],
+    } as unknown as Options;
+
+    render(TagManager, { props: { options, list: "tasting_note" } });
+
+    const searchField = screen.getByRole("searchbox", { name: "Search tasting notes" }).parentElement!;
+    const groupSwitch = screen.getByRole("switch", { name: "Group by family" });
+    const countLabel = screen.getByText("2 tasting notes");
+    const toolbar = searchField.parentElement!;
+
+    expect(groupSwitch.parentElement).toBe(toolbar);
+    expect(countLabel.parentElement).toBe(toolbar);
+    expect(searchField.classList.contains("max-sm:basis-full")).toBe(true);
+    expect(searchField.classList.contains("max-sm:max-w-none")).toBe(true);
+    expect(countLabel.classList.contains("sm:ml-auto")).toBe(true);
+  });
+
+  it("keeps non-tasting-note toolbars without the full-width mobile search override", () => {
+    const options = {
+      roasters: [{ id: 1, name: "Sey", bags: 2, rest_min_days: null }],
+      origins: [],
+      tags: [],
+    } as unknown as Options;
+
+    render(TagManager, { props: { options, list: "roasters" } });
+
+    const searchField = screen.getByRole("searchbox", { name: "Search roasters" }).parentElement!;
+    const countLabel = screen.getByText("1 roaster");
+    const toolbar = searchField.parentElement!;
+
+    expect(countLabel.parentElement).toBe(toolbar);
+    expect(searchField.classList.contains("max-sm:basis-full")).toBe(false);
+    expect(searchField.classList.contains("max-sm:max-w-none")).toBe(false);
+    expect(countLabel.classList.contains("sm:ml-auto")).toBe(true);
+  });
 });
 
 describe("Settings row grid vs stacked layout classes", () => {

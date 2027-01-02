@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { route } from "../lib/client";
   import BagList from "../components/bags/BagList.svelte";
   import EmptyCollection from "../components/bags/EmptyCollection.svelte";
@@ -9,7 +10,7 @@
   import { queueViews as views } from "../lib/motion";
   import type { loadQueue } from "./Queue";
   type QueueView = (typeof views)[number];
-  let { data, search }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string } = $props();
+  let { data, search, children }: { data: Awaited<ReturnType<typeof loadQueue>>; search: string; children?: Snippet } = $props();
   const { settings, grams, weeks: runway } = $derived(data);
   const onHand = $derived([...data.onHand].sort(compareQueue));
   const next = $derived(settings.up_next_enabled ? nextToOpen(onHand) : null);
@@ -77,5 +78,5 @@
 {#if bags.length}
   <BagList {bags} menu showAmount roastLevel={settings.show_roast_level} agtron={settings.agtron_enabled} coffeeName={settings.coffee_name_enabled} group={frozenAt > 0 ? { at: frozenAt, label: "Frozen" } : undefined} />{:else}{#if onHand.length}<p class="muted my-4">
       No bags in this view. <a href={route("/")}>Show all on hand</a>.
-    </p>{:else}<EmptyCollection isNew={data.isNew} />{/if}{/if}
+    </p>{:else}<EmptyCollection isNew={data.isNew}>{#if data.isNew}{@render children?.()}{/if}</EmptyCollection>{/if}{/if}
 </div>

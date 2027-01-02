@@ -1,5 +1,5 @@
 import { NETWORK_ERROR } from "./client";
-import { type FocusTarget, restoreFocus } from "./focus";
+import { type FocusTarget, restoreFocus, focusedElement } from "./focus";
 
 type Result<T> = { data?: T; error?: { code: string; message: string } };
 
@@ -17,9 +17,7 @@ export function setHasPasskey(value: boolean) {
 }
 
 function activeOpener(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
+  return typeof document === "undefined" ? null : focusedElement();
 }
 
 function scheduleRestoreFocus(opener: HTMLElement | null, fallback?: FocusTarget) {

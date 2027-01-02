@@ -767,6 +767,16 @@ describe("fetchAndSyncBoard", () => {
     expect(view.querySelector('[data-empty-collection] a[href="/add"]')?.textContent).toBe("Add a bag");
   });
 
+  it("reloads when asked to sync a board that the empty state already replaced", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...location, href: "https://offroast.app/board", reload });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    expect(await fetchAndSyncBoard(document.createElement("div"), () => false)).toBe("synced");
+    expect(reload).toHaveBeenCalledOnce();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("inserts the shared context-aware Open placeholder when dragging the last Open bag to Sealed", async () => {
     mockReducedMotion();
     const board = document.createElement("div");

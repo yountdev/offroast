@@ -1,8 +1,9 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { route } from "../../lib/client";
   import Sunset from "../pictures/Sunset.svelte";
 
-  let { isNew = false }: { isNew?: boolean } = $props();
+  let { isNew = false, children }: { isNew?: boolean; children?: Snippet } = $props();
 </script>
 
 <section
@@ -17,6 +18,7 @@
         : "Add your next bag with its roast date and Off Roast starts counting the days rested."}
     </p>
     <a class="btn" href={route("/add")}>Add a bag</a>
+    {@render children?.()}
   </div>
   <div class="h-64 sm:h-auto"><Sunset /></div>
 </section>

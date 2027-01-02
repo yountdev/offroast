@@ -240,6 +240,11 @@ function captureFocusKey(board: HTMLElement): string | null {
 
 export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => boolean): Promise<SyncResult> {
   if (shouldAbort?.()) return "aborted";
+  // An emptied board was swapped for the empty state, so an undo can only come back with a reload.
+  if (!board.isConnected) {
+    location.reload();
+    return "synced";
+  }
   try {
     const res = await fetch(location.href, { headers: { Accept: "text/html" } });
     if (shouldAbort?.()) return "aborted";
@@ -262,7 +267,11 @@ export async function fetchAndSyncBoard(board: HTMLElement, shouldAbort?: () => 
     const freshContainer = doc.querySelector<HTMLElement>("[data-board-view]");
     if (!container || !freshContainer) return "failed";
 
+    const live = container.querySelector<HTMLElement>("[data-board-live]");
+    const hadFocus = container.contains(document.activeElement) || document.activeElement === document.body;
     container.replaceChildren(...freshContainer.children);
+    if (live) container.appendChild(live);
+    if (hadFocus) container.querySelector<HTMLElement>("[data-empty-collection] a")?.focus({ preventScroll: true });
     return "synced";
   } catch {
     return shouldAbort?.() ? "aborted" : "failed";

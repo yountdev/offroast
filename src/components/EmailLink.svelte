@@ -123,7 +123,7 @@
         return;
       }
       notifyTabs();
-      maybeQueuePasskeyToast(result.data.suggestPasskey);
+      maybeQueuePasskeyToast(result.data.suggestPasskey, { isNew: signup });
       window.location.assign(result.data.redirect);
     } catch {
       error = "The connection dropped. Try again.";

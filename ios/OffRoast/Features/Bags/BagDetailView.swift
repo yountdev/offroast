@@ -31,7 +31,11 @@ struct BagDetailView: View {
                         header
                         Divider()
                         facts
-                        RestSummary(bag: bag, showLevel: store.stats?.settings.showRoastLevel ?? true)
+                        RestSummary(
+                            bag: bag,
+                            showLevel: store.stats?.settings.showRoastLevel ?? true,
+                            restWindowsEnabled: store.restWindowsEnabled
+                        )
                         nextSteps
                     }
                     .padding(.vertical, 4)
@@ -70,7 +74,7 @@ struct BagDetailView: View {
         .inlineTitleSpacing()
         .warmBackground()
         .animation(.default, value: bag)
-        .navigationTitle(bag.title)
+        .navigationTitle(bag.title(coffeeName: store.coffeeNameEnabled))
         .toolbarTitleDisplayMode(.inline)
         // The page starts with the name, so the bar doesn't repeat it.
         .toolbar(removing: .title)
@@ -172,14 +176,16 @@ struct BagDetailView: View {
             typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        let coffeeName = store.coffeeNameEnabled
+        let showsRoaster = bag.usesExplicitName(coffeeName: coffeeName) || !bag.composeTitle().usedRoaster
         return layout {
             PhotoButton(bag: bag, error: $photoError)
             VStack(alignment: .leading, spacing: 4) {
-                Text(bag.title)
+                Text(bag.title(coffeeName: coffeeName))
                     .brandFont(.title2, weight: .bold)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if let roaster = bag.roaster {
+                if showsRoaster, let roaster = bag.roaster {
                     Text(roaster.name)
                         .brandFont(.body)
                         .foregroundStyle(Color.inkMuted)
@@ -252,6 +258,7 @@ struct BagDetailView: View {
             store.stats?.settings.showRoastLevel ?? true
             ? bag.roastLevel.flatMap(RoastLevel.init(rawValue:)).map(\.title) : nil
         let agtron = store.stats?.settings.agtronEnabled == true ? bag.agtron.map { $0.formatted() } : nil
+        let restDays = store.restWindowsEnabled ? bag.restDays.map(BagStatus.days) : nil
         let caffeine =
             bag.caffeine == .regular
             ? nil : [bag.caffeine.title, bag.decafMethod].compactMap(\.self).joined(separator: ", ")
@@ -264,12 +271,15 @@ struct BagDetailView: View {
                 row("Farm or Station", bag.farm)
             }
         }
-        if !bag.processing.isEmpty || !bag.varietals.isEmpty || level != nil || agtron != nil || caffeine != nil {
+        if !bag.processing.isEmpty || !bag.varietals.isEmpty || level != nil || agtron != nil || restDays != nil
+            || caffeine != nil
+        {
             Section(titled: "Coffee") {
                 row("Process", names(bag.processing))
                 row("Variety", names(bag.varietals))
                 row("Roast Level", level)
                 row("Agtron", agtron)
+                row("Rest", restDays)
                 row("Caffeine", caffeine)
             }
         }
@@ -373,6 +383,7 @@ struct FlowLayout: Layout {
 private struct RestSummary: View {
     let bag: Bag
     var showLevel = true
+    var restWindowsEnabled = false
     @State private var isExplaining = false
 
     var body: some View {
@@ -387,6 +398,12 @@ private struct RestSummary: View {
                         .accessibilityIdentifier("rest-info")
                 }
                 .sheet(isPresented: $isExplaining) { RestWindowsInfo() }
+        } else if let guidance = RestRuler.missingRoastLevelGuidance(for: bag, restWindowsEnabled: restWindowsEnabled) {
+            Text(guidance)
+                .brandFont(.footnote)
+                .foregroundStyle(Color.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("rest-missing-level")
         }
     }
 }

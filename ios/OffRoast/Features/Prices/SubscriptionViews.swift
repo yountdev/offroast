@@ -3,6 +3,11 @@ import SwiftUI
 
 /// One subscription: what it bills, its recent boxes, and pause, end or remove.
 struct SubscriptionDetailView: View {
+    private nonisolated enum Action: Equatable, Sendable {
+        case change
+        case remove
+    }
+
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -12,10 +17,11 @@ struct SubscriptionDetailView: View {
     @State private var isEditing = false
     @State private var isConfirmingEnd = false
     @State private var isConfirmingRemove = false
-    @State private var runner = ActionRunner()
+    @State private var runner = ExclusiveActionRunner<Action>()
     @State private var error = InlineLoadError()
 
     private var isBusy: Bool { runner.isBusy }
+    private var isRemoving: Bool { runner.activeAction == .remove }
 
     private static let firstBoxes = 6
 
@@ -86,13 +92,25 @@ struct SubscriptionDetailView: View {
                     }
                     // A subscription with boxes is ended instead, so they keep their history.
                     if boxes.isEmpty {
-                        Button("Remove", role: .destructive) { isConfirmingRemove = true }
-                            .foregroundStyle(Color.danger)
-                            .confirmationDialog(
-                                "Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible
-                            ) {
-                                Button("Remove", role: .destructive, action: remove)
+                        Button(role: .destructive) {
+                            isConfirmingRemove = true
+                        } label: {
+                            if isRemoving {
+                                HStack {
+                                    Text("Removing…")
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            } else {
+                                Text("Remove")
                             }
+                        }
+                        .foregroundStyle(Color.danger)
+                        .confirmationDialog(
+                            "Remove \(sub.title)?", isPresented: $isConfirmingRemove, titleVisibility: .visible
+                        ) {
+                            Button("Remove", role: .destructive, action: remove)
+                        }
                     }
                     if error.message != nil {
                         Button("Try Again") { Task { await load() } }
@@ -141,7 +159,7 @@ struct SubscriptionDetailView: View {
     }
 
     private func change(_ body: SubscriptionBody) {
-        runner.start {
+        runner.start(.change) {
             error.clear()
             do throws(APIError) {
                 try await session.client.updateSubscription(id, body)
@@ -154,7 +172,7 @@ struct SubscriptionDetailView: View {
     }
 
     private func remove() {
-        runner.start {
+        runner.start(.remove) {
             error.clear()
             do throws(APIError) {
                 try await session.client.deleteSubscription(id)
