@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, NETWORK_ERROR } from "../lib/client";
+  import { actions, NETWORK_ERROR, parseApiError } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { ExportSummary } from "../lib/db/export";
   import Icon from "./Icon.svelte";
@@ -179,28 +179,21 @@
     }
 
     if (res.ok) {
-      const blob = await res.blob();
-      const filename = parseFilename(res.headers.get("Content-Disposition"));
-      return { data: { blob, filename } };
+      try {
+        const blob = await res.blob();
+        const filename = parseFilename(res.headers.get("Content-Disposition"));
+        return { data: { blob, filename } };
+      } catch {
+        return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } };
+      }
     }
 
-    const message = (await res.text().catch(() => "")).trim();
-    if (res.status === 403) {
-      return { error: { code: "FORBIDDEN", message: message || "Sign in again to export your data." } };
-    }
-    if (res.status === 400) {
-      return {
-        error: {
-          code: "BAD_REQUEST",
-          message: message || "Export options weren't valid. Check your selection and try again.",
-        },
-      };
-    }
     return {
-      error: {
-        code: "SERVER_ERROR",
-        message: "Couldn't export your data right now. Try again in a moment.",
-      },
+      error: await parseApiError(res, {
+        forbidden: "Sign in again to export your data.",
+        badRequest: "Export options weren't valid. Check your selection and try again.",
+        fallback: "Couldn't export your data right now. Try again in a moment.",
+      }),
     };
   }
 
@@ -227,6 +220,8 @@
       if (result.data) {
         triggerBlobDownload(result.data.blob, result.data.filename);
       }
+    } catch {
+      error = "Couldn't export your data right now. Try again in a moment.";
     } finally {
       downloading = false;
     }

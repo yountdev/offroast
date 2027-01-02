@@ -174,7 +174,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
       if (ref) return finish(context.redirect(`/r/${ref}`, 302));
 
       if (!session && !isPublic) {
-        if (isActionRequest || isApiPath) {
+        if (isApiPath) {
+          return finish(
+            Response.json(
+              { error: { code: "UNAUTHORIZED", message: "Your session expired. Sign in again." } },
+              { status: 401 },
+            ),
+          );
+        }
+        if (isActionRequest) {
           return finish(new Response("Unauthorized", { status: 401 }));
         }
         return finish(context.redirect("/login", 303));
@@ -183,8 +191,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
       // An account waiting to be deleted can only be kept or signed out of.
       if (session?.deletingAt && !isHelpPath && !isOpenPath && !isDemo) {
         if (isActionRequest ? !CLOSING_ACTIONS.has(actionName ?? "") : path !== CLOSING_PAGE) {
+          if (isApiPath) {
+            return finish(
+              Response.json(
+                { error: { code: "ACCOUNT_DELETING", message: "This account is being deleted." } },
+                { status: 403 },
+              ),
+            );
+          }
           return finish(
-            isActionRequest || isApiPath
+            isActionRequest
               ? new Response("This account is being deleted", { status: 403 })
               : context.redirect(CLOSING_PAGE, 303),
           );

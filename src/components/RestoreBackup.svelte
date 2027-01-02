@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { NETWORK_ERROR } from "../lib/client";
+  import { NETWORK_ERROR, parseApiError } from "../lib/client";
   import { withRecentSignIn } from "../lib/confirm-identity.svelte";
   import type { RestoreSummary } from "../lib/db/restore";
   import { restoreFocus } from "../lib/focus";
@@ -164,34 +164,18 @@
       return { error: { code: "NETWORK_ERROR", message: NETWORK_ERROR } };
     }
 
-    const body = (await res.json().catch(() => null)) as (Reply & {
-      ok?: boolean;
-      error?: string;
-      code?: string;
-    }) | null;
-
     if (!res.ok) {
-      if (res.status === 403) {
-        return {
-          error: {
-            code: "FORBIDDEN",
-            message: body?.error || "Sign in again to restore a backup.",
-          },
-        };
-      }
-      if (res.status === 413) {
-        return { error: { code: "PAYLOAD_TOO_LARGE", message: body?.error || "This backup file is too large (maximum 5 MB)." } };
-      }
-      if (res.status === 400) {
-        return { error: { code: "BAD_REQUEST", message: body?.error || "This backup file couldn't be restored." } };
-      }
       return {
-        error: {
-          code: body?.code || "SERVER_ERROR",
-          message: body?.error || "Couldn't restore your backup right now. Try again in a moment.",
-        },
+        error: await parseApiError(res, {
+          forbidden: "Sign in again to restore a backup.",
+          payloadTooLarge: "This backup file is too large (maximum 5 MB).",
+          badRequest: "This backup file couldn't be restored.",
+          fallback: "Couldn't restore your backup right now. Try again in a moment.",
+        }),
       };
     }
+
+    const body = (await res.json().catch(() => null)) as Reply | null;
 
     if (!body?.summary && !body?.plan) {
       return { error: { code: "SERVER_ERROR", message: "Couldn't restore your backup right now. Try again in a moment." } };
