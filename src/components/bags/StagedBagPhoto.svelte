@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { restoreFocus, focusLost } from "../../lib/focus";
+  import { restoreFocus, focusLostOrOn } from "../../lib/focus";
   import { PHOTO_ACCEPT, preparePhotoFile } from "../../lib/upload-photo";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
 
   let {
@@ -49,7 +50,7 @@
     } finally {
       preparing = false;
       input.value = "";
-      if (focusLost() || document.activeElement === uploadInput) {
+      if (focusLostOrOn(uploadInput)) {
         void restoreFocus(() => uploadInput);
       }
     }
@@ -104,13 +105,7 @@
         </button>
       {/if}
     </div>
-    <LiveStatus
-      id={errorId}
-      message={error}
-      politeness="alert"
-      visibility="visible"
-      class="note note-error m-0 block empty:hidden"
-    />
+    <ErrorAlert id={errorId} message={error} class="m-0" />
     {#if !error}
       <small id={hintId} class="muted font-ui text-label">
         {previewUrl

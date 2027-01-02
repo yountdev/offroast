@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { actions, onNavFailed, refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
-  import { focusAfterTick, restoreFocus, focusLost } from "../../lib/focus";
+  import { focusAfterTick, restoreFocus, refocusIfLost } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import DiscardConfirm from "../DiscardConfirm.svelte";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { email }: { email: string } = $props();
 
@@ -87,12 +86,6 @@
     }
   }
 
-  /** Buttons lose focus while they're disabled. */
-  async function refocus(button: HTMLElement | null) {
-    await tick();
-    if (focusLost()) button?.focus();
-  }
-
   async function sendCode(event: SubmitEvent) {
     event.preventDefault();
     busy = "send";
@@ -110,7 +103,7 @@
     } finally {
       busy = null;
     }
-    await refocus(event.submitter);
+    await refocusIfLost(event.submitter);
   }
 
   async function resendCode(event: MouseEvent) {
@@ -131,7 +124,7 @@
     } finally {
       busy = null;
     }
-    await refocus(button);
+    await refocusIfLost(button);
   }
 
   async function confirmCode(event: SubmitEvent) {
@@ -154,7 +147,7 @@
     } finally {
       busy = null;
     }
-    await refocus(event.submitter);
+    await refocusIfLost(event.submitter);
   }
 
 </script>
@@ -233,12 +226,6 @@
         {/if}
       </form>
     {/if}
-    <LiveStatus
-      id="profile-email-error"
-      message={error}
-      politeness="alert"
-      visibility={error ? "visible" : "sr-only"}
-      class={error ? "block note note-error w-full text-ui" : ""}
-    />
+    <ErrorAlert id="profile-email-error" message={error} class="w-full text-ui" srOnlyWhenEmpty />
   </div>
 </div>

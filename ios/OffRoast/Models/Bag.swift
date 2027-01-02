@@ -111,6 +111,11 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
         usesExplicitName(coffeeName: coffeeName) ? name.trimmed : composedTitle
     }
 
+    /// False when the composed title is already the roaster's name, so showing it again would repeat it.
+    func showsRoasterBesideTitle(coffeeName: Bool) -> Bool {
+        usesExplicitName(coffeeName: coffeeName) || !composeTitle().usedRoaster
+    }
+
     /// The title with its roaster, for messages that don't show the roaster separately.
     func fullTitle(coffeeName: Bool) -> String {
         Self.prefixing(title(coffeeName: coffeeName), roaster: roaster?.name)
@@ -138,11 +143,7 @@ nonisolated struct BagNote: Codable, Hashable, Identifiable, Sendable {
     let body: String
     let createdAt: String
 
-    /// `created_at` is ISO 8601 in UTC, with milliseconds (`2026-12-27T16:28:00.063Z`). Older rows may lack them.
-    var created: Date? {
-        (try? Date(createdAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
-            ?? (try? Date(createdAt, strategy: .iso8601))
-    }
+    var created: Date? { Date(serverTimestamp: createdAt) }
 }
 
 /// A `POST /bags` body. Empty text is left out, so the server applies its defaults.

@@ -23,7 +23,7 @@
   import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
   import Icon from "../Icon.svelte";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
   const errorId = "order-error";
@@ -514,13 +514,7 @@
           </table>
         </div>
       {/if}
-      <LiveStatus
-        id={bagErrorId}
-        message={bagError}
-        politeness="alert"
-        visibility="visible"
-        class="note note-error mx-5 mb-3 block empty:hidden"
-      />
+      <ErrorAlert id={bagErrorId} message={bagError} class="mx-5 mb-3" />
       {#if currentOrder.missing > 0 || !currentOrder.box}<div class="grid gap-3 border-t border-line px-5 py-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <a bind:this={addBagLink} href={route(`/add?order=${currentOrder.id}`)} class="inline-flex min-h-7 items-center text-ui pointer-coarse:min-h-11">Add a bag to this order</a>

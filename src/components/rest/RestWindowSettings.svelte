@@ -1,5 +1,6 @@
 <script lang="ts">
   import FieldStatus from "../FieldStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import Icon from "../Icon.svelte";
   import { showSettingsValue } from "../../lib/settings-value";
@@ -238,13 +239,7 @@
           <span class={`absolute top-3 left-0.5 size-5 rounded-full bg-surface transition-transform duration-150 motion-reduce:transition-none ${enabled ? "translate-x-5" : ""}`}></span>
         </button>
       </div>
-      <LiveStatus
-        id="rest-toggle-error"
-        message={toggleError}
-        politeness="alert"
-        visibility="visible"
-        class="note note-error block w-full empty:hidden"
-      />
+      <ErrorAlert id="rest-toggle-error" message={toggleError} class="w-full" />
     </div>
     {#if enabled}
       <div class="settings-row">
@@ -280,13 +275,7 @@
           </div>
           <span class="settings-unit">%</span>
         </div>
-        <LiveStatus
-          id="decaf-error"
-          message={decafStatus === "error" ? decafError : ""}
-          politeness="alert"
-          visibility="visible"
-          class="note note-error block w-full empty:hidden"
-        />
+        <ErrorAlert id="decaf-error" message={decafStatus === "error" ? decafError : ""} class="w-full" />
       </div>
     {/if}
   </div>
@@ -329,12 +318,10 @@
                 bind:value={draft[level][c.key]}
               />
             {/each}
-            <LiveStatus
+            <ErrorAlert
               id={`${level}-rest-error`}
               message={invalid.startsWith(`${level}-`) ? error : ""}
-              politeness="alert"
-              visibility="visible"
-              class="note note-error col-span-full block pb-1 empty:hidden"
+              class="col-span-full pb-1"
             />
           </div>
         {/each}
@@ -351,13 +338,7 @@
           <button bind:this={resetButton} class="btn btn-quiet" type="button" aria-disabled={busy || isDefault || undefined} onclick={reset}>Reset to defaults</button>
         </span>
       </div>
-      <LiveStatus
-        id="rest-error"
-        message={error && !invalid.includes("-") ? error : ""}
-        politeness="alert"
-        visibility="visible"
-        class="note note-error block px-5 pb-3 empty:hidden"
-      />
+      <ErrorAlert id="rest-error" message={error && !invalid.includes("-") ? error : ""} class="px-5 pb-3" />
     </form>
   </section>
 {/if}

@@ -7,7 +7,7 @@
   import { reloadWithToast, showToast } from "../lib/toast";
   import { guardUnsavedChanges } from "../lib/unsaved";
   import DiscardConfirm from "./DiscardConfirm.svelte";
-  import LiveStatus from "./LiveStatus.svelte";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
   interface Passkey {
@@ -359,17 +359,5 @@
   </li>
 </ul>
 
-<LiveStatus
-  id="rename-error"
-  message={renameError}
-  politeness="alert"
-  visibility={renameError ? "visible" : "sr-only"}
-  class={renameError ? "block note note-error mt-3" : ""}
-/>
-<LiveStatus
-  id="passkeys-error"
-  message={error}
-  politeness="alert"
-  visibility={error ? "visible" : "sr-only"}
-  class={error ? "block note note-error mt-3" : ""}
-/>
+<ErrorAlert id="rename-error" message={renameError} class="mt-3" srOnlyWhenEmpty />
+<ErrorAlert id="passkeys-error" message={error} class="mt-3" srOnlyWhenEmpty />

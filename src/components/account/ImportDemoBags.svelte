@@ -12,6 +12,7 @@
   import { focusAfterTick } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { plural } from "../../lib/ui";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import DemoBagPreviewList from "./DemoBagPreviewList.svelte";
 
@@ -97,6 +98,12 @@
   }
 </script>
 
+{#snippet importButton(verb: "Copy" | "Import")}
+  <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
+    {progress || `${verb} ${plural(count, "bag")}`}
+  </button>
+{/snippet}
+
 {#if found}
   {#if variant === "queue"}
     <div class="mt-6 border-t border-line pt-5">
@@ -113,9 +120,7 @@
             See your {count === 1 ? "bag" : "bags"}
           </button>
         {:else}
-          <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
-            {progress || `Copy ${plural(count, "bag")}`}
-          </button>
+          {@render importButton("Copy")}
         {/if}
       </div>
     </div>
@@ -135,9 +140,7 @@
           {#if done}
             <a bind:this={doneAction} class="btn btn-quiet" href="/">See your {count === 1 ? "bag" : "bags"}</a>
           {:else}
-            <button type="button" class="btn btn-quiet" onclick={importBags} aria-disabled={!!progress || undefined}>
-              {progress || `Import ${plural(count, "bag")}`}
-            </button>
+            {@render importButton("Import")}
           {/if}
         </div>
       </div>
@@ -145,9 +148,4 @@
   {/if}
   <LiveStatus message={statusMessage} politeness="status" debounce={done ? 0 : 250} />
 {/if}
-<LiveStatus
-  message={error}
-  politeness="alert"
-  visibility={error ? "visible" : "sr-only"}
-  class={error ? "block note note-error mt-3" : ""}
-/>
+<ErrorAlert message={error} class="mt-3" srOnlyWhenEmpty />

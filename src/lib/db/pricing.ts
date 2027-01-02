@@ -139,6 +139,13 @@ function prepareSellerUpsert(
   };
 }
 
+/** The SQL for the id of a seller typed by name, and what has to run first. No name means no seller. */
+function sellerRef(db: D1Database, userId: number, name: string | null | undefined) {
+  if (!name) return { statements: [], idSql: "NULL", params: [] };
+  const { statement, idSql, params } = prepareSellerUpsert(db, userId, name);
+  return { statements: [statement], idSql, params };
+}
+
 function toOrderListItem(o: OrderSummaryRow, currency: string = DEFAULT_CURRENCY) {
   const added = Number(o.bag_count);
   const expected = expectedBags(o, added);
@@ -210,27 +217,24 @@ export function buildOrderStatements(
   if (!choice) return null;
   if (choice.kind === "none") return { statements: [], idSql: "?", params: [null] };
   if (choice.kind === "existing") return { statements: [], idSql: "?", params: [choice.id] };
-  const statements: D1PreparedStatement[] = [];
-  let sellerSql = "NULL";
-  const sellerParams: unknown[] = [];
-  if (choice.subscription_id !== null) {
-    sellerSql = "(SELECT seller_id FROM subscriptions WHERE user_id = ? AND id = ?)";
-    sellerParams.push(userId, choice.subscription_id);
-  } else if (choice.seller) {
-    const seller = prepareSellerUpsert(db, userId, choice.seller);
-    statements.push(seller.statement);
-    sellerSql = seller.idSql;
-    sellerParams.push(...seller.params);
-  }
+  const seller =
+    choice.subscription_id === null
+      ? sellerRef(db, userId, choice.seller)
+      : {
+          statements: [],
+          idSql: "(SELECT seller_id FROM subscriptions WHERE user_id = ? AND id = ?)",
+          params: [userId, choice.subscription_id],
+        };
+  const statements: D1PreparedStatement[] = [...seller.statements];
   statements.push(
     db
       .prepare(
         `INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, shipping_cents, tax_cents, discount_cents, total_cents)
-         VALUES (?, ${sellerSql}, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ${seller.idSql}, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         userId,
-        ...sellerParams,
+        ...seller.params,
         choice.subscription_id,
         choice.ordered_on,
         choice.shipping_cents,
@@ -495,24 +499,17 @@ export async function listOrdersPage(
 }
 
 export async function createOrder(db: D1Database, userId: number, input: OrderCreate) {
-  const statements: D1PreparedStatement[] = [];
-  let sellerSql = "NULL";
-  const sellerParams: unknown[] = [];
-  if (input.seller) {
-    const seller = prepareSellerUpsert(db, userId, input.seller);
-    statements.push(seller.statement);
-    sellerSql = seller.idSql;
-    sellerParams.push(...seller.params);
-  }
+  const seller = sellerRef(db, userId, input.seller);
+  const statements: D1PreparedStatement[] = [...seller.statements];
   statements.push(
     db
       .prepare(
         `INSERT INTO orders (user_id, seller_id, subscription_id, ordered_on, items_cents, shipping_cents, tax_cents, discount_cents, total_cents, note)
-         VALUES (?, ${sellerSql}, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ${seller.idSql}, NULL, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         userId,
-        ...sellerParams,
+        ...seller.params,
         input.ordered_on,
         input.items_cents ?? null,
         input.shipping_cents,

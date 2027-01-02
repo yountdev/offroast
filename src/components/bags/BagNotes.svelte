@@ -10,7 +10,7 @@
   import { MAX_NOTE } from "../../shared/note";
   import { continueList } from "../../shared/note-format";
   import DiscardConfirm from "../DiscardConfirm.svelte";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import NoteBox from "./NoteBox.svelte";
   import NoteText from "./NoteText.svelte";
 
@@ -199,13 +199,7 @@
       }}
       onkeydown={onEnter}
     />
-    <LiveStatus
-      id="new-note-error"
-      message={error?.at === "new" ? error.message : ""}
-      politeness="alert"
-      visibility="visible"
-      class="note note-error text-label block empty:hidden"
-    />
+    <ErrorAlert id="new-note-error" message={error?.at === "new" ? error.message : ""} class="text-label" />
     {#if draft.trim() || error?.at === "new"}
       <button bind:this={newSaveBtn} type="submit" class="btn btn-small btn-quiet justify-self-start" aria-disabled={busy || !draft.trim() || undefined}>Save note</button>
     {/if}
@@ -232,12 +226,10 @@
                   onEnter(event);
                 }}
               />
-              <LiveStatus
+              <ErrorAlert
                 id={`note-${note.id}-error`}
                 message={error?.at === note.id ? error.message : ""}
-                politeness="alert"
-                visibility="visible"
-                class="note note-error text-label block empty:hidden"
+                class="text-label"
               />
               {#if confirmDiscard === note.id}
                 <DiscardConfirm
@@ -268,12 +260,7 @@
               </span>
             </div>
             <NoteText text={note.body} />
-            <LiveStatus
-              message={error?.at === note.id ? error.message : ""}
-              politeness="alert"
-              visibility="visible"
-              class="note note-error text-label block empty:hidden"
-            />
+            <ErrorAlert message={error?.at === note.id ? error.message : ""} class="text-label" />
           {/if}
         </li>
       {/each}

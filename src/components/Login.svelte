@@ -5,8 +5,8 @@
   import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
-  import { focusLost } from "../lib/focus";
-  import LiveStatus from "./LiveStatus.svelte";
+  import { refocusIfLost } from "../lib/focus";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 
   interface Props {
@@ -62,12 +62,6 @@
     return () => channel?.close();
   });
 
-  /** Buttons lose focus while they're disabled. */
-  async function refocus(button: HTMLElement | null) {
-    await tick();
-    if (focusLost()) button?.focus();
-  }
-
   async function changeEmail() {
     sent = false;
     error = "";
@@ -92,7 +86,7 @@
       error = passkeyErrorMessage(err);
     } finally {
       busy = null;
-      if (error) refocus(button);
+      if (error) void refocusIfLost(button);
     }
   }
 
@@ -134,7 +128,7 @@
       }
     } finally {
       busy = null;
-      if (failed) void refocus(event.submitter);
+      if (failed) void refocusIfLost(event.submitter);
     }
   }
 
@@ -154,7 +148,7 @@
       window.location.assign("/");
     } finally {
       busy = null;
-      if (codeError) void refocus(event.submitter);
+      if (codeError) void refocusIfLost(event.submitter);
     }
   }
 </script>
@@ -203,13 +197,7 @@
         aria-describedby={codeError ? "code-error" : undefined}
         oninput={() => (codeError = "")}
       />
-      <LiveStatus
-        id="code-error"
-        message={codeError}
-        politeness="alert"
-        visibility={codeError ? "visible" : "sr-only"}
-        class={codeError ? "note note-error block" : ""}
-      />
+      <ErrorAlert id="code-error" message={codeError} srOnlyWhenEmpty />
       <button class="btn mt-2 w-full" type="submit" disabled={busy !== null}>
         {busy === "code" ? "Checking…" : signup ? "Continue" : "Sign in with code"}
       </button>
@@ -263,12 +251,7 @@
       </button>
     </form>
 
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "note note-error mt-5 block" : ""}
-  />
+  <ErrorAlert message={error} class="mt-5" srOnlyWhenEmpty />
 
   {#if signup}
     <p class="muted mt-6 text-ui">Already have an account? <a class="touch-link" href="/login">Sign in</a>.</p>

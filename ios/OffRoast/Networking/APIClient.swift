@@ -77,14 +77,7 @@ nonisolated struct APIClient: Sendable {
         if Response.self == Empty.self, let empty = Empty() as? Response {
             return empty
         }
-        do {
-            return try Self.decoder.decode(Response.self, from: data)
-        } catch {
-            Log.network.error(
-                "\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)"
-            )
-            throw .decoding(String(describing: error))
-        }
+        return try decode(data, from: method, path)
     }
 }
 
@@ -388,6 +381,19 @@ extension APIClient {
         return .transport(error.localizedDescription)
     }
 
+    nonisolated func decode<Response: Decodable>(
+        _ data: Data, from method: Method, _ path: String
+    ) throws(APIError) -> Response {
+        do {
+            return try Self.decoder.decode(Response.self, from: data)
+        } catch {
+            Log.network.error(
+                "\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)"
+            )
+            throw .decoding(String(describing: error))
+        }
+    }
+
     nonisolated func error(from data: Data, status: Int, method: Method? = nil, path: String? = nil) -> APIError {
         let operation = if let method, let path { "\(method.rawValue) \(path)" } else { "HTTP request" }
         if status == 401, let token, RetiredTokens.contains(token) {
@@ -413,6 +419,19 @@ extension APIClient {
                 "\(operation, privacy: .public) returned HTTP \(status, privacy: .public) without error envelope")
         }
         return .server(status: status, code: code, message: String(localized: "Something went wrong (\(status))."))
+    }
+}
+
+nonisolated extension Date {
+    /// A server timestamp, which is ISO 8601 in UTC (`2026-12-27T16:28:00.063Z`). Older rows may lack milliseconds.
+    init?(serverTimestamp: String) {
+        let withMilliseconds = Date.ISO8601FormatStyle.iso8601.year().month().day().time(
+            includingFractionalSeconds: true)
+        guard
+            let date = (try? Date(serverTimestamp, strategy: withMilliseconds))
+                ?? (try? Date(serverTimestamp, strategy: .iso8601))
+        else { return nil }
+        self = date
     }
 }
 

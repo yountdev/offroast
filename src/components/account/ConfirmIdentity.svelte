@@ -4,8 +4,8 @@
   import { actions } from "../../lib/client";
   import { getHasPasskey, registerConfirm, setHasPasskey } from "../../lib/confirm-identity.svelte";
   import { passkeyErrorMessage } from "../../lib/passkey-error";
-  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
-  import LiveStatus from "../LiveStatus.svelte";
+  import { restoreFocus, focusLostOrOn, focusedElement } from "../../lib/focus";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { email, hasPasskey }: { email: string; hasPasskey: boolean } = $props();
 
@@ -49,8 +49,7 @@
   /** Buttons lose focus while they're disabled. */
   async function refocus(button: HTMLElement | null) {
     await tick();
-    const lost = focusLost() || document.activeElement === dialog;
-    if (dialog?.open && lost) button?.focus();
+    if (dialog?.open && focusLostOrOn(dialog)) button?.focus();
   }
 
   async function usePasskey(event: MouseEvent) {
@@ -163,11 +162,5 @@
       <button class="btn btn-quiet" type="button" onclick={() => finish(false)}>Cancel</button>
     </div>
   {/if}
-  <LiveStatus
-    id="confirm-identity-error"
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "block note note-error mt-3 text-ui" : ""}
-  />
+  <ErrorAlert id="confirm-identity-error" message={error} class="mt-3 text-ui" srOnlyWhenEmpty />
 </dialog>

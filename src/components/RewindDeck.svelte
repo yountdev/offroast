@@ -3,6 +3,7 @@
   import { demo, route } from "../lib/client";
   import { keyboardShortcutsEnabled, onKeyboardShortcutsChange } from "../lib/shortcuts";
   import Icon from "./Icon.svelte";
+  import ErrorAlert from "./ErrorAlert.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { focusElement, restoreFocus, focusLost } from "../lib/focus";
@@ -1351,12 +1352,7 @@
                       <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-ui text-muted">
                         {statusMessage}
                       </p>
-                      <LiveStatus
-                        message={actionError}
-                        politeness="alert"
-                        visibility="visible"
-                        class="note note-error mt-1 block text-ui empty:hidden"
-                      />
+                      <ErrorAlert message={actionError} class="mt-1 text-ui" />
                       {#if showCopyFallback}
                         <div class="mt-2.5 grid gap-2">
                           <textarea

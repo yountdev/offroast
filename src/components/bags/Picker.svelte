@@ -5,6 +5,7 @@
   import type { Attachment } from "svelte/attachments";
   import { suggestTagCasing, type TagCasing } from "../../shared/casing";
   import { spellingKey } from "../../shared/starter-options";
+  import { MAX_LIST_HEIGHT, placeDropdown } from "./dropdown-placement";
   import { dropSpot, move, type Box, type DropSpot } from "./reorder";
   import type { PickerOption } from "./types";
 
@@ -33,12 +34,6 @@
 
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
-
-  const MAX_LIST_HEIGHT = 256;
-  const MIN_LIST_HEIGHT = 88;
-  const VIEWPORT_MARGIN = 8;
-  const DROPDOWN_GAP = 4;
-  const DROPDOWN_CHROME = 12;
 
   let query = $state(untrack(() => (multiple ? "" : ((value as string | null) ?? ""))));
   let open = $state(false);
@@ -198,18 +193,16 @@
       floor = Math.min(floor, rect.top);
     }
 
-    const spaceBelow = floor - VIEWPORT_MARGIN - (anchorRect.bottom + DROPDOWN_GAP);
-    const spaceAbove = anchorRect.top - DROPDOWN_GAP - (viewportTop + VIEWPORT_MARGIN);
-    const noticeHeight = notice ? Math.max(notice.offsetHeight, notice.getBoundingClientRect().height) + (items.length > 0 ? 4 : 0) : 0;
-    const chromeHeight = DROPDOWN_CHROME + noticeHeight;
-    const naturalListHeight = items.length === 0 ? 0 : listbox && listbox.scrollHeight > 0 ? listbox.scrollHeight : MAX_LIST_HEIGHT;
-    const neededHeight = Math.min(MAX_LIST_HEIGHT, naturalListHeight) + chromeHeight;
-
-    const flipAbove = spaceBelow < neededHeight && spaceAbove > spaceBelow;
-    const availableSpace = flipAbove ? spaceAbove : spaceBelow;
-
-    dropdownAbove = flipAbove;
-    listMaxHeight = Math.min(MAX_LIST_HEIGHT, Math.max(MIN_LIST_HEIGHT, Math.floor(availableSpace - chromeHeight)));
+    const placement = placeDropdown({
+      anchor: anchorRect,
+      viewportTop,
+      floor,
+      // The notice sits 4px under the list when there is one.
+      noticeHeight: notice ? Math.max(notice.offsetHeight, notice.getBoundingClientRect().height) + (items.length > 0 ? 4 : 0) : 0,
+      listHeight: items.length === 0 ? 0 : listbox?.scrollHeight || MAX_LIST_HEIGHT,
+    });
+    dropdownAbove = placement.above;
+    listMaxHeight = placement.listMaxHeight;
   }
 
   $effect(() => {

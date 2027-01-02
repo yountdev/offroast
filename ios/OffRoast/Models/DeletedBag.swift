@@ -40,10 +40,7 @@ nonisolated struct DeletedBag: Codable, Identifiable, Hashable, Sendable {
         return ""
     }
 
-    var deleted: Date? {
-        (try? Date(deletedAt, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
-            ?? (try? Date(deletedAt, strategy: .iso8601))
-    }
+    var deleted: Date? { Date(serverTimestamp: deletedAt) }
 
     /// Whole days until it's gone for good, counting from when it was deleted.
     func daysLeft(now: Date = .now) -> Int? {

@@ -3,6 +3,7 @@
   import { demo, navigate, onNavFailed, route } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import { firstFocusable, focusAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { formatShortDate } from "../../lib/ui";
@@ -1729,13 +1730,7 @@
     data-form-actions
     class={`sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
-    <LiveStatus
-      id={`${formId}-error`}
-      message={formError}
-      politeness="alert"
-      visibility="visible"
-      class="note note-error block empty:hidden"
-    />
+    <ErrorAlert id={`${formId}-error`} message={formError} />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div

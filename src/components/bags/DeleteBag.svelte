@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { id, title, onDeleted }: { id: number; title: string; onDeleted?: () => void } = $props();
 
@@ -111,10 +111,5 @@
       </button>
     </div>
   {/if}
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility="visible"
-    class="note note-error block empty:hidden"
-  />
+  <ErrorAlert message={error} />
 </section>

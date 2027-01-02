@@ -68,7 +68,6 @@ nonisolated struct AccountDetails: Decodable, Sendable {
     }
 
     static func parse(_ timestamp: String) -> Date? {
-        (try? Date(timestamp, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
-            ?? (try? Date(timestamp, strategy: .iso8601))
+        Date(serverTimestamp: timestamp)
     }
 }

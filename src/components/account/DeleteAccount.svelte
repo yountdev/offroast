@@ -4,7 +4,7 @@
   import { actions } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { clearNoteDrafts } from "../../lib/note-drafts";
-  import LiveStatus from "../LiveStatus.svelte";
+  import ErrorAlert from "../ErrorAlert.svelte";
 
   let { email }: { email: string } = $props();
   let open = $state(false);
@@ -77,12 +77,6 @@
         <button bind:this={trigger} type="button" class="btn btn-danger" onclick={() => show(true)}>Delete account</button>
       </div>
     {/if}
-    <LiveStatus
-      id="delete-account-error"
-      message={error}
-      politeness="alert"
-      visibility={error ? "visible" : "sr-only"}
-      class={error ? "block note note-error w-full text-ui" : ""}
-    />
+    <ErrorAlert id="delete-account-error" message={error} class="w-full text-ui" srOnlyWhenEmpty />
   </div>
 </div>
