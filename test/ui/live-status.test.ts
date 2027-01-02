@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EmailLink from "../../src/components/EmailLink.svelte";
@@ -460,6 +460,72 @@ describe("RestWindowSettings live region", () => {
       expect(status!.textContent).toBe("");
     });
     expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+  });
+
+  it("mounts persistent role=alert regions for toggle, decaf, row validation, and form save errors", async () => {
+    const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Toggle failed." } });
+    const updateRest = vi.fn().mockResolvedValue({ error: { message: "Save failed." } });
+    actions.settings = { setRestEnabled, updateRest };
+
+    const { container } = render(RestWindowSettings, {
+      props: { initial: { ...DEFAULT_REST_CONFIG, enabled: true }, defaults: DEFAULT_REST_CONFIG },
+    });
+
+    const toggleAlert = container.querySelector('#rest-toggle-error[role="alert"]');
+    const decafAlert = container.querySelector('#decaf-error[role="alert"]');
+    const rowAlert = container.querySelector('#ultralight-rest-error[role="alert"]');
+    const formAlert = container.querySelector('#rest-error[role="alert"]');
+
+    for (const alert of [toggleAlert, decafAlert, rowAlert, formAlert]) {
+      expect(alert).not.toBeNull();
+      expect(alert!.getAttribute("aria-live")).toBe("assertive");
+      expect(alert!.getAttribute("aria-atomic")).toBe("true");
+      expect(alert!.classList.contains("empty:hidden")).toBe(true);
+      expect(alert!.textContent).toBe("");
+    }
+
+    const user = userEvent.setup();
+
+    // 1. Toggle error updates the mounted #rest-toggle-error node without moving focus.
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" });
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(toggleAlert!.textContent).toBe("Toggle failed.");
+    });
+    expect(container.querySelector("#rest-toggle-error")).toBe(toggleAlert);
+    expect(toggle.getAttribute("aria-describedby")).toBe("rest-toggle-hint rest-toggle-error");
+    expect(document.activeElement).toBe(toggle);
+
+    // 2. Decaf validation error updates the mounted #decaf-error node and clears on input.
+    const decafInput = screen.getByLabelText(/Decaf rests sooner/);
+    await fireEvent.input(decafInput, { target: { value: "99" } });
+    await fireEvent.change(decafInput);
+    expect(container.querySelector("#decaf-error")).toBe(decafAlert);
+    expect(decafAlert!.textContent).toBe("Enter a whole percentage from 0 to 90.");
+    expect(decafInput.getAttribute("aria-describedby")).toBe("decaf-error");
+
+    await fireEvent.input(decafInput, { target: { value: "25" } });
+    expect(container.querySelector("#decaf-error")).toBe(decafAlert);
+    expect(decafAlert!.textContent).toBe("");
+
+    // 3. Row validation error updates the mounted #ultralight-rest-error node and clears on input.
+    const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
+    await fireEvent.input(peakEnd, { target: { value: "10" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(container.querySelector("#ultralight-rest-error")).toBe(rowAlert);
+    expect(rowAlert!.textContent).toContain("on or after day 56");
+    expect(peakEnd.getAttribute("aria-describedby")).toBe("ultralight-rest-error");
+    expect(formAlert!.textContent).toBe("");
+
+    // 4. Form-level save error updates the mounted #rest-error node while keeping row alert empty.
+    await fireEvent.input(peakEnd, { target: { value: "120" } });
+    expect(rowAlert!.textContent).toBe("");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(formAlert!.textContent).toBe("Save failed.");
+    });
+    expect(container.querySelector("#rest-error")).toBe(formAlert);
+    expect(rowAlert!.textContent).toBe("");
   });
 });
 
