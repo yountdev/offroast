@@ -332,6 +332,45 @@ describe("PricesSettings delete confirmation", () => {
     const spacer = seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]');
     expect(spacer?.textContent).toBe("Remove");
   });
+
+  it("groups removal and end confirmation buttons in a non-wrapping wrapper separate from the prompt", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, { subscriptions, orders: [], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Remove\b/ }));
+
+    const group = within(row).getByRole("group", { name: "Remove Shoebox Decaf?" });
+    const prompt = within(group).getByText("Remove Shoebox Decaf?");
+    const confirmBtn = within(group).getByRole("button", { name: "Yes, remove" });
+    const keepBtn = within(group).getByRole("button", { name: "Keep" });
+
+    const wrapper = confirmBtn.parentElement!;
+    expect(wrapper).toBe(keepBtn.parentElement);
+    expect(wrapper).not.toBe(group);
+    expect(wrapper.parentElement).toBe(group);
+    expect(prompt.parentElement).toBe(group);
+    expect(wrapper.classList.contains("flex")).toBe(true);
+    expect(wrapper.classList.contains("items-center")).toBe(true);
+    expect(wrapper.classList.contains("flex-wrap")).toBe(false);
+
+    await user.click(keepBtn);
+    await user.click(within(row).getByRole("button", { name: /^End\b/ }));
+
+    const endGroup = within(row).getByRole("group", { name: "End Shoebox Decaf? Past boxes stay in Orders." });
+    const endPrompt = within(endGroup).getByText("End Shoebox Decaf? Past boxes stay in Orders.");
+    const endBtn = within(endGroup).getByRole("button", { name: "End subscription" });
+    const endKeepBtn = within(endGroup).getByRole("button", { name: "Keep" });
+
+    const endWrapper = endBtn.parentElement!;
+    expect(endWrapper).toBe(endKeepBtn.parentElement);
+    expect(endWrapper).not.toBe(endGroup);
+    expect(endWrapper.parentElement).toBe(endGroup);
+    expect(endPrompt.parentElement).toBe(endGroup);
+    expect(endWrapper.classList.contains("flex")).toBe(true);
+    expect(endWrapper.classList.contains("items-center")).toBe(true);
+    expect(endWrapper.classList.contains("flex-wrap")).toBe(false);
+  });
 });
 
 describe("PricesSettings orders toolbar and inline creation", () => {

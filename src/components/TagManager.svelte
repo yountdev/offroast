@@ -650,8 +650,10 @@
               </select>
               {#if mergeTarget}
                 {#if confirmMerge}
-                  <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" aria-disabled={busy || undefined}>Yes, merge</button>
-                  <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmMerge}>Back</button>
+                  <span class="flex items-center gap-2">
+                    <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" aria-disabled={busy || undefined}>Yes, merge</button>
+                    <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmMerge}>Back</button>
+                  </span>
                 {:else}
                   <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" aria-disabled={busy || undefined}>Merge</button>
                 {/if}
