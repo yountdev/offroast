@@ -296,8 +296,7 @@ private struct OptionEditView: View {
                 if editState.showsRest {
                     Section {
                         LabeledContent("Minimum Rest") {
-                            TextField("By roast level", value: $editState.restDays, format: .number)
-                                .keyboardType(.numberPad)
+                            LiveIntegerField("By roast level", value: $editState.restDays)
                                 .focused($isTypingDays)
                                 .multilineTextAlignment(.trailing)
                         }
