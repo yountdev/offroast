@@ -37,7 +37,7 @@ export async function handleEmailLinkPage(astro: AstroGlobal, defaultSignup: boo
     if (resolved) {
       await completeEmailSignIn(env, waitUntil, astro.request, astro.cookies, resolved);
       return {
-        response: astro.redirect(verified.purpose === "signup" ? "/welcome" : "/", 303),
+        response: astro.redirect("/", 303),
       };
     }
     if (!signup) {

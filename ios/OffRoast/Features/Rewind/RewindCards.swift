@@ -7,6 +7,9 @@ struct RewindCard: View {
     let spend: Rewind.Spend?
     let showsAll: Bool
     @Binding var guess: Int?
+    var spendError: String?
+    var isLoadingSpend = false
+    var onRetrySpend: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -17,7 +20,17 @@ struct RewindCard: View {
             case .passport: PassportCard(report: report)
             case .flavors: FlavorsCard(report: report)
             case .vault: VaultCard(report: report)
-            case .spend: if let spend { SpendCard(report: report, spend: spend) }
+            case .spend:
+                if let spend {
+                    SpendCard(report: report, spend: spend)
+                } else if let spendError {
+                    SpendErrorCard(
+                        year: report.year,
+                        message: spendError,
+                        isLoading: isLoadingSpend,
+                        onRetry: { onRetrySpend?() }
+                    )
+                }
             case .superlatives: HighlightsCard(report: report)
             case .keepsake: KeepsakeCard(report: report, spend: spend)
             }
@@ -777,6 +790,31 @@ private struct SpendCard: View {
                             : "\(Rewind.money(item.cents, whole: true, currency: currency)) for \(Rewind.grams(item.bag.amountG))",
                     ].compactMap(\.self).joined(separator: ", "))
             }
+        }
+    }
+}
+
+private struct SpendErrorCard: View {
+    let year: Int
+    let message: String
+    let isLoading: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        RewindHeading(
+            title: "Couldn't load \(year) spending",
+            subtitle: "Your other Rewind chapters are ready, and you can retry spending any time."
+        )
+        Label(message, systemImage: "exclamationmark.triangle")
+            .brandFont(.subheadline)
+            .foregroundStyle(Color.inkMuted)
+        if isLoading {
+            ProgressView()
+                .accessibilityLabel("Loading")
+        } else {
+            Button("Try Again", action: onRetry)
+                .brandFont(.subheadline, weight: .semibold)
+                .buttonStyle(.bordered)
         }
     }
 }

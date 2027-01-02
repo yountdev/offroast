@@ -146,16 +146,7 @@ nonisolated enum Rewind {
     }
 
     static func title(of bag: Bag, coffeeName: Bool) -> String {
-        func trimmed(_ text: String?) -> String { text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
-        let name = trimmed(bag.name)
-        if coffeeName, !name.isEmpty { return name }
-        let origin = trimmed(bag.origin?.name)
-        let process = bag.processing.map { trimmed($0.name) }.filter { !$0.isEmpty }.joined(separator: ", ")
-        let variety = bag.varietals.map { trimmed($0.name) }.filter { !$0.isEmpty }.joined(separator: ", ")
-        let extra = [bag.region, bag.farm, bag.producer].map(trimmed).first { !$0.isEmpty } ?? ""
-        if process.isEmpty, variety.isEmpty, !origin.isEmpty, !extra.isEmpty { return "\(origin), \(extra)" }
-        let core = [process, origin, variety].filter { !$0.isEmpty }.joined(separator: " ")
-        return [core, extra, trimmed(bag.roaster?.name), name].first { !$0.isEmpty } ?? "Untitled bag"
+        bag.title(coffeeName: coffeeName)
     }
 
     // MARK: Report

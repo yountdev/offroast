@@ -481,12 +481,12 @@ describe("D1-backed AstroContainer SSR routes", () => {
     expect(expiredHtml).not.toContain("Keep my account");
   });
 
-  test("welcome.astro renders for new accounts and redirects 303 once a bag exists", async () => {
+  test("welcome.astro always redirects 303 to /", async () => {
     const route = "../../src/pages/welcome.astro";
 
     const newRes = await renderPage(container, route, { url: "/welcome" });
-    expect(newRes.status).toBe(200);
-    expect(await newRes.text()).toContain("Your account is ready");
+    expect(newRes.status).toBe(303);
+    expect(newRes.headers.get("location")).toBe("/");
 
     await seedBag({ name: "First Bag" });
     const startedRes = await renderPage(container, route, { url: "/welcome" });

@@ -34,7 +34,7 @@ nonisolated struct UpNextReason: Equatable, Sendable {
 nonisolated enum RestQueue {
     /// Lower number = higher morning triage priority. Nil means the bag is not in the Action list.
     static func actionRank(_ bag: Bag) -> Int? {
-        guard let status = bag.rest, let days = bag.daysRested else { return nil }
+        guard let status = bag.rest, let days = bag.daysRested, !bag.dosesFrozen else { return nil }
         guard bag.state == .open || bag.state == .sealed else { return nil }
         let stage = status.stage
         let peakEndingSoon = stage == .peak && status.window.peakEnd + 1 - days <= 7
@@ -88,6 +88,9 @@ nonisolated enum RestQueue {
         let left = status.daysToNext
         if bag.state == .frozen {
             return UpNextReason(text: frozenLabel(stage), urgency: nil)
+        }
+        if bag.dosesFrozen {
+            return UpNextReason(text: String(localized: "Doses frozen"), urgency: nil)
         }
         if stage == .fading {
             return UpNextReason(text: String(localized: "Past peak, drink soon"), urgency: .fading)

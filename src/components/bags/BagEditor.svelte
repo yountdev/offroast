@@ -5,7 +5,7 @@
   import { handleBagMenuKeydown, positionBagMenu } from "../../lib/bag-menu-dom";
   import { runBagTransition } from "../../lib/bag-transitions";
   import { deviceToday } from "../../lib/device-today.svelte";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import type { Bag, Freeze } from "../../lib/db/bags";
   import { reloadWithToast, type ToastSpec } from "../../lib/toast";
   import { formatDate, plural, STATE_LABEL, STATE_TONE } from "../../lib/ui";
@@ -76,6 +76,9 @@
     bagMenuItems(bag.state, doses).filter((item) => item.action !== primaryAction?.action),
   );
   const editInMenu = $derived(compact?.current && primaryAction && menuItems.length > 0);
+  const mobileActionCols = $derived(
+    primaryAction || menuItems.length > 0 ? "max-sm:grid-cols-[1fr_1fr_auto]" : "max-sm:grid-cols-2",
+  );
   const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -85,10 +88,7 @@
 
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
     if (busy) return;
-    const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+    const invoker = focusedElement();
     const targetKey = errorAt;
     returnFocusToMenu = false;
     busy = true;
@@ -109,7 +109,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (document.activeElement === document.body) {
+        if (focusLost()) {
           const fallback = () => {
             if (targetKey?.startsWith("freeze-")) {
               return (
@@ -133,10 +133,7 @@
 
   async function runLifecycle(action: BagLifecycleAction) {
     if (busy) return;
-    const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+    const invoker = focusedElement();
     const fromMenu = menuOpen;
     returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();
@@ -169,7 +166,7 @@
         busy = false;
         returnFocusToMenu = false;
         // Only when focus was lost: a slow failure mustn't pull someone out of what they're doing now.
-        const lost = document.activeElement === document.body || Boolean(menuEl?.contains(document.activeElement));
+        const lost = focusLost() || Boolean(menuEl?.contains(document.activeElement));
         if (lost) void restoreFocus(fromMenu ? menuButtonEl : invoker, () => primaryActionBtn ?? menuButtonEl);
       }
     }
@@ -179,7 +176,7 @@
     const open = (event as ToggleEvent).newState === "open";
     menuOpen = open;
     if (!open) {
-      if (!busy && menuEl && (menuEl.contains(document.activeElement) || document.activeElement === document.body)) {
+      if (!busy && menuEl && (menuEl.contains(document.activeElement) || focusLost())) {
         menuButtonEl?.focus();
       }
       return;
@@ -355,7 +352,7 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-[1fr_1fr_auto] max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
+    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full {mobileActionCols} max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
       {#if primaryAction}
         <button
           bind:this={primaryActionBtn}
@@ -370,7 +367,7 @@
       <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
         <Icon name="note-pencil" size={16} /> Add note
       </button>
-      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
+      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
         <Icon name="pencil-simple" size={16} /> Edit
       </a>{/if}
       {#if menuItems.length > 0}

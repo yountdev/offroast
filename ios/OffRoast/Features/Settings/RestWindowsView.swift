@@ -2,7 +2,6 @@ import SwiftUI
 
 /// When each roast level is ready, at its best and fading, as on the website's Rest page.
 struct RestWindowsView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
@@ -19,7 +18,6 @@ struct RestWindowsView: View {
     @State private var saveSuccesses = 0
     @State private var runner = ExclusiveActionRunner<Action>()
     @State private var isConfirmingReset = false
-    @State private var isConfirmingDiscard = false
     @State private var isConfirmingDisable = false
     @FocusState private var isTyping: Bool
 
@@ -29,7 +27,6 @@ struct RestWindowsView: View {
 
     private var isBusy: Bool { runner.isBusy }
     private var isSaving: Bool { runner.activeAction == .save }
-    private var shouldGuardBack: Bool { isChanged || isSaving }
 
     private var validation: RestWindowsValidation {
         RestWindowsValidation.validate(draft: draft)
@@ -130,32 +127,13 @@ struct RestWindowsView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
         .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(shouldGuardBack)
+        .navigationBackGuard(hasEdits: isChanged, isSaving: isSaving) {
+            isTyping = false
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { isTyping = false }
-            }
-            if shouldGuardBack {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        isTyping = false
-                        if isChanged {
-                            isConfirmingDiscard = true
-                        } else {
-                            dismiss()
-                        }
-                    } label: {
-                        Label("Back", systemImage: "chevron.backward")
-                    }
-                    .disabled(isSaving)
-                    .confirmationDialog(
-                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
-                    ) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
             }
             if isSaving {
                 ToolbarItem(placement: .confirmationAction) {
@@ -201,6 +179,7 @@ struct RestWindowsView: View {
             let config = try await session.client.restConfig()
             saved = config
             enabled = config.enabled
+            store.setRestWindowsEnabled(config.enabled)
             draft = RestWindowsDraft(config: config)
         } catch {
             if error.isCancelled { return }
@@ -224,13 +203,10 @@ struct RestWindowsView: View {
 
     private func discardAndDisable() {
         guard !isBusy else { return }
-        if let saved {
-            draft = RestWindowsDraft(config: saved)
-        }
-        persistEnabled(false)
+        persistEnabled(false, discardingEdits: true)
     }
 
-    private func persistEnabled(_ value: Bool) {
+    private func persistEnabled(_ value: Bool, discardingEdits: Bool = false) {
         enabled = value
         errorMessage = nil
         savedMessage = nil
@@ -238,6 +214,10 @@ struct RestWindowsView: View {
             do throws(APIError) {
                 try await session.client.setRestWindowsEnabled(value)
                 saved?.enabled = value
+                if discardingEdits, let saved {
+                    draft = RestWindowsDraft(config: saved)
+                }
+                store.setRestWindowsEnabled(value)
             } catch {
                 enabled = saved?.enabled ?? false
                 reportError(error)
