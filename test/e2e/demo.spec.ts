@@ -319,4 +319,99 @@ test.describe("public /demo hydration", () => {
 
     await expect(actions).toBeFocused();
   });
+
+  test("keeps paired merge confirmation buttons on one row at 390x844", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/demo#/settings/roasters");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Roasters" })).toBeVisible();
+
+    const firstRowBtn = page.locator("ul li button[aria-expanded]").first();
+    await firstRowBtn.click();
+
+    const mergeSelect = page.getByLabel("Merge into");
+    await expect(mergeSelect).toBeVisible();
+    await mergeSelect.selectOption({ index: 1 });
+
+    await page.getByRole("button", { name: "Merge", exact: true }).click();
+
+    const yesMergeBtn = page.getByRole("button", { name: "Yes, merge" });
+    const backBtn = page.getByRole("button", { name: "Back" });
+    await expect(yesMergeBtn).toBeVisible();
+    await expect(backBtn).toBeVisible();
+
+    const [yesBox, backBox] = await Promise.all([yesMergeBtn.boundingBox(), backBtn.boundingBox()]);
+    expect(yesBox).not.toBeNull();
+    expect(backBox).not.toBeNull();
+    expect(Math.abs(yesBox!.y - backBox!.y)).toBeLessThanOrEqual(1);
+    expect(backBox!.x).toBeGreaterThan(yesBox!.x);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("shows desktop return link, Settings active state, and mobile Back fallback on /demo#/orders/*", async ({
+    page,
+    context,
+  }) => {
+    // 1. Desktop /demo#/orders/77: visible Prices back link above <h1>, Settings active, header Back hidden.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/demo#/orders/77");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const pricesReturn = page.locator("main a.row-action").first();
+    await expect(pricesReturn).toBeVisible();
+    await expect(pricesReturn).toHaveText("Prices");
+    await expect(pricesReturn).toHaveAttribute("href", "/demo#/settings/prices");
+    await expect(page.locator("header [data-settings-link]")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("header a[data-back]")).toBeHidden();
+
+    // 2. Desktop /demo#/orders/77?from=/bags/<linkedId>: inline return link uses the referring bag's name.
+    const firstBagLink = page.locator("main table tbody a").first();
+    const bagName = (await firstBagLink.textContent())?.trim() ?? "";
+    const bagHref = (await firstBagLink.getAttribute("href")) ?? "";
+    const bagPath = bagHref.replace(/^\/demo#/, "");
+    expect(bagName.length).toBeGreaterThan(0);
+    expect(bagPath).toMatch(/^\/bags\/\d+$/);
+
+    await page.goto(`/demo#/orders/77?from=${encodeURIComponent(bagPath)}`);
+    const bagReturn = page.locator("main a.row-action").first();
+    await expect(bagReturn).toBeVisible();
+    await expect(bagReturn).toHaveText(new RegExp(`${bagName}$`));
+    await expect(bagReturn).toHaveAttribute("href", `/demo#${bagPath}`);
+
+    // 3. Mobile direct visit to /demo#/orders/77 (depth 0): inline link hidden, [data-back] visible, TabBar Settings active, Back navigates to /settings/prices.
+    const mobilePage = await context.newPage();
+    try {
+      await mobilePage.setViewportSize({ width: 390, height: 844 });
+      await mobilePage.goto("/demo#/orders/77");
+      await expect(mobilePage.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+      await expect(mobilePage.locator("main a.row-action").first()).toBeHidden();
+      const mobileBack = mobilePage.locator("header a[data-back]");
+      await expect(mobileBack).toBeVisible();
+      await expect(mobileBack).toHaveAttribute("href", "/demo#/settings/prices");
+      await expect(
+        mobilePage.locator("nav[data-tabbar]").getByRole("link", { name: "Settings", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+
+      await mobileBack.click();
+      await expect(mobilePage).toHaveURL(/\/demo#\/settings\/prices$/);
+    } finally {
+      await mobilePage.close();
+    }
+  });
+
+  test("the casing suggestion stays clickable while the list is open", async ({ page }) => {
+    await page.goto("/demo#/add");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+
+    const process = page.getByRole("combobox", { name: "Process" });
+    await process.fill("zz honey");
+    const use = page.getByRole("button", { name: /^Use “/ });
+    await expect(use).toBeVisible();
+    await expect(page.getByRole("option", { name: /zz honey/ })).toBeVisible();
+    await use.click();
+    await expect(process).toHaveValue("Zz Honey");
+  });
 });

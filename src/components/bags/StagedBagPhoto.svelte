@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost } from "../../lib/focus";
   import { PHOTO_ACCEPT, preparePhotoFile } from "../../lib/upload-photo";
   import LiveStatus from "../LiveStatus.svelte";
 
@@ -49,8 +49,7 @@
     } finally {
       preparing = false;
       input.value = "";
-      const active = document.activeElement;
-      if (!active || active === document.body || active === uploadInput) {
+      if (focusLost() || document.activeElement === uploadInput) {
         void restoreFocus(() => uploadInput);
       }
     }

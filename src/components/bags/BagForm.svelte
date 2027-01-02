@@ -4,7 +4,7 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
   import LiveStatus from "../LiveStatus.svelte";
-  import { firstFocusable, focusAfterTick, restoreFocus } from "../../lib/focus";
+  import { firstFocusable, focusAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { formatShortDate } from "../../lib/ui";
   import { hasBagIdentity } from "../../shared/bag-title";
   import { isIsoDate } from "../../shared/dates";
@@ -796,10 +796,7 @@
         ? event.submitter
         : null;
     // Disabling the fields while saving drops focus, so remember where it was.
-    const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : submitter;
+    const invoker = focusedElement() ?? submitter;
     const addAnother = Boolean(submitAndAddAnother && (submitter?.value === "another" || (skipRoastDate && pendingAddAnother)));
     const nextErrors: Partial<Record<FieldKey, string>> = {};
     let nextBadExtras: string[] = [];
@@ -978,7 +975,7 @@
     } finally {
       busy = false;
       busyMode = null;
-      if (failed && document.activeElement === document.body) {
+      if (failed && focusLost()) {
         void restoreFocus(invoker, () => primarySubmitBtn ?? formEl);
       }
     }

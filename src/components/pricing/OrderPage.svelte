@@ -2,9 +2,10 @@
   import { untrack } from "svelte";
   import { actions, navigate, onNavFailed, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { queueToast, reloadWithToast, showToast } from "../../lib/toast";
   import { formatDate, formatGrams, plural } from "../../lib/ui";
+  import { bagFullTitle } from "../../shared/bag-title";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
     currencySymbol,
@@ -21,6 +22,7 @@
   import DateInput from "../DateInput.svelte";
   import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
+  import Icon from "../Icon.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
@@ -83,6 +85,12 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let leaveLink = $state<HTMLAnchorElement>();
   const returnPath = $derived(safeOrderReturnPath(returnTo));
+  const returnLabel = $derived.by(() => {
+    if (!returnPath.startsWith("/bags/")) return returnPath.startsWith("/settings/prices") ? "Prices" : "Settings";
+    const bagId = Number(/^\/bags\/(\d+)(?:[/?#]|$)/.exec(returnPath)?.[1]);
+    const bag = currentOrder?.bags.find((b) => b.id === bagId);
+    return bag ? bagFullTitle(bag) : "Back to bag";
+  });
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
   let attachPriceInput = $state<HTMLInputElement>();
@@ -235,7 +243,7 @@
     busy = false;
     if (res.error) {
       error = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     confirmDiscard = false;
@@ -252,7 +260,7 @@
       const res = await actions.pricing.deleteOrder({ id: currentOrder.id });
       if (res.error) {
         error = res.error.message;
-        if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+        if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
         return;
       }
       succeeded = true;
@@ -318,7 +326,7 @@
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (selectHadFocus && focusLost()) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -366,8 +374,7 @@
       return;
     }
     const picked = availableBags.find((b) => b.id === bagId);
-    const active = document.activeElement;
-    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
+    const trigger = focusedElement();
     bagBusy = true;
     bagError = "";
     attachPriceInvalid = false;
@@ -376,7 +383,7 @@
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (document.activeElement === document.body) {
+      if (focusLost()) {
         void restoreFocus(trigger, () => attachPriceInput ?? attachTarget() ?? addBagLink ?? editOrderBtn);
       }
       return;
@@ -425,6 +432,10 @@
   </div>
 {:else if currentOrder}
   <div class="max-w-3xl">
+    <a href={route(returnPath)} class="row-action -ml-2.5 hidden gap-1 no-underline md:inline-flex">
+      <Icon name="caret-left" size={16} />
+      {returnLabel}
+    </a>
     <div class="page-head">
       <div>
         <h1 class="page-title">{currentOrder.title}</h1>

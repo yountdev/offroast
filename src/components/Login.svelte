@@ -5,6 +5,7 @@
   import { actions } from "../lib/client";
   import { passkeyErrorMessage } from "../lib/passkey-error";
   import { mountTurnstile } from "../lib/turnstile";
+  import { focusLost } from "../lib/focus";
   import LiveStatus from "./LiveStatus.svelte";
   import SignupPaused from "./SignupPaused.svelte";
 
@@ -64,7 +65,7 @@
   /** Buttons lose focus while they're disabled. */
   async function refocus(button: HTMLElement | null) {
     await tick();
-    if (document.activeElement === document.body) button?.focus();
+    if (focusLost()) button?.focus();
   }
 
   async function changeEmail() {
