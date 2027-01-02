@@ -758,6 +758,106 @@ describe("RestoreBackup.svelte", () => {
       ),
     );
   });
+
+  it("renders string messages instead of [object Object] on nested 500 error envelopes during preview and merge", async () => {
+    let previewCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.preview) {
+          previewCalls += 1;
+          if (previewCalls === 1) {
+            return Response.json(
+              { error: { code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Try again in a moment." } },
+              { status: 500 },
+            );
+          }
+          return Response.json({ ok: true, plan: PLAN, reviewed: "abc" });
+        }
+        return Response.json(
+          { error: { code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Try again in a moment." } },
+          { status: 500 },
+        );
+      }),
+    );
+
+    render(RestoreBackup);
+    await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+
+    // Preview 500 object payload renders cleanly in RestoreBackup and LiveStatus.
+    await fireEvent.change(input, {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Try again in a moment."),
+    );
+    expect(document.body.textContent).not.toContain("[object Object]");
+
+    // Merge 500 object payload renders cleanly in RestoreReview and LiveStatus.
+    await fireEvent.change(input, {
+      target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+    });
+    await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+    await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Try again in a moment."),
+    );
+    expect(screen.getByText("Something went wrong. Try again in a moment.", { selector: ".note-error" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("[object Object]");
+  });
+
+  it("shows a session-expired message on 401 and avoids step-up confirmation on 403 ACCOUNT_DELETING", async () => {
+    const responses: Array<() => Response> = [
+      () =>
+        Response.json(
+          { error: { code: "UNAUTHORIZED", message: "Your session expired. Sign in again." } },
+          { status: 401 },
+        ),
+      () => new Response("Unauthorized", { status: 401 }),
+      () => Response.json({ ok: true, plan: PLAN, reviewed: "abc" }),
+      () =>
+        Response.json(
+          { error: { code: "ACCOUNT_DELETING", message: "This account is being deleted." } },
+          { status: 403 },
+        ),
+    ];
+    let idx = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => responses[idx++]()),
+    );
+
+    const ask = vi.fn(async () => true);
+    const unregister = registerConfirm(ask);
+    try {
+      render(RestoreBackup);
+      await fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      const input = screen.getByLabelText("Backup JSON file") as HTMLInputElement;
+      const upload = () =>
+        fireEvent.change(input, {
+          target: { files: [makeFile("offroast-2026-12-28.json", JSON.stringify(VALID_BACKUP))] },
+        });
+
+      await upload();
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Your session expired. Sign in again."));
+
+      await upload();
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Your session expired. Sign in again."));
+
+      // Preview succeeds, then merge returns 403 ACCOUNT_DELETING: should show notice and NOT open confirmation dialog.
+      await upload();
+      await screen.findByRole("heading", { name: "Merging will add 1 bag and 1 order." });
+      await fireEvent.click(screen.getByRole("button", { name: "Merge 2 changes" }));
+
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This account is being deleted."));
+      expect(ask).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
+  });
 });
 
 function makeEmptyPlan(overrides: Partial<RestorePlan> = {}): RestorePlan {

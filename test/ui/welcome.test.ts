@@ -32,6 +32,7 @@ function makeBags(count: number, withPhotos: boolean): AddedBags {
     markImported: vi.fn(),
     photo: (key) =>
       withPhotos ? new File([new Uint8Array([0xff, 0xd8, 0xff, 0xda])], `${key}.jpg`, { type: "image/jpeg" }) : null,
+    close: vi.fn(),
   };
 }
 
@@ -351,4 +352,67 @@ it("announces import errors via the persistent alert and keeps focus on the trig
   await user.keyboard("{Enter}");
   await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
   expect(importDemoBags).toHaveBeenCalledTimes(2);
+});
+
+it("surfaces an alert when checking demo bags fails while keeping onboarding buttons usable", async () => {
+  readAddedBags.mockRejectedValue(new Error("IndexedDB blocked"));
+
+  render(Welcome);
+  const user = userEvent.setup();
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert.textContent).toContain("Couldn’t check this browser’s demo bags"));
+  expect(alert.classList.contains("sr-only")).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  expect(assign).toHaveBeenCalledWith("/");
+});
+
+it("closes the loaded handle on unmount and closes a late handle if unmounted before load resolves", async () => {
+  const found = makeBags(1, false);
+  readAddedBags.mockResolvedValueOnce(found);
+
+  const first = render(Welcome);
+  await screen.findByRole("checkbox");
+  expect(found.close).not.toHaveBeenCalled();
+  first.unmount();
+  expect(found.close).toHaveBeenCalledTimes(1);
+
+  let resolveLate!: (value: AddedBags | null) => void;
+  readAddedBags.mockImplementationOnce(() => new Promise((resolve) => (resolveLate = resolve)));
+
+  const second = render(Welcome);
+  second.unmount();
+  await waitFor(() => expect(readAddedBags).toHaveBeenCalledTimes(2));
+
+  const lateFound = makeBags(1, false);
+  resolveLate(lateFound);
+  await waitFor(() => expect(lateFound.close).toHaveBeenCalledTimes(1));
+});
+
+it("resets progress, re-enables buttons, and allows retry if importAddedBags throws unexpectedly", async () => {
+  const found = makeBags(1, false);
+  readAddedBags.mockResolvedValue(found);
+  importDemoBags
+    .mockImplementationOnce(() => {
+      throw new Error("Unexpected sync failure");
+    })
+    .mockResolvedValueOnce({ data: { bags: [{ id: 1, key: "1", photo: false }] } });
+
+  render(Welcome);
+  const user = userEvent.setup();
+  await screen.findByRole("checkbox");
+
+  const passkeyBtn = screen.getByRole("button", { name: "Copy bag and add a passkey" });
+  const copyOnlyBtn = screen.getByRole("button", { name: "Copy bag only" });
+  await user.click(copyOnlyBtn);
+
+  const alert = screen.getByRole("alert");
+  await waitFor(() => expect(alert.textContent).toBe("Couldn’t copy your demo bags. Try again."));
+  expect(passkeyBtn.getAttribute("aria-disabled")).toBeNull();
+  expect(copyOnlyBtn.getAttribute("aria-disabled")).toBeNull();
+  expect(found.close).not.toHaveBeenCalled();
+
+  await user.click(copyOnlyBtn);
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  expect(found.close).toHaveBeenCalledTimes(1);
 });

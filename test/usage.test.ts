@@ -616,3 +616,132 @@ it("checks for activity on the hourly cron", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("logs every failed activity check with its name and throws AggregateError when multiple checks fail", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (let i = 0; i < FAILED_SIGNINS_AT; i++) await countFailedSignIn(local.db, NOW - 3_600_000);
+    await local.db
+      .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+      .bind(JSON.stringify({ quota: 200, sent: 100, resets_at: new Date(NOW + 3_600_000).toISOString() }))
+      .run();
+
+    const syncThrowingBucket = {
+      head: () => {
+        throw new Error("r2 unavailable");
+      },
+    } as unknown as R2Bucket;
+    const notify = vi.fn(async () => {
+      throw new Error("mail down for owner@example.com");
+    });
+
+    let caught: unknown;
+    try {
+      await watchActivity({ DB: local.db, DUMPS: syncThrowingBucket }, NOW, notify, { cron: "15 * * * *" });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(AggregateError);
+    expect((caught as AggregateError).errors).toHaveLength(3);
+
+    const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(entries).toHaveLength(3);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "error",
+          event: "activity.check_failed",
+          check: "missing_dump",
+          cron: "15 * * * *",
+          errorName: "Error",
+          errorMessage: "r2 unavailable",
+        }),
+        expect.objectContaining({
+          level: "error",
+          event: "activity.check_failed",
+          check: "failed_signins",
+          cron: "15 * * * *",
+          errorName: "Error",
+          errorMessage: "mail down for [address]",
+        }),
+        expect.objectContaining({
+          level: "error",
+          event: "activity.check_failed",
+          check: "email_use",
+          cron: "15 * * * *",
+          errorName: "Error",
+          errorMessage: "mail down for [address]",
+        }),
+      ]),
+    );
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+it("logs corrupt or invalid email_quota state without throwing and ignores inactive windows", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const notify = vi.fn(async (_subject: string, _text: string) => {});
+  const setQuota = (value: string) =>
+    local.db
+      .prepare(
+        "INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(value)
+      .run();
+  try {
+    // Missing row is an inactive window without errors.
+    await expect(activity(NOW, notify)).resolves.toBeUndefined();
+    expect(errSpy).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+
+    // Corrupt JSON logs corrupt_email_quota_state with errorFields and does not throw.
+    await setQuota("{not valid json");
+    await expect(activity(NOW, notify)).resolves.toBeUndefined();
+    expect(errSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+      level: "error",
+      event: "corrupt_email_quota_state",
+      errorName: "SyntaxError",
+    });
+    expect(notify).not.toHaveBeenCalled();
+
+    // Invalid shapes log invalid_email_quota_state and do not throw.
+    const future = new Date(NOW + 3_600_000).toISOString();
+    for (const bad of [
+      "null",
+      "[]",
+      JSON.stringify({ sent: "100", quota: 200, resets_at: future }),
+      JSON.stringify({ sent: -1, quota: 200, resets_at: future }),
+      JSON.stringify({ sent: 100, quota: -10, resets_at: future }),
+      JSON.stringify({ sent: 100, quota: 200, resets_at: 12345 }),
+      JSON.stringify({ sent: 100, quota: 200, resets_at: "not-a-date" }),
+    ]) {
+      errSpy.mockClear();
+      await setQuota(bad);
+      await expect(activity(NOW, notify)).resolves.toBeUndefined();
+      expect(errSpy).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        level: "error",
+        event: "invalid_email_quota_state",
+      });
+      expect(notify).not.toHaveBeenCalled();
+    }
+
+    // Inactive windows (resets_at: null, expired resets_at) and zero quota neither alert nor log errors.
+    for (const inactive of [
+      JSON.stringify({ sent: 0, quota: 200, resets_at: null }),
+      JSON.stringify({ sent: 150, quota: 200, resets_at: new Date(NOW - 1000).toISOString() }),
+      JSON.stringify({ sent: 0, quota: 0, resets_at: future }),
+    ]) {
+      errSpy.mockClear();
+      await setQuota(inactive);
+      await expect(activity(NOW, notify)).resolves.toBeUndefined();
+      expect(errSpy).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    }
+  } finally {
+    errSpy.mockRestore();
+  }
+});

@@ -119,6 +119,8 @@
   let statusMessage = $state("");
   let actionError = $state("");
   let showCopyFallback = $state(false);
+  let shareReceiptBtn = $state<HTMLButtonElement>();
+  let saveReceiptBtn = $state<HTMLButtonElement>();
   let copySummaryBtn = $state<HTMLButtonElement>();
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -386,6 +388,7 @@
 
   async function downloadPng() {
     if (downloading) return;
+    const hadFocus = Boolean(saveReceiptBtn && document.activeElement === saveReceiptBtn);
     downloading = true;
     actionError = "";
     try {
@@ -395,11 +398,15 @@
       actionError = "Could not make the receipt image in this browser. Try Copy summary instead.";
     } finally {
       downloading = false;
+      if (hadFocus && document.activeElement === document.body) {
+        void restoreFocus(() => saveReceiptBtn);
+      }
     }
   }
 
   async function sharePng() {
     if (sharing) return;
+    const hadFocus = Boolean(shareReceiptBtn && document.activeElement === shareReceiptBtn);
     sharing = true;
     actionError = "";
     try {
@@ -409,6 +416,9 @@
       actionError = "Could not open the share sheet. Try Save receipt instead.";
     } finally {
       sharing = false;
+      if (hadFocus && document.activeElement === document.body) {
+        void restoreFocus(() => shareReceiptBtn);
+      }
     }
   }
 </script>
@@ -1322,14 +1332,14 @@
                   <div class="sm:mt-auto">
                       <div class="grid gap-2.5">
                         {#if canShare}
-                          <button type="button" class="btn" disabled={sharing} aria-busy={sharing} onclick={sharePng}>
+                          <button bind:this={shareReceiptBtn} type="button" class="btn" aria-disabled={sharing || undefined} aria-busy={sharing} onclick={sharePng}>
                             {sharing ? "Preparing image…" : "Share receipt"}
                           </button>
-                          <button type="button" class="btn btn-quiet whitespace-nowrap px-3" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
+                          <button bind:this={saveReceiptBtn} type="button" class="btn btn-quiet whitespace-nowrap px-3" aria-disabled={downloading || undefined} aria-busy={downloading} onclick={downloadPng}>
                             {downloading ? "Saving…" : "Save receipt"}
                           </button>
                         {:else}
-                          <button type="button" class="btn whitespace-nowrap px-3" disabled={downloading} aria-busy={downloading} onclick={downloadPng}>
+                          <button bind:this={saveReceiptBtn} type="button" class="btn whitespace-nowrap px-3" aria-disabled={downloading || undefined} aria-busy={downloading} onclick={downloadPng}>
                             {downloading ? "Saving…" : "Save receipt"}
                           </button>
                         {/if}
@@ -1341,11 +1351,12 @@
                       <p role="status" aria-live="polite" class="note mt-2 min-h-[1.35rem] text-ui text-muted">
                         {statusMessage}
                       </p>
-                      {#if actionError}
-                        <p role="alert" class="note note-error mt-1 text-ui">
-                          {actionError}
-                        </p>
-                      {/if}
+                      <LiveStatus
+                        message={actionError}
+                        politeness="alert"
+                        visibility="visible"
+                        class="note note-error mt-1 block text-ui empty:hidden"
+                      />
                       {#if showCopyFallback}
                         <div class="mt-2.5 grid gap-2">
                           <textarea

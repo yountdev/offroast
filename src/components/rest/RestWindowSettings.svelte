@@ -6,6 +6,7 @@
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import { actions, route } from "../../lib/client";
   import { tick, untrack } from "svelte";
+  import { restoreFocus } from "../../lib/focus";
   import { showToast } from "../../lib/toast";
   import { ROAST_LEVEL_LABEL, ROAST_LEVELS, type LevelWindow, type RestConfig, type RoastLevel } from "../../shared/rest-window";
 
@@ -45,6 +46,8 @@
   let toggling = $state(false);
   let error = $state("");
   let toggleError = $state("");
+  let saveButton = $state<HTMLButtonElement>();
+  let resetButton = $state<HTMLButtonElement>();
 
   let decaf = $state(untrack(() => String(initial.decaf.start)));
   let savedDecaf = $state(untrack(() => initial.decaf.start));
@@ -119,6 +122,7 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (busy || !dirty) return;
     error = "";
     invalid = "";
     const form = e.currentTarget as HTMLFormElement;
@@ -169,21 +173,26 @@
   }
 
   function reset() {
+    if (busy || isDefault) return;
     beforeReset ??= $state.snapshot(draft);
     draft = toDraft(defaults.windows);
     invalid = error = "";
   }
 
   function cancelReset() {
+    if (busy) return;
     if (beforeReset) draft = structuredClone(beforeReset);
     beforeReset = null;
     invalid = error = "";
+    void restoreFocus(() => resetButton);
   }
 
   function discard() {
+    if (busy) return;
     draft = structuredClone(savedDraft);
     beforeReset = null;
     invalid = error = "";
+    void restoreFocus(() => saveButton);
   }
 </script>
 
@@ -221,18 +230,22 @@
           role="switch"
           aria-checked={enabled}
           aria-labelledby="rest-toggle-label"
-          aria-describedby="rest-toggle-hint"
-          disabled={toggling}
-          class={`relative h-11 w-11 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-progress disabled:opacity-60 ${enabled ? "before:bg-accent" : "before:bg-switch-off"}`}
+          aria-describedby={toggleError ? "rest-toggle-hint rest-toggle-error" : "rest-toggle-hint"}
+          aria-disabled={toggling || undefined}
+          class={`relative h-11 w-11 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-disabled:cursor-progress aria-disabled:opacity-60 ${enabled ? "before:bg-accent" : "before:bg-switch-off"}`}
           onclick={toggle}
         >
           <span class={`absolute top-3 left-0.5 size-5 rounded-full bg-surface transition-transform duration-150 motion-reduce:transition-none ${enabled ? "translate-x-5" : ""}`}></span>
         </button>
       </div>
+      <LiveStatus
+        id="rest-toggle-error"
+        message={toggleError}
+        politeness="alert"
+        visibility="visible"
+        class="note note-error block w-full empty:hidden"
+      />
     </div>
-    {#if toggleError}
-      <div class="settings-row"><p class="note note-error" role="alert">{toggleError}</p></div>
-    {/if}
     {#if enabled}
       <div class="settings-row">
         <label class="settings-row-text" for="decaf-start">
@@ -267,10 +280,14 @@
           </div>
           <span class="settings-unit">%</span>
         </div>
+        <LiveStatus
+          id="decaf-error"
+          message={decafStatus === "error" ? decafError : ""}
+          politeness="alert"
+          visibility="visible"
+          class="note note-error block w-full empty:hidden"
+        />
       </div>
-      {#if decafStatus === "error"}
-        <div class="settings-row !border-t-0 pt-0"><p id="decaf-error" class="note note-error" role="alert">{decafError}</p></div>
-      {/if}
     {/if}
   </div>
 </section>
@@ -308,29 +325,39 @@
                 pattern="[0-9]*"
                 aria-label={`${ROAST_LEVEL_LABEL[level]} ${c.label.toLowerCase()} (days)`}
                 aria-invalid={invalid === name}
-                aria-describedby={invalid === name ? "rest-error" : undefined}
+                aria-describedby={invalid === name ? `${level}-rest-error` : undefined}
                 bind:value={draft[level][c.key]}
               />
             {/each}
-            {#if invalid.startsWith(level + "-") && error}
-              <p id="rest-error" class="note note-error col-span-full pb-1" role="alert">{error}</p>
-            {/if}
+            <LiveStatus
+              id={`${level}-rest-error`}
+              message={invalid.startsWith(`${level}-`) ? error : ""}
+              politeness="alert"
+              visibility="visible"
+              class="note note-error col-span-full block pb-1 empty:hidden"
+            />
           </div>
         {/each}
       </div>
       <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
-        <button class="btn" disabled={busy || !dirty}>{busy ? "Saving…" : "Save"}</button>
+        <button bind:this={saveButton} class="btn" aria-disabled={busy || !dirty || undefined}>{busy ? "Saving…" : "Save"}</button>
         {#if beforeReset}
-          <button class="btn btn-quiet" type="button" disabled={busy} onclick={cancelReset}>Cancel reset</button>
+          <button class="btn btn-quiet" type="button" aria-disabled={busy || undefined} onclick={cancelReset}>Cancel reset</button>
         {:else if dirty}
-          <button class="btn btn-quiet" type="button" disabled={busy} onclick={discard}>Discard changes</button>
+          <button class="btn btn-quiet" type="button" aria-disabled={busy || undefined} onclick={discard}>Discard changes</button>
         {/if}
         <span class="ml-auto flex items-center gap-3">
           <LiveStatus visibility="visible" class="text-micro text-muted" message={beforeReset ? "Defaults loaded. Save to apply." : ""} />
-          <button class="btn btn-quiet" type="button" disabled={busy || isDefault} onclick={reset}>Reset to defaults</button>
+          <button bind:this={resetButton} class="btn btn-quiet" type="button" aria-disabled={busy || isDefault || undefined} onclick={reset}>Reset to defaults</button>
         </span>
       </div>
-      {#if error && !invalid.includes("-")}<p id="rest-error" class="note note-error px-5 pb-3" role="alert">{error}</p>{/if}
+      <LiveStatus
+        id="rest-error"
+        message={error && !invalid.includes("-") ? error : ""}
+        politeness="alert"
+        visibility="visible"
+        class="note note-error block px-5 pb-3 empty:hidden"
+      />
     </form>
   </section>
 {/if}

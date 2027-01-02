@@ -252,6 +252,10 @@ nonisolated enum BackupRestore {
             let choices: RestoreChoices?
         }
 
+        let trimmedBackup = stripBOMAndWhitespace(backupData)
+        guard trimmedBackup.first == UInt8(ascii: "{"), trimmedBackup.last == UInt8(ascii: "}") else {
+            throw ValidationError.invalidJSON
+        }
         let header = try APIClient.encoder.encode(
             Envelope(preview: preview ? true : nil, reviewed: reviewed, choices: choices)
         )
@@ -259,13 +263,13 @@ nonisolated enum BackupRestore {
         guard header.last == UInt8(ascii: "}") else {
             throw ValidationError.invalidJSON
         }
-        var out = Data(capacity: header.count + backupData.count + 16)
+        var out = Data(capacity: header.count + trimmedBackup.count + 16)
         out.append(header.dropLast())
         if header.count > 2 {
             out.append(UInt8(ascii: ","))
         }
         out.append(contentsOf: "\"backup\":".utf8)
-        out.append(backupData)
+        out.append(trimmedBackup)
         out.append(UInt8(ascii: "}"))
         return out
     }

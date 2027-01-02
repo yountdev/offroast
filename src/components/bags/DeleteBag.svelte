@@ -1,7 +1,9 @@
 <script lang="ts">
   import { NETWORK_ERROR, actions, demo, navigate, onNavFailed, route } from "../../lib/client";
   import { tick } from "svelte";
+  import { restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
+  import LiveStatus from "../LiveStatus.svelte";
 
   let { id, title, onDeleted }: { id: number; title: string; onDeleted?: () => void } = $props();
 
@@ -11,6 +13,7 @@
   let navFailed = $state(false);
   let error = $state("");
   let trigger = $state<HTMLButtonElement>();
+  let confirmBtn = $state<HTMLButtonElement>();
   let keepBtn = $state<HTMLButtonElement>();
   let leaveLink = $state<HTMLAnchorElement>();
 
@@ -25,6 +28,11 @@
   );
 
   async function remove() {
+    if (busy) return;
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : confirmBtn;
     busy = true;
     error = "";
     let succeeded = false;
@@ -46,7 +54,10 @@
     } catch {
       error = NETWORK_ERROR;
     } finally {
-      if (!succeeded) busy = false;
+      if (!succeeded) {
+        busy = false;
+        if (document.activeElement === document.body) void restoreFocus(invoker, () => confirmBtn ?? trigger);
+      }
     }
   }
 
@@ -83,7 +94,7 @@
     >
       <span id="delete-bag-confirm-label" class="text-muted">Delete this bag?</span>
       <span class="flex flex-nowrap items-center gap-2">
-        <button type="button" class="btn btn-danger max-sm:flex-1" disabled={busy} onclick={remove}>Yes, delete</button>
+        <button bind:this={confirmBtn} type="button" class="btn btn-danger max-sm:flex-1" aria-disabled={busy || undefined} onclick={remove}>Yes, delete</button>
         <button bind:this={keepBtn} type="button" class="btn btn-quiet max-sm:flex-1" onclick={keep}>Keep</button>
       </span>
     </div>
@@ -103,5 +114,10 @@
       </button>
     </div>
   {/if}
-  {#if error}<p class="note note-error" role="alert">{error}</p>{/if}
+  <LiveStatus
+    message={error}
+    politeness="alert"
+    visibility="visible"
+    class="note note-error block empty:hidden"
+  />
 </section>

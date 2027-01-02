@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, NETWORK_ERROR, navigate, refresh, route } from "../../lib/client";
+  import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
@@ -74,6 +74,7 @@
   let currencyStatus = $state<"idle" | "saving" | "saved" | "error">("idle");
   let currencyError = $state("");
   let currencyTimer: ReturnType<typeof setTimeout> | undefined;
+  let currencyConfirmEl = $state<HTMLDivElement>();
   let cancelCurrencyBtn = $state<HTMLButtonElement>();
   const sym = $derived(currencySymbol(currency));
   const inputMode = $derived(moneyInputMode(currency));
@@ -115,6 +116,8 @@
   let confirmDelete = $state<number | null>(null);
   let confirmEnd = $state<number | null>(null);
   let openMenu = $state<number | null>(null);
+  let menuDialog = $state<HTMLDialogElement>();
+  let restoreMenuFocus = false;
   let expandedBoxes = $state<Record<number, boolean>>(readExpandedBoxes());
   let busyAction = $state<{ id: number; kind: "pause" | "end" | "delete" } | null>(null);
   let formEl = $state<HTMLFormElement>();
@@ -213,7 +216,10 @@
       refresh();
       return;
     }
-    if (!on) pendingCurrency = null;
+    if (!on) {
+      pendingCurrency = null;
+      dismissMenu();
+    }
     tracking = on;
   }
 
@@ -309,7 +315,9 @@
     currencyError = "";
     try {
       const { error: err } = await actions.settings.update({ currency: value });
+      if (destroyed) return;
       if (err) throw new Error(err.message);
+      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
       currency = value;
       pendingCurrency = null;
       savingCurrency = null;
@@ -327,14 +335,18 @@
         initialOrderDraft = reformatOrderDraft(initialOrderDraft, prev, value);
       }
       currencyStatus = "saved";
+      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
       currencyTimer = setTimeout(() => {
         if (currencyStatus === "saved") currencyStatus = "idle";
       }, 2000);
     } catch (err) {
+      if (destroyed) return;
+      const shouldRestoreFocus = Boolean(currencyConfirmEl?.contains(document.activeElement));
       savingCurrency = null;
       pendingCurrency = null;
       currencyStatus = "error";
       currencyError = err instanceof Error ? err.message : "Couldn’t save.";
+      if (shouldRestoreFocus) void restoreFocus(() => document.getElementById("currency-select"));
     }
   }
 
@@ -502,7 +514,15 @@
 
   $effect(() => guardUnsavedChanges(() => (subDirty || orderDirty) && !allowUnload));
 
+  $effect(() =>
+    onNavFailed(() => {
+      if (busy || orderBusy) return;
+      allowUnload = false;
+    }),
+  );
+
   function ask(at: Form, proceed: () => void, back: PendingDiscard["back"], message = "Discard unsaved changes?") {
+    dismissMenu();
     confirmDelete = null;
     pending = { at, message, proceed, back };
     void focusAfterTick(() => keepEditingBtn);
@@ -523,10 +543,11 @@
   }
 
   /** Row actions reload the page, which would drop an open draft. */
-  function rowAction(act: () => void, opener: HTMLElement) {
+  function rowAction(act: () => void, opener: HTMLElement | PendingDiscard["back"]) {
     if (busy) return;
-    if (subDirty) return ask("sub", act, () => opener);
-    if (orderDirty) return ask("order", act, () => opener, "Discard your unsaved order?");
+    const back: PendingDiscard["back"] = typeof opener === "function" ? opener : () => opener;
+    if (subDirty) return ask("sub", act, back);
+    if (orderDirty) return ask("order", act, back, "Discard your unsaved order?");
     act();
   }
 
@@ -545,7 +566,7 @@
     invalid = null;
     confirmDelete = null;
     confirmEnd = null;
-    openMenu = null;
+    dismissMenu();
     pending = null;
     allowUnload = false;
     editing = sub ? sub.id : "new";
@@ -564,13 +585,24 @@
     void focusFirstAfterTick(() => formEl);
   }
 
-  function edit(sub: PricesSubscription | null) {
+  function edit(sub: PricesSubscription | null, back?: PendingDiscard["back"]) {
     if (busy) return;
+    dismissMenu();
     const target = sub ? sub.id : "new";
     if (subDirty && editing !== target) {
-      return ask("sub", () => openEdit(sub), () => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn));
+      return ask(
+        "sub",
+        () => openEdit(sub),
+        back ?? (() => (sub ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${sub.id}"]`) : addSubBtn)),
+      );
     }
     openEdit(sub);
+  }
+
+  /** The row's own button is hidden on phones, where its actions sheet is the way back. */
+  function rowControl(selector: string, id: number) {
+    const el = subsListEl?.querySelector<HTMLElement>(selector);
+    return el && (el.checkVisibility?.() ?? true) ? el : menuTrigger(id);
   }
 
   function closeEdit() {
@@ -580,7 +612,7 @@
     error = "";
     invalid = null;
     void restoreFocus(
-      () => (prev === "new" ? addSubBtn : typeof prev === "number" ? subsListEl?.querySelector<HTMLElement>(`[data-sub-edit="${prev}"]`) : null),
+      () => (prev === "new" ? addSubBtn : typeof prev === "number" ? rowControl(`[data-sub-edit="${prev}"]`, prev) : null),
       () => addSubBtn,
     );
   }
@@ -610,7 +642,7 @@
 
   function requestDelete(id: number) {
     if (busy) return;
-    openMenu = null;
+    dismissMenu();
     confirmEnd = null;
     confirmDelete = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-keep="${id}"]`));
@@ -619,12 +651,12 @@
   function cancelDelete(id: number) {
     if (busy) return;
     confirmDelete = null;
-    void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-remove-sub="${id}"]`));
+    void restoreFocus(() => rowControl(`[data-remove-sub="${id}"]`, id));
   }
 
   function requestEnd(id: number) {
     if (busy) return;
-    openMenu = null;
+    dismissMenu();
     confirmDelete = null;
     confirmEnd = id;
     void focusAfterTick(() => subsListEl?.querySelector<HTMLElement>(`[data-confirm-end-keep="${id}"]`));
@@ -633,7 +665,7 @@
   function cancelEnd(id: number) {
     if (busy) return;
     confirmEnd = null;
-    void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-end-sub="${id}"]`) ?? subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${id}"]`));
+    void restoreFocus(() => rowControl(`[data-end-sub="${id}"]`, id));
   }
 
   function onConfirmKeydown(event: KeyboardEvent, id: number) {
@@ -668,33 +700,84 @@
     reloadWithToast({ message });
   }
 
+  const menuTrigger = (id: number) => subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${id}"]`);
+
+  function dismissMenu() {
+    restoreMenuFocus = false;
+    openMenu = null;
+    if (menuDialog?.open) menuDialog.close();
+  }
+
   function toggleMenu(id: number) {
-    openMenu = openMenu === id ? null : id;
+    if (openMenu === id) {
+      closeMenu(id);
+      return;
+    }
+    if (typeof matchMedia === "function" && matchMedia("(min-width: 40rem)").matches) return;
+    openMenu = id;
   }
 
   function closeMenu(id?: number) {
     const prev = id ?? openMenu;
+    dismissMenu();
+    if (prev !== null) void restoreFocus(() => menuTrigger(prev), () => addSubBtn);
+  }
+
+  function onMenuClose() {
+    const prev = openMenu;
+    const shouldRestore = restoreMenuFocus;
+    restoreMenuFocus = false;
     openMenu = null;
-    if (prev !== null) void restoreFocus(() => subsListEl?.querySelector<HTMLElement>(`[data-sub-menu="${prev}"]`));
+    if (shouldRestore && prev !== null) {
+      void restoreFocus(() => menuTrigger(prev), () => addSubBtn);
+    }
+  }
+
+  function onMenuClick(event: MouseEvent) {
+    if (event.target === menuDialog) closeMenu();
   }
 
   $effect(() => {
-    if (openMenu === null) return;
-    const onKeydown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeMenu();
-    };
-    document.addEventListener("keydown", onKeydown);
-    return () => document.removeEventListener("keydown", onKeydown);
+    if (!openMenuSub) {
+      if (menuDialog?.open) dismissMenu();
+      return;
+    }
+    if (!menuDialog) return;
+    if (!menuDialog.open) {
+      restoreMenuFocus = true;
+      menuDialog.showModal();
+      void focusFirstAfterTick(() => menuDialog);
+    }
   });
 
-  function changeSub(...args: Parameters<typeof run>) {
+  $effect(() => {
+    if (openMenu === null || typeof matchMedia !== "function") return;
+    const mql = matchMedia("(min-width: 40rem)");
+    if (mql.matches) {
+      dismissMenu();
+      return;
+    }
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) dismissMenu();
+    };
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  });
+
+  function changeSub(
+    work: Parameters<typeof run>[0],
+    message: Parameters<typeof run>[1],
+    action?: Parameters<typeof run>[2],
+    restoreTo?: PendingDiscard["back"],
+  ) {
     if (busy) return;
+    const fromMenu = openMenu;
     confirmDelete = null;
     confirmEnd = null;
-    openMenu = null;
-    return run(...args);
+    dismissMenu();
+    const focusBack = restoreTo ?? (fromMenu !== null ? () => menuTrigger(fromMenu) : null);
+    if (focusBack) void restoreFocus(focusBack, () => addSubBtn);
+    return run(work, message, action);
   }
 
   function fail(field: NonNullable<typeof invalid>, message: string) {
@@ -800,6 +883,7 @@
         {#if pendingCurrency}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
+            bind:this={currencyConfirmEl}
             class="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-sunken/60 px-3 py-2.5 font-ui text-ui"
             role="group"
             aria-labelledby="currency-confirm-label"
@@ -952,7 +1036,7 @@
                 class="btn btn-small btn-danger"
                 aria-disabled={busy || undefined}
                 aria-describedby={`confirm-end-${sub.id}`}
-                onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
                 onkeydown={(e) => onConfirmKeydown(e, sub.id)}
               >
                 {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
@@ -1014,76 +1098,88 @@
       {/if}
     </li>
   </ul>
-  {#if openMenuSub}
-    <button
-      type="button"
-      class="fixed inset-0 z-40 border-0 bg-ink/30 p-0 sm:hidden"
-      aria-label="Close actions menu"
-      onclick={() => closeMenu(openMenuSub.id)}
-    ></button>
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={`sub-sheet-title-${openMenuSub.id}`}
-      class="fixed inset-x-0 bottom-0 z-50 rounded-t-[0.9rem] border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:hidden"
-    >
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <h3 id={`sub-sheet-title-${openMenuSub.id}`} class="m-0 font-ui text-panel font-semibold text-ink">{title(openMenuSub)}</h3>
-        <button
-          type="button"
-          aria-label="Close actions menu"
-          class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          onclick={() => closeMenu(openMenuSub.id)}
-        >
-          <Icon name="x" size={18} />
-        </button>
-      </div>
-      <div class="grid gap-1">
-        <button
-          type="button"
-          class="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left font-ui text-body font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
-          aria-disabled={busy || undefined}
-          onclick={() => edit(openMenuSub)}
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
-          aria-disabled={busy || undefined}
-          onclick={(e) =>
-            rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: openMenuSub.id, active: !openMenuSub.active }), openMenuSub.active ? `Paused ${title(openMenuSub)}.` : `Resumed ${title(openMenuSub)}.`, { id: openMenuSub.id, kind: "pause" }), e.currentTarget)}
-        >
-          <span class="text-body font-medium text-ink">
-            {busy && busyAction?.id === openMenuSub.id && busyAction.kind === "pause" ? (openMenuSub.active ? "Pausing…" : "Resuming…") : openMenuSub.active ? "Pause" : "Resume"}
-          </span>
-          <span class="text-label text-muted">{openMenuSub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}</span>
-        </button>
-        {#if !openMenuSub.ended}
+  <dialog
+    bind:this={menuDialog}
+    aria-labelledby={openMenuSub ? `sub-sheet-title-${openMenuSub.id}` : undefined}
+    class="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[0.9rem] border-0 border-t border-line bg-surface p-0 text-ink shadow-[var(--shadow-float)] backdrop:bg-ink/30 sm:hidden"
+    onclick={onMenuClick}
+    onclose={onMenuClose}
+  >
+    {#if openMenuSub}
+      <div class="px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <h3 id={`sub-sheet-title-${openMenuSub.id}`} class="m-0 font-ui text-panel font-semibold text-ink">{title(openMenuSub)}</h3>
+          <button
+            type="button"
+            aria-label="Close actions menu"
+            class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-100 hover:bg-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            onclick={() => closeMenu(openMenuSub.id)}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+        <div class="grid gap-1">
+          <button
+            type="button"
+            class="flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left font-ui text-body font-medium text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+            aria-disabled={busy || undefined}
+            onclick={() => {
+              const sub = openMenuSub;
+              edit(sub, () => menuTrigger(sub.id));
+            }}
+          >
+            Edit
+          </button>
           <button
             type="button"
             class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
             aria-disabled={busy || undefined}
-            onclick={() => requestEnd(openMenuSub.id)}
+            onclick={() => {
+              const sub = openMenuSub;
+              const opener = () => menuTrigger(sub.id);
+              rowAction(
+                () =>
+                  void changeSub(
+                    () => actions.pricing.updateSubscription({ id: sub.id, active: !sub.active }),
+                    sub.active ? `Paused ${title(sub)}.` : `Resumed ${title(sub)}.`,
+                    { id: sub.id, kind: "pause" },
+                    opener,
+                  ),
+                opener,
+              );
+            }}
           >
-            <span class="text-body font-medium text-danger">End</span>
-            <span class="text-label text-muted">Hides it here; past boxes stay in Orders</span>
+            <span class="text-body font-medium text-ink">
+              {busy && busyAction?.id === openMenuSub.id && busyAction.kind === "pause" ? (openMenuSub.active ? "Pausing…" : "Resuming…") : openMenuSub.active ? "Pause" : "Resume"}
+            </span>
+            <span class="text-label text-muted">{openMenuSub.active ? "Stops auto-fill; stays in this list" : "Auto-fills box prices again"}</span>
           </button>
-        {/if}
-        {#if !hasBoxes(openMenuSub)}
-          <button
-            type="button"
-            class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
-            aria-disabled={busy || undefined}
-            onclick={() => requestDelete(openMenuSub.id)}
-          >
-            <span class="text-body font-medium text-danger">Remove</span>
-            <span class="text-label text-muted">Deletes this subscription</span>
-          </button>
-        {/if}
+          {#if !openMenuSub.ended}
+            <button
+              type="button"
+              class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+              aria-disabled={busy || undefined}
+              onclick={() => requestEnd(openMenuSub.id)}
+            >
+              <span class="text-body font-medium text-danger">End</span>
+              <span class="text-label text-muted">Hides it here; past boxes stay in Orders</span>
+            </button>
+          {/if}
+          {#if !hasBoxes(openMenuSub)}
+            <button
+              type="button"
+              class="grid min-h-11 w-full cursor-pointer rounded-md px-3 py-2 text-left font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:opacity-50"
+              aria-disabled={busy || undefined}
+              onclick={() => requestDelete(openMenuSub.id)}
+            >
+              <span class="text-body font-medium text-danger">Remove</span>
+              <span class="text-label text-muted">Deletes this subscription</span>
+            </button>
+          {/if}
+        </div>
       </div>
-    </div>
-  {/if}
+    {/if}
+  </dialog>
   {#if ended.length > 0}<button
       bind:this={toggleEndedBtn}
       type="button"

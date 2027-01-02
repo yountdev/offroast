@@ -389,9 +389,9 @@ describe("HelpNav", () => {
     expect(toggle!.getAttribute("aria-controls")).toBe("help-menu");
     expect(toggle!.textContent?.replace(/\s+/g, " ").trim()).toContain("Bags and rest / Rest windows");
 
-    const menu = nav.querySelector<HTMLElement>("dialog#help-menu[data-mobile-sheet][data-side-nav]");
+    const menu = nav.querySelector<HTMLElement>("div#help-menu[data-mobile-sheet][data-side-nav]");
     expect(menu).not.toBeNull();
-    expect(menu!.getAttribute("role")).toBe("generic");
+    expect(menu!.getAttribute("role")).toBeNull();
     expect(menu!.getAttribute("data-sheet-labelledby")).toBe("help-menu-title");
     expect(menu!.getAttribute("aria-labelledby")).toBeNull();
     expect(menu!.querySelector("button[data-sheet-close]")?.getAttribute("aria-label")).toBe("Close help topics");

@@ -1,7 +1,9 @@
+import { IDBFactory } from "fake-indexeddb";
 import initSqlJs from "sql.js";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { addedBags } from "../src/demo/added";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { addedBags, readAddedBags } from "../src/demo/added";
 import { adapter } from "../src/demo/adapter";
+import { SNAPSHOT } from "../src/demo/database";
 import { populate } from "../src/demo/seed";
 import { importDemoBags } from "../src/lib/db/demo-import";
 import { OWNER_ID } from "../src/lib/auth/users";
@@ -234,4 +236,102 @@ test("the browser's data is checked", () => {
     ok({ freezes: [{ started_on: "2026-12-02", ended_on: "2026-12-01", state_before: "sealed", mode: "bag" }] }),
   ).toBe(false);
   expect(demoBags.safeParse(Array(201).fill(bag())).success).toBe(false);
+});
+
+async function saveDemoSnapshot(factory: IDBFactory, snapshot: Uint8Array) {
+  await new Promise<void>((resolve, reject) => {
+    const req = factory.open("offroast-demo", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("collection");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction("collection", "readwrite");
+      tx.objectStore("collection").put(snapshot, SNAPSHOT);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
+    };
+  });
+}
+
+test("readAddedBags closes SQL.Database on empty reads, errors, and idempotent close(), and guards photo/markImported", async () => {
+  const SQL = await initSqlJs();
+  const closeSpy = vi.spyOn(SQL.Database.prototype, "close");
+
+  // 1. Snapshot with only sample bags returns null and closes the SQLite handle.
+  const factory1 = new IDBFactory();
+  const sampleOnly = await demo();
+  await saveDemoSnapshot(factory1, sampleOnly.export());
+  sampleOnly.close();
+  closeSpy.mockClear();
+
+  vi.stubGlobal("indexedDB", factory1);
+  try {
+    expect(await readAddedBags()).toBeNull();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+
+  // 2. Corrupt/incomplete snapshot closes the SQLite handle before rethrowing.
+  const factory2 = new IDBFactory();
+  const emptyDb = new SQL.Database();
+  await saveDemoSnapshot(factory2, emptyDb.export());
+  emptyDb.close();
+  closeSpy.mockClear();
+
+  vi.stubGlobal("indexedDB", factory2);
+  try {
+    await expect(readAddedBags()).rejects.toThrow();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+
+  // 3. Snapshot with added bag + photo exposes idempotent close() and guards photo/markImported after close or SQL error.
+  const factory3 = new IDBFactory();
+  const withAdded = await demo();
+  withAdded.run("INSERT INTO photos (key, data, mime) VALUES ('p1', ?, 'image/jpeg')", [new Uint8Array([0xff, 0xd8])]);
+  withAdded.run("INSERT INTO bags (user_id, name, state, image_key) VALUES (1, 'Custom Bag', 'sealed', 'p1')");
+  await saveDemoSnapshot(factory3, withAdded.export());
+  withAdded.close();
+  closeSpy.mockClear();
+
+  vi.stubGlobal("indexedDB", factory3);
+  try {
+    const found = await readAddedBags();
+    expect(found).not.toBeNull();
+    expect(found!.bags).toHaveLength(1);
+    const key = found!.bags[0].key;
+    const file = found!.photo(key);
+    expect(file).toBeInstanceOf(File);
+    expect(file?.type).toBe("image/jpeg");
+
+    // photo() reports SQL errors to the importer; markImported() swallows them.
+    const execSpy = vi.spyOn(SQL.Database.prototype, "exec").mockImplementationOnce(() => {
+      throw new Error("SQLite photo error");
+    });
+    expect(() => found!.photo(key)).toThrow("SQLite photo error");
+    execSpy.mockImplementationOnce(() => {
+      throw new Error("SQLite markImported error");
+    });
+    expect(() => found!.markImported([key])).not.toThrow();
+    execSpy.mockRestore();
+
+    // close() closes the SQLite handle idempotently and disables further SQL access safely.
+    expect(closeSpy).not.toHaveBeenCalled();
+    found!.close();
+    found!.close();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(() => found!.photo(key)).toThrow("closed");
+    expect(() => found!.markImported([key])).not.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    closeSpy.mockRestore();
+  }
 });
