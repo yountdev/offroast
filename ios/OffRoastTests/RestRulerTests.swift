@@ -56,6 +56,51 @@ struct RestRulerTests {
         #expect(ruler.label.hasSuffix("Paused at 12 days in the freezer."))
     }
 
+    @Test func openBagWithFrozenDosesIsPausedAndNonUrgent() throws {
+        let activeDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": NSNull(), "mode": "doses"]
+        ]
+        let fadingBag = try bag("open", days: 30, rest: rest("fading"), freezes: activeDoses)
+        let fadingRuler = try #require(RestRuler(bag: fadingBag))
+        #expect(fadingRuler.line == "Doses frozen")
+        #expect(fadingRuler.urgency == nil)
+        #expect(!fadingRuler.isUrgent)
+        #expect(fadingRuler.isPaused)
+        #expect(fadingRuler.label.hasSuffix("Paused at 30 days in the freezer."))
+        #expect(BagStatus.listLine(for: fadingBag) == nil)
+
+        let latePeakBag = try bag("open", days: 16, rest: rest("peak", daysToNext: 5), freezes: activeDoses)
+        let peakRuler = try #require(RestRuler(bag: latePeakBag))
+        #expect(peakRuler.line == "Doses frozen")
+        #expect(peakRuler.urgency == nil)
+        #expect(!peakRuler.isUrgent)
+        #expect(peakRuler.isPaused)
+        #expect(peakRuler.label.hasSuffix("Paused at 16 days in the freezer."))
+        #expect(BagStatus.listLine(for: latePeakBag) == nil)
+    }
+
+    @Test func openBagResumesUrgencyAfterDosesThaw() throws {
+        let thawedDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": "2026-12-07", "mode": "doses"]
+        ]
+        let fadingBag = try bag("open", days: 30, rest: rest("fading"), freezes: thawedDoses)
+        let fadingRuler = try #require(RestRuler(bag: fadingBag))
+        #expect(fadingRuler.line == "Past peak, drink soon")
+        #expect(fadingRuler.urgency == .fading)
+        #expect(fadingRuler.isUrgent)
+        #expect(!fadingRuler.isPaused)
+        #expect(fadingRuler.label.hasSuffix("Rested 30 days."))
+        #expect(BagStatus.listLine(for: fadingBag) == "Past peak")
+
+        let latePeakBag = try bag("open", days: 16, rest: rest("peak", daysToNext: 5), freezes: thawedDoses)
+        let peakRuler = try #require(RestRuler(bag: latePeakBag))
+        #expect(peakRuler.line == "In peak, 5 days left")
+        #expect(peakRuler.urgency == .peak)
+        #expect(peakRuler.isUrgent)
+        #expect(!peakRuler.isPaused)
+        #expect(BagStatus.listLine(for: latePeakBag) == "Late in peak")
+    }
+
     @Test func labelDescribesWindowAndProgress() throws {
         let ruler = try #require(RestRuler(bag: try bag("sealed", days: 2, rest: rest("resting", daysToNext: 5))))
         #expect(ruler.label == "Ready from day 7, peak days 10 to 20. Rested 2 days.")
@@ -164,7 +209,8 @@ struct RestRulerTests {
         daysOpen: Int? = nil,
         roasterName: String = "Sey",
         roasterRestDays: Int? = 14,
-        roastLevel: String? = nil
+        roastLevel: String? = nil,
+        freezes: [[String: Any]] = []
     ) throws -> Bag {
         let url = try #require(Bundle(for: RestRulerTestsBundle.self).url(forResource: "bag", withExtension: "json"))
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -179,6 +225,7 @@ struct RestRulerTests {
         object["roaster"] = ["id": 1, "name": roasterName]
         object["roaster_rest_days"] = roasterRestDays.map { $0 as Any } ?? NSNull()
         object["roast_level"] = roastLevel.map { $0 as Any } ?? NSNull()
+        object["freezes"] = freezes
         return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
     }
 }
