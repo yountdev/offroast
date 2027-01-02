@@ -468,4 +468,73 @@ describe("Demo.svelte and DemoBanner.svelte shell integration", () => {
     });
     expect(confirmSpy).toHaveBeenCalledTimes(4);
   });
+
+  it("renders header [data-back] with returnTo fallback and marks Settings active on Order view", async () => {
+    const orderScreen = () => ({
+      path: "/orders/74",
+      search: "?from=%2Fbags%2F36",
+      hash: "",
+      today: queueSnapshot.today,
+      rewindOn: false,
+      settings: { ...queueSnapshot.settings, price_tracking: true },
+      page: {
+        view: "Order" as const,
+        data: {
+          order: {
+            id: 74,
+            title: "Sey order",
+            seller: "Sey",
+            box: false,
+            ordered_on: "2026-12-10",
+            total_cents: 4000,
+            items_cents: null,
+            shipping_cents: 0,
+            tax_cents: 0,
+            discount_cents: 0,
+            note: null,
+            expected: 1,
+            missing: 0,
+            missing_cents: 0,
+            split: "weight" as const,
+            bags: [
+              {
+                id: 36,
+                name: "Karimikui AA",
+                roaster: "Sey",
+                roaster_id: 1,
+                amount_g: 250,
+                roast_date: "2026-12-08",
+                item_cents: null,
+                order_id: 74,
+                cost_cents: 4000,
+                cost_per_100g_cents: 1600,
+              },
+            ],
+            lines: [{ label: "Coffee", cents: 4000 }],
+          },
+          sellers: ["Sey"],
+          unlinkedBags: [],
+          returnTo: "/bags/36",
+        },
+      },
+    });
+
+    history.replaceState(null, "", "/demo#/orders/74?from=%2Fbags%2F36");
+    const shell = await mountDemoShell({ loadImpl: async () => orderScreen() });
+
+    await vi.waitFor(() => {
+      expect(shell.loadMock).toHaveBeenCalledTimes(1);
+      expect(document.title).toBe("Order / Off Roast demo");
+    });
+
+    const backLink = document.querySelector<HTMLAnchorElement>("a[data-back]");
+    expect(backLink).not.toBeNull();
+    expect(backLink?.getAttribute("href")).toBe("/demo#/bags/36");
+
+    const desktopSettings = document.querySelector<HTMLAnchorElement>("[data-settings-link]");
+    expect(desktopSettings?.getAttribute("aria-current")).toBe("page");
+
+    const tabSettings = document.querySelector<HTMLAnchorElement>('nav[data-tabbar] a[href="/demo#/settings"]');
+    expect(tabSettings?.getAttribute("aria-current")).toBe("page");
+  });
 });

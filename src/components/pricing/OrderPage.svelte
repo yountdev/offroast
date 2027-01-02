@@ -21,6 +21,7 @@
   import DateInput from "../DateInput.svelte";
   import DiscardConfirm from "../DiscardConfirm.svelte";
   import FormError from "../FormError.svelte";
+  import Icon from "../Icon.svelte";
   import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
 
@@ -83,6 +84,15 @@
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let leaveLink = $state<HTMLAnchorElement>();
   const returnPath = $derived(safeOrderReturnPath(returnTo));
+  const returnLabel = $derived.by(() => {
+    if (returnPath.startsWith("/bags/")) {
+      const match = /^\/bags\/(\d+)(?:[/?#]|$)/.exec(returnPath);
+      const bagId = match ? Number(match[1]) : null;
+      const bag = bagId ? currentOrder?.bags.find((b) => b.id === bagId) : null;
+      return bag?.name ?? "Back to bag";
+    }
+    return returnPath.startsWith("/settings/prices") ? "Prices" : "Settings";
+  });
   let bagsEl = $state<HTMLElement>();
   let attachSelect = $state<HTMLSelectElement>();
   let attachPriceInput = $state<HTMLInputElement>();
@@ -425,6 +435,10 @@
   </div>
 {:else if currentOrder}
   <div class="max-w-3xl">
+    <a href={route(returnPath)} class="row-action -ml-2.5 hidden gap-1 no-underline md:inline-flex">
+      <Icon name="caret-left" size={16} />
+      {returnLabel}
+    </a>
     <div class="page-head">
       <div>
         <h1 class="page-title">{currentOrder.title}</h1>
