@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { actions, demo } from "../../lib/client";
   import type { BagNote } from "../../lib/db/notes";
+  import { restoreFocus } from "../../lib/focus";
   import { NOTE_DRAFTS } from "../../lib/note-drafts";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDateTime } from "../../lib/ui";
@@ -9,6 +10,7 @@
   import { MAX_NOTE } from "../../shared/note";
   import { continueList } from "../../shared/note-format";
   import DiscardConfirm from "../DiscardConfirm.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import NoteBox from "./NoteBox.svelte";
   import NoteText from "./NoteText.svelte";
 
@@ -24,6 +26,7 @@
   let confirmDelete = $state<number | null>(null);
   let confirmDiscard = $state<number | null>(null);
   let keepEditingBtn = $state<HTMLButtonElement>();
+  let newSaveBtn = $state<HTMLButtonElement>();
   let busy = $state(false);
   let error = $state<{ at: number | "new"; message: string } | null>(null);
   let list = $state<HTMLUListElement>();
@@ -64,12 +67,26 @@
     text.trim().length > MAX_NOTE ? `A note can be at most ${MAX_NOTE.toLocaleString("en-US")} characters. This one has ${text.trim().length.toLocaleString("en-US")}.` : null;
 
   async function act(at: number | "new", work: () => Promise<{ error?: { message: string } }>, message: string, done: () => void) {
+    if (busy) return;
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
     busy = true;
     error = null;
     const result = await work().catch(() => ({ error: { message: "That didn’t save. Check your connection and try again." } }));
     if (result.error) {
       busy = false;
       error = { at, message: result.error.message };
+      if (document.activeElement === document.body) {
+        const fallback = () =>
+          at === "new"
+            ? (newSaveBtn ?? document.getElementById("new-note"))
+            : list?.querySelector<HTMLElement>(
+                `[data-note="${at}"] [data-confirm], [data-note="${at}"] button[type="submit"], [data-note="${at}"] [data-edit], [data-note="${at}"] [data-delete]`,
+              );
+        void restoreFocus(invoker, fallback);
+      }
       return;
     }
     done();
@@ -110,6 +127,7 @@
   }
 
   async function startEditing(note: BagNote) {
+    if (busy) return;
     edits[note.id] = note.body;
     confirmDelete = null;
     confirmDiscard = null;
@@ -129,6 +147,7 @@
   }
 
   function requestCancel(note: BagNote) {
+    if (busy) return;
     if (edits[note.id].trim() !== note.body) {
       confirmDiscard = note.id;
       void tick().then(() => keepEditingBtn?.focus());
@@ -143,6 +162,7 @@
   }
 
   function askDelete(id: number | null, from: number) {
+    if (busy) return;
     confirmDelete = id;
     void focusButton(from, id === null ? "delete" : "confirm");
   }
@@ -182,9 +202,15 @@
       }}
       onkeydown={onEnter}
     />
-    {#if error?.at === "new"}<p id="new-note-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
+    <LiveStatus
+      id="new-note-error"
+      message={error?.at === "new" ? error.message : ""}
+      politeness="alert"
+      visibility="visible"
+      class="note note-error text-label block empty:hidden"
+    />
     {#if draft.trim() || error?.at === "new"}
-      <button type="submit" class="btn btn-small btn-quiet justify-self-start" disabled={busy || !draft.trim()}>Save note</button>
+      <button bind:this={newSaveBtn} type="submit" class="btn btn-small btn-quiet justify-self-start" aria-disabled={busy || !draft.trim() || undefined}>Save note</button>
     {/if}
   </form>
 
@@ -209,7 +235,13 @@
                   onEnter(event);
                 }}
               />
-              {#if error?.at === note.id}<p id="note-{note.id}-error" class="note note-error text-label" role="alert">{error.message}</p>{/if}
+              <LiveStatus
+                id={`note-${note.id}-error`}
+                message={error?.at === note.id ? error.message : ""}
+                politeness="alert"
+                visibility="visible"
+                class="note note-error text-label block empty:hidden"
+              />
               {#if confirmDiscard === note.id}
                 <DiscardConfirm
                   labelId={`note-${note.id}-discard-label`}
@@ -220,8 +252,8 @@
                 />
               {:else}
                 <div class="flex flex-wrap gap-[0.4rem]">
-                  <button type="submit" class="btn btn-small" disabled={busy || !edits[note.id].trim()}>Save</button>
-                  <button type="button" data-cancel class="btn btn-small btn-quiet" disabled={busy} onclick={() => requestCancel(note)}>Cancel</button>
+                  <button type="submit" class="btn btn-small" aria-disabled={busy || !edits[note.id].trim() || undefined}>Save</button>
+                  <button type="button" data-cancel class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={() => requestCancel(note)}>Cancel</button>
                 </div>
               {/if}
             </form>
@@ -230,16 +262,21 @@
               <time datetime={note.created_at} class="text-label text-muted">{formatDateTime(note.created_at, timeZone)}</time>
               <span class="-mr-2.5 flex items-center">
                 {#if confirmDelete === note.id}
-                  <button type="button" data-confirm aria-label="Confirm delete" class="row-action row-action-danger" disabled={busy} onclick={() => act(note.id, () => actions.notes.delete({ id: note.id }), "Note deleted.", keepEdits)}>Confirm</button>
-                  <button type="button" class="row-action" disabled={busy} onclick={() => askDelete(null, note.id)}>Cancel</button>
+                  <button type="button" data-confirm aria-label="Confirm delete" class="row-action row-action-danger" aria-disabled={busy || undefined} onclick={() => act(note.id, () => actions.notes.delete({ id: note.id }), "Note deleted.", keepEdits)}>Confirm</button>
+                  <button type="button" class="row-action" aria-disabled={busy || undefined} onclick={() => askDelete(null, note.id)}>Cancel</button>
                 {:else}
-                  <button type="button" data-edit class="row-action" disabled={busy} onclick={() => startEditing(note)} aria-label="Edit note from {formatDateTime(note.created_at, timeZone)}">Edit</button>
-                  <button type="button" data-delete class="row-action" disabled={busy} onclick={() => askDelete(note.id, note.id)} aria-label="Delete note from {formatDateTime(note.created_at, timeZone)}">Delete</button>
+                  <button type="button" data-edit class="row-action" aria-disabled={busy || undefined} onclick={() => startEditing(note)} aria-label="Edit note from {formatDateTime(note.created_at, timeZone)}">Edit</button>
+                  <button type="button" data-delete class="row-action" aria-disabled={busy || undefined} onclick={() => askDelete(note.id, note.id)} aria-label="Delete note from {formatDateTime(note.created_at, timeZone)}">Delete</button>
                 {/if}
               </span>
             </div>
             <NoteText text={note.body} />
-            {#if error?.at === note.id}<p class="note note-error text-label" role="alert">{error.message}</p>{/if}
+            <LiveStatus
+              message={error?.at === note.id ? error.message : ""}
+              politeness="alert"
+              visibility="visible"
+              class="note note-error text-label block empty:hidden"
+            />
           {/if}
         </li>
       {/each}

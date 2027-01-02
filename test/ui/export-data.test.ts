@@ -16,12 +16,9 @@ vi.mock("astro:actions", () => ({
   },
 }));
 
-vi.mock("../../src/lib/confirm-identity.svelte", () => ({
-  withRecentSignIn: (work: () => unknown) => work(),
-}));
-
 import ExportData from "../../src/components/ExportData.svelte";
 import { NETWORK_ERROR } from "../../src/lib/client";
+import { registerConfirm } from "../../src/lib/confirm-identity.svelte";
 
 const SAMPLE_SUMMARY: ExportSummary = {
   bags: [
@@ -96,6 +93,95 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(expected));
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("handles 500 JSON envelopes, 401 unauthorized, 403 ACCOUNT_DELETING, and 403 step-up retries cleanly", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:export-ok");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const ask = vi.fn(async () => true);
+    const unregister = registerConfirm(ask);
+
+    try {
+      mockCheckRecent.mockResolvedValue({ data: { ok: true } });
+      const responses: Array<() => Response> = [
+        () =>
+          Response.json(
+            { error: { code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Try again in a moment." } },
+            { status: 500 },
+          ),
+        () =>
+          Response.json(
+            { error: { code: "UNAUTHORIZED", message: "Your session expired. Sign in again." } },
+            { status: 401 },
+          ),
+        () =>
+          Response.json(
+            { error: { code: "ACCOUNT_DELETING", message: "This account is being deleted." } },
+            { status: 403 },
+          ),
+        () => new Response("Sign in again to export your data.", { status: 403 }),
+        () =>
+          new Response(JSON.stringify({ format: "offroast", version: 1, bags: [] }), {
+            status: 200,
+            headers: { "Content-Disposition": 'attachment; filename="offroast-2026-12-10.json"' },
+          }),
+      ];
+      let idx = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => responses[idx++]()),
+      );
+
+      render(ExportData, { props: { today: "2026-12-10" } });
+      const link = screen.getByRole("link", { name: /Export everything/i });
+
+      // 500 nested JSON envelope shows the string message (never [object Object]).
+      await fireEvent.click(link);
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Try again in a moment."),
+      );
+      expect(document.body.textContent).not.toContain("[object Object]");
+
+      // 401 unauthorized shows session-expired message and does not open confirmation dialog.
+      await fireEvent.click(link);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Your session expired. Sign in again."));
+      expect(ask).not.toHaveBeenCalled();
+
+      // 403 ACCOUNT_DELETING shows deletion notice and does not open confirmation dialog.
+      await fireEvent.click(link);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This account is being deleted."));
+      expect(ask).not.toHaveBeenCalled();
+
+      // 403 step-up triggers confirmation dialog and retries the export download.
+      await fireEvent.click(link);
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
+
+  it("clears downloading state and announces a network error when res.blob() rejects mid-stream", async () => {
+    mockCheckRecent.mockResolvedValue({ data: { ok: true } });
+    const brokenResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ "Content-Disposition": 'attachment; filename="offroast-2026-12-10.json"' }),
+      blob: vi.fn(async () => {
+        throw new TypeError("network error while reading body");
+      }),
+    } as unknown as Response;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(brokenResponse));
+
+    render(ExportData, { props: { today: "2026-12-10" } });
+    const link = screen.getByRole("link", { name: /Export everything/i });
+    await fireEvent.click(link);
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(NETWORK_ERROR));
+    expect(screen.getByText(NETWORK_ERROR, { selector: ".note-error" })).toBeTruthy();
+    expect(link.getAttribute("aria-busy")).toBeNull();
   });
 
   it("shows loading state, fetches once, caches across close/reopen, and computes exact bucket counts for all presets", async () => {
@@ -261,6 +347,7 @@ describe("ExportData.svelte lazy loading and bucket aggregation", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     await fireEvent.click(screen.getByRole("link", { name: /Export everything/i }));
     await waitFor(() => expect(alertRegion.textContent).toBe(""));
+    await waitFor(() => expect(statusRegion.textContent).toBe(""));
 
     await fireEvent.click(screen.getByRole("button", { name: "Choose" }));
     expect(screen.getByRole("status")).toBe(statusRegion);

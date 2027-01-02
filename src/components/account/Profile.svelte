@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { actions, refresh } from "../../lib/client";
+  import { actions, onNavFailed, refresh } from "../../lib/client";
   import { withRecentSignIn } from "../../lib/confirm-identity.svelte";
   import { focusAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast } from "../../lib/toast";
@@ -16,6 +16,7 @@
   let pendingStep = $state<"idle" | "address" | null>(null);
   let allowUnload = $state(false);
   let busy = $state<"send" | "confirm" | null>(null);
+  let confirmed = false;
   let error = $state("");
   let status = $state("");
   let input = $state<HTMLInputElement>();
@@ -31,6 +32,19 @@
   });
 
   $effect(() => guardUnsavedChanges(() => dirty && !allowUnload));
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (busy !== null) return;
+      allowUnload = false;
+      if (confirmed) {
+        confirmed = false;
+        address = "";
+        code = "";
+        show("idle");
+      }
+    }),
+  );
 
   function show(next: typeof step) {
     step = next;
@@ -128,6 +142,7 @@
     try {
       const result = await actions.account.confirmEmailChange({ code });
       if (!result.error) {
+        confirmed = true;
         pendingStep = null;
         allowUnload = true;
         queueToast({ message: "Email changed", description: "Your other devices were signed out." });

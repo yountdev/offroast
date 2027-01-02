@@ -430,4 +430,37 @@ struct SessionStoreStateTests {
         #expect(box.token == nil)
         #expect(box.deleteCalls == 3)
     }
+
+    @Test func failedPendingDeletionDuringInitRetriesOnForegroundActivation() {
+        let defaults = makeDefaults()
+        let box = Box()
+        box.token = "token-to-forget"
+        let session = store(box, defaults: defaults)
+
+        box.writeError = KeychainError(operation: .delete, status: errSecInteractionNotAllowed)
+        session.handle(.server(status: 401, code: "UNAUTHORIZED", message: "Sign in again"))
+        #expect(!session.isSignedIn)
+        #expect(!session.hasUnreadableSession)
+        #expect(box.token == "token-to-forget")
+        #expect(box.deleteCalls == 1)
+
+        // Relaunch while still locked: pending deletion fails and leaves hasUnreadableSession false.
+        let relaunched = store(box, defaults: defaults)
+        #expect(!relaunched.isSignedIn)
+        #expect(!relaunched.hasUnreadableSession)
+        #expect(box.token == "token-to-forget")
+        #expect(box.deleteCalls == 2)
+
+        // Device unlocks and app returns to foreground: reloadTokenIfNeeded retries and deletes the token.
+        box.writeError = nil
+        relaunched.reloadTokenIfNeeded()
+        #expect(!relaunched.isSignedIn)
+        #expect(!relaunched.hasUnreadableSession)
+        #expect(box.token == nil)
+        #expect(box.deleteCalls == 3)
+
+        // Subsequent foreground activations do not repeat the deletion once cleared.
+        relaunched.reloadTokenIfNeeded()
+        #expect(box.deleteCalls == 3)
+    }
 }

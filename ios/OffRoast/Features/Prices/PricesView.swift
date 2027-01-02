@@ -2,12 +2,16 @@ import SwiftUI
 
 /// Settings, Prices: the price tracking switch, then subscriptions and orders when it's on.
 struct PricesView: View {
+    private nonisolated enum SettingField: Hashable, Sendable {
+        case priceTracking
+        case currency
+    }
+
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
-    /// The switch as last tapped or loaded here; until then, the synced setting.
-    @State private var chosenCurrency: String?
+    /// Serializes optimistic tracking and currency edits separately from confirmed server state.
+    @State private var coordinator = OptimisticMutationCoordinator<AccountSettings, SettingField>()
     @State private var pendingCurrency: String?
-    @State private var chosen: Bool?
     @State private var error: String?
     @State private var query = ""
     @State private var seller = ""
@@ -19,8 +23,8 @@ struct PricesView: View {
 
     private static let firstOrders = 12
 
-    private var tracking: Bool? { chosen ?? store.stats?.settings.priceTracking }
-    private var currency: String { chosenCurrency ?? store.currency }
+    private var tracking: Bool? { coordinator.value?.priceTracking ?? store.stats?.settings.priceTracking }
+    private var currency: String { coordinator.value?.currency ?? store.currency }
     private var orders: [OrderSummary] { store.priceLists?.orders ?? [] }
     private var subscriptions: [Subscription] { store.priceLists?.subscriptions ?? [] }
     private var hasPricingData: Bool {
@@ -199,21 +203,44 @@ struct PricesView: View {
 
     private func load() async {
         let generation = store.generation
+        let baseline = coordinator.currentSequence
         do throws(APIError) {
             let settings = try await session.client.settings()
-            store.settingsChanged(settings)
-            chosen = settings.priceTracking == true
-            chosenCurrency = nil
-            if settings.priceTracking == true {
-                let orders = try await session.client.orders()
-                let subscriptions = try await session.client.subscriptions()
-                if generation == store.generation { store.priceLists = (orders, subscriptions) }
+            if coordinator.receiveServerState(settings, since: baseline) {
+                store.settingsChanged(settings)
+            }
+            if coordinator.value?.priceTracking ?? (settings.priceTracking == true) {
+                try await loadPriceLists(generation: generation)
             }
             error = nil
         } catch {
             if error.isCancelled { return }
             self.error = error.localizedDescription
             session.handle(error)
+        }
+    }
+
+    private func loadPriceLists(generation: Int) async throws(APIError) {
+        let orders = try await session.client.orders()
+        let subscriptions = try await session.client.subscriptions()
+        if generation == store.generation { store.priceLists = (orders, subscriptions) }
+    }
+
+    private func refreshPriceListsIfEnabled(_ saved: AccountSettings) async {
+        guard saved.priceTracking == true else { return }
+        let generation = store.generation
+        do throws(APIError) {
+            try await loadPriceLists(generation: generation)
+        } catch {
+            if error.isCancelled { return }
+            self.error = error.localizedDescription
+            session.handle(error)
+        }
+    }
+
+    private func seedSettingsIfNeeded() {
+        if let cached = store.stats?.settings {
+            coordinator.seedIfNeeded(cached)
         }
     }
 
@@ -227,44 +254,54 @@ struct PricesView: View {
     }
 
     private func commitCurrency(_ code: String) {
-        let previous = chosenCurrency
-        let crossesBoundary = Money.crossesDecimalBoundary(from: currency, to: code)
+        seedSettingsIfNeeded()
         pendingCurrency = nil
-        chosenCurrency = code
         error = nil
-        Task {
-            do throws(APIError) {
-                var change = AccountSettingsChange()
-                change.currency = code
-                store.settingsChanged(try await session.client.updateSettings(change))
-                chosenCurrency = nil
-                await load()
-                if crossesBoundary {
-                    await store.sync(in: session)
-                }
-            } catch {
-                chosenCurrency = previous
+        var change = AccountSettingsChange()
+        change.currency = code
+        let patch = change
+        // Read when saved, since a queued choice can replace another before either is sent.
+        var previous = store.currency
+        coordinator.enqueue(
+            field: .currency,
+            applyOptimistic: { $0.currency = code },
+            perform: { () async throws(APIError) in try await session.client.updateSettings(patch) },
+            onConfirmed: {
+                previous = store.currency
+                store.settingsChanged($0)
+            },
+            onError: { error in
                 self.error = error.localizedDescription
                 session.handle(error)
+            },
+            postCommit: { saved in
+                await refreshPriceListsIfEnabled(saved)
+                if Money.crossesDecimalBoundary(from: previous, to: saved.currency ?? "USD") {
+                    await store.sync(in: session)
+                }
             }
-        }
+        )
     }
 
     private func setTracking(_ on: Bool) {
-        chosen = on
+        seedSettingsIfNeeded()
         error = nil
-        Task {
-            do throws(APIError) {
-                var change = AccountSettingsChange()
-                change.priceTracking = on
-                store.settingsChanged(try await session.client.updateSettings(change))
-                await load()
-            } catch {
-                chosen = !on
+        var change = AccountSettingsChange()
+        change.priceTracking = on
+        let patch = change
+        coordinator.enqueue(
+            field: .priceTracking,
+            applyOptimistic: { $0.priceTracking = on },
+            perform: { () async throws(APIError) in try await session.client.updateSettings(patch) },
+            onConfirmed: { store.settingsChanged($0) },
+            onError: { error in
                 self.error = error.localizedDescription
                 session.handle(error)
+            },
+            postCommit: { saved in
+                await refreshPriceListsIfEnabled(saved)
             }
-        }
+        )
     }
 }
 

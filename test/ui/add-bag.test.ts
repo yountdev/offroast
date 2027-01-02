@@ -1031,13 +1031,14 @@ describe("AddBag staged photo upload", () => {
         pricing: null,
       },
     });
+    const photoSection = container.querySelector<HTMLElement>('[data-form-section="photo"]')!;
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
 
     await fireEvent.change(fileInput, {
       target: { files: [new File(["pdf"], "doc.pdf", { type: "application/pdf" })] },
     });
     await vi.waitFor(() => {
-      expect(within(container).getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+      expect(within(photoSection).getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
     });
     expect(screen.queryByRole("img", { name: "Selected bag preview" })).toBeNull();
 
@@ -1045,7 +1046,7 @@ describe("AddBag staged photo upload", () => {
       target: { files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.gif", { type: "image/gif" })] },
     });
     await vi.waitFor(() => {
-      expect(within(container).getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+      expect(within(photoSection).getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
     });
 
     shrinkPhoto.mockRejectedValueOnce(new Error("decode crash"));
@@ -1053,7 +1054,7 @@ describe("AddBag staged photo upload", () => {
       target: { files: [new File([new Uint8Array([0xff, 0xd8])], "bad.jpg", { type: "image/jpeg" })] },
     });
     await vi.waitFor(() => {
-      expect(within(container).getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+      expect(within(photoSection).getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
     });
   });
 

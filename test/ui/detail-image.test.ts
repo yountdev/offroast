@@ -403,7 +403,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry fetch" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Product page returned HTTP 403.",
+      );
     });
     expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
 
@@ -462,7 +464,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Could not save changes.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Could not save changes.",
+      );
     });
     expect(container.querySelector("[data-photo-recovery]")).not.toBeNull();
 
@@ -508,7 +512,9 @@ describe("Detail inline photo recovery bar", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry fetch" }));
     await vi.waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toBe("Product page returned HTTP 403.");
+      expect(container.querySelector('[data-photo-recovery] [role="alert"]')?.textContent).toBe(
+        "Product page returned HTTP 403.",
+      );
     });
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -862,14 +868,18 @@ describe("Detail inline photoless upload and shared validation", () => {
       const badType = new File(["not an image"], "notes.pdf", { type: "application/pdf" });
       await fireEvent.change(input, { target: { files: [badType] } });
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG, WebP, AVIF, or GIF image.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Choose a JPEG, PNG, WebP, AVIF, or GIF image.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
 
       const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.gif", { type: "image/gif" });
       await fireEvent.change(input, { target: { files: [oversized] } });
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Choose an image under 5 MB.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Choose an image under 5 MB.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
@@ -889,9 +899,182 @@ describe("Detail inline photoless upload and shared validation", () => {
       await fireEvent.change(input, { target: { files: [file] } });
 
       await vi.waitFor(() => {
-        expect(screen.getByRole("alert").textContent).toBe("Couldn’t read that image. Try another file.");
+        expect(container.querySelector('[data-photo-upload] [role="alert"]')?.textContent).toBe(
+          "Couldn’t read that image. Try another file.",
+        );
       });
       expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("pre-mounts an empty alert region, exposes busy and error ARIA state, blocks clicks while busy, and retains focus on failure", async () => {
+    const firstReq = Promise.withResolvers<Response>();
+    const secondReq = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn().mockReturnValueOnce(firstReq.promise).mockReturnValueOnce(secondReq.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const { container } = render(Detail, { props: { data: photolessData() } });
+
+      const alert = document.getElementById("photo-upload-error")!;
+      expect(alert).not.toBeNull();
+      expect(alert.getAttribute("role")).toBe("alert");
+      expect(alert.getAttribute("aria-live")).toBe("assertive");
+      expect(alert.getAttribute("aria-atomic")).toBe("true");
+      expect(alert.classList.contains("block")).toBe(true);
+      expect(alert.classList.contains("empty:hidden")).toBe(true);
+      expect(alert.textContent).toBe("");
+
+      const input = container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+      expect(input.disabled).toBe(false);
+      expect(input.getAttribute("aria-disabled")).toBeNull();
+      expect(input.getAttribute("aria-busy")).toBeNull();
+      expect(input.getAttribute("aria-invalid")).toBeNull();
+      expect(input.getAttribute("aria-describedby")).toBeNull();
+
+      // Keeps focus on the file input while busy, sets aria-disabled/aria-busy, and blocks duplicate clicks/uploads.
+      input.focus();
+      expect(document.activeElement).toBe(input);
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+      await fireEvent.change(input, { target: { files: [file] } });
+      await vi.waitFor(() => {
+        expect(input.getAttribute("aria-disabled")).toBe("true");
+        expect(input.getAttribute("aria-busy")).toBe("true");
+      });
+      expect(input.disabled).toBe(false);
+      expect(document.activeElement).toBe(input);
+
+      const blockedClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+      input.dispatchEvent(blockedClick);
+      expect(blockedClick.defaultPrevented).toBe(true);
+
+      await fireEvent.change(input, { target: { files: [file] } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Failure updates the same alert node in place, links via aria-invalid/aria-describedby, and keeps focus on input.
+      firstReq.resolve(
+        new Response("Upload rejected.", {
+          status: 400,
+          headers: { "content-type": "text/plain" },
+        }),
+      );
+      await vi.waitFor(() => {
+        expect(alert.textContent).toBe("Upload rejected.");
+      });
+      expect(document.getElementById("photo-upload-error")).toBe(alert);
+      expect(input.getAttribute("aria-disabled")).toBeNull();
+      expect(input.getAttribute("aria-busy")).toBeNull();
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(input.getAttribute("aria-describedby")).toBe("photo-upload-error");
+      expect(document.activeElement).toBe(input);
+
+      // Restores focus to the file input on error if the native file picker dropped focus to document.body.
+      await fireEvent.change(input, { target: { files: [file] } });
+      await vi.waitFor(() => {
+        expect(input.getAttribute("aria-busy")).toBe("true");
+      });
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      expect(document.activeElement).toBe(document.body);
+
+      secondReq.resolve(
+        new Response("Server busy.", {
+          status: 503,
+          headers: { "content-type": "text/plain" },
+        }),
+      );
+      await vi.waitFor(() => {
+        expect(alert.textContent).toBe("Server busy.");
+      });
+      expect(document.getElementById("photo-upload-error")).toBe(alert);
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(input);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves focus to Enlarge bag photo on inline upload success when focused or blurred to body", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:detail-inline-focus");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    // 1. Input keeps focus throughout upload -> recoveryEl detects it and restores focus to Enlarge bag photo.
+    const focusedReq = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(focusedReq.promise));
+    try {
+      const first = render(Detail, { props: { data: photolessData() } });
+      const input = first.container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+
+      input.focus();
+      await fireEvent.change(input, { target: { files: [file] } });
+      await vi.waitFor(() => {
+        expect(input.getAttribute("aria-busy")).toBe("true");
+      });
+      expect(document.activeElement).toBe(input);
+
+      focusedReq.resolve(Response.json({ image_key: "users/1/images/bags/1-inline-focused.jpg" }));
+      await vi.waitFor(() => {
+        expect(first.container.querySelector("[data-photo-upload]")).toBeNull();
+        const enlargeBtn = first.container.querySelector<HTMLButtonElement>('button[aria-label="Enlarge bag photo"]');
+        expect(enlargeBtn).not.toBeNull();
+        expect(document.activeElement).toBe(enlargeBtn);
+      });
+      first.unmount();
+
+      // 2. Native file picker drops focus to document.body -> focus still moves to Enlarge bag photo.
+      const blurredReq = Promise.withResolvers<Response>();
+      vi.stubGlobal("fetch", vi.fn().mockReturnValue(blurredReq.promise));
+      const second = render(Detail, { props: { data: photolessData() } });
+      const input2 = second.container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+
+      await fireEvent.change(input2, { target: { files: [file] } });
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      expect(document.activeElement).toBe(document.body);
+
+      blurredReq.resolve(Response.json({ image_key: "users/1/images/bags/1-inline-blurred.jpg" }));
+      await vi.waitFor(() => {
+        expect(second.container.querySelector("[data-photo-upload]")).toBeNull();
+        const enlargeBtn = second.container.querySelector<HTMLButtonElement>('button[aria-label="Enlarge bag photo"]');
+        expect(enlargeBtn).not.toBeNull();
+        expect(document.activeElement).toBe(enlargeBtn);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not steal focus when inline upload completes in the background after the user moves elsewhere", async () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:detail-inline-bg");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const uploadReq = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(uploadReq.promise));
+    try {
+      const { container } = render(Detail, {
+        props: { data: photolessData({ product_url: "https://hydrangea.coffee/products/kamwangi" }) },
+      });
+      const externalLink = container.querySelector<HTMLElement>('a[href*="hydrangea.coffee"]')!;
+      const input = container.querySelector<HTMLInputElement>('[data-photo-upload] input[type="file"]')!;
+      const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "bag.jpg", { type: "image/jpeg" });
+
+      input.focus();
+      await fireEvent.change(input, { target: { files: [file] } });
+      externalLink.focus();
+      expect(document.activeElement).toBe(externalLink);
+
+      uploadReq.resolve(Response.json({ image_key: "users/1/images/bags/1-inline-bg.jpg" }));
+      await vi.waitFor(() => {
+        expect(container.querySelector("[data-photo-upload]")).toBeNull();
+      });
+      await tick();
+      expect(document.activeElement).toBe(externalLink);
     } finally {
       vi.unstubAllGlobals();
     }

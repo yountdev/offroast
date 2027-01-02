@@ -13,6 +13,8 @@ actor BagImageLoader {
 
     private let memory = NSCache<NSString, UIImage>()
     private let directory: URL
+    private let writeData: @Sendable (Data, URL) throws -> Void
+    private let removeDirectory: @Sendable (URL) throws -> Void
     private let listDirectory: @Sendable (URL) throws -> [String]
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     /// Per-bag disk file index (including `.etag` sidecars), populated lazily once from `directory`.
@@ -27,10 +29,18 @@ actor BagImageLoader {
         memoryCostLimit: Int = BagImageLoader.defaultMemoryCostLimit,
         listDirectory: @escaping @Sendable (URL) throws -> [String] = {
             try FileManager.default.contentsOfDirectory(atPath: $0.path())
+        },
+        writeData: @escaping @Sendable (Data, URL) throws -> Void = { data, url in
+            try data.write(to: url, options: .atomic)
+        },
+        removeDirectory: @escaping @Sendable (URL) throws -> Void = {
+            try FileManager.default.removeItem(at: $0)
         }
     ) {
         self.directory = directory
         self.listDirectory = listDirectory
+        self.writeData = writeData
+        self.removeDirectory = removeDirectory
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
@@ -100,10 +110,13 @@ actor BagImageLoader {
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
         memory.removeAllObjects()
+        var clearedDirectory = false
         do {
-            try FileManager.default.removeItem(at: directory)
+            try removeDirectory(directory)
+            clearedDirectory = true
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Directory already absent.
+            clearedDirectory = true
         } catch {
             Log.images.error(
                 "Removing bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
@@ -114,7 +127,7 @@ actor BagImageLoader {
             Log.images.error(
                 "Recreating bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
         }
-        filesByBag = [:]
+        filesByBag = clearedDirectory ? [:] : nil
     }
 
     private func fetch(
@@ -131,6 +144,7 @@ actor BagImageLoader {
         do throws(APIError) {
             result = try await client.image(for: bagID, etag: onDisk == nil ? nil : etag)
         } catch {
+            if error.isCancelled { return nil }
             Log.images.error(
                 "Fetching image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
             )
@@ -218,10 +232,19 @@ actor BagImageLoader {
         memory.setObject(image, forKey: key as NSString, cost: Self.byteCost(of: image))
     }
 
-    private func loadFileIndexIfNeeded() -> [Int: Set<String>] {
+    private func loadFileIndexIfNeeded() -> [Int: Set<String>]? {
         if let filesByBag { return filesByBag }
+        let files: [String]
+        do {
+            files = try listDirectory(directory)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            files = []
+        } catch {
+            Log.images.error(
+                "Listing bag image cache directory failed: \(error.localizedDescription, privacy: .private)")
+            return nil
+        }
         var index: [Int: Set<String>] = [:]
-        let files = (try? listDirectory(directory)) ?? []
         for name in files {
             if let bagID = Self.bagID(inFileName: name) {
                 index[bagID, default: []].insert(name)
@@ -233,15 +256,15 @@ actor BagImageLoader {
 
     /// Writes the photo and drops any older photo of the same bag, so the disk cache holds one per bag.
     private func write(_ data: Data, etag: String?, key: String, bagID: Int) {
-        _ = loadFileIndexIfNeeded()
         let baseName = Self.name(for: key)
         do {
-            try data.write(to: directory.appending(path: baseName), options: .atomic)
+            try writeData(data, directory.appending(path: baseName))
             filesByBag?[bagID, default: []].insert(baseName)
         } catch {
             Log.images.error(
                 "Writing cached image for bag \(bagID, privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
             )
+            return
         }
         if let etag {
             let etagName = baseName + ".etag"
@@ -258,8 +281,7 @@ actor BagImageLoader {
     }
 
     private func prune(bagID: Int, keeping key: String?) {
-        var index = loadFileIndexIfNeeded()
-        guard var names = index[bagID], !names.isEmpty else { return }
+        guard var index = loadFileIndexIfNeeded(), var names = index[bagID], !names.isEmpty else { return }
         let kept = key.map(Self.name(for:))
         for name in names where !(kept.map(name.hasPrefix) ?? false) {
             do {

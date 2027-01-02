@@ -1,4 +1,5 @@
 import { fetchOk } from "../../src/lib/fetch-timeout";
+import { errorFields, log } from "../../src/lib/log";
 
 export interface ExportConfig {
   accountId: string;
@@ -162,7 +163,18 @@ export async function saveDump(
     return missing;
   } catch (error) {
     await reader.cancel().catch(() => {});
-    if (uploads.length > 0) await Promise.allSettled(uploads.map((upload) => upload.abort()));
+    if (uploads.length > 0) {
+      const results = await Promise.allSettled(uploads.map(async (upload) => upload.abort()));
+      for (let i = 0; i < results.length; i++) {
+        const result = results[i]!;
+        if (result.status === "rejected") {
+          log.error("backup.multipart_abort_failed", {
+            key: uploads[i]!.key,
+            ...errorFields(result.reason, [config.token]),
+          });
+        }
+      }
+    }
     throw error;
   } finally {
     reader.releaseLock();

@@ -42,6 +42,58 @@ describe("Bark operator alerts", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  test("logs structured warnings for malformed BARK_URL without leaking secrets, and stays silent for blank values", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+      for (const blank of [undefined, "", "   ", "\t\n"]) {
+        expect(await notifyOperator({ BARK_URL: blank }, { title: "Hi", body: "Test" }, fetcher)).toBe(false);
+      }
+      expect(warn).not.toHaveBeenCalled();
+
+      const cases = [
+        { url: `http://api.day.app/${DEVICE_KEY}`, reason: "non_https_protocol" },
+        { url: "https://api.day.app", reason: "missing_key_path" },
+        { url: "https://api.day.app/", reason: "missing_key_path" },
+        { url: `not-a-url/${DEVICE_KEY}`, reason: "invalid_url" },
+      ] as const;
+
+      for (const { url, reason } of cases) {
+        warn.mockClear();
+        expect(await notifyOperator({ BARK_URL: url }, { title: "Hi", body: "Test" }, fetcher)).toBe(false);
+        expect(warn).toHaveBeenCalledTimes(1);
+        const rawLine = String(warn.mock.calls[0]?.[0]);
+        expect(rawLine).not.toContain(DEVICE_KEY);
+        expect(rawLine).not.toContain(url);
+        expect(rawLine).not.toContain("api.day.app");
+        expect(JSON.parse(rawLine)).toMatchObject({
+          level: "warn",
+          event: "notify.invalid_bark_url",
+          reason,
+        });
+      }
+
+      warn.mockClear();
+      expect(await notifyNewMember({ BARK_URL: `http://api.day.app/${DEVICE_KEY}`, DB: d1.db }, fetcher)).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      warn.mockClear();
+      expect(
+        await notifyOperatorOnce(
+          { BARK_URL: `http://api.day.app/${DEVICE_KEY}`, DB: d1.db },
+          "signup_reserve",
+          { title: "Hi", body: "Test" },
+          T0,
+          fetcher,
+        ),
+      ).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("posts single-segment device keys to /push JSON with default icon and cancels response body", async () => {
     const cancel = vi.fn(async () => {});
     const fetcher = vi.fn(
@@ -134,6 +186,39 @@ describe("Bark operator alerts", () => {
       url: `${ORIGIN}/`,
     });
     expect(body).not.toContain("secret@example.com");
+  });
+
+  test("notifyNewMember logs D1 count failures and still sends the fallback alert", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const brokenDb = {
+        prepare: () => ({
+          first: () => Promise.reject(new Error("D1 count unavailable")),
+        }),
+      } as unknown as D1Database;
+      const fetcher = vi.fn(async () => new Response("ok")) as unknown as typeof fetch;
+      expect(await notifyNewMember({ BARK_URL, ORIGIN, DB: brokenDb }, fetcher)).toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      const body = String((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+      expect(JSON.parse(body)).toEqual({
+        device_key: DEVICE_KEY,
+        title: "New Off Roast sign-up",
+        body: "A new account was created.",
+        group: "signups",
+        level: "active",
+        icon: "https://offroast.app/brand/touch-icon.png",
+        url: `${ORIGIN}/`,
+      });
+      expect(vi.mocked(error).mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(
+        expect.objectContaining({
+          level: "error",
+          event: "notify.member_count_failed",
+          errorMessage: "D1 count unavailable",
+        }),
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("notifyDeletionScheduled sends the 7-day deletion alert payload and skips when unconfigured", async () => {

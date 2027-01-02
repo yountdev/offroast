@@ -87,7 +87,7 @@ it("asks before adding a bag without a roast date, and can freeze it on arrival"
   await user.click(screen.getByLabelText("Freeze on arrival"));
   await user.click(screen.getByRole("button", { name: "Add bag" }));
   expect(submit).not.toHaveBeenCalled();
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
   const roastDate = screen.getByLabelText("Roast date");
   const statusRegions = screen.getAllByRole("status");
   expect(statusRegions.some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
@@ -142,13 +142,23 @@ it("leaves a bag's own level alone when the roaster changes", async () => {
 it("asks for a name and a whole number of grams", async () => {
   const { user, submit } = setup();
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toBe("Give the bag a name.");
+  expect(
+    screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .filter(Boolean),
+  ).toEqual(["Give the bag a name."]);
   await user.type(screen.getByLabelText("Name"), "X");
   const amount = screen.getByLabelText("Weight (g)");
   await user.clear(amount);
   await user.type(amount, "12.5");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toBe("Weight needs to be a whole number of grams.");
+  expect(
+    screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .filter(Boolean),
+  ).toEqual(["Weight needs to be a whole number of grams."]);
   expect(submit).not.toHaveBeenCalled();
 });
 
@@ -167,7 +177,7 @@ it("sets aria-invalid and focuses offending field on validation error, clearing 
 
   await user.type(name, "A");
   expect(name.getAttribute("aria-invalid")).toBeNull();
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
 });
 
 it("hides Agtron unless it is turned on, keeping the stored value", async () => {
@@ -472,16 +482,21 @@ it("clears roast-date validation error and stale askRoastDate prompt when a pres
   const roastDate = screen.getByLabelText("Roast date") as HTMLInputElement;
   await user.type(roastDate, "2026-12-20");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toMatch(/future/);
+  expect(
+    screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .filter(Boolean),
+  ).toEqual([expect.stringMatching(/future/)]);
   await user.click(screen.getByRole("button", { name: /Last bag: Dec 12/ }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
   expect(roastDate.getAttribute("aria-invalid")).toBeNull();
 
   // Trigger askRoastDate, pick Today, then Clear: prompt should NOT pop back unprompted
   await user.click(screen.getByRole("button", { name: "Clear roast date" }));
   expect(document.activeElement).toBe(roastDate);
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
   expect(screen.getByRole("button", { name: "Save anyway" })).toBeTruthy();
   expect(screen.getAllByRole("status").some((el) => /can’t count/.test(el.textContent ?? ""))).toBe(true);
   await user.click(screen.getByRole("button", { name: "Today" }));
@@ -1089,13 +1104,23 @@ it("uses the active account currency for BagForm price labels and symbol parsing
   // Rejects decimals in zero-decimal currencies and enforces MAX_MONEY_UNITS before submit.
   await user.type(jpTotal, "2800.5");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toBe("Total needs to be a whole amount like 2800, with no minus sign.");
+  expect(
+    screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .filter(Boolean),
+  ).toEqual(["Total needs to be a whole amount like 2800, with no minus sign."]);
   expect(submit).not.toHaveBeenCalled();
 
   await user.clear(jpTotal);
   await user.type(jpTotal, "10000001");
   await user.click(screen.getByRole("button", { name: "Add bag" }));
-  expect(screen.getByRole("alert").textContent).toBe("Total can be at most ¥10,000,000.");
+  expect(
+    screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .filter(Boolean),
+  ).toEqual(["Total can be at most ¥10,000,000."]);
   expect(submit).not.toHaveBeenCalled();
 
   await user.clear(jpTotal);

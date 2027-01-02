@@ -1,4 +1,5 @@
 import { pruneFailedSignIns, worstFailedSignInHour } from "../../src/lib/auth/failed-signins";
+import { errorFields, log } from "../../src/lib/log";
 import { dumpKeys } from "./dump";
 
 const HOUR = 3_600_000;
@@ -92,29 +93,84 @@ async function checkFailedSignIns({ DB }: AlertEnv, now: number, notify: Notify)
   await pruneFailedSignIns(DB, now);
 }
 
+interface EmailQuotaState {
+  sent: number;
+  quota: number;
+  resetsAt: number;
+}
+
+function parseEmailQuotaState(value: string | null): EmailQuotaState | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      log.error("invalid_email_quota_state");
+      return null;
+    }
+    const { sent, quota, resets_at } = parsed as Record<string, unknown>;
+    if (
+      typeof sent !== "number" ||
+      !Number.isFinite(sent) ||
+      sent < 0 ||
+      typeof quota !== "number" ||
+      !Number.isFinite(quota) ||
+      quota < 0 ||
+      (resets_at !== null && typeof resets_at !== "string")
+    ) {
+      log.error("invalid_email_quota_state");
+      return null;
+    }
+    if (resets_at === null) return null;
+    const resetsAt = Date.parse(resets_at);
+    if (Number.isNaN(resetsAt)) {
+      log.error("invalid_email_quota_state");
+      return null;
+    }
+    return { sent, quota, resetsAt };
+  } catch (error) {
+    log.error("corrupt_email_quota_state", errorFields(error));
+    return null;
+  }
+}
+
 async function checkEmailUse({ DB }: AlertEnv, now: number, notify: Notify) {
-  const row = await DB.prepare(
-    `SELECT json_extract(value, '$.sent') AS sent, json_extract(value, '$.quota') AS quota
-       FROM settings WHERE user_id = 0 AND key = 'email_quota' AND json_extract(value, '$.resets_at') > ?`,
-  )
-    .bind(new Date(now).toISOString())
-    .first<{ sent: number; quota: number }>();
-  if (row && row.sent >= row.quota * EMAIL_SHARE_AT)
+  const value = await DB.prepare("SELECT value FROM settings WHERE user_id = 0 AND key = 'email_quota'").first<string>(
+    "value",
+  );
+  const state = parseEmailQuotaState(value);
+  if (!state || state.resetsAt <= now || state.quota <= 0) return;
+  if (state.sent >= state.quota * EMAIL_SHARE_AT)
     await alert(
       DB,
       "email_use",
       now,
       notify,
       "Off Roast is sending a lot of email",
-      `${row.sent} of the ${row.quota} emails in the current quota window have been sent.\n\n${LOGS}`,
+      `${state.sent} of the ${state.quota} emails in the current quota window have been sent.\n\n${LOGS}`,
     );
 }
 
+const ACTIVITY_CHECKS = [
+  ["missing_dump", checkDump],
+  ["failed_signins", checkFailedSignIns],
+  ["email_use", checkEmailUse],
+] as const;
+
 /** Counts only, never who. One check failing doesn't stop the others. */
-export async function watchActivity(env: AlertEnv, now: number, notify: Notify) {
-  const results = await Promise.allSettled(
-    [checkDump, checkFailedSignIns, checkEmailUse].map((check) => check(env, now, notify)),
-  );
-  const failed = results.find((result) => result.status === "rejected");
-  if (failed) throw failed.reason;
+export async function watchActivity(env: AlertEnv, now: number, notify: Notify, logFields?: Record<string, unknown>) {
+  const results = await Promise.allSettled(ACTIVITY_CHECKS.map(async ([, check]) => check(env, now, notify)));
+  const failures: unknown[] = [];
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i]!;
+    if (result.status !== "rejected") continue;
+    const [check] = ACTIVITY_CHECKS[i]!;
+    log.error("activity.check_failed", {
+      ...logFields,
+      check,
+      ...errorFields(result.reason),
+    });
+    failures.push(result.reason);
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, `${failures.length} activity checks failed`);
 }

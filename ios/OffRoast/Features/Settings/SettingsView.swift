@@ -223,15 +223,30 @@ private struct AppearanceSections: View {
 
 /// Account settings shared with the website.
 private struct SharedSettingsView: View {
-    enum Page { case bags, app }
+    enum Page {
+        case bags
+        case app
+    }
+
+    private nonisolated enum SettingField: Hashable, Sendable {
+        case coffeeNameEnabled
+        case showRoastLevel
+        case agtronEnabled
+        case upNextEnabled
+        case weeklyGrams
+        case rewindEnabled
+        case otherThreshold
+    }
 
     let page: Page
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var settings: AccountSettings?
+    @State private var coordinator = OptimisticMutationCoordinator<AccountSettings, SettingField>()
     @State private var loadError: String?
     @State private var saveError: String?
+
+    private var settings: AccountSettings? { coordinator.value }
 
     var body: some View {
         Form {
@@ -272,25 +287,25 @@ private struct SharedSettingsView: View {
 
     @ViewBuilder private func bagSections(_ settings: AccountSettings) -> some View {
         Section(titled: "Bag Details") {
-            Toggle(isOn: binding(\.coffeeNameEnabled, step: \.coffeeNameEnabled)) {
+            Toggle(isOn: binding(\.coffeeNameEnabled, field: .coffeeNameEnabled, step: \.coffeeNameEnabled)) {
                 Text("Coffee Name")
                 Text("Turn off to identify bags by origin, process and variety.").foregroundStyle(Color.inkMuted)
             }
-            Toggle(isOn: binding(\.showRoastLevel, step: \.showRoastLevel)) {
+            Toggle(isOn: binding(\.showRoastLevel, field: .showRoastLevel, step: \.showRoastLevel)) {
                 Text("Roast Level")
                 Text("Shows light to dark roast on bags.").foregroundStyle(Color.inkMuted)
             }
-            Toggle(isOn: binding(\.showsAgtron, step: \.agtronEnabled)) {
+            Toggle(isOn: binding(\.showsAgtron, field: .agtronEnabled, step: \.agtronEnabled)) {
                 Text("Agtron")
                 Text("Adds an Agtron field to bags and uses it in the rest window.").foregroundStyle(Color.inkMuted)
             }
         }
         Section {
-            Toggle(isOn: binding(\.upNextEnabled, step: \.upNextEnabled)) {
+            Toggle(isOn: binding(\.upNextEnabled, field: .upNextEnabled, step: \.upNextEnabled)) {
                 Text("Up Next")
                 Text("Suggests the next bag to open.").foregroundStyle(Color.inkMuted)
             }
-            let grams = binding(\.weeklyGrams, step: \.weeklyGrams)
+            let grams = binding(\.weeklyGrams, field: .weeklyGrams, step: \.weeklyGrams)
             let label = LabeledContent("Grams per Week") {
                 Text("\(settings.weeklyGrams, format: .number)g")
                     .foregroundStyle(Color.inkMuted)
@@ -317,7 +332,7 @@ private struct SharedSettingsView: View {
 
     @ViewBuilder private func appSections(_ settings: AccountSettings) -> some View {
         Section {
-            Toggle(isOn: binding(\.showsRewind, step: \.rewindEnabled)) {
+            Toggle(isOn: binding(\.showsRewind, field: .rewindEnabled, step: \.rewindEnabled)) {
                 Text("Yearly Rewind")
                 if hasRewindHistory {
                     Text("Your year-in-coffee recap, on Stats.").foregroundStyle(Color.inkMuted)
@@ -330,7 +345,7 @@ private struct SharedSettingsView: View {
             SectionTitle(title: "Rewind")
         }
         Section {
-            let cutoff = binding(\.roasterCutoff, step: \.otherThreshold)
+            let cutoff = binding(\.roasterCutoff, field: .otherThreshold, step: \.otherThreshold)
             Stepper(value: cutoff, in: 0...100) {
                 Text("Roasters Chart Cutoff")
                 Text("\(settings.roasterCutoff) bags or fewer fold away in Stats. 0 shows all.").foregroundStyle(
@@ -352,43 +367,41 @@ private struct SharedSettingsView: View {
         }
     }
 
-    /// A binding that shows the change right away and saves it, putting the old value back if saving fails.
+    /// A binding that shows the change right away and saves it serially,
+    /// reverting only un-superseded fields on failure.
     private func binding<Value: Equatable & Sendable>(
         _ keyPath: WritableKeyPath<AccountSettings, Value>,
+        field: SettingField,
         step changeKeyPath: WritableKeyPath<AccountSettingsChange, Value?>
     ) -> Binding<Value> {
         Binding {
-            settings![keyPath: keyPath]
+            coordinator.value![keyPath: keyPath]
         } set: { value in
-            guard let before = settings, before[keyPath: keyPath] != value else { return }
-            settings?[keyPath: keyPath] = value
+            guard let current = coordinator.value, current[keyPath: keyPath] != value else { return }
+            saveError = nil
             var change = AccountSettingsChange()
             change[keyPath: changeKeyPath] = value
-            save(change, revertingTo: before)
-        }
-    }
-
-    private func save(_ change: AccountSettingsChange, revertingTo before: AccountSettings) {
-        saveError = nil
-        Task {
-            do throws(APIError) {
-                let saved = try await session.client.updateSettings(change)
-                // A stepper can send several changes in a row; keep what's on screen if it moved on.
-                if settings == nil { settings = saved }
-                store.settingsChanged(saved)
-            } catch {
-                settings = before
-                saveError = error.localizedDescription
-                AccessibilityNotification.Announcement(error.localizedDescription).post()
-                session.handle(error)
-            }
+            let patch = change
+            coordinator.enqueue(
+                field: field,
+                applyOptimistic: { $0[keyPath: keyPath] = value },
+                perform: { () async throws(APIError) in try await session.client.updateSettings(patch) },
+                onConfirmed: { store.settingsChanged($0) },
+                onError: { error in
+                    saveError = error.localizedDescription
+                    AccessibilityNotification.Announcement(error.localizedDescription).post()
+                    session.handle(error)
+                }
+            )
         }
     }
 
     private func load() async {
         loadError = nil
+        let baseline = coordinator.currentSequence
         do throws(APIError) {
-            settings = try await session.client.settings()
+            let loaded = try await session.client.settings()
+            coordinator.receiveServerState(loaded, since: baseline)
         } catch {
             if error.isCancelled { return }
             loadError = error.localizedDescription

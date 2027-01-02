@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 extension APIClient {
     func accountDetails() async throws(APIError) -> AccountDetails {
@@ -94,6 +95,8 @@ extension APIClient {
         choices: RestoreChoices?,
         as _: Response.Type
     ) async throws(APIError) -> Response {
+        let method = Method.post
+        let path = "restore"
         let encoded: Data
         do {
             encoded = try BackupRestore.requestBody(
@@ -103,21 +106,27 @@ extension APIClient {
                 choices: choices
             )
         } catch {
+            Log.network.error(
+                "\(method.rawValue, privacy: .public) \(path, privacy: .public) encode failed: \(String(describing: error), privacy: .private)"
+            )
             throw .decoding(String(describing: error))
         }
         let (data, response) = try await raw(
-            .post,
-            "restore",
+            method,
+            path,
             body: encoded,
             contentType: "application/json",
             headers: ["Accept": "application/json"]
         )
         guard (200..<300).contains(response.statusCode) else {
-            throw error(from: data, status: response.statusCode, method: .post, path: "restore")
+            throw error(from: data, status: response.statusCode, method: method, path: path)
         }
         do {
             return try Self.decoder.decode(Response.self, from: data)
         } catch {
+            Log.network.error(
+                "\(method.rawValue, privacy: .public) \(path, privacy: .public) decode failed: \(String(describing: error), privacy: .private)"
+            )
             throw .decoding(String(describing: error))
         }
     }
