@@ -229,6 +229,40 @@ describe("History search", () => {
     stop();
   });
 
+  it("closes a wrapped dialog[data-mobile-sheet-dialog] when applying filters from a div sheet", () => {
+    document.body.innerHTML = `<form data-autosubmit>
+      <input type="search" name="q" />
+      <dialog data-mobile-sheet-dialog open>
+        <div id="history-filters" data-mobile-sheet data-filter-sheet>
+          <select name="state" class="text-muted"><option value=""></option><option value="sealed">Sealed</option></select>
+          <button type="submit" data-apply-filters>Apply filters</button>
+        </div>
+      </dialog>
+    </form>`;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    );
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[data-mobile-sheet-dialog]")!;
+    const sheet = document.querySelector<HTMLElement>("[data-filter-sheet]")!;
+    const closeSpy = vi.spyOn(dialog, "close").mockImplementation(() => {
+      dialog.open = false;
+      sheet.dispatchEvent(new Event("close"));
+    });
+
+    const stop = initHistory(go);
+    const stateSelect = form.querySelector("select[name='state']") as unknown as HTMLSelectElement;
+    stateSelect.value = "sealed";
+    stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(closeSpy).toHaveBeenCalledWith("navigate");
+    expect(stateSelect.value).toBe("sealed");
+    expect(go).toHaveBeenCalledWith("/all?state=sealed", { history: "push" });
+    stop();
+  });
+
   it("swaps history results in place while typing without replacing the focused search input", async () => {
     document.body.innerHTML = `<span data-history-count>10 bags</span>
       <form data-autosubmit>
@@ -652,9 +686,9 @@ describe("History mobile filter button", () => {
     expect(button.getAttribute("aria-controls")).toBe("history-filters");
     expect(button.textContent?.trim()).toBe("");
     const sheet = document.getElementById("history-filters");
-    expect(sheet?.tagName).toBe("DIALOG");
+    expect(sheet?.tagName).toBe("DIV");
     expect(sheet?.hasAttribute("data-mobile-sheet")).toBe(true);
-    expect(sheet?.getAttribute("role")).toBe("generic");
+    expect(sheet?.getAttribute("role")).toBeNull();
     expect(sheet?.getAttribute("data-sheet-labelledby")).toBe("history-filters-title");
     expect(sheet?.getAttribute("aria-labelledby")).toBeNull();
   });

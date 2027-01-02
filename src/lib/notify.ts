@@ -29,12 +29,19 @@ interface BarkTarget {
 }
 
 function parseBarkEndpoint(raw: string | undefined): BarkTarget | null {
-  if (!raw) return null;
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
   try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== "https:") return null;
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") {
+      log.warn("notify.invalid_bark_url", { reason: "non_https_protocol" });
+      return null;
+    }
     const path = parsed.pathname.replace(/\/+$/, "");
-    if (path.length <= 1) return null;
+    if (path.length <= 1) {
+      log.warn("notify.invalid_bark_url", { reason: "missing_key_path" });
+      return null;
+    }
     // Move single-segment device keys into POST /push JSON so Cloudflare subrequest traces never log the key.
     const singleKey = /^\/([^/]+)$/.exec(path)?.[1];
     if (singleKey && singleKey !== "push") {
@@ -43,6 +50,7 @@ function parseBarkEndpoint(raw: string | undefined): BarkTarget | null {
     parsed.pathname = path;
     return { url: parsed.toString() };
   } catch {
+    log.warn("notify.invalid_bark_url", { reason: "invalid_url" });
     return null;
   }
 }
@@ -119,10 +127,13 @@ export async function notifyNewMember(
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
   if (!parseBarkEndpoint(env.BARK_URL)) return false;
-  const row = await env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0")
-    .first<{ n: number }>()
-    .catch(() => null);
-  const count = row?.n;
+  let count: number | undefined;
+  try {
+    const row = await env.DB.prepare("SELECT count(*) AS n FROM users WHERE id > 0").first<{ n: number }>();
+    count = row?.n;
+  } catch (err) {
+    log.error("notify.member_count_failed", errorFields(err));
+  }
   return notifyOperator(
     env,
     {

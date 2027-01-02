@@ -172,11 +172,12 @@ struct AccountView: View {
         isSigningOutEverywhere = true
         perform { () async throws(APIError) in
             defer { isSigningOutEverywhere = false }
-            let client = session.client
-            for device in try await client.accountDetails().sessions where !device.current {
-                try await client.endDeviceSession(device.id)
-            }
-            await session.signOut()
+            try await Self.revokeOtherSessionsAndSignOut(
+                using: session.client,
+                updateAccount: { account = $0 },
+                removeSession: { id in account?.sessions.removeAll { $0.id == id } },
+                signOut: { await session.signOut() }
+            )
         }
     }
 
@@ -193,5 +194,36 @@ struct AccountView: View {
                 session.handle(error)
             }
         }
+    }
+}
+
+extension AccountView {
+    static func revokeOtherSessionsAndSignOut(
+        using client: APIClient,
+        updateAccount: (AccountDetails) -> Void,
+        removeSession: (String) -> Void,
+        signOut: () async -> Void
+    ) async throws(APIError) {
+        let details = try await client.accountDetails()
+        updateAccount(details)
+        var firstError: APIError?
+        for device in details.sessions where !device.current {
+            do throws(APIError) {
+                try await client.endDeviceSession(device.id)
+                removeSession(device.id)
+            } catch {
+                if error.isUnauthorized { throw error }
+                if firstError == nil { firstError = error }
+            }
+        }
+        if let firstError {
+            do throws(APIError) {
+                updateAccount(try await client.accountDetails())
+            } catch {
+                if error.isUnauthorized { throw error }
+            }
+            throw firstError
+        }
+        await signOut()
     }
 }

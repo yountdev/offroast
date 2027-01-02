@@ -397,6 +397,162 @@ describe("TagManager focus management", () => {
     expect(screen.queryByRole("button", { name: /Citrus/ })).toBeNull();
     expect(document.activeElement).toBe(searchInput);
   });
+
+  it("keeps Save name focusable with aria-disabled during save, guards blank/duplicate submits, and restores focus to #name on success and error", async () => {
+    const user = userEvent.setup();
+    let resolveRename!: (value: { data?: { ok: boolean }; error?: { message: string } }) => void;
+    const update = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ data?: { ok: boolean }; error?: { message: string } }>((resolve) => {
+            resolveRename = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ data: { ok: true } });
+    const list = vi.fn().mockResolvedValue({
+      data: {
+        ...initialOptions,
+        roasters: [{ id: 1, name: "April Coffee", bags: 0, rest_min_days: null }, initialOptions.roasters[1]],
+      },
+    });
+    actions.options = { ...actions.options, update, list };
+
+    render(TagManager, { props: { options: initialOptions, list: "roasters" } });
+    await user.click(screen.getByRole("button", { name: /April/ }));
+
+    const nameInput = document.getElementById("name-1") as HTMLInputElement;
+
+    // Blank submission is guarded even though Save name uses aria-disabled
+    await user.clear(nameInput);
+    const blankSaveBtn = screen.getByRole("button", { name: "Save name" });
+    expect(blankSaveBtn.hasAttribute("disabled")).toBe(false);
+    expect(blankSaveBtn.getAttribute("aria-disabled")).toBe("true");
+    await user.click(blankSaveBtn);
+    expect(update).not.toHaveBeenCalled();
+
+    // Rename failure keeps focus on Save name while busy and after error
+    await user.type(nameInput, "April Coffee");
+    const saveBtn = screen.getByRole("button", { name: "Save name" });
+    await user.click(saveBtn);
+    expect(saveBtn.hasAttribute("disabled")).toBe(false);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(saveBtn);
+
+    // Duplicate click while busy is ignored
+    await user.click(saveBtn);
+    expect(update).toHaveBeenCalledTimes(1);
+
+    resolveRename({ error: { message: "Name already exists." } });
+    await vi.waitFor(() => expect(saveBtn.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(saveBtn);
+
+    // Successful rename unmounts Save name and restores focus to #name-1
+    await user.click(saveBtn);
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Save name" })).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameInput));
+  });
+
+  it("keeps #note-family focusable with aria-disabled, blocks duplicate changes, and resets value on error", async () => {
+    const user = userEvent.setup();
+    const noteOptions: Options = {
+      roasters: [],
+      origins: [],
+      tags: [
+        { id: 10, kind: "tasting_note", name: "Bergamot", bags: 2, family: "yellow" },
+        { id: 11, kind: "tasting_note", name: "Jasmine", bags: 1, family: "pink" },
+      ],
+      producers: [],
+      farms: [],
+      regions: [],
+    };
+    let resolveFamily!: (value: { error: { message: string } }) => void;
+    const update = vi.fn(
+      () =>
+        new Promise<{ error: { message: string } }>((resolve) => {
+          resolveFamily = resolve;
+        }),
+    );
+    actions.options = { ...actions.options, update };
+
+    render(TagManager, { props: { options: noteOptions, list: "tasting_note" } });
+    await user.click(screen.getByRole("button", { name: /Citrus/ }));
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+
+    const familySelect = screen.getByRole("combobox", { name: "Flavor family" });
+    expect(familySelect.id).toBe("note-family-10");
+    expect((familySelect as unknown as HTMLSelectElement).value).toBe("yellow");
+
+    await user.selectOptions(familySelect, "pink");
+    expect(familySelect.hasAttribute("disabled")).toBe(false);
+    expect(familySelect.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(familySelect);
+
+    // Attempting another change while busy is ignored and resets select.value
+    await fireEvent.change(familySelect, { target: { value: "red" } });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect((familySelect as unknown as HTMLSelectElement).value).toBe("yellow");
+
+    resolveFamily({ error: { message: "Could not save family." } });
+    await vi.waitFor(() => expect(familySelect.getAttribute("aria-disabled")).toBeNull());
+    expect((familySelect as unknown as HTMLSelectElement).value).toBe("yellow");
+    expect(document.activeElement).toBe(familySelect);
+  });
+
+  it("keeps focus on Yes, merge and Yes, delete with aria-disabled when merge or delete fails", async () => {
+    const user = userEvent.setup();
+    let resolveMerge!: (value: { error: { message: string } }) => void;
+    let resolveDelete!: (value: { error: { message: string } }) => void;
+    const merge = vi.fn(
+      () =>
+        new Promise<{ error: { message: string } }>((resolve) => {
+          resolveMerge = resolve;
+        }),
+    );
+    const del = vi.fn(
+      () =>
+        new Promise<{ error: { message: string } }>((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    actions.options = { ...actions.options, merge, delete: del };
+
+    render(TagManager, { props: { options: initialOptions, list: "roasters" } });
+    await user.click(screen.getByRole("button", { name: /April/ }));
+
+    // Merge failure
+    const mergeSelect = screen.getByRole("combobox", { name: "Merge into" });
+    mergeSelect.querySelector("option")!.disabled = true;
+    await user.selectOptions(mergeSelect, "Sey");
+    await user.click(screen.getByRole("button", { name: "Merge" }));
+    const confirmMergeBtn = screen.getByRole("button", { name: "Yes, merge" });
+    await user.click(confirmMergeBtn);
+    expect(confirmMergeBtn.hasAttribute("disabled")).toBe(false);
+    expect(confirmMergeBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(confirmMergeBtn);
+
+    await user.click(confirmMergeBtn);
+    expect(merge).toHaveBeenCalledTimes(1);
+
+    resolveMerge({ error: { message: "Merge failed." } });
+    await vi.waitFor(() => expect(confirmMergeBtn.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(confirmMergeBtn);
+
+    // Delete failure
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmDeleteBtn = screen.getByRole("button", { name: "Yes, delete" });
+    await user.click(confirmDeleteBtn);
+    expect(confirmDeleteBtn.hasAttribute("disabled")).toBe(false);
+    expect(confirmDeleteBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(confirmDeleteBtn);
+
+    await user.click(confirmDeleteBtn);
+    expect(del).toHaveBeenCalledTimes(1);
+
+    resolveDelete({ error: { message: "Delete failed." } });
+    await vi.waitFor(() => expect(confirmDeleteBtn.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(confirmDeleteBtn);
+  });
 });
 
 describe("OrderPage focus management", () => {

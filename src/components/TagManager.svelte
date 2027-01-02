@@ -3,6 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Options } from "../lib/db/options";
   import { firstFocusable, focusAfterTick, focusFirstAfterTick, restoreFocus } from "../lib/focus";
+  import { fieldErrorAttrs } from "../lib/form-error";
   import { showToast } from "../lib/toast";
   import { FAMILY_LABEL, FAMILY_TONE, plural } from "../lib/ui";
   import { guardUnsavedChanges } from "../lib/unsaved";
@@ -56,14 +57,19 @@
   let mergeInto = $state<number | null>(null);
   let confirmMerge = $state(false);
   let confirmDelete = $state<number | null>(null);
+  type RowErrorField = "name" | "family" | "merge" | "delete";
+
   let busy = $state(false);
-  let rowError = $state<{ id: number; message: string } | null>(null);
+  let rowError = $state<{ id: number; field: RowErrorField; message: string } | null>(null);
   let toolbarEl = $state<HTMLDivElement>();
   let panelEl = $state<HTMLElement>();
   let emptyEl = $state<HTMLParagraphElement>();
+  let saveNameBtn = $state<HTMLButtonElement>();
   let mergeBtn = $state<HTMLButtonElement>();
+  let confirmMergeBtn = $state<HTMLButtonElement>();
   let backMergeBtn = $state<HTMLButtonElement>();
   let deleteBtn = $state<HTMLButtonElement>();
+  let confirmDeleteBtn = $state<HTMLButtonElement>();
   let keepDeleteBtn = $state<HTMLButtonElement>();
   let keepEditingBtn = $state<HTMLButtonElement>();
 
@@ -250,11 +256,13 @@
 
   async function run<T>(
     row: Row,
+    field: RowErrorField,
     work: () => Promise<{ data?: T; error?: { message: string } }>,
     done: string,
     undo?: (data: T) => () => void,
     collapse = false,
   ) {
+    if (busy) return;
     busy = true;
     rowError = null;
     try {
@@ -271,7 +279,7 @@
       const onUndo = undo && result.data !== undefined ? undo(result.data) : undefined;
       showToast(done, onUndo ? { action: { label: "Undo", onClick: onUndo }, duration: 10_000 } : {});
     } catch (err) {
-      rowError = { id: row.id, message: err instanceof Error ? err.message : "Something went wrong." };
+      rowError = { id: row.id, field, message: err instanceof Error ? err.message : "Something went wrong." };
     } finally {
       busy = false;
     }
@@ -304,9 +312,22 @@
   }
 
   const rename = async (row: Row) => {
+    if (busy) return;
     const trimmed = draft.trim();
-    await run(row, () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
-    if (!rowError && expanded === row.id) draft = trimmed;
+    if (!trimmed || trimmed === row.name) return;
+    await run(row, "name", () => actions.options.update({ table, id: row.id, name: trimmed }), `Renamed to ${trimmed}.`);
+    if (!rowError && expanded === row.id) {
+      draft = trimmed;
+      const active = document.activeElement;
+      if (!active || active === document.body || active === saveNameBtn) {
+        void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`));
+      }
+    } else if (rowError && (!document.activeElement || document.activeElement === document.body)) {
+      void restoreFocus(
+        () => saveNameBtn,
+        () => panelEl?.querySelector<HTMLElement>(`#name-${row.id}`),
+      );
+    }
   };
 
   function adjacentRowId(row: Row, inSourceGroup = false): number | null {
@@ -332,31 +353,41 @@
   }
 
   function startConfirmMerge() {
+    if (busy) return;
+    rowError = null;
     confirmMerge = true;
     void focusAfterTick(() => backMergeBtn);
   }
 
   function cancelConfirmMerge() {
+    if (busy) return;
+    rowError = null;
     confirmMerge = false;
     void restoreFocus(() => mergeBtn);
   }
 
   function startConfirmDelete(id: number) {
+    if (busy) return;
+    rowError = null;
     confirmDelete = id;
     void focusAfterTick(() => keepDeleteBtn);
   }
 
   function cancelConfirmDelete() {
+    if (busy) return;
+    rowError = null;
     confirmDelete = null;
     void restoreFocus(() => deleteBtn);
   }
 
   const merge = async (row: Row) => {
+    if (busy) return;
     const target = mergeTarget;
     if (!target) return;
     const nextId = adjacentRowId(row);
     await run(
       row,
+      "merge",
       () => actions.options.merge({ table, id: row.id, into: target.id }),
       `Merged ${row.name} into ${target.name}.`,
       (data) => {
@@ -364,31 +395,64 @@
         return undoMerge(data.undo);
       },
     );
-    if (!rowError && !all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
+    if (rowError) {
+      if (!document.activeElement || document.activeElement === document.body) {
+        void restoreFocus(
+          () => confirmMergeBtn,
+          () => panelEl?.querySelector<HTMLElement>(`#merge-${row.id}`),
+        );
+      }
+      return;
+    }
+    if (!all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
   };
 
   const remove = async (row: Row) => {
+    if (busy) return;
     const nextId = adjacentRowId(row);
-    await run(row, () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
-    if (!rowError && !all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
+    await run(row, "delete", () => actions.options.delete({ table, id: row.id }), `Deleted ${row.name}.`);
+    if (rowError) {
+      if (!document.activeElement || document.activeElement === document.body) {
+        void restoreFocus(
+          () => confirmDeleteBtn,
+          () => deleteBtn,
+        );
+      }
+      return;
+    }
+    if (!all.some((r) => r.id === row.id)) focusAfterRowRemoved(row, nextId);
   };
 
-  async function setFamily(row: Row, value: string) {
+  async function setFamily(row: Row, select: HTMLSelectElement) {
+    if (busy) {
+      select.value = row.family ?? "";
+      return;
+    }
     const previousFamily = row.family ?? null;
-    const nextFamily = (value || null) as Family | null;
-    if (nextFamily === previousFamily) return;
+    const nextFamily = (select.value || null) as Family | null;
+    if (nextFamily === previousFamily) {
+      if (rowError?.id === row.id) rowError = null;
+      return;
+    }
 
     const movesGroup = grouped && list === "tasting_note";
     const nextId = movesGroup ? adjacentRowId(row, true) : null;
 
     await run(
       row,
+      "family",
       () => actions.options.update({ table: "tags", id: row.id, family: nextFamily }),
       `${row.name} is now ${nextFamily ? FAMILY_LABEL[nextFamily] : "unassigned"}.`,
       () => undoFamily(row, previousFamily),
       movesGroup,
     );
-    if (rowError) return;
+    if (rowError) {
+      select.value = row.family ?? "";
+      if (!document.activeElement || document.activeElement === document.body) {
+        void restoreFocus(() => panelEl?.querySelector<HTMLElement>(`#note-family-${row.id}`));
+      }
+      return;
+    }
     if (movesGroup) {
       const active = document.activeElement;
       if (active && active !== document.body && active.id !== `note-family-${row.id}`) return;
@@ -508,9 +572,17 @@
         >
           <label class="editor-label" for={`name-${row.id}`}>Name</label>
           <span class="flex flex-wrap gap-2">
-            <input id={`name-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={draft} />
+            <input
+              id={`name-${row.id}`}
+              class="field field-small max-w-64 flex-1"
+              bind:value={draft}
+              {...fieldErrorAttrs(rowError?.id === row.id && rowError.field === "name", `row-error-${row.id}`)}
+              oninput={() => {
+                if (rowError?.id === row.id) rowError = null;
+              }}
+            />
             {#if draft.trim() !== row.name}
-              <button class="btn btn-small" disabled={busy || !draft.trim()}>Save name</button>
+              <button bind:this={saveNameBtn} type="submit" class="btn btn-small" aria-disabled={busy || !draft.trim() || undefined}>Save name</button>
             {/if}
           </span>
         </form>
@@ -536,7 +608,14 @@
         {#if list === "tasting_note"}
           <label class="editor-field">
             <span class="editor-label">Flavor family</span>
-            <select id={`note-family-${row.id}`} class="field field-small max-w-64" value={row.family ?? ""} disabled={busy} onchange={(e) => setFamily(row, e.currentTarget.value)}>
+            <select
+              id={`note-family-${row.id}`}
+              class="field field-small max-w-64"
+              value={row.family ?? ""}
+              aria-disabled={busy || undefined}
+              {...fieldErrorAttrs(rowError?.id === row.id && rowError.field === "family", `row-error-${row.id}`)}
+              onchange={(e) => void setFamily(row, e.currentTarget)}
+            >
               <option value="">No family</option>
               {#each FAMILIES as f (f)}<option value={f}>{FAMILY_LABEL[f]}</option>{/each}
             </select>
@@ -547,7 +626,7 @@
           class="editor-field"
           onsubmit={(e) => {
             e.preventDefault();
-            if (!mergeTarget) return;
+            if (busy || !mergeTarget) return;
             if (!confirmMerge) return void startConfirmMerge();
             void merge(row);
           }}
@@ -555,7 +634,15 @@
           <label class="editor-label" for={`merge-${row.id}`}>Merge into</label>
           <span class="grid gap-2">
             <span class="flex flex-wrap gap-2">
-              <select id={`merge-${row.id}`} class="field field-small max-w-64 flex-1" bind:value={mergeInto} onchange={() => (confirmMerge = false)}>
+              <select
+                id={`merge-${row.id}`}
+                class="field field-small max-w-64 flex-1"
+                bind:value={mergeInto}
+                onchange={() => {
+                  confirmMerge = false;
+                  if (rowError?.id === row.id) rowError = null;
+                }}
+              >
                 <option value={null}>Pick a {meta.singular}…</option>
                 {#each all.filter((r) => r.id !== row.id) as r (r.id)}
                   <option value={r.id}>{r.name}</option>
@@ -564,11 +651,11 @@
               {#if mergeTarget}
                 {#if confirmMerge}
                   <span class="flex items-center gap-2">
-                    <button type="submit" class="btn btn-small btn-danger" disabled={busy}>Yes, merge</button>
-                    <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmMerge}>Back</button>
+                    <button bind:this={confirmMergeBtn} type="submit" class="btn btn-small btn-danger" aria-disabled={busy || undefined}>Yes, merge</button>
+                    <button bind:this={backMergeBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmMerge}>Back</button>
                   </span>
                 {:else}
-                  <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" disabled={busy}>Merge</button>
+                  <button bind:this={mergeBtn} type="submit" class="btn btn-small btn-quiet" aria-disabled={busy || undefined}>Merge</button>
                 {/if}
               {/if}
             </span>
@@ -589,18 +676,22 @@
           {#if row.bags === 0}
             {#if confirmDelete === row.id}
               <span class="flex items-center gap-2">
-                <button type="button" class="btn btn-small btn-danger" disabled={busy} onclick={() => remove(row)}>Yes, delete</button>
-                <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" onclick={cancelConfirmDelete}>Keep</button>
+                <button bind:this={confirmDeleteBtn} type="button" class="btn btn-small btn-danger" aria-disabled={busy || undefined} onclick={() => void remove(row)}>Yes, delete</button>
+                <button bind:this={keepDeleteBtn} type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={cancelConfirmDelete}>Keep</button>
               </span>
             {:else}
-              <button bind:this={deleteBtn} type="button" class="row-action row-action-danger" disabled={busy} onclick={() => startConfirmDelete(row.id)}>Delete</button>
+              <button bind:this={deleteBtn} type="button" class="row-action row-action-danger" aria-disabled={busy || undefined} onclick={() => startConfirmDelete(row.id)}>Delete</button>
             {/if}
           {/if}
         </div>
 
-        {#if rowError?.id === row.id}
-          <p class="note note-error" role="alert">{rowError.message}</p>
-        {/if}
+        <LiveStatus
+          id={`row-error-${row.id}`}
+          message={rowError?.id === row.id ? rowError.message : ""}
+          politeness="alert"
+          visibility="visible"
+          class="note note-error block empty:hidden"
+        />
       </div>
     {/if}
   </li>

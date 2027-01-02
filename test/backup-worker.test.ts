@@ -386,6 +386,92 @@ it("aborts all open multipart uploads when maintenance starts or an error occurs
   }
 });
 
+it("logs rejected multipart abort errors and still propagates the original dump error", async () => {
+  const sql = largeDump();
+  const keys = ["daily/abort-err", "monthly/abort-err"];
+  const partBytes = 256;
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    // 1. One abort rejects while the other succeeds; original uploadPart error is rethrown.
+    {
+      const { bucket, objects, multipart } = fakeBucket();
+      const origCreate = bucket.createMultipartUpload.bind(bucket);
+      bucket.createMultipartUpload = async (key, options) => {
+        const upload = await origCreate(key, options);
+        const origUploadPart = upload.uploadPart.bind(upload);
+        const origAbort = upload.abort.bind(upload);
+        upload.uploadPart = async (partNumber, value) => {
+          if (key === keys[1] && partNumber === 2) throw new Error("part upload failed");
+          return origUploadPart(partNumber, value);
+        };
+        upload.abort = async () => {
+          if (key === keys[0]) throw new Error("abort failed for daily");
+          return origAbort();
+        };
+        return upload;
+      };
+
+      await expect(saveDump(config, bucket, keys, api([READY], sql), 0, partBytes)).rejects.toThrow(
+        "part upload failed",
+      );
+      expect(multipart).toHaveLength(2);
+      expect(multipart[0]!.completed).toBe(false);
+      expect(multipart[1]!.aborted).toBe(true);
+      expect(objects.size).toBe(0);
+      expect(errSpy).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(errSpy.mock.calls[0]?.[0]))).toMatchObject({
+        level: "error",
+        event: "backup.multipart_abort_failed",
+        key: keys[0],
+        errorName: "Error",
+        errorMessage: "abort failed for daily",
+      });
+    }
+
+    // 2. Both aborts reject; both are logged with redacted secrets and original pause error is rethrown.
+    {
+      errSpy.mockClear();
+      const { bucket, objects } = fakeBucket();
+      let paused = false;
+      const origCreate = bucket.createMultipartUpload.bind(bucket);
+      bucket.createMultipartUpload = async (key, options) => {
+        const upload = await origCreate(key, options);
+        const origUploadPart = upload.uploadPart.bind(upload);
+        upload.uploadPart = async (partNumber, value) => {
+          const res = await origUploadPart(partNumber, value);
+          if (partNumber === 1) paused = true;
+          return res;
+        };
+        upload.abort = async () => {
+          throw new Error(`abort failed for ${key} with ${config.token}`);
+        };
+        return upload;
+      };
+
+      await expect(
+        saveDump({ ...config, paused: () => paused }, bucket, keys, api([READY], sql), 0, partBytes),
+      ).rejects.toThrow("Maintenance started");
+      expect(objects.size).toBe(0);
+      expect(errSpy).toHaveBeenCalledTimes(2);
+      const entries = errSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      for (const key of keys) {
+        expect(entries).toContainEqual(
+          expect.objectContaining({
+            level: "error",
+            event: "backup.multipart_abort_failed",
+            key,
+            errorName: "Error",
+            errorMessage: `abort failed for ${key} with [redacted]`,
+          }),
+        );
+      }
+    }
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
 it("runs head and put calls concurrently across keys", async () => {
   const { bucket, objects } = fakeBucket();
   const keys = ["daily/concurrent", "monthly/concurrent"];
@@ -989,6 +1075,130 @@ describe("backup worker cron and workflow", () => {
           errorMessage: "b2 auth failed using [redacted]",
         });
       }
+    } finally {
+      vi.unstubAllGlobals();
+      errSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
+
+  it("usage cron logs every failed activity check once with check name, cron, worker, and jobId", async () => {
+    await d1.reset();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const scheduledTime = Date.parse("2027-02-01T07:15:00Z");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const href = String(url);
+        if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql();
+        if (href === "https://api.day.app/push") return new Response(null, { status: 200 });
+        throw new Error(`Unexpected fetch: ${href}`);
+      }),
+    );
+    try {
+      // 1. Single activity check failure logs once with check name and rethrows the original error.
+      await expect(
+        backupWorker.scheduled(
+          { cron: "15 * * * *", scheduledTime } as never,
+          {
+            DB: d1.db,
+            DUMPS: {
+              head: async () => {
+                throw new Error("r2 head failed");
+              },
+            },
+            ACCOUNT_ID: "acc",
+            D1_EXPORT_TOKEN: "tok",
+            EMAIL: { send: vi.fn(async () => ({})) },
+            OWNER_EMAIL: "owner@example.com",
+            MAIL_FROM: "no-reply@example.com",
+            ORIGIN: "https://a.example",
+          } as never,
+        ),
+      ).rejects.toThrow("r2 head failed");
+
+      const singleEntries = errSpy.mock.calls
+        .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+        .filter((entry) => entry.event === "activity.check_failed");
+      expect(singleEntries).toHaveLength(1);
+      expect(singleEntries[0]).toMatchObject({
+        level: "error",
+        event: "activity.check_failed",
+        worker: "offroast-backup",
+        jobId: expect.any(String),
+        cron: "15 * * * *",
+        check: "missing_dump",
+        errorName: "Error",
+        errorMessage: "r2 head failed",
+      });
+
+      // 2. Multiple activity check failures log each check once with the same jobId and throw AggregateError.
+      errSpy.mockClear();
+      await d1.db
+        .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+        .bind(JSON.stringify({ quota: 200, sent: 100, resets_at: new Date(scheduledTime + 3_600_000).toISOString() }))
+        .run();
+
+      let caught: unknown;
+      try {
+        await backupWorker.scheduled(
+          { cron: "15 * * * *", scheduledTime } as never,
+          {
+            DB: d1.db,
+            DUMPS: {
+              head: async () => {
+                throw new Error("r2 head failed");
+              },
+            },
+            ACCOUNT_ID: "acc",
+            D1_EXPORT_TOKEN: "tok",
+            EMAIL: {
+              send: vi.fn(async () => {
+                throw new Error("email send failed");
+              }),
+            },
+            OWNER_EMAIL: "owner@example.com",
+            MAIL_FROM: "no-reply@example.com",
+            ORIGIN: "https://a.example",
+          } as never,
+        );
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(AggregateError);
+      expect((caught as AggregateError).errors).toHaveLength(2);
+
+      const multiEntries = errSpy.mock.calls
+        .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+        .filter((entry) => entry.event === "activity.check_failed");
+      expect(multiEntries).toHaveLength(2);
+      expect(multiEntries[0]?.jobId).toBe(multiEntries[1]?.jobId);
+      expect(multiEntries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "activity.check_failed",
+            worker: "offroast-backup",
+            jobId: expect.any(String),
+            cron: "15 * * * *",
+            check: "missing_dump",
+            errorName: "Error",
+            errorMessage: "r2 head failed",
+          }),
+          expect.objectContaining({
+            level: "error",
+            event: "activity.check_failed",
+            worker: "offroast-backup",
+            jobId: expect.any(String),
+            cron: "15 * * * *",
+            check: "email_use",
+            errorName: "Error",
+            errorMessage: "email send failed",
+          }),
+        ]),
+      );
     } finally {
       vi.unstubAllGlobals();
       errSpy.mockRestore();

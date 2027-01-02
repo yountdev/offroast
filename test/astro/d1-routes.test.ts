@@ -110,11 +110,11 @@ describe("D1-backed AstroContainer SSR routes", () => {
     const html = await res.text();
     expect(html).toContain("<title>History / Off Roast</title>");
     expect(html).toContain("Worka Sakaro");
-    const dialogTag = html.match(/<dialog\b[^>]*id="history-filters"[^>]*>/)?.[0];
-    expect(dialogTag).toBeDefined();
-    expect(dialogTag).toContain('role="generic"');
-    expect(dialogTag).toContain('data-sheet-labelledby="history-filters-title"');
-    expect(dialogTag).not.toContain("aria-labelledby=");
+    const sheetTag = html.match(/<div\b[^>]*id="history-filters"[^>]*>/)?.[0];
+    expect(sheetTag).toBeDefined();
+    expect(sheetTag).not.toContain("role=");
+    expect(sheetTag).toContain('data-sheet-labelledby="history-filters-title"');
+    expect(sheetTag).not.toContain("aria-labelledby=");
   });
 
   test("board.astro renders empty state and seeded bags across board columns", async () => {

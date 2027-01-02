@@ -2,44 +2,70 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddedBags } from "../../src/demo/added";
 
-const { readAddedBags } = vi.hoisted(() => ({
+const { importDemoBags, readAddedBags, shrinkPhoto } = vi.hoisted(() => ({
+  importDemoBags: vi.fn(),
   readAddedBags: vi.fn(),
+  shrinkPhoto: vi.fn(async (file: File) => file),
 }));
 
+vi.mock("astro:actions", () => ({ actions: { account: { importDemoBags } } }));
 vi.mock("../../src/demo/added", () => ({ readAddedBags }));
+vi.mock("../../src/lib/shrink-photo", () => ({ shrinkPhoto }));
 
 import DemoBagPreviewList from "../../src/components/account/DemoBagPreviewList.svelte";
-import { DEMO_IMPORT_EXCLUDED_NOTE, loadAddedBags, missedPhotosMessage } from "../../src/lib/demo-import-client";
+import {
+  DEMO_IMPORT_EXCLUDED_NOTE,
+  importAddedBags,
+  type LoadAddedResult,
+  loadAddedBags,
+  missedPhotosMessage,
+} from "../../src/lib/demo-import-client";
 
 beforeEach(() => {
+  importDemoBags.mockReset();
   readAddedBags.mockReset();
+  shrinkPhoto.mockReset().mockImplementation(async (file: File) => file);
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("loadAddedBags", () => {
-  it("returns the loaded demo bags when readAddedBags resolves before the timeout", async () => {
+  it("returns ready with the loaded demo bags when readAddedBags resolves before the timeout", async () => {
     const found: AddedBags = {
       bags: [],
       markImported: vi.fn(),
       photo: () => null,
+      close: vi.fn(),
     };
     readAddedBags.mockResolvedValue(found);
 
-    await expect(loadAddedBags(1_000)).resolves.toBe(found);
+    const result: LoadAddedResult = await loadAddedBags(1_000);
+    expect(result).toEqual({ status: "ready", found });
     expect(readAddedBags).toHaveBeenCalledTimes(1);
+    expect(found.close).not.toHaveBeenCalled();
   });
 
-  it("returns null when readAddedBags rejects", async () => {
+  it("returns empty when readAddedBags resolves to null", async () => {
+    readAddedBags.mockResolvedValue(null);
+
+    await expect(loadAddedBags(1_000)).resolves.toEqual({ status: "empty" });
+  });
+
+  it("returns error when readAddedBags rejects", async () => {
     readAddedBags.mockRejectedValue(new Error("IndexedDB unavailable"));
 
-    await expect(loadAddedBags(1_000)).resolves.toBeNull();
+    const result = await loadAddedBags(1_000);
+    expect(result.status).toBe("error");
+    if (result.status === "error") {
+      expect(result.error).toContain("Couldn’t check");
+    }
   });
 
-  it("returns null on timeout and swallows a late rejection without unhandled rejection", async () => {
+  it("returns timeout and swallows a late rejection without unhandled rejection", async () => {
     vi.useFakeTimers();
     let rejectLate!: (reason: Error) => void;
     readAddedBags.mockImplementation(
@@ -51,11 +77,138 @@ describe("loadAddedBags", () => {
 
     const pending = loadAddedBags(500);
     await vi.advanceTimersByTimeAsync(500);
-    await expect(pending).resolves.toBeNull();
+    const result = await pending;
+    expect(result.status).toBe("timeout");
+    if (result.status === "timeout") {
+      expect(result.error).toContain("took too long");
+    }
 
     // Reject after the timeout has already won the race.
     rejectLate(new Error("late failure"));
     await Promise.resolve();
+  });
+
+  it("closes a late-resolving AddedBags handle immediately after a timeout", async () => {
+    vi.useFakeTimers();
+    let resolveLate!: (value: AddedBags | null) => void;
+    readAddedBags.mockImplementation(
+      () =>
+        new Promise<AddedBags | null>((resolve) => {
+          resolveLate = resolve;
+        }),
+    );
+
+    const pending = loadAddedBags(500);
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await pending;
+    expect(result.status).toBe("timeout");
+
+    const lateFound: AddedBags = {
+      bags: [],
+      markImported: vi.fn(),
+      photo: () => null,
+      close: vi.fn(),
+    };
+    resolveLate(lateFound);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(lateFound.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("importAddedBags", () => {
+  function makeFound(overrides: Partial<AddedBags> = {}): AddedBags {
+    return {
+      bags: [
+        {
+          key: "1",
+          name: "Bag 1",
+          title: "Bag 1",
+          state: "sealed",
+          opened_on: null,
+          emptied_on: null,
+          tags: [],
+          freezes: [],
+        },
+        {
+          key: "2",
+          name: "Bag 2",
+          title: "Bag 2",
+          state: "sealed",
+          opened_on: null,
+          emptied_on: null,
+          tags: [],
+          freezes: [],
+        },
+      ] as unknown as AddedBags["bags"],
+      markImported: vi.fn(),
+      photo: () => null,
+      close: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  it("records a bag as missed, excludes it from markImported, and clears progress when photo() throws", async () => {
+    const found = makeFound({
+      photo: (key) => {
+        if (key === "1") throw new Error("SQLite photo query failed");
+        return new File([new Uint8Array([1, 2, 3])], "2.jpg", { type: "image/jpeg" });
+      },
+    });
+    importDemoBags.mockResolvedValue({
+      data: {
+        bags: [
+          { id: 10, key: "1", photo: true },
+          { id: 11, key: "2", photo: true },
+        ],
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ image_key: "ok" }), { status: 200 })),
+    );
+
+    const progress: string[] = [];
+    const outcome = await importAddedBags(found, (msg) => progress.push(msg));
+
+    expect(outcome).toEqual({ ok: true, count: 2, missed: 1 });
+    expect(found.markImported).toHaveBeenCalledWith(["2"]);
+    expect(progress.at(-1)).toBe("");
+  });
+
+  it("keeps the import successful and clears progress when markImported() throws", async () => {
+    const found = makeFound({
+      markImported: vi.fn(() => {
+        throw new Error("SQLite closed");
+      }),
+    });
+    importDemoBags.mockResolvedValue({
+      data: {
+        bags: [
+          { id: 10, key: "1", photo: false },
+          { id: 11, key: "2", photo: false },
+        ],
+      },
+    });
+
+    const progress: string[] = [];
+    const outcome = await importAddedBags(found, (msg) => progress.push(msg));
+
+    expect(outcome).toEqual({ ok: true, count: 2, missed: 0 });
+    expect(found.markImported).toHaveBeenCalledWith(["1", "2"]);
+    expect(progress.at(-1)).toBe("");
+  });
+
+  it("always clears progress via finally if an unexpected error is thrown", async () => {
+    const found = makeFound();
+    importDemoBags.mockImplementation(() => {
+      throw new Error("Unexpected sync failure");
+    });
+
+    const progress: string[] = [];
+    await expect(importAddedBags(found, (msg) => progress.push(msg))).rejects.toThrow("Unexpected sync failure");
+    expect(progress).toEqual(["Copying…", ""]);
   });
 });
 

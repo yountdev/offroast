@@ -373,7 +373,7 @@ describe("history errors", () => {
     const message = await within(row).findByText("The end date is before the start date.");
     expect(message.id).toBe("freeze-7-error");
     expect(within(row).getByLabelText("Frozen").getAttribute("aria-invalid")).toBe("true");
-    expect(document.querySelector(".note-error")).toBeNull();
+    expect(document.querySelector(".note-error")?.textContent).toBe("");
   });
 
   it("limits freeze dates to the roast date, the thaw date and today", async () => {

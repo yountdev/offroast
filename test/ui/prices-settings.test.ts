@@ -20,6 +20,7 @@ vi.mock("../../src/lib/client", () => ({
   actions: Object.assign(actions, { pricing }),
   NETWORK_ERROR: "Couldn't reach Off Roast. Check your connection and try again.",
   navigate,
+  onNavFailed: () => () => {},
   refresh,
   route: (path: string) => path,
 }));
@@ -281,6 +282,41 @@ describe("PricesSettings delete confirmation", () => {
     await user.click(within(airworksRow).getByRole("button", { name: /^Remove\b/ }));
     await user.click(within(shoeboxRow).getByRole("button", { name: /^Edit\b/ }));
     expect(within(airworksRow).queryByText("Remove Airworks?")).toBeNull();
+  });
+
+  it("keeps focus and shows Ending… while ending a subscription, and retains focus on error", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data?: Record<string, never>; error?: { message: string } }) => void;
+    pricing.updateSubscription.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    render(PricesSettings, { subscriptions, orders: [], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^End\b/ }));
+
+    const confirmBtn = within(row).getByRole("button", { name: "End subscription" });
+    const endClick = user.click(confirmBtn);
+
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("Ending…");
+    });
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(confirmBtn);
+
+    resolveUpdate({ error: { message: "Couldn’t end subscription." } });
+    await endClick;
+
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("End subscription");
+    });
+    expect(confirmBtn.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(confirmBtn);
+    expect(within(row).getByRole("alert").textContent).toContain("Couldn’t end subscription.");
   });
 
   it("preserves the alignment spacer on non-deletable rows with boxes", () => {
@@ -1330,6 +1366,7 @@ describe("PricesSettings currency selector", () => {
       expect(update).toHaveBeenCalledWith({ currency: "JPY" });
     });
     expect((select as unknown as HTMLSelectElement).value).toBe("JPY");
+    expect(document.activeElement).toBe(select);
     expect(screen.getByText(/¥20 plus ¥5 shipping/)).toBeTruthy();
     expect(screen.getByText("2 bags, ¥20 incl. ¥4 shipping")).toBeTruthy();
 
@@ -1343,8 +1380,67 @@ describe("PricesSettings currency selector", () => {
       expect(update).toHaveBeenCalledWith({ currency: "USD" });
     });
     expect((select as unknown as HTMLSelectElement).value).toBe("USD");
+    expect(document.activeElement).toBe(select);
     expect(screen.getByText(/\$20 plus \$5 shipping/)).toBeTruthy();
     expect(screen.getByText("2 bags, $20 incl. $4 shipping")).toBeTruthy();
+  });
+
+  it("restores focus to #currency-select after confirmed zero-decimal switch fails and skips restoring when focus moved away", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: { data?: { currency: string }; error?: { message: string } }) => void;
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Couldn’t switch currency." } })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      );
+    Object.assign(actions, { settings: { update } });
+
+    render(PricesSettings, {
+      subscriptions: [makeSub({ id: 1, seller: "Shoebox", price_cents: 2000, box_cents: 2000 })],
+      orders: [],
+      sellers: ["Shoebox"],
+      tracking: true,
+      currency: "USD",
+    });
+
+    const selectEl = screen.getByLabelText("Currency");
+    const select = selectEl as unknown as HTMLSelectElement;
+    await user.selectOptions(selectEl, "JPY");
+    await user.click(screen.getByRole("button", { name: "Switch to JPY" }));
+
+    await vi.waitFor(() => {
+      expect(select.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    expect(select.value).toBe("USD");
+    expect(document.getElementById("currency-error")?.textContent).toContain("Couldn’t switch currency.");
+    expect(document.activeElement).toBe(select);
+
+    // If focus moves outside the confirmation group before a slow save resolves, do not steal focus.
+    await user.selectOptions(selectEl, "JPY");
+    const confirmBtn = screen.getByRole("button", { name: "Switch to JPY" });
+    const confirmClick = user.click(confirmBtn);
+    await vi.waitFor(() => {
+      expect(confirmBtn.textContent?.trim()).toBe("Switching…");
+    });
+    expect(document.activeElement).toBe(confirmBtn);
+
+    const addSubBtn = screen.getByRole("button", { name: "Add subscription" });
+    addSubBtn.focus();
+    expect(document.activeElement).toBe(addSubBtn);
+
+    resolveUpdate({ data: { currency: "JPY" } });
+    await confirmClick;
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("group", { name: /Switch to JPY\?/ })).toBeNull();
+    });
+    expect(select.value).toBe("JPY");
+    expect(document.activeElement).toBe(addSubBtn);
   });
 
   it("confirms when hasPricedBags is true even without orders or subscriptions, and saves immediately when no pricing data exists", async () => {
@@ -1500,5 +1596,343 @@ describe("PricesSettings button hierarchy", () => {
     await user.click(screen.getByRole("button", { name: "Add subscription" }));
 
     expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+});
+
+describe("PricesSettings mobile subscription sheet", () => {
+  function createMatchMediaStub(initialMatches = false) {
+    let matches = initialMatches;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mql = {
+      get matches() {
+        return matches;
+      },
+      media: "(min-width: 40rem)",
+      onchange: null,
+      addEventListener: vi.fn((type: string, cb: (event: MediaQueryListEvent) => void) => {
+        if (type === "change") listeners.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: (event: MediaQueryListEvent) => void) => {
+        if (type === "change") listeners.delete(cb);
+      }),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    };
+    return {
+      stub: vi.fn(() => mql as unknown as MediaQueryList),
+      setMatches(next: boolean) {
+        matches = next;
+        const event = { matches: next } as MediaQueryListEvent;
+        for (const cb of [...listeners]) cb(event);
+      },
+    };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens via showModal(), sets aria-labelledby, omits sibling backdrop button, and moves initial focus inside", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    expect(dialog).toBeTruthy();
+    expect(dialog.open).toBe(false);
+
+    let labelledByDuringShowModal: string | null = null;
+    const showModalSpy = vi.spyOn(dialog, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      labelledByDuringShowModal = this.getAttribute("aria-labelledby");
+      return HTMLDialogElement.prototype.showModal.call(this);
+    });
+
+    const trigger = container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    await user.click(trigger);
+
+    await vi.waitFor(() => {
+      expect(showModalSpy).toHaveBeenCalledOnce();
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close actions menu" }));
+    });
+    expect(labelledByDuringShowModal).toBe("sub-sheet-title-1");
+    expect(dialog.getAttribute("aria-labelledby")).toBe("sub-sheet-title-1");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("button", { name: "Close actions menu" })).toHaveLength(1);
+    expect(within(dialog).getByRole("heading", { name: "Shoebox Decaf" }).id).toBe("sub-sheet-title-1");
+  });
+
+  it("restores focus to [data-sub-menu] on Close button, backdrop click, and native Escape/close", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [boxOrder],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const trigger = container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+
+    // Open and click inside the sheet body — stays open.
+    await user.click(trigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await fireEvent.click(within(dialog).getByRole("heading", { name: "Shoebox Decaf" }));
+    expect(dialog.open).toBe(true);
+
+    // Click on the dialog backdrop target — closes and restores focus.
+    await fireEvent.click(dialog);
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    // Re-open and dismiss via Close button.
+    await user.click(trigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: "Close actions menu" }));
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    // Re-open and dismiss via native close (as browser does on Escape).
+    await user.click(trigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    dialog.close();
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    // Fallback to Add subscription if the original trigger is detached before close.
+    await user.click(trigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    trigger.remove();
+    dialog.close();
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add subscription" }));
+    });
+  });
+
+  it("closes the dialog and restores focus to [data-sub-menu] on Pause/Resume while in-flight and on error", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    let resolvePause!: (value: { error: { message: string } }) => void;
+    pricing.updateSubscription.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePause = resolve;
+        }),
+    );
+
+    const { container } = render(PricesSettings, {
+      subscriptions: [
+        makeSub({ id: 1, seller: "Shoebox", name: "Decaf", active: true }),
+        makeSub({ id: 2, seller: "Airworks", active: false }),
+      ],
+      orders: [],
+      sellers: ["Shoebox", "Airworks"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const trigger1 = container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+
+    await user.click(trigger1);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^Pause\b/ }));
+
+    // Dialog closes and focus moves to [data-sub-menu] immediately while request is in-flight.
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger1);
+    });
+    expect(pricing.updateSubscription).toHaveBeenCalledWith({ id: 1, active: false });
+
+    // Error leaves focus on [data-sub-menu] and announces the error alert.
+    resolvePause({ error: { message: "Couldn’t pause right now." } });
+    await vi.waitFor(() => {
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Couldn’t pause right now.");
+    });
+    expect(document.activeElement).toBe(trigger1);
+
+    // Resume on a paused subscription also restores focus on error.
+    pricing.updateSubscription.mockResolvedValueOnce({ error: { message: "Couldn’t resume right now." } });
+    const trigger2 = container.querySelector<HTMLButtonElement>('[data-sub-menu="2"]')!;
+    await user.click(trigger2);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^Resume\b/ }));
+
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger2);
+      expect(
+        activeAlerts()
+          .map((el) => el.textContent)
+          .join(" "),
+      ).toContain("Couldn’t resume right now.");
+    });
+  });
+
+  it("closes the dialog before DiscardConfirm when dirty and restores focus to [data-sub-menu]", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+
+    // Make Shoebox Decaf edit draft dirty.
+    const shoeboxRow = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(shoeboxRow).getByRole("button", { name: /^Edit\b/ }));
+    await user.type(screen.getByLabelText("Name"), " box");
+
+    // Open Airworks mobile sheet and click Pause -> closes dialog before focusing Keep editing.
+    const airworksTrigger = container.querySelector<HTMLButtonElement>('[data-sub-menu="2"]')!;
+    await user.click(airworksTrigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^Pause\b/ }));
+
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep editing" }));
+    });
+    expect(pricing.updateSubscription).not.toHaveBeenCalled();
+
+    // Clicking Keep editing restores focus to [data-sub-menu="2"].
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(airworksTrigger);
+    });
+
+    // Clicking Edit from mobile sheet while dirty also closes dialog and returns focus on Keep editing.
+    await user.click(airworksTrigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: "Edit" }));
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep editing" }));
+    });
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(airworksTrigger);
+    });
+
+    // Confirming Discard on a failing Pause restores focus to [data-sub-menu="2"].
+    pricing.updateSubscription.mockResolvedValueOnce({ error: { message: "Server busy." } });
+    await user.click(airworksTrigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^Pause\b/ }));
+    await vi.waitFor(() => expect(dialog.open).toBe(false));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+
+    await vi.waitFor(() => {
+      expect(pricing.updateSubscription).toHaveBeenCalledWith({ id: 2, active: false });
+      expect(document.activeElement).toBe(airworksTrigger);
+    });
+  });
+
+  it("closes the dialog before moving focus to inline Edit, End, and Remove controls", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const trigger = () => container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+
+    // Edit handoff.
+    await user.click(trigger());
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: "Edit" }));
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Seller" }));
+    });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // End handoff.
+    await user.click(trigger());
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^End\b/ }));
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(container.querySelector('[data-confirm-end-keep="1"]'));
+    });
+    await user.click(container.querySelector<HTMLButtonElement>('[data-confirm-end-keep="1"]')!);
+
+    // Remove handoff.
+    await user.click(trigger());
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+    await user.click(within(dialog).getByRole("button", { name: /^Remove\b/ }));
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(container.querySelector('[data-confirm-keep="1"]'));
+    });
+  });
+
+  it("closes the open dialog when viewport resizes to 40rem or wider and skips opening on desktop", async () => {
+    const media = createMatchMediaStub(false);
+    vi.stubGlobal("matchMedia", media.stub);
+    const user = userEvent.setup();
+
+    const { container } = render(PricesSettings, {
+      subscriptions,
+      orders: [],
+      sellers: ["Shoebox", "Airworks", "SEY"],
+      tracking: true,
+    });
+
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const trigger = container.querySelector<HTMLButtonElement>('[data-sub-menu="1"]')!;
+
+    await user.click(trigger);
+    await vi.waitFor(() => expect(dialog.open).toBe(true));
+
+    media.setMatches(true);
+    await vi.waitFor(() => {
+      expect(dialog.open).toBe(false);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    // Clicking trigger while at desktop breakpoint does not open modal.
+    await user.click(trigger);
+    expect(dialog.open).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 });

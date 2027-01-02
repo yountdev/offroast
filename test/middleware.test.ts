@@ -161,15 +161,28 @@ describe("anonymous route and action guards", () => {
     },
   );
 
-  it.each(["/api/export", "/api/bags/1/image", "/_actions/unknown"])(
-    "blocks anonymous access to %s before dispatch",
+  it.each(["/api/export", "/api/restore", "/api/bags/1/image"])(
+    "blocks anonymous access to %s with structured 401 JSON before dispatch",
     async (path) => {
       const { next, response } = request(path);
+      const res = await response;
 
-      expect((await response).status).toBe(401);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({
+        error: { code: "UNAUTHORIZED", message: "Your session expired. Sign in again." },
+      });
       expect(next).not.toHaveBeenCalled();
     },
   );
+
+  it("blocks anonymous access to /_actions/unknown with plain-text 401 before dispatch", async () => {
+    const { next, response } = request("/_actions/unknown");
+    const res = await response;
+
+    expect(res.status).toBe(401);
+    expect(await res.text()).toBe("Unauthorized");
+    expect(next).not.toHaveBeenCalled();
+  });
 
   it.each(["auth.passkeys", "unknown", ""])("rejects the form action %j at the root", async (name) => {
     if (name) getActionContext.mockReturnValue({ action: { name, calledFrom: "form" } });
@@ -575,14 +588,19 @@ describe("closing-account lock", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it.each(["/api/export", "/api/bags/1/image"])("blocks API path %s with 403", async (path) => {
-    const { next, response } = request(path, { headers: { Cookie } });
-    const res = await response;
+  it.each(["/api/export", "/api/restore", "/api/bags/1/image"])(
+    "blocks API path %s with structured 403 ACCOUNT_DELETING JSON",
+    async (path) => {
+      const { next, response } = request(path, { headers: { Cookie } });
+      const res = await response;
 
-    expect(res.status).toBe(403);
-    expect(await res.text()).toBe("This account is being deleted");
-    expect(next).not.toHaveBeenCalled();
-  });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: { code: "ACCOUNT_DELETING", message: "This account is being deleted." },
+      });
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
 
   it("allows /closing", async () => {
     const { next, response } = request("/closing", { headers: { Cookie } });

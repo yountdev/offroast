@@ -177,7 +177,9 @@ describe("BagForm.svelte ARIA relationships", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Add bag" }));
 
-    const alert = screen.getByRole("alert");
+    const alerts = screen.getAllByRole("alert").filter((el) => el.textContent);
+    expect(alerts).toHaveLength(1);
+    const alert = alerts[0]!;
     expect(alert.id).toMatch(/-identity-error$/);
     expect(identityGroup.getAttribute("aria-describedby")).toBe(alert.id);
     expect(document.getElementById(identityGroup.getAttribute("aria-describedby")!)).toBe(alert);
@@ -201,11 +203,11 @@ describe("BagForm.svelte ARIA relationships", () => {
     ];
     expect(initialStatuses.length).toBeGreaterThanOrEqual(2);
     expect(initialStatuses.every((el) => el.textContent === "")).toBe(true);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
 
     await fireEvent.click(screen.getByRole("button", { name: "Add bag" }));
 
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("alert").every((el) => el.textContent === "")).toBe(true);
 
     const roastDate = screen.getByLabelText("Roast date");
     const describedIds = (roastDate.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
