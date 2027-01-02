@@ -26,8 +26,7 @@ nonisolated struct RestRuler: Equatable, Sendable {
         else { return nil }
         let window = status.window
         let stage = status.stage
-        // Frozen doses don't pause the ruler; only a fully frozen bag does.
-        let frozen = bag.state == .frozen
+        let frozen = bag.state == .frozen || bag.dosesFrozen
         let fadingTail = max(14, Int((Double(window.peakEnd) * 0.35).rounded()))
         let scale = Double(max(window.peakEnd + fadingTail, daysRested, 1))
         let pct = { (day: Int) -> Double in min(1, max(0, Double(day) / scale)) }
