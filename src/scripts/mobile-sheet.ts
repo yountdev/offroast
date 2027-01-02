@@ -50,7 +50,7 @@ export function initMobileSheets(): () => void {
     dialog.remove();
   };
 
-  const cleanupSheet = (dialog: HTMLDialogElement, restoreFocus: boolean) => {
+  const cleanupSheet = (dialog: HTMLDialogElement, returnFocus: boolean) => {
     const state = openSheets.get(dialog);
     openSheets.delete(dialog);
     state?.stopMedia?.();
@@ -58,7 +58,7 @@ export function initMobileSheets(): () => void {
     unwrapSheet(dialog, sheet);
     const trigger = state?.trigger ?? null;
     trigger?.setAttribute("aria-expanded", "false");
-    if (restoreFocus && trigger) focusElement(trigger);
+    if (returnFocus && trigger) focusElement(trigger);
     sheet?.dispatchEvent(new Event("close"));
   };
 
