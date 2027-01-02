@@ -596,6 +596,168 @@ describe("Picker, casing hints", () => {
   });
 });
 
+describe("Picker, dropdown placement", () => {
+  const origInnerHeight = window.innerHeight;
+  const origVisualViewport = window.visualViewport;
+
+  const setViewportHeight = (height: number) => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  };
+
+  const setVisualViewport = (
+    vv:
+      | (Partial<VisualViewport> & {
+          addEventListener?: EventTarget["addEventListener"];
+          removeEventListener?: EventTarget["removeEventListener"];
+        })
+      | null
+      | undefined,
+  ) => {
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+  };
+
+  const mockFieldRect = (input: HTMLElement, top: number, bottom: number) => {
+    const field = input.closest<HTMLElement>(".field")!;
+    field.getBoundingClientRect = () => new DOMRect(16, top, 358, bottom - top);
+    return field;
+  };
+
+  const addBottomChrome = (attr: "data-tabbar" | "data-form-actions", top: number, display = "block") => {
+    const el = document.createElement("div");
+    el.setAttribute(attr, "");
+    el.style.display = display;
+    el.getBoundingClientRect = () => new DOMRect(0, top, 390, 64);
+    document.body.appendChild(el);
+    return el;
+  };
+
+  afterEach(() => {
+    setViewportHeight(origInnerHeight);
+    setVisualViewport(origVisualViewport);
+    for (const el of document.querySelectorAll("[data-tabbar], [data-form-actions]")) el.remove();
+  });
+
+  it("opens downward with 256px max-height when enough space exists below", async () => {
+    setViewportHeight(844);
+    setVisualViewport(undefined);
+    const { user, input } = setup({ value: null });
+    mockFieldRect(input, 120, 164);
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    const wrapper = listbox.parentElement!;
+
+    expect(wrapper.getAttribute("data-placement")).toBe("bottom");
+    expect(wrapper.className).toContain("top-full");
+    expect(wrapper.className).toContain("mt-1");
+    expect(listbox.style.maxHeight).toBe("256px");
+  });
+
+  it("flips upward above the field when a visible [data-tabbar] leaves too little room below", async () => {
+    setViewportHeight(844);
+    setVisualViewport(undefined);
+    addBottomChrome("data-tabbar", 787, "block");
+    const { user, input } = setup({ value: null });
+    mockFieldRect(input, 654, 698);
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    const wrapper = listbox.parentElement!;
+
+    expect(wrapper.getAttribute("data-placement")).toBe("top");
+    expect(wrapper.className).toContain("bottom-full");
+    expect(wrapper.className).toContain("mb-1");
+    expect(listbox.style.maxHeight).toBe("256px");
+  });
+
+  it("ignores a hidden [data-tabbar] so desktop forms keep downward placement", async () => {
+    setViewportHeight(900);
+    setVisualViewport(undefined);
+    addBottomChrome("data-tabbar", 600, "none");
+    const { user, input } = setup({ value: null });
+    mockFieldRect(input, 500, 544);
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    const wrapper = listbox.parentElement!;
+
+    expect(wrapper.getAttribute("data-placement")).toBe("bottom");
+    expect(wrapper.className).toContain("top-full");
+    expect(listbox.style.maxHeight).toBe("256px");
+  });
+
+  it("clamps downward max-height above a visible [data-form-actions] bar", async () => {
+    setViewportHeight(844);
+    setVisualViewport(undefined);
+    addBottomChrome("data-form-actions", 718, "grid");
+    const { user, input } = setup({ value: null });
+    // spaceBelow = 718 - 8 - (470 + 4) = 236; spaceAbove = 426 - 4 - 8 = 414 -> flips above.
+    // Use a higher field where spaceBelow (236) > spaceAbove (150) so it stays downward and clamps.
+    // field top = 162, bottom = 206; actions top = 454 -> spaceBelow = 454 - 8 - 210 = 236, spaceAbove = 162 - 4 - 8 = 150.
+    document.querySelector("[data-form-actions]")!.getBoundingClientRect = () => new DOMRect(0, 454, 390, 69);
+    mockFieldRect(input, 162, 206);
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    const wrapper = listbox.parentElement!;
+
+    expect(wrapper.getAttribute("data-placement")).toBe("bottom");
+    expect(listbox.style.maxHeight).toBe("224px");
+  });
+
+  it("keeps at least an 88px listbox when window.visualViewport shrinks for a mobile keyboard", async () => {
+    setViewportHeight(844);
+    const vvTarget = new EventTarget();
+    const vv = {
+      offsetTop: 0,
+      height: 220,
+      addEventListener: vvTarget.addEventListener.bind(vvTarget),
+      removeEventListener: vvTarget.removeEventListener.bind(vvTarget),
+    };
+    setVisualViewport(vv);
+    const { user, input } = setup({ value: null });
+    mockFieldRect(input, 80, 124);
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    // spaceBelow = 220 - 8 - 128 = 84; spaceAbove = 80 - 4 - 8 = 68; 84 - 12 = 72 -> clamped to 88px minimum.
+    expect(listbox.style.maxHeight).toBe("88px");
+
+    // Expanding visualViewport recomputes max-height on visualViewport resize.
+    vv.height = 600;
+    vvTarget.dispatchEvent(new Event("resize"));
+    flushSync();
+    expect(listbox.style.maxHeight).toBe("256px");
+  });
+
+  it("subtracts status notice height from listbox max-height and updates on scroll and resize", async () => {
+    setViewportHeight(844);
+    setVisualViewport(undefined);
+    const many = Array.from({ length: 45 }, (_, i) => ({ name: `Note ${i + 1}`, tone: null }));
+    const { user, input } = setup({ multiple: true, value: [], options: many });
+    mockFieldRect(input, 160, 204);
+    addBottomChrome("data-form-actions", 450, "grid");
+
+    await user.click(input);
+    const listbox = screen.getByRole("listbox");
+    const notice = screen.getByText("Showing 40 of 45 — type to filter").closest<HTMLElement>('[role="status"]')!;
+    notice.getBoundingClientRect = () => new DOMRect(16, 400, 358, 30);
+
+    // Trigger resize to recompute with the mocked notice height:
+    // spaceBelow = 450 - 8 - 208 = 234; chrome = 12 + 30 + 4 = 46; 234 - 46 = 188px.
+    await fireEvent(window, new Event("resize"));
+    expect(listbox.parentElement!.getAttribute("data-placement")).toBe("bottom");
+    expect(listbox.style.maxHeight).toBe("188px");
+
+    // Scrolling the field down near the actions bar flips the dropdown upward.
+    mockFieldRect(input, 380, 424);
+    await fireEvent.scroll(window);
+    expect(listbox.parentElement!.getAttribute("data-placement")).toBe("top");
+    // spaceAbove = 380 - 4 - 8 = 368; 368 - 46 = 322 -> capped at 256px.
+    expect(listbox.style.maxHeight).toBe("256px");
+  });
+});
+
 describe("dropSpot", () => {
   const box = (left: number, top: number) => ({ left, right: left + 50, top, bottom: top + 20 });
   const boxes = [box(0, 0), box(60, 0), box(0, 30)];
