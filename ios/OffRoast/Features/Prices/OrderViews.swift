@@ -1,5 +1,38 @@
 import SwiftUI
 
+/// Precomputed menu item for an unlinked bag that can be attached to an order.
+nonisolated struct AttachableBag: Identifiable, Equatable, Sendable {
+    let id: Int
+    let title: String
+    let subtitle: String
+
+    /// Unlinked bags sorted by proximity to `orderedOn`, with pre-formatted subtitles.
+    static func sorted(
+        from bags: [Bag], orderedOn: String, parseDate: (String) -> Date? = LocalDate.parse
+    ) -> [AttachableBag] {
+        let unlinked = bags.filter { $0.orderId == nil }
+        guard let day = parseDate(orderedOn) else {
+            return unlinked.map { bag in
+                let formattedDate = bag.roastDate.flatMap(parseDate).map { Money.date($0) } ?? bag.roastDate
+                return makeItem(for: bag, formattedDate: formattedDate)
+            }
+        }
+        let entries = unlinked.map { bag -> (item: AttachableBag, distance: TimeInterval) in
+            let parsedRoastDate = bag.roastDate.flatMap(parseDate)
+            let distance = parsedRoastDate.map { abs($0.timeIntervalSince(day)) } ?? .infinity
+            let formattedDate = parsedRoastDate.map { Money.date($0) } ?? bag.roastDate
+            return (makeItem(for: bag, formattedDate: formattedDate), distance)
+        }
+        return entries.sorted { ($0.distance, -$0.item.id) < ($1.distance, -$1.item.id) }.map(\.item)
+    }
+
+    private static func makeItem(for bag: Bag, formattedDate: String?) -> AttachableBag {
+        let subtitle = [bag.roaster?.name, Money.grams(bag.amountG), formattedDate]
+            .compactMap(\.self).joined(separator: ", ")
+        return AttachableBag(id: bag.id, title: bag.title, subtitle: subtitle)
+    }
+}
+
 /// One order: its bags with their share of what was charged, and the charges.
 struct OrderView: View {
     @Environment(SessionStore.self) private var session
@@ -8,7 +41,7 @@ struct OrderView: View {
     let id: Int
     @State private var order: OrderDetail?
     @State private var sellers: [String] = []
-    @State private var unlinked: [Bag] = []
+    @State private var attachableBags: [AttachableBag] = []
     @State private var error = InlineLoadError()
     @State private var isEditing = false
     @State private var isAddingBag = false
@@ -100,16 +133,14 @@ struct OrderView: View {
             }
             if order.missing > 0 || !order.box {
                 Button("Add a Bag to This Order", systemImage: "plus") { isAddingBag = true }
-                if !unlinked.isEmpty {
+                if !attachableBags.isEmpty {
                     Menu("Attach Existing Bag", systemImage: "link") {
-                        ForEach(closest(to: order.orderedOn)) { bag in
+                        ForEach(attachableBags) { bag in
                             Button {
                                 setOrder(.existing(id), bag: bag.id)
                             } label: {
                                 Text(bag.title)
-                                Text(
-                                    [bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)]
-                                        .compactMap(\.self).joined(separator: ", "))
+                                Text(bag.subtitle)
                             }
                         }
                     }
@@ -196,22 +227,14 @@ struct OrderView: View {
         return parts.joined(separator: ", ")
     }
 
-    /// Bags roasted nearest the order date first.
-    private func closest(to orderedOn: String) -> [Bag] {
-        guard let day = LocalDate.parse(orderedOn) else { return unlinked }
-        func distance(_ bag: Bag) -> TimeInterval {
-            bag.roastDate.flatMap(LocalDate.parse).map { abs($0.timeIntervalSince(day)) } ?? .infinity
-        }
-        return unlinked.sorted { (distance($0), -$0.id) < (distance($1), -$1.id) }
-    }
-
     private func load() async {
         do throws(APIError) {
-            order = try await session.client.order(id)
+            let loadedOrder = try await session.client.order(id)
+            order = loadedOrder
             error.clear()
             // Fresh, since a cached bag may not say which order it's in.
             let bags = try await session.client.bags()
-            unlinked = bags.filter { $0.orderId == nil }
+            attachableBags = AttachableBag.sorted(from: bags, orderedOn: loadedOrder.orderedOn)
             let orders = try await session.client.orders()
             sellers = OrderChoices(orders: orders, subscriptions: [], current: nil).sellers
         } catch {
