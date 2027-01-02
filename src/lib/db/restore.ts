@@ -223,10 +223,11 @@ function inserts(db: D1Database, userId: number, table: string, rows: Row[], suf
 function updateBags(db: D1Database, userId: number, rows: Row[]): D1PreparedStatement[] {
   if (!rows.length) return [];
   const set = BAG_FIELDS.map(([field]) => `${field} = j.value ->> '$.${field}'`).join(", ");
+  // Unary + suppresses bags_user_order so SQLite scans json_each(?1) first and looks up bags by INTEGER PRIMARY KEY.
   const sql = `UPDATE bags
     SET ${set}, order_id = COALESCE(bags.order_id, j.value ->> '$.order_id'), updated_at = j.value ->> '$.updated_at'
     FROM json_each(?1) j
-    WHERE bags.user_id = ?2 AND bags.id = j.value ->> '$.id'`;
+    WHERE +bags.user_id = ?2 AND bags.id = j.value ->> '$.id'`;
   return chunkJson(rows).map((chunk) => db.prepare(sql).bind(chunk, userId));
 }
 
