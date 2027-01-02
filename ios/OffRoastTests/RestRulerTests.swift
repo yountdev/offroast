@@ -186,6 +186,24 @@ struct RestRulerTests {
         #expect(ruler.source == "From the medium window, adjusted for Agtron 72, shortened for decaf")
     }
 
+    @Test func missingRoastLevelGuidanceShowsOnlyForRestedNonEmptyBagsWithoutLevelWhenEnabled() throws {
+        let expected = String(localized: "Add a roast level in Edit to show a rest window.")
+        for state in ["sealed", "open", "frozen"] {
+            let unrated = try bag(state, days: 12, rest: nil, roastLevel: nil)
+            #expect(RestRuler.missingRoastLevelGuidance(for: unrated, restWindowsEnabled: true) == expected)
+            #expect(RestRuler.missingRoastLevelGuidance(for: unrated, restWindowsEnabled: false) == nil)
+        }
+
+        let finished = try bag("empty", days: 12, rest: nil, roastLevel: nil)
+        #expect(RestRuler.missingRoastLevelGuidance(for: finished, restWindowsEnabled: true) == nil)
+
+        let undated = try bag("sealed", days: nil, rest: nil, roastLevel: nil)
+        #expect(RestRuler.missingRoastLevelGuidance(for: undated, restWindowsEnabled: true) == nil)
+
+        let leveled = try bag("sealed", days: 12, rest: nil, roastLevel: "light")
+        #expect(RestRuler.missingRoastLevelGuidance(for: leveled, restWindowsEnabled: true) == nil)
+    }
+
     private func rest(
         _ stage: String,
         daysToNext: Int? = nil,
