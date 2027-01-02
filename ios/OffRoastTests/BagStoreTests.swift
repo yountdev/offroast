@@ -1051,7 +1051,10 @@ struct BagStoreTests {
 
         try await store.sync(using: client)
 
-        #expect(stub.requests.map(\.path) == ["/api/v1/changes", "/api/v1/bags", "/api/v1/stats"])
+        let paths = stub.requests.map(\.path)
+        #expect(paths.first == "/api/v1/changes")
+        #expect(Set(paths.dropFirst()) == ["/api/v1/bags", "/api/v1/stats"])
+        #expect(paths.count == 3)
         #expect(stub.requests.first?.queryItems.isEmpty == true)
         #expect(store.bags.map(\.name) == ["Synced"])
         #expect(await store.cachedNotes(for: 1).map(\.body) == ["Sweet"])
@@ -1062,6 +1065,41 @@ struct BagStoreTests {
         #expect(defaults.string(forKey: "syncCursor") == "c-10")
         #expect(store.currency == "GBP")
         #expect(defaults.string(forKey: "currency") == "GBP")
+    }
+
+    @Test func syncOverlapsBagsAndStatsRequestsDuringBagTouchingSync() async throws {
+        let (store, _, defaults) = makeStore()
+        let bagsGate = AsyncGate()
+        let statsGate = AsyncGate()
+        let bagsPayload = "[\(try bagJSON(id: 1, name: "Parallel"))]"
+        let statsPayload = statsJSON(currency: "EUR", weeklyGrams: 180)
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/changes":
+                return .json(#"{"cursor":"c-parallel","full":true,"changes":{}}"#)
+            case "/api/v1/bags":
+                await bagsGate.enterAndWait()
+                return .json(bagsPayload)
+            case "/api/v1/stats":
+                await statsGate.enterAndWait()
+                return .json(statsPayload)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let syncTask = Task { try await store.sync(using: client) }
+        await bagsGate.waitUntilEntered()
+        await statsGate.waitUntilEntered()
+        await bagsGate.release()
+        await statsGate.release()
+        try await syncTask.value
+
+        #expect(store.bags.map(\.name) == ["Parallel"])
+        #expect(store.stats?.weeklyGrams == 180)
+        #expect(store.currency == "EUR")
+        #expect(defaults.string(forKey: "syncCursor") == "c-parallel")
     }
 
     @Test func incrementalSyncNotTouchingBagsSkipsBagsFetch() async throws {

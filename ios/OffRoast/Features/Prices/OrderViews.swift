@@ -207,13 +207,11 @@ struct OrderView: View {
 
     private func load() async {
         do throws(APIError) {
-            order = try await session.client.order(id)
+            let loaded = try await Self.fetchData(id: id, using: session.client)
+            order = loaded.order
+            unlinked = loaded.unlinked
+            sellers = loaded.sellers
             error.clear()
-            // Fresh, since a cached bag may not say which order it's in.
-            let bags = try await session.client.bags()
-            unlinked = bags.filter { $0.orderId == nil }
-            let orders = try await session.client.orders()
-            sellers = OrderChoices(orders: orders, subscriptions: [], current: nil).sellers
         } catch {
             guard self.error.record(error) else { return }
             session.handle(error)
@@ -245,6 +243,36 @@ struct OrderView: View {
             }
             await store.refreshAfterMutation(with: session)
             dismiss()
+        }
+    }
+}
+
+extension OrderView {
+    nonisolated struct LoadedData: Sendable {
+        let order: OrderDetail
+        let unlinked: [Bag]
+        let sellers: [String]
+    }
+
+    static func fetchData(id: Int, using client: APIClient) async throws(APIError) -> LoadedData {
+        // `async let` doesn't carry typed throws, so bridge back to `APIError`.
+        do {
+            async let order = client.order(id)
+            // Fresh, since a cached bag may not say which order it's in.
+            async let bags = client.bags()
+            async let orders = client.orders()
+            let (loadedOrder, loadedBags, loadedOrders) = try await (order, bags, orders)
+            return LoadedData(
+                order: loadedOrder,
+                unlinked: loadedBags.filter { $0.orderId == nil },
+                sellers: OrderChoices(orders: loadedOrders, subscriptions: [], current: nil).sellers
+            )
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw .cancelled
+        } catch {
+            throw .transport(error.localizedDescription)
         }
     }
 }

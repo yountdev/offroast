@@ -221,3 +221,178 @@ struct PricingTests {
         #expect(state.message == nil)
     }
 }
+
+@MainActor
+@Suite("Concurrent view loads")
+struct ConcurrentViewLoadTests {
+    private let base = URL(string: "https://api.test/")!
+
+    private let orderDetailJSON =
+        #"{"id":1,"title":"Sey","seller":"Sey","box":false,"ordered_on":"2026-12-01","note":null,"items_cents":3000,"shipping_cents":500,"tax_cents":0,"discount_cents":0,"total_cents":3500,"split":"equal","bags":[],"expected":1,"missing":0,"missing_cents":0,"lines":[]}"#
+
+    private let ordersJSON =
+        #"[{"id":1,"seller":"Sey","label":"Sey box","summary":"2 bags","box":true,"subscription_id":7,"ordered_on":"2026-12-01","bags":2,"open":true}]"#
+
+    private let subscriptionsJSON =
+        #"[{"id":7,"seller":"Sey","name":"Monthly","bags_per_box":2,"price_cents":3000,"shipping_cents":0,"tax_cents":0,"active":true,"ended":false,"box_cents":3000,"boxes":null}]"#
+
+    private let bagsJSON =
+        #"[{"id":1,"name":"Linked","state":"sealed","caffeine":"regular","amount_g":250,"order_id":1,"processing":[],"varietals":[],"tasting_notes":[]},{"id":2,"name":"Unlinked","state":"sealed","caffeine":"regular","amount_g":250,"processing":[],"varietals":[],"tasting_notes":[]}]"#
+
+    private let optionsJSON =
+        #"{"roasters":[{"id":1,"name":"Sey","kind":null,"family":null,"bags":2,"rest_min_days":14}],"origins":[{"id":2,"name":"Kenya","kind":null,"family":null,"bags":1,"rest_min_days":null}],"regions":[],"producers":[],"farms":[],"tags":[]}"#
+
+    private let restJSON =
+        #"{"enabled":true,"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5},"defaults":{"windows":{"light":{"ready":10,"peak_start":14,"peak_end":35}},"decaf":{"start":5}}}"#
+
+    private func makeClient(_ handler: @escaping StubProtocol.Handler) -> (client: APIClient, stub: StubSession) {
+        let stub = StubSession(handler)
+        return (APIClient(baseURL: base, token: "t", session: stub.session), stub)
+    }
+
+    @Test func orderViewFetchDataRunsOrderBagsAndOrdersInParallel() async throws {
+        let orderGate = AsyncGate()
+        let bagsGate = AsyncGate()
+        let ordersGate = AsyncGate()
+        let orderDetailJSON = orderDetailJSON
+        let bagsJSON = bagsJSON
+        let ordersJSON = ordersJSON
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/orders/1":
+                await orderGate.enterAndWait()
+                return .json(orderDetailJSON)
+            case "/api/v1/bags":
+                await bagsGate.enterAndWait()
+                return .json(bagsJSON)
+            case "/api/v1/orders":
+                await ordersGate.enterAndWait()
+                return .json(ordersJSON)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let loadTask = Task { try await OrderView.fetchData(id: 1, using: client) }
+        await orderGate.waitUntilEntered()
+        await bagsGate.waitUntilEntered()
+        await ordersGate.waitUntilEntered()
+        await orderGate.release()
+        await bagsGate.release()
+        await ordersGate.release()
+
+        let loaded = try await loadTask.value
+        #expect(loaded.order.id == 1)
+        #expect(loaded.unlinked.map(\.id) == [2])
+        #expect(loaded.sellers == ["Sey"])
+    }
+
+    @Test func pricesViewFetchPriceListsRunsOrdersAndSubscriptionsInParallel() async throws {
+        let ordersGate = AsyncGate()
+        let subscriptionsGate = AsyncGate()
+        let ordersJSON = ordersJSON
+        let subscriptionsJSON = subscriptionsJSON
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/orders":
+                await ordersGate.enterAndWait()
+                return .json(ordersJSON)
+            case "/api/v1/subscriptions":
+                await subscriptionsGate.enterAndWait()
+                return .json(subscriptionsJSON)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let loadTask = Task { try await PricesView.fetchPriceLists(using: client) }
+        await ordersGate.waitUntilEntered()
+        await subscriptionsGate.waitUntilEntered()
+        await ordersGate.release()
+        await subscriptionsGate.release()
+
+        let lists = try await loadTask.value
+        #expect(lists.orders.map(\.id) == [1])
+        #expect(lists.subscriptions.map(\.id) == [7])
+    }
+
+    @Test func bagOrderSectionFetchChoicesRunsOrdersAndSubscriptionsInParallel() async throws {
+        let ordersGate = AsyncGate()
+        let subscriptionsGate = AsyncGate()
+        let ordersJSON = ordersJSON
+        let subscriptionsJSON = subscriptionsJSON
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/orders":
+                await ordersGate.enterAndWait()
+                return .json(ordersJSON)
+            case "/api/v1/subscriptions":
+                await subscriptionsGate.enterAndWait()
+                return .json(subscriptionsJSON)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let loadTask = Task { try await BagOrderSection.fetchChoices(current: nil, using: client) }
+        await ordersGate.waitUntilEntered()
+        await subscriptionsGate.waitUntilEntered()
+        await ordersGate.release()
+        await subscriptionsGate.release()
+
+        let choices = try await loadTask.value
+        #expect(choices.orders.map(\.id) == [1])
+        #expect(choices.sellers == ["Sey"])
+    }
+
+    @Test func optionListViewFetchOptionsRunsRestAndOptionsInParallelForRoasters() async throws {
+        let restGate = AsyncGate()
+        let optionsGate = AsyncGate()
+        let restJSON = restJSON
+        let optionsJSON = optionsJSON
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/settings/rest":
+                await restGate.enterAndWait()
+                return .json(restJSON)
+            case "/api/v1/options":
+                await optionsGate.enterAndWait()
+                return .json(optionsJSON)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let loadTask = Task { try await OptionListView.fetchOptions(for: .roasters, using: client) }
+        await restGate.waitUntilEntered()
+        await optionsGate.waitUntilEntered()
+        await restGate.release()
+        await optionsGate.release()
+
+        let loaded = try await loadTask.value
+        #expect(loaded.restEnabled)
+        #expect(loaded.options.map(\.name) == ["Sey"])
+    }
+
+    @Test func optionListViewFetchOptionsSkipsRestSettingsForNonRoasterLists() async throws {
+        let optionsJSON = optionsJSON
+        let (client, stub) = makeClient { request in
+            switch request.path {
+            case "/api/v1/options":
+                return .json(optionsJSON)
+            default:
+                Issue.record("Unexpected path: \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        let loaded = try await OptionListView.fetchOptions(for: .origins, using: client)
+        #expect(!loaded.restEnabled)
+        #expect(loaded.options.map(\.name) == ["Kenya"])
+        #expect(stub.requests.map(\.path) == ["/api/v1/options"])
+    }
+}

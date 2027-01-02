@@ -151,8 +151,9 @@ struct OptionListView: View {
     private func load() async {
         errorMessage = nil
         do throws(APIError) {
-            if list == .roasters { restEnabled = try await session.client.restWindowsEnabled() }
-            options = try await session.client.listOptions().options(in: list)
+            let loaded = try await Self.fetchOptions(for: list, using: session.client)
+            restEnabled = loaded.restEnabled
+            options = loaded.options
         } catch {
             if error.isCancelled { return }
             errorMessage = error.localizedDescription
@@ -176,6 +177,29 @@ struct OptionListView: View {
             return
         }
         await load()
+    }
+}
+
+extension OptionListView {
+    static func fetchOptions(for list: OptionList, using client: APIClient) async throws(APIError) -> (
+        options: [ListOption], restEnabled: Bool
+    ) {
+        if list == .roasters {
+            // `async let` doesn't carry typed throws, so bridge back to `APIError`.
+            do {
+                async let restEnabled = client.restWindowsEnabled()
+                async let allOptions = client.listOptions()
+                let (loadedRest, loadedOptions) = try await (restEnabled, allOptions)
+                return (loadedOptions.options(in: list), loadedRest)
+            } catch let error as APIError {
+                throw error
+            } catch is CancellationError {
+                throw .cancelled
+            } catch {
+                throw .transport(error.localizedDescription)
+            }
+        }
+        return (try await client.listOptions().options(in: list), false)
     }
 }
 

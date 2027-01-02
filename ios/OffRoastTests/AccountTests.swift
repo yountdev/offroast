@@ -359,27 +359,38 @@ struct AccountSignOutEverywhereTests {
             }
         }
 
-        #expect(removedIDs == ["d1", "d3"])
+        #expect(Set(removedIDs) == ["d1", "d3"])
+        #expect(removedIDs.count == 2)
         #expect(!signedOut)
         #expect(account?.sessions.map(\.id) == ["cur", "d2"])
+        let requests = stub.requests.map { "\($0.method ?? "") \($0.path)" }
+        #expect(requests.first == "GET /api/v1/account")
+        #expect(requests.last == "GET /api/v1/account")
         #expect(
-            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-                "GET /api/v1/account",
+            Set(requests.dropFirst().dropLast()) == [
                 "DELETE /api/v1/account/sessions/d1",
                 "DELETE /api/v1/account/sessions/d2",
                 "DELETE /api/v1/account/sessions/d3",
-                "GET /api/v1/account",
             ])
+        #expect(requests.count == 5)
     }
 
     @Test func unauthorizedRevocationStopsImmediatelyAndPropagates() async {
-        let initialJSON = accountJSON(sessions: [("cur", true), ("d1", false), ("d2", false)])
+        let initialJSON = accountJSON(sessions: [
+            ("cur", true), ("d1", false), ("d2", false), ("d3", false), ("d4", false), ("d5", false),
+        ])
+        let holdGate = AsyncGate()
         let (client, stub) = makeClient { request in
             switch (request.method, request.path) {
             case ("GET", "/api/v1/account"):
                 return .json(initialJSON)
             case ("DELETE", "/api/v1/account/sessions/d1"):
                 return .json(#"{"error":{"code":"UNAUTHORIZED","message":"Sign in again"}}"#, status: 401)
+            case ("DELETE", "/api/v1/account/sessions/d2"),
+                ("DELETE", "/api/v1/account/sessions/d3"),
+                ("DELETE", "/api/v1/account/sessions/d4"):
+                await holdGate.enterAndWait()
+                return .empty(status: 204)
             default:
                 Issue.record("Unexpected request after 401: \(request.method ?? "") \(request.path)")
                 return .empty(status: 500)
@@ -400,13 +411,13 @@ struct AccountSignOutEverywhereTests {
         } catch {
             #expect(error.isUnauthorized)
         }
+        await holdGate.release()
 
         #expect(!signedOut)
-        #expect(
-            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-                "GET /api/v1/account",
-                "DELETE /api/v1/account/sessions/d1",
-            ])
+        let paths = stub.requests.map { "\($0.method ?? "") \($0.path)" }
+        #expect(paths.first == "GET /api/v1/account")
+        #expect(paths.contains("DELETE /api/v1/account/sessions/d1"))
+        #expect(!paths.contains("DELETE /api/v1/account/sessions/d5"))
     }
 
     @Test func allRevocationsSucceedingSignsOutCurrentSession() async throws {
@@ -434,11 +445,73 @@ struct AccountSignOutEverywhereTests {
 
         #expect(signedOut)
         #expect(account?.sessions.map(\.id) == ["cur"])
+        let requests = stub.requests.map { "\($0.method ?? "") \($0.path)" }
+        #expect(requests.first == "GET /api/v1/account")
         #expect(
-            stub.requests.map { "\($0.method ?? "") \($0.path)" } == [
-                "GET /api/v1/account",
+            Set(requests.dropFirst()) == [
                 "DELETE /api/v1/account/sessions/d1",
                 "DELETE /api/v1/account/sessions/d2",
             ])
+        #expect(requests.count == 3)
+    }
+
+    @Test func revokesOtherSessionsConcurrentlyWithBoundedCapBeforeSigningOut() async throws {
+        let initialJSON = accountJSON(sessions: [
+            ("cur", true),
+            ("d1", false), ("d2", false), ("d3", false),
+            ("d4", false), ("d5", false), ("d6", false),
+        ])
+        let firstBatchGate = AsyncGate()
+        let concurrency = Mutex((inFlight: 0, peak: 0, entered: 0))
+        let signedOut = Mutex(false)
+        let sawSignOutDuringRevocation = Mutex(false)
+
+        let (client, _) = makeClient { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/v1/account"):
+                return .json(initialJSON)
+            case ("DELETE", _) where request.path.hasPrefix("/api/v1/account/sessions/"):
+                if signedOut.withLock({ $0 }) {
+                    sawSignOutDuringRevocation.withLock { $0 = true }
+                }
+                let enteredCount = concurrency.withLock { state -> Int in
+                    state.inFlight += 1
+                    if state.inFlight > state.peak { state.peak = state.inFlight }
+                    state.entered += 1
+                    return state.entered
+                }
+                if enteredCount == AccountView.maxConcurrentRevocations {
+                    await firstBatchGate.release()
+                } else if enteredCount < AccountView.maxConcurrentRevocations {
+                    await firstBatchGate.enterAndWait()
+                }
+                concurrency.withLock { $0.inFlight -= 1 }
+                return .empty(status: 204)
+            default:
+                Issue.record("Unexpected request: \(request.method ?? "") \(request.path)")
+                return .empty(status: 404)
+            }
+        }
+
+        var account: AccountDetails?
+        var removedIDs: [String] = []
+
+        try await AccountView.revokeOtherSessionsAndSignOut(
+            using: client,
+            updateAccount: { account = $0 },
+            removeSession: { id in
+                removedIDs.append(id)
+                account?.sessions.removeAll { $0.id == id }
+            },
+            signOut: { signedOut.withLock { $0 = true } }
+        )
+
+        let stats = concurrency.withLock { $0 }
+        #expect(stats.peak == AccountView.maxConcurrentRevocations)
+        #expect(stats.inFlight == 0)
+        #expect(signedOut.withLock { $0 })
+        #expect(!sawSignOutDuringRevocation.withLock { $0 })
+        #expect(Set(removedIDs) == ["d1", "d2", "d3", "d4", "d5", "d6"])
+        #expect(account?.sessions.map(\.id) == ["cur"])
     }
 }
