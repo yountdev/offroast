@@ -2,7 +2,6 @@ import SwiftUI
 
 /// When each roast level is ready, at its best and fading, as on the website's Rest page.
 struct RestWindowsView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(SessionStore.self) private var session
     @Environment(BagStore.self) private var store
 
@@ -20,7 +19,6 @@ struct RestWindowsView: View {
     @State private var saveSuccesses = 0
     @State private var runner = ExclusiveActionRunner<Action>()
     @State private var isConfirmingReset = false
-    @State private var isConfirmingDiscard = false
     @FocusState private var isTyping: Bool
 
     private var isChanged: Bool {
@@ -30,7 +28,6 @@ struct RestWindowsView: View {
 
     private var isBusy: Bool { runner.isBusy }
     private var isSaving: Bool { runner.activeAction == .save }
-    private var shouldGuardBack: Bool { isChanged || isSaving }
 
     private var validation: RestWindowsValidation {
         RestWindowsValidation.validate(windows: windows, decaf: decaf)
@@ -126,32 +123,13 @@ struct RestWindowsView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Rest Windows")
         .toolbarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(shouldGuardBack)
+        .navigationBackGuard(hasEdits: isChanged, isSaving: isSaving) {
+            isTyping = false
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { isTyping = false }
-            }
-            if shouldGuardBack {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        isTyping = false
-                        if isChanged {
-                            isConfirmingDiscard = true
-                        } else {
-                            dismiss()
-                        }
-                    } label: {
-                        Label("Back", systemImage: "chevron.backward")
-                    }
-                    .disabled(isSaving)
-                    .confirmationDialog(
-                        "Discard your changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible
-                    ) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
-                }
             }
             if isSaving {
                 ToolbarItem(placement: .confirmationAction) {

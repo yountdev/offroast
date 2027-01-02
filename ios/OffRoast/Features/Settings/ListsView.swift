@@ -16,6 +16,8 @@ struct OptionListView: View {
     /// Groups opened or closed by hand. Cleared by each new search, so its matches show.
     @State private var expanded: [String: Bool] = [:]
 
+    private var isUndoing: Bool { runner.isBusy }
+
     private var matches: [ListOption] {
         let all = options ?? []
         return query.isEmpty ? all : all.filter { $0.name.localizedStandardContains(query) }
@@ -27,8 +29,7 @@ struct OptionListView: View {
     }
 
     private var showsMainSection: Bool {
-        if errorMessage != nil { return true }
-        guard let options else { return true }
+        guard let options else { return errorMessage == nil }
         if options.isEmpty { return query.isEmpty }
         return !matches.isEmpty
     }
@@ -36,12 +37,26 @@ struct OptionListView: View {
     var body: some View {
         Form {
             Group {
+                if let errorMessage {
+                    Section {
+                        SectionNote(error: errorMessage)
+                        Button("Try Again") { Task { await load() } }
+                    }
+                }
                 if let undo {
                     Section {
-                        Button("Undo Merge of \(undo.from.name)", systemImage: "arrow.uturn.backward") {
+                        Button {
                             runner.start { await revert(undo) }
+                        } label: {
+                            HStack {
+                                Label("Undo Merge of \(undo.from.name)", systemImage: "arrow.uturn.backward")
+                                if isUndoing {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
                         }
-                        .disabled(runner.isBusy)
+                        .disabled(isUndoing)
                     }
                 }
                 if showsMainSection {
@@ -63,11 +78,6 @@ struct OptionListView: View {
                             }
                         } else if errorMessage == nil {
                             ProgressView().frame(maxWidth: .infinity)
-                        }
-                        if let errorMessage {
-                            Label(errorMessage, systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(Color.inkMuted)
-                            Button("Try Again") { Task { await load() } }
                         }
                     }
                 }
@@ -279,6 +289,9 @@ private struct OptionEditView: View {
     var body: some View {
         Form {
             Group {
+                if let errorMessage {
+                    Section { SectionNote(error: errorMessage) }
+                }
                 Section(titled: "Name") {
                     TextField("Name", text: $editState.name)
                         .accessibilityIdentifier("option-name")
@@ -344,9 +357,6 @@ private struct OptionEditView: View {
                             }
                     }
                 }
-                if let errorMessage {
-                    Section { SectionNote(error: errorMessage) }
-                }
             }
             .warmRows()
             .disabled(isSaving)
@@ -354,6 +364,9 @@ private struct OptionEditView: View {
         .warmBackground()
         .navigationTitle(editState.savedName)
         .toolbarTitleDisplayMode(.inline)
+        .navigationBackGuard(hasEdits: editState.isChanged, isSaving: isSaving) {
+            isTypingDays = false
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if isTypingDays {
@@ -391,6 +404,7 @@ private struct OptionEditView: View {
     }
 
     private func save() {
+        isTypingDays = false
         runner.start {
             errorMessage = nil
             var draft = editState

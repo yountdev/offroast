@@ -215,3 +215,108 @@ struct EditBagStateTests {
         #expect(state.hasEdits)
     }
 }
+
+@MainActor
+@Suite("HistoryEditState")
+struct HistoryEditStateTests {
+    private func makeBag(
+        openedOn: String? = nil,
+        emptiedOn: String? = nil,
+        freezes: [[String: Any]] = []
+    ) throws -> Bag {
+        var object: [String: Any] = [
+            "id": 1,
+            "name": "Test Bag",
+            "state": emptiedOn != nil ? "empty" : (openedOn != nil ? "open" : "sealed"),
+            "caffeine": "regular",
+            "amount_g": 250,
+            "roast_date": "2026-09-01",
+            "processing": [],
+            "varietals": [],
+            "tasting_notes": [],
+            "freezes": freezes,
+        ]
+        if let openedOn { object["opened_on"] = openedOn }
+        if let emptiedOn { object["emptied_on"] = emptiedOn }
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return try APIClient.decoder.decode(Bag.self, from: data)
+    }
+
+    @Test func existingOpenedDateTracksCalendarDayEdits() throws {
+        let bag = try makeBag(openedOn: "2026-09-10")
+        var state = HistoryEditState(bag: bag, entry: .opened)
+
+        #expect(state.hasExistingDate)
+        #expect(!state.hasEdits)
+        #expect(!state.canSave(isSaving: false))
+
+        state.start = try #require(LocalDate.parse("2026-09-12"))
+        #expect(state.hasEdits)
+        #expect(state.canSave(isSaving: false))
+        #expect(!state.canSave(isSaving: true))
+
+        // Reverting to the original day (even at a different time of day) clears hasEdits.
+        let originalDay = try #require(LocalDate.parse("2026-09-10"))
+        state.start = originalDay.addingTimeInterval(3_600)
+        #expect(!state.hasEdits)
+        #expect(!state.canSave(isSaving: false))
+    }
+
+    @Test func missingDateAllowsSavingWithoutPromptingBeforeEdit() throws {
+        let bag = try makeBag(openedOn: nil)
+        let today = try #require(LocalDate.parse("2026-09-15"))
+        var state = HistoryEditState(bag: bag, entry: .opened, now: today)
+
+        #expect(!state.hasExistingDate)
+        #expect(!state.hasEdits)
+        #expect(state.canSave(isSaving: false))
+        #expect(!state.canSave(isSaving: true))
+
+        state.start = try #require(LocalDate.parse("2026-09-14"))
+        #expect(state.hasEdits)
+        #expect(state.canSave(isSaving: false))
+    }
+
+    @Test func freezeTracksStartAndEndedDates() throws {
+        let bag = try makeBag(
+            openedOn: "2026-09-10",
+            freezes: [["id": 3, "started_on": "2026-09-12", "ended_on": "2026-09-16"]]
+        )
+        let freeze = try #require(bag.freezes?.first)
+        var state = HistoryEditState(bag: bag, entry: .freeze(freeze))
+
+        #expect(!state.hasEdits)
+        #expect(!state.canSave(isSaving: false))
+
+        state.end = try #require(LocalDate.parse("2026-09-17"))
+        #expect(state.hasEdits)
+        #expect(state.canSave(isSaving: false))
+
+        state.end = try #require(LocalDate.parse("2026-09-16"))
+        #expect(!state.hasEdits)
+
+        state.start = try #require(LocalDate.parse("2026-09-11"))
+        #expect(state.hasEdits)
+        #expect(!state.canSave(isSaving: true))
+    }
+
+    @Test func activeFreezeIgnoresEndDateUntilEnded() throws {
+        let bag = try makeBag(
+            openedOn: "2026-09-10",
+            freezes: [["id": 4, "started_on": "2026-09-12", "ended_on": NSNull()]]
+        )
+        let freeze = try #require(bag.freezes?.first)
+        let today = try #require(LocalDate.parse("2026-09-20"))
+        var state = HistoryEditState(bag: bag, entry: .freeze(freeze), now: today)
+
+        #expect(state.initialEndDay == nil)
+        #expect(!state.hasEdits)
+
+        state.end = try #require(LocalDate.parse("2026-09-21"))
+        #expect(!state.hasEdits)
+
+        state.start = try #require(LocalDate.parse("2026-09-13"))
+        #expect(state.hasEdits)
+        #expect(state.canSave(isSaving: false))
+    }
+}
