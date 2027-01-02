@@ -1,6 +1,23 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const rewindCardMocks = vi.hoisted(() => ({
+  canShareRewindCard: vi.fn(() => false),
+  downloadRewindCardPng: vi.fn<() => Promise<void>>(),
+  shareRewindCardPng: vi.fn<() => Promise<boolean>>(),
+}));
+
+vi.mock("../../src/lib/rewind-card", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/rewind-card")>();
+  return {
+    ...actual,
+    canShareRewindCard: rewindCardMocks.canShareRewindCard,
+    downloadRewindCardPng: rewindCardMocks.downloadRewindCardPng,
+    shareRewindCardPng: rewindCardMocks.shareRewindCardPng,
+  };
+});
+
 import RewindDeck from "../../src/components/RewindDeck.svelte";
 import RewindUnavailable from "../../src/components/RewindUnavailable.svelte";
 import type { Bag } from "../../src/lib/db/bags";
@@ -13,6 +30,9 @@ import { FAMILIES, type Family } from "../../src/shared/enums";
 afterEach(() => {
   cleanup();
   setKeyboardShortcutsEnabled(true);
+  rewindCardMocks.canShareRewindCard.mockReset().mockReturnValue(false);
+  rewindCardMocks.downloadRewindCardPng.mockReset();
+  rewindCardMocks.shareRewindCardPng.mockReset();
 });
 
 function sampleBags(): Bag[] {
@@ -695,6 +715,144 @@ describe("RewindDeck receipt spend and signoff", () => {
     render(RewindDeck, { props: { report: currentReport } });
     expect(screen.getByText("See you in 2027")).toBeTruthy();
     expect(screen.getByText(/first bag you log in January/)).toBeTruthy();
+  });
+
+  it("keeps focus on Save receipt during pending work, ignores duplicate clicks, and updates the pre-mounted alert", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+
+    let resolveFirst!: () => void;
+    rewindCardMocks.downloadRewindCardPng.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    render(RewindDeck, { props: { report } });
+
+    const alertNode = screen.getByRole("alert");
+    expect(alertNode.textContent).toBe("");
+    expect(alertNode.getAttribute("aria-live")).toBe("assertive");
+    expect(alertNode.getAttribute("aria-atomic")).toBe("true");
+    expect(alertNode.classList.contains("empty:hidden")).toBe(true);
+
+    const saveBtn = screen.getByRole("button", { name: "Save receipt" }) as HTMLButtonElement;
+    saveBtn.focus();
+    await user.click(saveBtn);
+
+    expect(saveBtn.disabled).toBe(false);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(saveBtn.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(saveBtn);
+
+    await user.click(saveBtn);
+    expect(rewindCardMocks.downloadRewindCardPng).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await waitFor(() => {
+      expect(saveBtn.getAttribute("aria-disabled")).toBeNull();
+      expect(saveBtn.getAttribute("aria-busy")).toBe("false");
+    });
+    expect(document.activeElement).toBe(saveBtn);
+    expect(screen.getByRole("status").textContent).toContain("Saved off-roast-rewind-2026.png.");
+    expect(screen.getByRole("alert")).toBe(alertNode);
+    expect(alertNode.textContent).toBe("");
+
+    let rejectSecond!: (err: Error) => void;
+    rewindCardMocks.downloadRewindCardPng.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectSecond = reject;
+        }),
+    );
+
+    await user.click(saveBtn);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(saveBtn);
+
+    rejectSecond(new Error("canvas failed"));
+    await waitFor(() => {
+      expect(saveBtn.getAttribute("aria-disabled")).toBeNull();
+      expect(alertNode.textContent).toBe("Could not make the receipt image in this browser. Try Copy summary instead.");
+    });
+    expect(screen.getByRole("alert")).toBe(alertNode);
+    expect(document.activeElement).toBe(saveBtn);
+  });
+
+  it("keeps focus on Share receipt, restores focus if blurred to body, does not steal focus, and updates the pre-mounted alert", async () => {
+    const user = userEvent.setup();
+    rewindCardMocks.canShareRewindCard.mockReturnValue(true);
+    window.history.replaceState(null, "", "/?slide=keepsake");
+    const report = buildRewind(sampleBags(), 2026, 200, 2026);
+
+    let resolveShare!: (shared: boolean) => void;
+    rewindCardMocks.shareRewindCardPng.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveShare = resolve;
+        }),
+    );
+
+    render(RewindDeck, { props: { report } });
+
+    const alertNode = screen.getByRole("alert");
+    expect(alertNode.textContent).toBe("");
+
+    const shareBtn = screen.getByRole("button", { name: "Share receipt" }) as HTMLButtonElement;
+    const saveBtn = screen.getByRole("button", { name: "Save receipt" }) as HTMLButtonElement;
+    const copyBtn = screen.getByRole("button", { name: "Copy summary" }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
+
+    shareBtn.focus();
+    await user.click(shareBtn);
+
+    expect(shareBtn.disabled).toBe(false);
+    expect(shareBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(shareBtn.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(shareBtn);
+
+    await user.click(shareBtn);
+    expect(rewindCardMocks.shareRewindCardPng).toHaveBeenCalledTimes(1);
+
+    // Simulate a native share sheet blurring focus back to document.body
+    shareBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    resolveShare(true);
+    await waitFor(() => {
+      expect(shareBtn.getAttribute("aria-disabled")).toBeNull();
+      expect(document.activeElement).toBe(shareBtn);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Receipt shared.");
+
+    // Error updates the same pre-mounted alert node and keeps focus
+    rewindCardMocks.shareRewindCardPng.mockRejectedValueOnce(new Error("share failed"));
+    await user.click(shareBtn);
+    await waitFor(() => {
+      expect(alertNode.textContent).toBe("Could not open the share sheet. Try Save receipt instead.");
+    });
+    expect(screen.getByRole("alert")).toBe(alertNode);
+    expect(document.activeElement).toBe(shareBtn);
+
+    // If the user moves focus elsewhere while pending, completion must not steal focus
+    let resolveThird!: (shared: boolean) => void;
+    rewindCardMocks.shareRewindCardPng.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveThird = resolve;
+        }),
+    );
+    await user.click(shareBtn);
+    copyBtn.focus();
+    expect(document.activeElement).toBe(copyBtn);
+
+    resolveThird(false);
+    await waitFor(() => {
+      expect(shareBtn.getAttribute("aria-disabled")).toBeNull();
+    });
+    expect(document.activeElement).toBe(copyBtn);
   });
 });
 
