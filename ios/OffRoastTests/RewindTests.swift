@@ -474,6 +474,93 @@ struct RewindTests {
         #expect(Rewind.title(of: sample, coffeeName: false) == "Washed Kenya SL28")
     }
 
+    @Test func spendErrorStateTracksPerYearErrorsIgnoresCancellationAndClearsOnRetry() {
+        var state = RewindSpendErrorState()
+        #expect(state.error(for: 2026) == nil)
+        #expect(state.error(for: 2025) == nil)
+
+        let cancelled = state.recordFailure(.cancelled, for: 2026)
+        let cancelledTask = state.recordFailure(
+            .transport("Ignored when task cancelled"), for: 2026, isTaskCancelled: true)
+        #expect(!cancelled)
+        #expect(!cancelledTask)
+        #expect(state.error(for: 2026) == nil)
+
+        let offline = state.recordFailure(.transport("The Internet connection appears to be offline."), for: 2026)
+        let server = state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Server error"), for: 2025)
+        #expect(offline)
+        #expect(server)
+        #expect(state.error(for: 2026) == "The Internet connection appears to be offline.")
+        #expect(state.error(for: 2025) == "Server error")
+
+        // Clearing one year leaves other years' errors intact.
+        state.clear(year: 2026)
+        #expect(state.error(for: 2026) == nil)
+        #expect(state.error(for: 2025) == "Server error")
+    }
+
+    @Test func snapshotKeepsSpendSlideOnSpendErrorWhenTrackingPrices() throws {
+        let today = "2026-12-28"
+        let now = try #require(LocalDate.parse(today))
+        let bags = try [
+            bag(1, roasted: "2026-02-10", grams: 250, extra: ["order_id": 1]),
+            bag(2, roasted: "2026-05-15", grams: 250, extra: ["order_id": 2]),
+        ]
+
+        var cache = RewindSnapshotCache()
+        let failedInput = RewindSnapshot.Input(
+            bags: bags,
+            year: 2026,
+            spendSummary: nil,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true,
+            spendError: "The Internet connection appears to be offline."
+        )
+        let failed = cache.resolve(for: failedInput, today: today, now: now)
+        #expect(failed.recomputed)
+        #expect(failed.snapshot.spend == nil)
+        #expect(failed.snapshot.spendError == "The Internet connection appears to be offline.")
+        #expect(failed.snapshot.slides.contains(.spend))
+
+        // Unchanged error input reuses cached snapshot without recomputation.
+        let repeated = cache.resolve(for: failedInput, today: today, now: now)
+        #expect(!repeated.recomputed)
+        #expect(repeated.snapshot == failed.snapshot)
+
+        // Disabling price tracking hides the spend slide and suppresses spendError.
+        let trackingOffInput = RewindSnapshot.Input(
+            bags: bags,
+            year: 2026,
+            spendSummary: nil,
+            coffeeName: true,
+            tracksPrices: false,
+            hasLoaded: true,
+            spendError: "The Internet connection appears to be offline."
+        )
+        let trackingOff = cache.resolve(for: trackingOffInput, today: today, now: now)
+        #expect(trackingOff.recomputed)
+        #expect(trackingOff.snapshot.spendError == nil)
+        #expect(!trackingOff.snapshot.slides.contains(.spend))
+
+        // Successful retry replaces spendError with the loaded Spend summary.
+        let spendSummary = try spendReport(year: "2026", total: 4200, orders: 2, pricedBags: 2, per100: 840)
+        let recoveredInput = RewindSnapshot.Input(
+            bags: bags,
+            year: 2026,
+            spendSummary: spendSummary,
+            coffeeName: true,
+            tracksPrices: true,
+            hasLoaded: true,
+            spendError: nil
+        )
+        let recovered = cache.resolve(for: recoveredInput, today: today, now: now)
+        #expect(recovered.recomputed)
+        #expect(recovered.snapshot.spend?.total == 4200)
+        #expect(recovered.snapshot.spendError == nil)
+        #expect(recovered.snapshot.slides.contains(.spend))
+    }
+
     private func bag(
         _ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
         grams: Int = 250, extra: [String: Any] = [:]
