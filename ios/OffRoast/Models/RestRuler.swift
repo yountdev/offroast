@@ -82,6 +82,14 @@ nonisolated struct RestRuler: Equatable, Sendable {
         self.peakEndDay = window.peakEnd
     }
 
+    /// Guidance shown when a rested bag can't display a rest ruler because it has no roast level.
+    static func missingRoastLevelGuidance(for bag: Bag, restWindowsEnabled: Bool) -> String? {
+        guard restWindowsEnabled, bag.state != .empty, bag.daysRested != nil, bag.roastLevel == nil else {
+            return nil
+        }
+        return String(localized: "Add a roast level in Edit to show a rest window.")
+    }
+
     private static func possessive(_ name: String) -> String {
         name.hasSuffix("s") || name.hasSuffix("S") ? "\(name)’" : "\(name)’s"
     }

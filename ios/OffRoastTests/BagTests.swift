@@ -152,6 +152,85 @@ struct BagTests {
         #expect(edit.problem == String(localized: "Weight can be at most 100,000g."))
     }
 
+    @Test func problemValidatesRestDaysBounds() {
+        var edit = BagEdit()
+        for valid in [nil, 0, 1, 14, 365] {
+            edit.restDays = valid
+            #expect(edit.problem == nil)
+        }
+
+        for invalid in [-1, 366, Int.max] {
+            edit.restDays = invalid
+            #expect(edit.problem == String(localized: "Rest needs to be a whole number of days, up to 365."))
+        }
+    }
+
+    @Test func newBagEncodesRestDaysOnlyWhenSet() throws {
+        var edit = BagEdit()
+        edit.name = "Kamwangi"
+        let withoutRest = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed)))
+                as? [String: Any])
+        #expect(withoutRest["rest_days"] == nil)
+
+        edit.restDays = 21
+        let withRest = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(edit.newBag(state: .sealed)))
+                as? [String: Any])
+        #expect(withRest["rest_days"] as? Int == 21)
+    }
+
+    @Test func editBagInitializesAndPatchesRestDays() throws {
+        let url = try #require(Bundle(for: BundleToken.self).url(forResource: "bag", withExtension: "json"))
+        var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["rest_days"] = 18
+        let bag = try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+
+        let original = BagEdit(bag)
+        #expect(original.restDays == 18)
+        #expect(original.patch(from: original).isEmpty)
+
+        var updated = original
+        updated.restDays = 21
+        let setPatch = updated.patch(from: original)
+        #expect(setPatch.values == [.restDays: .int(21)])
+        let setJSON = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(setPatch)) as? [String: Any])
+        #expect(setJSON["rest_days"] as? Int == 21)
+
+        var cleared = original
+        cleared.restDays = nil
+        let clearPatch = cleared.patch(from: original)
+        #expect(clearPatch.values == [.restDays: .null])
+        let clearJSON = try #require(
+            try JSONSerialization.jsonObject(with: APIClient.encoder.encode(clearPatch)) as? [String: Any])
+        #expect(clearJSON["rest_days"] is NSNull)
+    }
+
+    @Test func savedNamesDecodesRoasterRestMinDaysAndMatchesCaseInsensitively() throws {
+        let json = """
+            {
+              "roasters": [
+                {"name": "Sey", "bags": 4, "rest_min_days": 14},
+                {"name": "Tim Wendelboe", "bags": 2, "rest_min_days": null}
+              ],
+              "origins": [],
+              "regions": [],
+              "producers": [],
+              "farms": [],
+              "tags": []
+            }
+            """
+        let saved = try APIClient.decoder.decode(SavedNames.self, from: Data(json.utf8))
+        #expect(saved.roasters.first?.restMinDays == 14)
+        #expect(saved.roasters.last?.restMinDays == nil)
+        #expect(saved.roasterRestDays(for: "sey") == 14)
+        #expect(saved.roasterRestDays(for: "  Sey ") == 14)
+        #expect(saved.roasterRestDays(for: "Tim Wendelboe") == nil)
+        #expect(saved.roasterRestDays(for: "Unknown") == nil)
+        #expect(saved.roasterRestDays(for: "   ") == nil)
+    }
+
     @Test func localDateUsesTheGivenTimeZone() throws {
         let instant = try #require(ISO8601DateFormatter().date(from: "2026-12-28T03:00:00Z"))
         #expect(

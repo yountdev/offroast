@@ -199,6 +199,7 @@ struct RestWindowsView: View {
             let config = try await session.client.restConfig()
             saved = config
             enabled = config.enabled
+            store.setRestWindowsEnabled(config.enabled)
             windows = config.windows
             decaf = config.decaf
         } catch {
@@ -220,6 +221,7 @@ struct RestWindowsView: View {
             do throws(APIError) {
                 try await session.client.setRestWindowsEnabled(value)
                 saved?.enabled = value
+                store.setRestWindowsEnabled(value)
             } catch {
                 enabled = saved?.enabled ?? false
                 reportError(error)

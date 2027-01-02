@@ -53,6 +53,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
     var roastDate: Date?
     var roastLevel: RoastLevel?
     var agtron: Int?
+    var restDays: Int?
     var caffeine: Caffeine
     var decafMethod: String
     var productUrl: String
@@ -97,6 +98,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         bag.roastDate = roastDate.map { LocalDate.string(from: $0) }
         bag.roastLevel = roastLevel?.rawValue
         bag.agtron = agtron
+        bag.restDays = restDays
         bag.caffeine = caffeine
         bag.decafMethod = caffeine == .decaf ? value(decafMethod) : nil
         bag.processing = processing
@@ -123,6 +125,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
         roastDate = bag.roastDate.flatMap(LocalDate.parse)
         roastLevel = bag.roastLevel.flatMap(RoastLevel.init(rawValue:))
         agtron = bag.agtron
+        restDays = bag.restDays
         caffeine = bag.caffeine
         decafMethod = bag.decafMethod ?? ""
         productUrl = bag.productUrl ?? ""
@@ -152,6 +155,9 @@ nonisolated struct BagEdit: Equatable, Sendable {
         }
         if let agtron, !(0...150).contains(agtron) {
             return String(localized: "Agtron needs to be a whole number from 0 to 150.")
+        }
+        if let restDays, !(0...365).contains(restDays) {
+            return String(localized: "Rest needs to be a whole number of days, up to 365.")
         }
         if let roastDate, let openedOn, openedOn < Calendar.current.startOfDay(for: roastDate) {
             return String(localized: "The bag can't be opened before it was roasted.")
@@ -188,6 +194,7 @@ nonisolated struct BagEdit: Equatable, Sendable {
             patch.values[.roastLevel] = roastLevel.map { .string($0.rawValue) } ?? .null
         }
         if agtron != original.agtron { patch.values[.agtron] = agtron.map(BagPatch.Value.int) ?? .null }
+        if restDays != original.restDays { patch.values[.restDays] = restDays.map(BagPatch.Value.int) ?? .null }
         if caffeine != original.caffeine { patch.values[.caffeine] = .string(caffeine.rawValue) }
         let method = caffeine == .decaf ? decafMethod : ""
         text(method, original.caffeine == .decaf ? original.decafMethod : "", .decafMethod)
@@ -205,6 +212,7 @@ nonisolated struct BagPatch: Encodable, Sendable {
         case amountG = "amount_g"
         case roastDate = "roast_date"
         case roastLevel = "roast_level"
+        case restDays = "rest_days"
         case decafMethod = "decaf_method"
         case productUrl = "product_url"
         case openedOn = "opened_on"
@@ -246,6 +254,7 @@ nonisolated struct SavedNames: Decodable, Sendable {
     nonisolated struct Named: Decodable, Sendable {
         let name: String
         let bags: Int?
+        var restMinDays: Int? = nil
     }
     nonisolated struct TagOption: Decodable, Sendable {
         let kind: String
@@ -270,6 +279,12 @@ nonisolated struct SavedNames: Decodable, Sendable {
 
     func tags(_ kind: String) -> [String] {
         tags.filter { $0.kind == kind }.sorted { ($0.bags ?? 0) > ($1.bags ?? 0) }.map(\.name)
+    }
+
+    func roasterRestDays(for roasterName: String) -> Int? {
+        let trimmed = roasterName.trimmed
+        guard !trimmed.isEmpty else { return nil }
+        return roasters.first { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }?.restMinDays
     }
 }
 
