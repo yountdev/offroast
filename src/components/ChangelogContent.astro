@@ -156,25 +156,42 @@ const formatDate = (iso: string) =>
     const pill = document.querySelector<HTMLElement>("[data-changelog-pill]");
     if (navLinks.length > 1 && articles.length > 1) {
       let pinned: string | null = null;
+      const linksById = new Map<string, HTMLAnchorElement>();
+      for (const link of navLinks) {
+        const id = link.dataset.navId;
+        if (id) linksById.set(id, link);
+      }
+      let activeId = navLinks[0].dataset.navId ?? "";
       const movePill = (link: HTMLAnchorElement) => {
         const item = link.parentElement;
         if (!pill || !item) return;
-        pill.style.height = `${item.offsetHeight}px`;
-        pill.style.transform = `translateY(${item.offsetTop}px)`;
+        const height = item.offsetHeight;
+        const top = item.offsetTop;
+        pill.style.height = `${height}px`;
+        pill.style.transform = `translateY(${top}px)`;
       };
       const setActive = (id: string) => {
-        for (const link of navLinks) {
-          const active = link.dataset.navId === id;
-          link.classList.toggle("font-semibold", active);
-          link.classList.toggle("text-ink", active);
-          link.classList.toggle("text-muted", !active);
-          if (active) {
-            link.setAttribute("aria-current", "true");
-            movePill(link);
-          } else {
-            link.removeAttribute("aria-current");
-          }
+        if (id === activeId) return;
+        const next = linksById.get(id);
+        if (!next) return;
+        const prev = linksById.get(activeId);
+        const item = next.parentElement;
+        const height = pill && item ? item.offsetHeight : null;
+        const top = pill && item ? item.offsetTop : null;
+
+        if (prev) {
+          prev.classList.remove("font-semibold", "text-ink");
+          prev.classList.add("text-muted");
+          prev.removeAttribute("aria-current");
         }
+        next.classList.add("font-semibold", "text-ink");
+        next.classList.remove("text-muted");
+        next.setAttribute("aria-current", "true");
+        if (pill && height !== null && top !== null) {
+          pill.style.height = `${height}px`;
+          pill.style.transform = `translateY(${top}px)`;
+        }
+        activeId = id;
       };
       movePill(navLinks[0]);
       for (const link of navLinks) {
@@ -195,21 +212,24 @@ const formatDate = (iso: string) =>
 
       let frame = 0;
       const onScroll = () => {
+        if (pinned) return;
         frame ||= requestAnimationFrame(() => {
           frame = 0;
-          if (pinned) {
-            setActive(pinned);
-            return;
-          }
+          if (pinned) return;
           let current = articles[0].dataset.entryId ?? "";
           for (const el of articles) {
             if (el.getBoundingClientRect().top <= 120) current = el.dataset.entryId ?? current;
+            else break;
           }
           setActive(current);
         });
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       cleanup = () => {
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
         window.removeEventListener("wheel", release);
         window.removeEventListener("touchmove", release);
         window.removeEventListener("keydown", release);
