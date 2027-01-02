@@ -6,14 +6,21 @@ import Login from "../../src/components/Login.svelte";
 import Passkeys from "../../src/components/Passkeys.svelte";
 import DeleteAccount from "../../src/components/account/DeleteAccount.svelte";
 import Devices from "../../src/components/account/Devices.svelte";
+import Profile from "../../src/components/account/Profile.svelte";
 import BagEditor from "../../src/components/bags/BagEditor.svelte";
+import BagForm from "../../src/components/bags/BagForm.svelte";
 import BagPhoto from "../../src/components/bags/BagPhoto.svelte";
 import DeleteBag from "../../src/components/bags/DeleteBag.svelte";
 import DosesBand from "../../src/components/bags/DosesBand.svelte";
+import { NEW_BAG } from "../../src/components/bags/types";
+import OrderPage from "../../src/components/pricing/OrderPage.svelte";
+import PricesSettings from "../../src/components/pricing/PricesSettings.svelte";
 import { NETWORK_ERROR, actions as clientActions, notifyNavFailed } from "../../src/lib/client";
 import { registerConfirm, withRecentSignIn } from "../../src/lib/confirm-identity.svelte";
 import type { Bag } from "../../src/lib/db/bags";
+import type { OrderView, SubscriptionView } from "../../src/lib/db/pricing";
 import { dismissToasts, initToastHost, showToast } from "../../src/lib/toast";
+import { hasUnsavedChanges } from "../../src/lib/unsaved";
 import { actions as rawActions } from "../helpers/astro-actions";
 import { flushMicrotasks } from "../helpers/timing";
 import "../../src/scripts/bag-actions";
@@ -695,5 +702,338 @@ describe("bag control recovery on offline navigation failure", () => {
     await flushMicrotasks();
 
     expect(btn.disabled).toBe(true);
+  });
+
+  it("OrderPage re-engages unsaved guard on save refresh failure and ignores in-flight nav failures", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    let resolveUpdate!: (value: { data: { ok: boolean } }) => void;
+    rawActions.pricing = {
+      ...rawActions.pricing,
+      updateOrder: vi.fn(
+        () =>
+          new Promise<{ data: { ok: boolean } }>((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      ),
+    };
+
+    const order: OrderView = {
+      id: 10,
+      title: "Sey",
+      seller: "Sey",
+      ordered_on: "2026-12-01",
+      box: false,
+      expected: 1,
+      missing: 0,
+      missing_cents: 0,
+      split: "weight",
+      total_cents: 2400,
+      items_cents: 2400,
+      shipping_cents: 0,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: null,
+      bags: [],
+      lines: [{ label: "Items", cents: 2400, muted: false }],
+    };
+
+    const user = userEvent.setup();
+    render(OrderPage, { props: { order, sellers: ["Sey"], today: "2026-12-10" } });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    await user.type(screen.getByLabelText("Note"), "Holiday box");
+    expect(hasUnsavedChanges()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    await vi.waitFor(() => expect(rawActions.pricing.updateOrder).toHaveBeenCalledOnce());
+
+    // Unrelated nav failure while updateOrder is still in flight leaves submit state intact.
+    notifyNavFailed(new URL("/stats", "https://offroast.app"));
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Saving…" }).getAttribute("aria-disabled")).toBe("true");
+
+    resolveUpdate({ data: { ok: true } });
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+
+    // Offline refresh failure re-engages guardUnsavedChanges for the still-open dirty form.
+    notifyNavFailed(new URL("/orders/10", "https://offroast.app"));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+  });
+
+  it("OrderPage enters deleted-offline recovery view on delete nav failure and hides order controls", async () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    let resolveDelete!: (value: { data: { ok: boolean } }) => void;
+    rawActions.pricing = {
+      ...rawActions.pricing,
+      deleteOrder: vi.fn(
+        () =>
+          new Promise<{ data: { ok: boolean } }>((resolve) => {
+            resolveDelete = resolve;
+          }),
+      ),
+    };
+
+    const order: OrderView = {
+      id: 10,
+      title: "Sey",
+      seller: "Sey",
+      ordered_on: "2026-12-01",
+      box: false,
+      expected: 1,
+      missing: 0,
+      missing_cents: 0,
+      split: "weight",
+      total_cents: 2400,
+      items_cents: 2400,
+      shipping_cents: 0,
+      tax_cents: 0,
+      discount_cents: 0,
+      note: null,
+      bags: [
+        {
+          id: 42,
+          order_id: 10,
+          name: "Kamwangi AA",
+          roaster_id: 1,
+          roaster: "Sey",
+          amount_g: 250,
+          roast_date: "2026-11-28",
+          item_cents: null,
+          cost_cents: 2400,
+          cost_per_100g_cents: 960,
+        },
+      ],
+      lines: [{ label: "Items", cents: 2400, muted: false }],
+    };
+
+    const user = userEvent.setup();
+    render(OrderPage, {
+      props: {
+        order,
+        sellers: ["Sey"],
+        unlinkedBags: [{ id: 99, name: "Worka", roaster: "April", amount_g: 250, roast_date: "2026-11-30" }],
+        today: "2026-12-10",
+        returnTo: "/bags/42",
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    await user.click(screen.getByRole("button", { name: "Delete order" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(rawActions.pricing.deleteOrder).toHaveBeenCalledOnce());
+
+    // Unrelated nav failure while deleteOrder is still in flight does not enter recovery view.
+    notifyNavFailed(new URL("/stats", "https://offroast.app"));
+    await flushMicrotasks();
+    expect(screen.queryByRole("link", { name: "Go back" })).toBeNull();
+
+    resolveDelete({ data: { ok: true } });
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/bags/42"));
+
+    notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
+
+    const recoveryLink = await screen.findByRole("link", { name: "Go back" });
+    expect(recoveryLink.getAttribute("href")).toBe("/bags/42");
+    await vi.waitFor(() => expect(document.activeElement).toBe(recoveryLink));
+    expect(hasUnsavedChanges()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Edit order" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete order" })).toBeNull();
+
+    assign.mockClear();
+    await fireEvent.click(recoveryLink);
+    expect(assign).toHaveBeenCalledWith("/bags/42");
+  });
+
+  it("PricesSettings re-engages unsaved guard after failed run() and submitOrder() navigations", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    let resolveSub!: (value: { data: { id: number } }) => void;
+    rawActions.pricing = {
+      ...rawActions.pricing,
+      updateSubscription: vi.fn(
+        () =>
+          new Promise<{ data: { id: number } }>((resolve) => {
+            resolveSub = resolve;
+          }),
+      ),
+      createOrder: vi.fn().mockResolvedValue({ data: { id: 55 } }),
+    };
+
+    const sub: SubscriptionView = {
+      id: 1,
+      seller: "Sey",
+      name: "Monthly",
+      bags_per_box: 2,
+      price_cents: 4200,
+      shipping_cents: 0,
+      tax_cents: 0,
+      active: true,
+      ended: false,
+      box_cents: 4200,
+      boxes: [],
+    };
+
+    const user = userEvent.setup();
+    render(PricesSettings, {
+      props: {
+        subscriptions: [sub],
+        orders: [],
+        sellers: ["Sey"],
+        tracking: true,
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit Sey Monthly" }));
+    const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
+    await user.type(nameInput, " Plus");
+    expect(hasUnsavedChanges()).toBe(true);
+
+    // Save subscription via run()
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(rawActions.pricing.updateSubscription).toHaveBeenCalledOnce());
+
+    // Unrelated nav failure while in flight leaves request locked.
+    notifyNavFailed(new URL("/stats", "https://offroast.app"));
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Saving…" }).getAttribute("aria-disabled")).toBe("true");
+
+    resolveSub({ data: { id: 1 } });
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+
+    // Offline refresh failure re-engages guardUnsavedChanges for the open subscription draft.
+    notifyNavFailed(new URL("/settings/prices", "https://offroast.app"));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+
+    // Create a new order while subscription draft is still open and dirty.
+    await user.click(screen.getByRole("button", { name: "New order" }));
+    await user.type(screen.getByLabelText("Total ($)"), "24");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await vi.waitFor(() => expect(rawActions.pricing.createOrder).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/orders/55"));
+    expect(hasUnsavedChanges()).toBe(false);
+
+    // Offline nav failure to the new order page re-engages guardUnsavedChanges for the still-open subscription draft.
+    notifyNavFailed(new URL("/orders/55", "https://offroast.app"));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+  });
+
+  it("BagForm re-engages unsaved guard on failed cancel or submit navigation while ignoring in-flight submits", async () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    let resolveSubmit!: (value: string | null) => void;
+    const submit = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+
+    const user = userEvent.setup();
+    render(BagForm, {
+      props: {
+        initial: { ...NEW_BAG, roast_date: "2026-12-01" },
+        lists: {
+          roasters: [],
+          origins: [],
+          regions: [],
+          producers: [],
+          farms: [],
+          processing: [],
+          varietals: [],
+          tasting_notes: [],
+        },
+        today: "2026-12-10",
+        submitLabel: "Add bag",
+        cancelHref: "/",
+        submit,
+      },
+    });
+
+    await user.type(screen.getByLabelText("Name"), "Worka");
+    expect(hasUnsavedChanges()).toBe(true);
+
+    // Confirm cancel sets allowUnload = true and navigates to cancelHref.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(assign).toHaveBeenCalledWith("/");
+    expect(hasUnsavedChanges()).toBe(false);
+
+    // Failed cancel navigation re-engages guardUnsavedChanges.
+    notifyNavFailed(new URL("/", "https://offroast.app"));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+
+    // Submit sets busy = true and allowUnload = true.
+    await user.click(screen.getByRole("button", { name: "Add bag" }));
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    expect(hasUnsavedChanges()).toBe(false);
+
+    // Unrelated nav failure while submit is still in flight does not reset allowUnload.
+    notifyNavFailed(new URL("/stats", "https://offroast.app"));
+    await flushMicrotasks();
+    expect(hasUnsavedChanges()).toBe(false);
+
+    // Once submit resolves (busy = false), a subsequent failed navigation re-engages guardUnsavedChanges.
+    resolveSubmit(null);
+    await vi.waitFor(() =>
+      expect((screen.getByRole("button", { name: "Add bag" }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(hasUnsavedChanges()).toBe(false);
+
+    notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+  });
+
+  it("Profile clears verification code, exits code step, restores focus, and resets allowUnload on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    let resolveConfirm!: (value: { data: { ok: boolean } }) => void;
+    rawActions.account = {
+      ...rawActions.account,
+      requestEmailChange: vi.fn().mockResolvedValue({ data: { ok: true } }),
+      confirmEmailChange: vi.fn(
+        () =>
+          new Promise<{ data: { ok: boolean } }>((resolve) => {
+            resolveConfirm = resolve;
+          }),
+      ),
+    };
+
+    const user = userEvent.setup();
+    render(Profile, { props: { email: "old@example.com" } });
+
+    await user.click(screen.getByRole("button", { name: "Change email" }));
+    await user.type(screen.getByLabelText(/New email/), "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+
+    const codeInput = (await screen.findByLabelText(/Code sent to new@example\.com/)) as HTMLInputElement;
+    await user.type(codeInput, "ABC123");
+    expect(hasUnsavedChanges()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Change email" }));
+    await vi.waitFor(() => expect(rawActions.account.confirmEmailChange).toHaveBeenCalledWith({ code: "ABC123" }));
+
+    // Unrelated nav failure while confirmEmailChange is in flight keeps the code step active.
+    notifyNavFailed(new URL("/stats", "https://offroast.app"));
+    await flushMicrotasks();
+    expect(screen.getByLabelText(/Code sent to new@example\.com/)).toBeTruthy();
+
+    resolveConfirm({ data: { ok: true } });
+    await vi.waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+
+    // Offline refresh failure clears code, exits code step, restores focus to Change email, and resets allowUnload.
+    notifyNavFailed(new URL("/settings/account", "https://offroast.app"));
+    await vi.waitFor(() => expect(screen.queryByLabelText(/Code sent to/)).toBeNull());
+    const trigger = screen.getByRole("button", { name: "Change email" });
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(hasUnsavedChanges()).toBe(false);
+
+    // Re-opening email change and typing a new address is guarded again and starts with empty address.
+    await user.click(trigger);
+    const nextEmailInput = screen.getByLabelText(/New email/) as HTMLInputElement;
+    expect(nextEmailInput.value).toBe("");
+    await user.type(nextEmailInput, "another@example.com");
+    expect(hasUnsavedChanges()).toBe(true);
   });
 });

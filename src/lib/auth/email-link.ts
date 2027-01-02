@@ -243,7 +243,11 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
     });
   } catch (err) {
     if ((err as { code?: string })?.code === "E_DAILY_LIMIT_EXCEEDED") {
-      await pauseEmail(env.DB, now);
+      try {
+        await pauseEmail(env.DB, now);
+      } catch (pauseErr) {
+        log.error("failed_to_pause_email", errorFields(pauseErr));
+      }
       await notifyOperatorOnce(
         env,
         "email_daily_limit",
@@ -256,7 +260,13 @@ async function deliver(env: MailEnv, to: string, message: Message, window: strin
         },
         now,
       );
-    } else if (window) await uncountEmail(env.DB, window);
+    } else if (window) {
+      try {
+        await uncountEmail(env.DB, window);
+      } catch (rollbackErr) {
+        log.error("failed_to_uncount_email", errorFields(rollbackErr));
+      }
+    }
     throw err;
   }
 }

@@ -489,6 +489,89 @@ describe("one person can't use up everyone's email", () => {
       }),
     );
   });
+
+  test("deliver logs pauseEmail D1 failures, still runs notifyOperatorOnce, and rethrows E_DAILY_LIMIT_EXCEEDED", async () => {
+    const error = console.error as unknown as ReturnType<typeof vi.spyOn>;
+    await save(report(10));
+    const quotaErr = Object.assign(new Error("over quota"), { code: "E_DAILY_LIMIT_EXCEEDED" });
+    const pauseErr = new Error("D1_ERROR: pause failed");
+    send.mockRejectedValueOnce(quotaErr);
+
+    const real = db();
+    const DB = {
+      prepare: (sql: string) => {
+        if (sql.includes("'$.refused', 1")) {
+          return {
+            bind: () => ({
+              first: async () => {
+                throw pauseErr;
+              },
+            }),
+          };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
+    const thrown = await sendMail(
+      { ...env(), DB, BARK_URL: "https://api.day.app/test_bark_key" },
+      MEMBER,
+      operatorEmail("Hi", "Hi"),
+      null,
+      T0,
+    ).catch((e) => e);
+
+    expect(thrown).toBe(quotaErr);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_pause_email",
+        errorMessage: pauseErr.message,
+      }),
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://api.day.app/push",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining("Daily email limit reached"),
+      }),
+    );
+  });
+
+  test("deliver logs uncountEmail D1 failures and rethrows the original send error", async () => {
+    const error = console.error as unknown as ReturnType<typeof vi.spyOn>;
+    await save(report(10));
+    const sendErr = Object.assign(new Error("SMTP down"), { code: "E_INTERNAL_SERVER_ERROR" });
+    const uncountErr = new Error("D1_ERROR: uncount failed");
+    send.mockRejectedValueOnce(sendErr);
+
+    const real = db();
+    const DB = {
+      prepare: (sql: string) => {
+        if (sql.includes("max(json_extract(value, '$.sent') - 1, 0)")) {
+          return {
+            bind: () => ({
+              run: async () => {
+                throw uncountErr;
+              },
+            }),
+          };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as D1Database;
+
+    const thrown = await sendMail({ ...env(), DB }, MEMBER, operatorEmail("Hi", "Hi"), null, T0).catch((e) => e);
+
+    expect(thrown).toBe(sendErr);
+    expect(vi.mocked(error).mock.calls.map(([line]: unknown[]) => JSON.parse(String(line)))).toContainEqual(
+      expect.objectContaining({
+        event: "failed_to_uncount_email",
+        errorMessage: uncountErr.message,
+      }),
+    );
+  });
 });
 
 test("reads the limits with the token in a header, and refuses bad answers", async () => {

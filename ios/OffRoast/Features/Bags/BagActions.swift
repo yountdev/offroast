@@ -134,7 +134,7 @@ struct UndoBannerSlot: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: store.lastChange)
+        .animation(.snappy, value: store.lastChange?.id)
     }
 }
 

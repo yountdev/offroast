@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { actions, NETWORK_ERROR, navigate, refresh, route } from "../../lib/client";
+  import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
@@ -501,6 +501,13 @@
   });
 
   $effect(() => guardUnsavedChanges(() => (subDirty || orderDirty) && !allowUnload));
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (busy || orderBusy) return;
+      allowUnload = false;
+    }),
+  );
 
   function ask(at: Form, proceed: () => void, back: PendingDiscard["back"], message = "Discard unsaved changes?") {
     confirmDelete = null;

@@ -294,6 +294,55 @@ struct APIClientAccountTests {
         }
     }
 
+    @Test func restoreThrowsDecodingOnEncodeFailureWithoutSendingRequest() async {
+        let (client, stub) = makeClient { _ in
+            Issue.record("Unexpected network request on invalid backup payload.")
+            return .json("{}")
+        }
+
+        do {
+            _ = try await client.previewRestore(backupData: Data("not json".utf8))
+            Issue.record("Expected encode failure to throw APIError.decoding.")
+        } catch {
+            guard case .decoding = error else {
+                Issue.record("Expected .decoding, got \(error)")
+                return
+            }
+        }
+        #expect(stub.requests.isEmpty)
+    }
+
+    @Test func restoreThrowsDecodingOnMalformedResponseBody() async {
+        let backup = Data(#"{"format":"offroast","version":1,"bags":[]}"#.utf8)
+        let emptyChoices = RestoreChoices(
+            skip: RestoreChoices.Skip(bags: [], orders: [], subscriptions: [], notes: []),
+            update: [],
+            settings: [:]
+        )
+
+        let (previewClient, _) = makeClient { _ in .json("{not json") }
+        do {
+            _ = try await previewClient.previewRestore(backupData: backup)
+            Issue.record("Expected malformed preview response to throw APIError.decoding.")
+        } catch {
+            guard case .decoding = error else {
+                Issue.record("Expected .decoding, got \(error)")
+                return
+            }
+        }
+
+        let (applyClient, _) = makeClient { _ in .json("{}") }
+        do {
+            _ = try await applyClient.applyRestore(backupData: backup, reviewed: "tok", choices: emptyChoices)
+            Issue.record("Expected incomplete apply response to throw APIError.decoding.")
+        } catch {
+            guard case .decoding = error else {
+                Issue.record("Expected .decoding, got \(error)")
+                return
+            }
+        }
+    }
+
     @Test func backupRestoreValidatesFilesAndFormatsCompletion() throws {
         let valid = Data(#"  {"format":"offroast","version":1,"bags":[]}  "#.utf8)
         let trimmed = try BackupRestore.validate(valid)

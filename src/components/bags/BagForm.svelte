@@ -1,6 +1,6 @@
 <script lang="ts">
   import { guardUnsavedChanges } from "../../lib/unsaved";
-  import { demo, navigate, route } from "../../lib/client";
+  import { demo, navigate, onNavFailed, route } from "../../lib/client";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
   import LiveStatus from "../LiveStatus.svelte";
@@ -737,6 +737,14 @@
   });
 
   $effect(() => guardUnsavedChanges(() => dirty && !allowUnload && !suppressUnload));
+
+  $effect(() =>
+    onNavFailed(() => {
+      if (busy) return;
+      if (allowUnload) confirmDiscard = false;
+      allowUnload = false;
+    }),
+  );
 
   function handleCancel() {
     if (dirty && !confirmDiscard) {

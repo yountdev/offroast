@@ -1,5 +1,5 @@
 import type { Attachment } from "svelte/attachments";
-import { NETWORK_ERROR, demo, upload } from "./client";
+import { NETWORK_ERROR, demo, parseApiError, upload } from "./client";
 import { shrinkPhoto } from "./shrink-photo";
 import { showToast } from "./toast";
 
@@ -31,6 +31,8 @@ export async function preparePhotoFile(picked: File): Promise<{ ok: true; file: 
 
 async function readUploadError(res: Response): Promise<string> {
   const contentType = res.headers?.get?.("content-type")?.trim().toLowerCase() ?? "";
+  if (contentType.startsWith("application/json"))
+    return (await parseApiError(res, { fallback: UPLOAD_FAILED })).message;
   if (contentType && !contentType.startsWith("text/plain")) return UPLOAD_FAILED;
   const text = (await res.text()).trim();
   if (!text || /<[a-z!/][\s\S]*>/i.test(text) || text.length > MAX_UPLOAD_ERROR_LENGTH) return UPLOAD_FAILED;

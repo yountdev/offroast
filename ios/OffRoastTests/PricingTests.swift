@@ -196,4 +196,28 @@ struct PricingTests {
         #expect(report.spend.priciest?.costCents == 3200)
         #expect(report.spend.roasterSpend.map(\.cents) == [3200, 1800])
     }
+
+    @Test func inlineLoadErrorIgnoresCancellationAndClearsOnRetry() {
+        var state = InlineLoadError()
+        #expect(state.message == nil)
+
+        let result1 = state.record(.cancelled)
+        #expect(!result1)
+        #expect(state.message == nil)
+
+        let result2 = state.record(.server(status: 500, code: "INTERNAL", message: "Server error"))
+        #expect(result2)
+        #expect(state.message == "Server error")
+
+        let result3 = state.record(.cancelled)
+        #expect(!result3)
+        #expect(state.message == "Server error")
+
+        let result4 = state.record(.transport("The Internet connection appears to be offline."))
+        #expect(result4)
+        #expect(state.message == "The Internet connection appears to be offline.")
+
+        state.clear()
+        #expect(state.message == nil)
+    }
 }

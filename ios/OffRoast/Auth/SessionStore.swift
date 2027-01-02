@@ -92,8 +92,13 @@ final class SessionStore {
         APIClient(baseURL: baseURL ?? APIClient.configuredBaseURL, token: token, session: urlSession)
     }
 
-    /// Retries reading the stored token after a transient Keychain error once the app becomes active.
+    /// Retries pending Keychain deletion or reading the stored token after a transient Keychain error
+    /// once the app becomes active.
     func reloadTokenIfNeeded() {
+        if defaults.bool(forKey: Self.pendingDeletionKey) {
+            retryPendingDeletion()
+            return
+        }
         guard hasUnreadableSession else { return }
         readStoredToken()
     }
@@ -126,6 +131,9 @@ final class SessionStore {
         do throws(APIError) {
             if try await client.accountDetails().timeZone != device { _ = try await client.setTimeZone(device) }
         } catch {
+            if !error.isCancelled {
+                Log.auth.error("Syncing device time zone failed: \(error.localizedDescription, privacy: .private)")
+            }
             handle(error)
         }
     }
