@@ -92,6 +92,56 @@ struct RestQueueTests {
         #expect(!RestQueue.compareQueue(open, open))
     }
 
+    @Test func upNextForOpenBagWithFrozenDoses() throws {
+        let activeDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": NSNull(), "mode": "doses"]
+        ]
+        let fading = try bag("open", days: 30, rest: rest("fading"), freezes: activeDoses)
+        let fadingReason = try #require(RestQueue.upNextReason(for: fading))
+        #expect(fadingReason.text == "Doses frozen")
+        #expect(fadingReason.urgency == nil)
+
+        let latePeak = try bag("open", days: 16, rest: rest("peak", daysToNext: 5), freezes: activeDoses)
+        let peakReason = try #require(RestQueue.upNextReason(for: latePeak))
+        #expect(peakReason.text == "Doses frozen")
+        #expect(peakReason.urgency == nil)
+    }
+
+    @Test func actionRankPausesForFrozenDosesUntilThawed() throws {
+        let activeDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": NSNull(), "mode": "doses"]
+        ]
+        let thawedDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": "2026-12-07", "mode": "doses"]
+        ]
+
+        let fadingPaused = try bag("open", days: 30, rest: rest("fading"), freezes: activeDoses)
+        let latePeakPaused = try bag("open", days: 16, rest: rest("peak", daysToNext: 5), freezes: activeDoses)
+        #expect(RestQueue.actionRank(fadingPaused) == nil)
+        #expect(RestQueue.actionRank(latePeakPaused) == nil)
+
+        let fadingThawed = try bag("open", days: 30, rest: rest("fading"), freezes: thawedDoses)
+        let latePeakThawed = try bag("open", days: 16, rest: rest("peak", daysToNext: 5), freezes: thawedDoses)
+        #expect(RestQueue.actionRank(fadingThawed) == 1)
+        #expect(RestQueue.actionRank(latePeakThawed) == 4)
+    }
+
+    @Test func queuePlacesUrgentOpenBagAheadOfFrozenDoses() throws {
+        let activeDoses: [[String: Any]] = [
+            ["id": 1, "started_on": "2026-12-01", "ended_on": NSNull(), "mode": "doses"]
+        ]
+        let frozenDoses = try bag("open", name: "doses", days: 60, rest: rest("fading"), freezes: activeDoses)
+        let urgentFading = try bag("open", name: "fading", days: 30, rest: rest("fading"))
+        let urgentPeak = try bag("open", name: "late peak", days: 16, rest: rest("peak", daysToNext: 5))
+        let sealed = try bag("sealed", name: "sealed", days: 30, rest: rest("fading"))
+
+        #expect(RestQueue.compareQueue(urgentFading, frozenDoses))
+        #expect(!RestQueue.compareQueue(frozenDoses, urgentFading))
+        #expect(RestQueue.compareQueue(urgentPeak, frozenDoses))
+        #expect(!RestQueue.compareQueue(frozenDoses, urgentPeak))
+        #expect(RestQueue.compareQueue(frozenDoses, sealed))
+    }
+
     private func rest(_ stage: String, daysToNext: Int? = nil) -> [String: Any] {
         var status: [String: Any] = [
             "stage": stage,
@@ -101,13 +151,20 @@ struct RestQueueTests {
         return status
     }
 
-    private func bag(_ state: String, name: String = "bag", days: Int?, rest: [String: Any]?) throws -> Bag {
+    private func bag(
+        _ state: String,
+        name: String = "bag",
+        days: Int?,
+        rest: [String: Any]?,
+        freezes: [[String: Any]] = []
+    ) throws -> Bag {
         let url = try #require(Bundle(for: RestQueueTestsBundle.self).url(forResource: "bag", withExtension: "json"))
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         object["name"] = name
         object["state"] = state
         object["days_rested"] = days
         object["rest"] = rest
+        object["freezes"] = freezes
         return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
     }
 }

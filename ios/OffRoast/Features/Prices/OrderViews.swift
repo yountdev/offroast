@@ -112,7 +112,7 @@ struct OrderView: View {
                             Button {
                                 setOrder(.existing(id), bag: bag.id)
                             } label: {
-                                Text(bag.title)
+                                Text(bag.title(coffeeName: store.coffeeNameEnabled))
                                 Text(
                                     [bag.roaster?.name, Money.grams(bag.amountG), bag.roastDate.map(Money.date)]
                                         .compactMap(\.self).joined(separator: ", "))

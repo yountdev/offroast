@@ -3,6 +3,7 @@ import SwiftUI
 /// A bag's photo full screen, with pinch and double-tap zoom. Swiping down closes it.
 struct PhotoViewer<Actions: View>: View {
     @Environment(SessionStore.self) private var session
+    @Environment(BagStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let bag: Bag
     @ViewBuilder let actions: Actions
@@ -30,7 +31,7 @@ struct PhotoViewer<Actions: View>: View {
                 case .loaded(let image):
                     ZoomableImage(image: image)
                         .ignoresSafeArea()
-                        .accessibilityLabel(Text("Photo of \(bag.title)"))
+                        .accessibilityLabel(Text("Photo of \(bag.title(coffeeName: store.coffeeNameEnabled))"))
                         .accessibilityAddTraits(.isImage)
                 case .failed:
                     ContentUnavailableView {

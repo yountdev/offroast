@@ -16,12 +16,13 @@ const { userId, timeZone } = Astro.locals.session!;
 interface Props {
   title?: string;
   back?: boolean;
+  backHref?: string;
   settings?: Settings;
   rewindInNav?: boolean;
   preloadImage?: string | null;
 }
 
-const { title, back = false, settings, rewindInNav, preloadImage } = Astro.props;
+const { title, back = false, backHref, settings, rewindInNav, preloadImage } = Astro.props;
 const today = todayIn(timeZone);
 const { appSettings, readOnly, showRewind, rewindYear } = await loadAppLayout(env.DB, userId, today, {
   settings,
@@ -39,7 +40,7 @@ const hideTabBar = hidesTabBar(path);
     {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchpriority="high" />}
   </Fragment>
   <SkipLink />
-  <AppHeader {path} {back} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
+  <AppHeader {path} {back} {backHref} rewindYear={showRewind ? rewindYear : null} rewindOnPhones={today.slice(5, 7) === "12"} />
 
   <main id="main-content" tabindex="-1" class={mainClass(path)} data-time-zone={timeZone} data-keyboard-shortcuts={keyboardShortcutsEnabled ? "1" : "0"}>
     {readOnly && <p role="status" class="m-0 mb-6 rounded-md border border-line bg-surface px-4 py-3 font-ui text-ui">You can look around, but changes are paused for a little while. Your data is safe.</p>}

@@ -65,7 +65,16 @@ test.describe("email authentication and step-up re-authentication", () => {
     await expect(page.getByRole("heading", { name: "Finish creating your account" })).toBeVisible();
     await page.getByRole("button", { name: "Create account", exact: true }).click();
 
-    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add your first bag" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Add a bag" })).toHaveAttribute("href", "/add");
+    await expect(page.getByText("Account ready", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add passkey" })).toBeVisible();
+
+    const welcomeRes = await page.request.get("/welcome", { maxRedirects: 0 });
+    expect(welcomeRes.status()).toBe(303);
+    expect(welcomeRes.headers().location).toBe("/");
 
     const userRow = await worker.db
       .prepare("SELECT email, verified_at FROM users WHERE email = ?")

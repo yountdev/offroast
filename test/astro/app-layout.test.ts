@@ -165,3 +165,15 @@ test("App.astro hides TabBar, removes excess mobile main padding, and renders Ba
   const queueMain = /<main id="main-content"[^>]*>/.exec(queueHtml)![0];
   expect(queueMain).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
 });
+
+test("App.astro forwards backHref to [data-back] and marks Settings active on /orders/:id", async () => {
+  const orderReq = new Request("https://offroast.example/orders/77");
+  const html = await renderApp(
+    "2026-12-23T10:00:00.000Z",
+    { title: "H&S box", back: true, backHref: "/settings/prices" },
+    orderReq,
+  );
+  expect(html).toMatch(/<a[^>]+href="\/settings\/prices"[^>]+data-back/);
+  expect(html).toMatch(/<a[^>]+data-settings-link[^>]+aria-current="page"/);
+  expect(html).toMatch(/<a[^>]+href="\/settings"[^>]+aria-current="page"/);
+});

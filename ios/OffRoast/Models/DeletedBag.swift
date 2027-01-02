@@ -10,18 +10,34 @@ nonisolated struct DeletedBag: Codable, Identifiable, Hashable, Sendable {
     let origin: String?
     let deletedAt: String
 
-    var title: String {
-        if let name, !name.isEmpty { return name }
-        return details.isEmpty ? String(localized: "Untitled Bag") : details
+    func usesExplicitName(coffeeName: Bool) -> Bool {
+        coffeeName && !(name?.trimmed.isEmpty ?? true)
     }
 
-    var fullTitle: String {
-        if let name, !name.isEmpty { return Bag.prefixing(name, roaster: roaster) }
-        return title
+    func title(coffeeName: Bool) -> String {
+        let trimmedName = name?.trimmed ?? ""
+        if usesExplicitName(coffeeName: coffeeName) { return trimmedName }
+        let trimmedOrigin = origin?.trimmed ?? ""
+        if !trimmedOrigin.isEmpty { return trimmedOrigin }
+        let trimmedRoaster = roaster?.trimmed ?? ""
+        if !trimmedRoaster.isEmpty { return trimmedRoaster }
+        return trimmedName.isEmpty ? String(localized: "Untitled Bag") : trimmedName
     }
 
-    var details: String {
-        [roaster, origin].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
+    func fullTitle(coffeeName: Bool) -> String {
+        Bag.prefixing(title(coffeeName: coffeeName), roaster: roaster)
+    }
+
+    func details(coffeeName: Bool) -> String {
+        let trimmedRoaster = roaster?.trimmed ?? ""
+        let trimmedOrigin = origin?.trimmed ?? ""
+        if usesExplicitName(coffeeName: coffeeName) {
+            return [trimmedRoaster, trimmedOrigin].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        if !trimmedOrigin.isEmpty {
+            return trimmedRoaster
+        }
+        return ""
     }
 
     var deleted: Date? {

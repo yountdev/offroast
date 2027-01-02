@@ -231,7 +231,8 @@ struct PricingTests {
         #expect(state.message == nil)
 
         // Non-401 error stops loading and surfaces inline error text.
-        #expect(state.recordFailure(.transport("The Internet connection appears to be offline."), token: first))
+        let recorded1 = state.recordFailure(.transport("The Internet connection appears to be offline."), token: first)
+        #expect(recorded1)
         #expect(!state.isLoading)
         #expect(state.message == "The Internet connection appears to be offline.")
 
@@ -241,18 +242,22 @@ struct PricingTests {
         #expect(state.message == nil)
 
         // Stale failure from an earlier token must not clobber the active retry.
-        #expect(!state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Stale error"), token: first))
+        let recorded2 = state.recordFailure(
+            .server(status: 500, code: "INTERNAL", message: "Stale error"), token: first)
+        #expect(!recorded2)
         #expect(state.isLoading)
         #expect(state.message == nil)
 
         // Cancelled error stops loading without recording a message.
-        #expect(!state.recordFailure(.cancelled, token: retry))
+        let recorded3 = state.recordFailure(.cancelled, token: retry)
+        #expect(!recorded3)
         #expect(!state.isLoading)
         #expect(state.message == nil)
 
         // Task cancellation flag also suppresses error messages.
         let third = state.beginLoad()
-        #expect(!state.recordFailure(.transport("Cancelled"), token: third, isTaskCancelled: true))
+        let recorded4 = state.recordFailure(.transport("Cancelled"), token: third, isTaskCancelled: true)
+        #expect(!recorded4)
         #expect(!state.isLoading)
         #expect(state.message == nil)
 

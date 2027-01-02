@@ -457,20 +457,39 @@ struct RewindTests {
         #expect(state.presentation(slidesEmpty: false, hasBags: true) == .none)
     }
 
+    @Test func rewindTitleMatchesBagTitleForBothCoffeeNameStates() throws {
+        let sample = try bag(
+            1,
+            extra: [
+                "name": "Kamwangi AA",
+                "roaster": ["id": 1, "name": "Hydrangea"],
+                "origin": ["id": 2, "name": "Kenya"],
+                "processing": [["id": 3, "name": "Washed", "family": NSNull()]],
+                "varietals": [["id": 4, "name": "SL28", "family": NSNull()]],
+            ])
+        for coffeeName in [true, false] {
+            #expect(Rewind.title(of: sample, coffeeName: coffeeName) == sample.title(coffeeName: coffeeName))
+        }
+        #expect(Rewind.title(of: sample, coffeeName: true) == "Kamwangi AA")
+        #expect(Rewind.title(of: sample, coffeeName: false) == "Washed Kenya SL28")
+    }
+
     @Test func spendErrorStateTracksPerYearErrorsIgnoresCancellationAndClearsOnRetry() {
         var state = RewindSpendErrorState()
         #expect(state.error(for: 2026) == nil)
         #expect(state.error(for: 2025) == nil)
 
-        #expect(!state.recordFailure(.cancelled, for: 2026))
-        #expect(
-            !state.recordFailure(
-                .transport("Ignored when task cancelled"), for: 2026, isTaskCancelled: true))
+        let cancelled = state.recordFailure(.cancelled, for: 2026)
+        let cancelledTask = state.recordFailure(
+            .transport("Ignored when task cancelled"), for: 2026, isTaskCancelled: true)
+        #expect(!cancelled)
+        #expect(!cancelledTask)
         #expect(state.error(for: 2026) == nil)
 
-        #expect(
-            state.recordFailure(.transport("The Internet connection appears to be offline."), for: 2026))
-        #expect(state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Server error"), for: 2025))
+        let offline = state.recordFailure(.transport("The Internet connection appears to be offline."), for: 2026)
+        let server = state.recordFailure(.server(status: 500, code: "INTERNAL", message: "Server error"), for: 2025)
+        #expect(offline)
+        #expect(server)
         #expect(state.error(for: 2026) == "The Internet connection appears to be offline.")
         #expect(state.error(for: 2025) == "Server error")
 

@@ -65,7 +65,7 @@ struct RewindView: View {
         _year = State(initialValue: year)
     }
 
-    private var coffeeName: Bool { store.stats?.settings.coffeeNameEnabled ?? true }
+    private var coffeeName: Bool { store.coffeeNameEnabled }
     private var tracksPrices: Bool { store.stats?.settings.priceTracking ?? false }
 
     private var inputKey: RewindSnapshot.Input {

@@ -13,6 +13,6 @@ if (!data.order) Astro.response.status = 404;
 const returnTo = safeOrderReturnPath(Astro.url.searchParams.get("from"));
 ---
 
-<App settings={settings} title={data.order?.title ?? "Order not found"} back>
+<App settings={settings} title={data.order?.title ?? "Order not found"} back backHref={returnTo}>
   <OrderPage client:load {...data} currency={settings.currency} today={todayIn(timeZone)} {returnTo} />
 </App>

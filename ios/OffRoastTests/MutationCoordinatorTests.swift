@@ -408,7 +408,7 @@ struct MutationCoordinatorTests {
     }
 
     @Test func typedDeleteAndRemoveRunnersTrackActiveActionBlockConcurrentActionsAndReset() async throws {
-        enum DeleteAction: Equatable, Sendable {
+        nonisolated enum DeleteAction: Equatable, Sendable {
             case update
             case delete
         }
