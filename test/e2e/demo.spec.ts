@@ -306,4 +306,34 @@ test.describe("public /demo hydration", () => {
     await firstDesktopLink.focus();
     await expect(firstDesktopLink).toHaveCSS("outline-offset", "2px");
   });
+
+  test("keeps paired merge confirmation buttons on one row at 390x844", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/demo#/settings/roasters");
+    await expect(page.getByText("Opening the demo…")).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Roasters" })).toBeVisible();
+
+    const firstRowBtn = page.locator("ul li button[aria-expanded]").first();
+    await firstRowBtn.click();
+
+    const mergeSelect = page.getByLabel("Merge into");
+    await expect(mergeSelect).toBeVisible();
+    await mergeSelect.selectOption({ index: 1 });
+
+    await page.getByRole("button", { name: "Merge", exact: true }).click();
+
+    const yesMergeBtn = page.getByRole("button", { name: "Yes, merge" });
+    const backBtn = page.getByRole("button", { name: "Back" });
+    await expect(yesMergeBtn).toBeVisible();
+    await expect(backBtn).toBeVisible();
+
+    const [yesBox, backBox] = await Promise.all([yesMergeBtn.boundingBox(), backBtn.boundingBox()]);
+    expect(yesBox).not.toBeNull();
+    expect(backBox).not.toBeNull();
+    expect(Math.abs(yesBox!.y - backBox!.y)).toBeLessThanOrEqual(1);
+    expect(backBox!.x).toBeGreaterThan(yesBox!.x);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
 });

@@ -924,50 +924,54 @@
           >
             {#if confirmDelete === sub.id}
               <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-keep={sub.id}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={() => cancelDelete(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-keep={sub.id}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={() => cancelDelete(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else if confirmEnd === sub.id}
               <span id={`confirm-end-${sub.id}`} class="text-ui text-muted">End {title(sub)}? Past boxes stay in Orders.</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-end-keep={sub.id}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={() => cancelEnd(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={(e) => rowAction(() => void changeSub(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-end-keep={sub.id}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={() => cancelEnd(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else}
               <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton
