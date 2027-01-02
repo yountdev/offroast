@@ -151,12 +151,30 @@ export async function planCopy(
   if (outside * 10 > wanted.size) throw new Error(`${outside} of the dump's ${wanted.size} photos are missing`);
 
   const manifestPrefix = `${MANIFEST_PREFIX}/${day}/${crypto.randomUUID()}/`;
-  for (let i = 0; i < pieceWanted.length; i += 10) {
-    await Promise.all(
-      pieceWanted
-        .slice(i, i + 10)
-        .map((keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
-    );
+  let attemptedCount = 0;
+  try {
+    for (let i = 0; i < pieceWanted.length; i += 10) {
+      const batch = pieceWanted.slice(i, i + 10);
+      attemptedCount = i + batch.length;
+      const results = await Promise.allSettled(
+        batch.map(async (keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
+      );
+      const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (rejected) throw rejected.reason;
+    }
+  } catch (error) {
+    if (attemptedCount > 0) {
+      try {
+        await deletePieceManifests(env.DUMPS, manifestPrefix, attemptedCount);
+      } catch (cleanupError) {
+        log.error("failed_to_clean_up_partial_off_site_manifest", {
+          manifestPrefix,
+          attemptedCount,
+          ...errorFields(cleanupError),
+        });
+      }
+    }
+    throw error;
   }
 
   return { saved: dump.uploaded.toISOString(), tables, outside, pieces, manifestPrefix };
