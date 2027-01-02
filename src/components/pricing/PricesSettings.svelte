@@ -778,7 +778,7 @@
             Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
-        <div class="settings-row-control relative max-sm:w-full">
+        <div class="settings-row-control relative max-w-full max-sm:w-full">
           <FieldStatus
             status={currencyStatus}
             inline
@@ -786,7 +786,7 @@
           />
           <select
             id="currency-select"
-            class="field w-full max-sm:pr-12 sm:w-52"
+            class="field w-full max-w-full max-sm:pr-12 sm:w-auto sm:min-w-52"
             value={savingCurrency ?? pendingCurrency ?? currency}
             aria-disabled={currencyStatus === "saving" || undefined}
             {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
