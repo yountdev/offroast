@@ -1,7 +1,7 @@
 <script lang="ts">
   import { actions, NETWORK_ERROR, navigate, onNavFailed, refresh, route } from "../../lib/client";
   import { fieldErrorAttrs } from "../../lib/form-error";
-  import { focusAfterTick, focusFirstAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, focusFirstAfterTick, restoreFocus, focusLost } from "../../lib/focus";
   import { queueToast, reloadWithToast } from "../../lib/toast";
   import { guardUnsavedChanges } from "../../lib/unsaved";
   import {
@@ -486,7 +486,7 @@
       })
     ) {
       if (!orderFilterActive) showAllOrders = true;
-      if (hadFocus && !hasMore && (document.activeElement === trigger || document.activeElement === document.body)) {
+      if (hadFocus && !hasMore && (document.activeElement === trigger || focusLost())) {
         void restoreFocus(
           () => (!orderFilterActive ? toggleAllOrdersBtn : undefined),
           () => ordersSectionEl,
@@ -504,7 +504,7 @@
     } else {
       await applyServerFilter(orderSeller, orderQuery.trim());
     }
-    if (hadFocus && document.activeElement === document.body) {
+    if (hadFocus && focusLost()) {
       void restoreFocus(
         () => retryOrdersBtn ?? loadMoreOrdersBtn ?? (!orderFilterActive ? toggleAllOrdersBtn : undefined),
         () => ordersSectionEl,
@@ -981,7 +981,7 @@
             Used for order forms, bag costs, Stats, and Rewind. Changing it keeps face values; switching to a zero-decimal currency rounds cents to whole units.
           </span>
         </div>
-        <div class="settings-row-control relative max-sm:w-full">
+        <div class="settings-row-control relative max-w-full max-sm:w-full">
           <FieldStatus
             status={currencyStatus}
             inline
@@ -989,7 +989,7 @@
           />
           <select
             id="currency-select"
-            class="field w-full max-sm:pr-12 sm:w-52"
+            class="field w-full max-w-full max-sm:pr-12 sm:w-auto sm:min-w-52"
             value={savingCurrency ?? pendingCurrency ?? currency}
             aria-disabled={currencyStatus === "saving" || undefined}
             {...fieldErrorAttrs(Boolean(currencyError), "currency-error", "currency-hint")}
@@ -1128,50 +1128,54 @@
           >
             {#if confirmDelete === sub.id}
               <span id={`confirm-remove-${sub.id}`} class="text-ui text-muted">Remove {title(sub)}?</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-keep={sub.id}
-                aria-describedby={`confirm-remove-${sub.id}`}
-                onclick={() => cancelDelete(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={(e) => rowAction(() => void run(() => actions.pricing.deleteSubscription({ id: sub.id }), `Removed ${title(sub)}.`, { id: sub.id, kind: "delete" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "delete" ? "Removing…" : "Yes, remove"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-keep={sub.id}
+                  aria-describedby={`confirm-remove-${sub.id}`}
+                  onclick={() => cancelDelete(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else if confirmEnd === sub.id}
               <span id={`confirm-end-${sub.id}`} class="text-ui text-muted">End {title(sub)}? Past boxes stay in Orders.</span>
-              <button
-                type="button"
-                class="btn btn-small btn-danger"
-                aria-disabled={busy || undefined}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
-              </button>
-              <button
-                type="button"
-                class="btn btn-small btn-quiet"
-                aria-disabled={busy || undefined}
-                data-confirm-end-keep={sub.id}
-                aria-describedby={`confirm-end-${sub.id}`}
-                onclick={() => cancelEnd(sub.id)}
-                onkeydown={(e) => onConfirmKeydown(e, sub.id)}
-              >
-                Keep
-              </button>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  aria-disabled={busy || undefined}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={(e) => rowAction(() => void run(() => actions.pricing.updateSubscription({ id: sub.id, ended: true }), `Ended ${title(sub)}.`, { id: sub.id, kind: "end" }), e.currentTarget)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  {busy && busyAction?.id === sub.id && busyAction.kind === "end" ? "Ending…" : "End subscription"}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-quiet"
+                  aria-disabled={busy || undefined}
+                  data-confirm-end-keep={sub.id}
+                  aria-describedby={`confirm-end-${sub.id}`}
+                  onclick={() => cancelEnd(sub.id)}
+                  onkeydown={(e) => onConfirmKeydown(e, sub.id)}
+                >
+                  Keep
+                </button>
+              </span>
             {:else}
               <RowActionButton label="Edit" context={title(sub)} class="row-action text-ink" data-sub-edit={sub.id} aria-disabled={busy || undefined} onclick={() => edit(sub)} />
               <RowActionButton

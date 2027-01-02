@@ -40,6 +40,8 @@ test.describe("account export and deletion recovery", () => {
     await expect(page.getByText("Data backup")).toBeVisible();
     await expect(page.getByText(/Bag photos are not included/i).first()).toBeVisible();
 
+    // Astro drops `ssr` once an island has hydrated; an earlier click does nothing.
+    await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
     await page.getByRole("button", { name: "Restore" }).click();
 
     const backupDate = daysAgoIso(2);
@@ -87,6 +89,66 @@ test.describe("account export and deletion recovery", () => {
       .prepare("SELECT name, state, amount_g FROM bags WHERE user_id = 1")
       .first<{ name: string; state: string; amount_g: number }>();
     expect(restoredBag).toEqual({ name: "Worka Sakaro", state: "open", amount_g: 250 });
+  });
+
+  test("keeps a single top divider above Restore from backup when export builder is open", async ({
+    page,
+    seedAuth,
+  }) => {
+    await seedAuth();
+
+    await page.goto("/settings/data");
+    const exportSection = page.locator("#export");
+    await exportSection.scrollIntoViewIfNeeded();
+    await expect(exportSection.locator("astro-island:first-of-type:not([ssr])")).toHaveCount(1);
+
+    await exportSection.getByRole("button", { name: "Choose" }).click();
+
+    const builder = page.locator("#export-builder");
+    await expect(builder).toBeVisible();
+
+    const restoreRow = exportSection.locator(".settings-row", { hasText: "Restore from backup" });
+    await expect(restoreRow).toBeVisible();
+
+    const dividers = await page.evaluate(() => {
+      const builderEl = document.querySelector("#export-builder");
+      const restoreEl = builderEl?.nextElementSibling;
+      if (!builderEl || !restoreEl) return null;
+      const builderStyle = getComputedStyle(builderEl);
+      const restoreStyle = getComputedStyle(restoreEl);
+      return {
+        builderBorderTop: builderStyle.borderTopWidth,
+        builderBorderBottom: builderStyle.borderBottomWidth,
+        restoreRowBorderTop: restoreStyle.borderTopWidth,
+        restoreRowBorderTopStyle: restoreStyle.borderTopStyle,
+      };
+    });
+
+    expect(dividers).toEqual({
+      builderBorderTop: "1px",
+      builderBorderBottom: "0px",
+      restoreRowBorderTop: "1px",
+      restoreRowBorderTopStyle: "solid",
+    });
+
+    await exportSection.getByRole("button", { name: "Restore" }).click();
+    const restoreDrawer = page.locator("#restore-drawer");
+    await expect(restoreDrawer).toBeVisible();
+
+    const drawerDividers = await page.evaluate(() => {
+      const restoreEl = document.querySelector("#export-builder")?.nextElementSibling;
+      const drawerEl = document.querySelector("#restore-drawer");
+      if (!restoreEl || !drawerEl) return null;
+      return {
+        restoreRowBorderBottom: getComputedStyle(restoreEl).borderBottomWidth,
+        drawerBorderTop: getComputedStyle(drawerEl).borderTopWidth,
+      };
+    });
+
+    expect(drawerDividers).toEqual({
+      restoreRowBorderBottom: "0px",
+      drawerBorderTop: "1px",
+    });
   });
 
   test("schedules account deletion and recovers the account on /closing", async ({ page, worker, seedAuth }) => {

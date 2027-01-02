@@ -227,13 +227,13 @@
 
 {#if plan.bags.changed.length}
   <section class="border-t border-line" aria-labelledby="review-differs">
-    <div class="flex flex-wrap items-center justify-between gap-2 py-3">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <h3 id="review-differs" class="m-0 text-ui font-semibold text-ink">
         Different from yours <span class="font-normal text-muted tabular-nums">{plan.bags.changed.length}</span>
       </h3>
       {#if plan.bags.changed.length > 1}
         <div class="flex gap-3">
-          <button class="row-action whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, false))}>
+          <button class="row-action -ml-2.5 whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, false))}>
             Keep all mine
           </button>
           <button class="row-action -mr-2.5 whitespace-nowrap" type="button" onclick={() => plan.bags.changed.forEach((b) => useBackup(b.id, true))}>
@@ -409,12 +409,12 @@
 
 <div
   data-form-actions
-  class="sticky bottom-0 z-10 -mx-4 -mb-5 grid gap-2 border-t border-line bg-surface px-4 py-3 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5"
+  class="sticky bottom-0 z-10 -mx-4 -mb-5 grid gap-2 rounded-b-md border-t border-line bg-surface px-4 py-3 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5"
 >
   {#if error}
     <p class="note note-error m-0">{error}</p>
   {/if}
-  <div class="flex flex-wrap items-center justify-end gap-3">
+  <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
     {#if plan.bags.changed.length}
       <p class="m-0 mr-auto text-label text-muted tabular-nums">
         Adds {tally.adds},
@@ -423,11 +423,13 @@
         keeps {tally.keeps}
       </p>
     {/if}
-    <button class="btn btn-quiet" type="button" disabled={busy} onclick={onBack}>Back</button>
-    {#if !nothingNew}
-      <button bind:this={mergeButton} class="btn" type="button" disabled={busy || (!total && !listsOnly)} onclick={merge}>
-        {busy ? "Merging…" : total ? `Merge ${plural(total, "change")}` : "Merge"}
-      </button>
-    {/if}
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      <button class="btn btn-quiet" type="button" disabled={busy} onclick={onBack}>Back</button>
+      {#if !nothingNew}
+        <button bind:this={mergeButton} class="btn" type="button" disabled={busy || (!total && !listsOnly)} onclick={merge}>
+          {busy ? "Merging…" : total ? `Merge ${plural(total, "change")}` : "Merge"}
+        </button>
+      {/if}
+    </div>
   </div>
 </div>

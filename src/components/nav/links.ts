@@ -37,7 +37,9 @@ export function normalizePath(path: string) {
 }
 
 export function isOn(path: string, href: string) {
-  return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+  if (href === "/") return path === "/";
+  if (href === "/settings" && (path === "/orders" || path.startsWith("/orders/"))) return true;
+  return path === href || path.startsWith(`${href}/`);
 }
 
 export function currentFor(path: string, href: string) {

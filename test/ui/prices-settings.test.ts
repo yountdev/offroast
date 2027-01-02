@@ -332,6 +332,45 @@ describe("PricesSettings delete confirmation", () => {
     const spacer = seyRow.querySelector('span.row-action.invisible[aria-hidden="true"]');
     expect(spacer?.textContent).toBe("Remove");
   });
+
+  it("groups removal and end confirmation buttons in a non-wrapping wrapper separate from the prompt", async () => {
+    const user = userEvent.setup();
+    render(PricesSettings, { subscriptions, orders: [], sellers: ["Shoebox", "Airworks", "SEY"], tracking: true });
+
+    const row = screen.getByText("Shoebox Decaf", { selector: ".settings-row-title" }).closest("li")!;
+    await user.click(within(row).getByRole("button", { name: /^Remove\b/ }));
+
+    const group = within(row).getByRole("group", { name: "Remove Shoebox Decaf?" });
+    const prompt = within(group).getByText("Remove Shoebox Decaf?");
+    const confirmBtn = within(group).getByRole("button", { name: "Yes, remove" });
+    const keepBtn = within(group).getByRole("button", { name: "Keep" });
+
+    const wrapper = confirmBtn.parentElement!;
+    expect(wrapper).toBe(keepBtn.parentElement);
+    expect(wrapper).not.toBe(group);
+    expect(wrapper.parentElement).toBe(group);
+    expect(prompt.parentElement).toBe(group);
+    expect(wrapper.classList.contains("flex")).toBe(true);
+    expect(wrapper.classList.contains("items-center")).toBe(true);
+    expect(wrapper.classList.contains("flex-wrap")).toBe(false);
+
+    await user.click(keepBtn);
+    await user.click(within(row).getByRole("button", { name: /^End\b/ }));
+
+    const endGroup = within(row).getByRole("group", { name: "End Shoebox Decaf? Past boxes stay in Orders." });
+    const endPrompt = within(endGroup).getByText("End Shoebox Decaf? Past boxes stay in Orders.");
+    const endBtn = within(endGroup).getByRole("button", { name: "End subscription" });
+    const endKeepBtn = within(endGroup).getByRole("button", { name: "Keep" });
+
+    const endWrapper = endBtn.parentElement!;
+    expect(endWrapper).toBe(endKeepBtn.parentElement);
+    expect(endWrapper).not.toBe(endGroup);
+    expect(endWrapper.parentElement).toBe(endGroup);
+    expect(endPrompt.parentElement).toBe(endGroup);
+    expect(endWrapper.classList.contains("flex")).toBe(true);
+    expect(endWrapper.classList.contains("items-center")).toBe(true);
+    expect(endWrapper.classList.contains("flex-wrap")).toBe(false);
+  });
 });
 
 describe("PricesSettings orders toolbar and inline creation", () => {
@@ -1230,6 +1269,7 @@ describe("PricesSettings currency selector", () => {
     const control = select.closest(".settings-row-control") as HTMLElement;
     expect(control).toBeTruthy();
     expect(control.classList.contains("relative")).toBe(true);
+    expect(control.classList.contains("max-w-full")).toBe(true);
     expect(control.classList.contains("max-sm:w-full")).toBe(true);
     expect(select.classList.contains("max-sm:pr-12")).toBe(true);
 
@@ -1262,6 +1302,30 @@ describe("PricesSettings currency selector", () => {
     });
     expect(checkIconWrapper.classList.contains("opacity-100")).toBe(true);
     expect(within(control).getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("sizes #currency-select to fit full option labels on desktop while preserving mobile full-width classes", () => {
+    render(PricesSettings, {
+      subscriptions: [],
+      orders: [],
+      sellers: [],
+      tracking: true,
+      currency: "NZD",
+    });
+
+    const select = screen.getByLabelText("Currency");
+    const control = select.closest(".settings-row-control") as HTMLElement;
+
+    expect(control).toBeTruthy();
+    expect(control.classList.contains("max-w-full")).toBe(true);
+    expect(control.classList.contains("max-sm:w-full")).toBe(true);
+
+    expect(select.classList.contains("w-full")).toBe(true);
+    expect(select.classList.contains("max-w-full")).toBe(true);
+    expect(select.classList.contains("max-sm:pr-12")).toBe(true);
+    expect(select.classList.contains("sm:w-auto")).toBe(true);
+    expect(select.classList.contains("sm:min-w-52")).toBe(true);
+    expect(select.classList.contains("sm:w-52")).toBe(false);
   });
 
   it("keeps focus, sets aria-disabled without native disabled, and reverts mid-save changes while saving", async () => {
