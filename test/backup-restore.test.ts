@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWNER_ID } from "../src/lib/auth/users";
 import { createBag, freezeBag, thawBag } from "../src/lib/db/bags";
 import { buildExport } from "../src/lib/db/export";
@@ -863,5 +863,178 @@ describe("restoreBackup round-trip, remapping and merge", () => {
     expect(summary.added.origins).toBe(1);
     expect(summary.added.tags).toBe(1);
     expect(summary.added.sellers).toBe(1);
+  });
+
+  it("reuses a module-level Intl.DateTimeFormat without per-call allocations during previewRestore and restoreBackup", async () => {
+    const data = await exportOfRichAccount();
+    const changed = {
+      ...data,
+      bags: data.bags!.map((bag) => ({ ...bag, state: "empty" as const, emptied_on: "2026-12-19" })),
+      freezes: data.freezes!.map((f) => ({ ...f, ended_on: "2026-12-16" })),
+      orders: [
+        ...data.orders!,
+        { ...data.orders![0], id: 999, ordered_on: "2026-12-18", total_cents: 3200, note: "Extra order" },
+      ],
+    };
+
+    const dateTimeFormatSpy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      const { plan, reviewed } = await previewRestore(d1.db, OWNER_ID, changed);
+      expect(plan.bags.changed).toHaveLength(1);
+      expect(plan.bags.changed[0].differences.map((d) => d.label)).toEqual(["State", "Finished", "Freezes"]);
+      expect(plan.orders.new).toHaveLength(1);
+      expect(dateTimeFormatSpy).toHaveBeenCalledTimes(0);
+
+      const noUpdateSummary = await restoreBackup(d1.db, OWNER_ID, changed, new Date(), new Map(), {}, reviewed);
+      expect(noUpdateSummary.updated).toBe(0);
+      expect(noUpdateSummary.added.orders).toBe(1);
+      expect(dateTimeFormatSpy).toHaveBeenCalledTimes(0);
+
+      const { reviewed: secondReviewed } = await previewRestore(d1.db, OWNER_ID, changed);
+      const updateSummary = await restoreBackup(
+        d1.db,
+        OWNER_ID,
+        changed,
+        new Date(),
+        new Map(),
+        { update: [changed.bags[0].id] },
+        secondReviewed,
+      );
+      expect(updateSummary.updated).toBe(1);
+      expect(dateTimeFormatSpy).toHaveBeenCalledTimes(0);
+    } finally {
+      dateTimeFormatSpy.mockRestore();
+    }
+  });
+
+  it("verifies reviewed fingerprints for empty, settings-only, and skip/update choices", async () => {
+    const data = await exportOfRichAccount();
+    await updateSettings(d1.db, OWNER_ID, { weekly_grams: 200 });
+    const file = {
+      ...data,
+      bags: [
+        ...data.bags!.map((b) => ({ ...b, state: "empty" as const, emptied_on: "2026-12-19" })),
+        { ...data.bags![0], id: 999, name: "Extra Bag", roast_date: "2026-12-18" },
+      ],
+    };
+
+    const { reviewed } = await previewRestore(d1.db, OWNER_ID, file);
+
+    // Settings-only choices take the single-pass path and still validate reviewed.
+    const settingsOnly = await restoreBackup(
+      d1.db,
+      OWNER_ID,
+      file,
+      new Date(),
+      new Map(),
+      { settings: { weekly_grams: true } },
+      reviewed,
+    );
+    expect(settingsOnly.added.settings).toBe(1);
+    expect(settingsOnly.added.bags).toBe(1);
+
+    // Stale reviewed token must be rejected for both empty choices and skip/update choices.
+    await expect(restoreBackup(d1.db, OWNER_ID, file, new Date(), new Map(), {}, reviewed)).rejects.toThrow(
+      "changed since this review",
+    );
+    await expect(
+      restoreBackup(
+        d1.db,
+        OWNER_ID,
+        file,
+        new Date(),
+        new Map(),
+        { skip: { bags: [999] }, update: [file.bags[0].id] },
+        reviewed,
+      ),
+    ).rejects.toThrow("changed since this review");
+
+    // Stale reviewed check must run before freeze-state conflict check when update is non-empty.
+    await d1.reset();
+    const frozenBag = await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({ name: "Frozen Check", state: "open", amount_g: 250, roast_date: "2026-12-01" }),
+      "2026-12-05",
+    );
+    await freezeBag(d1.db, OWNER_ID, frozenBag.id, "2026-12-06", "bag");
+    const exported = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"));
+    const { freezes: _omitted, ...withoutFreezes } = exported;
+    const parsed = parseBackupData({
+      ...withoutFreezes,
+      bags: withoutFreezes.bags.map((b) => ({ ...b, state: "empty" as const, emptied_on: "2026-12-10" })),
+    });
+    if (!parsed.ok) throw new Error(parsed.error);
+    const { reviewed: frozenReviewed } = await previewRestore(d1.db, OWNER_ID, parsed.data);
+    await updateSettings(d1.db, OWNER_ID, { weekly_grams: 450 });
+    await expect(
+      restoreBackup(d1.db, OWNER_ID, parsed.data, new Date(), new Map(), { update: [frozenBag.id] }, frozenReviewed),
+    ).rejects.toThrow("changed since this review");
+  });
+
+  it("compares freeze history structurally, ignoring state_before and input order", async () => {
+    const bag = await createBag(
+      d1.db,
+      OWNER_ID,
+      bagCreate.parse({ name: "Multi Freeze", state: "open", amount_g: 250, roast_date: "2026-12-01" }),
+      "2026-12-02",
+    );
+    await freezeBag(d1.db, OWNER_ID, bag.id, "2026-12-03", "bag");
+    await thawBag(d1.db, OWNER_ID, bag.id, "2026-12-05");
+    await freezeBag(d1.db, OWNER_ID, bag.id, "2026-12-07", "doses");
+    await thawBag(d1.db, OWNER_ID, bag.id, "2026-12-09");
+
+    const exported = await buildExport(d1.db, OWNER_ID, new Date("2026-12-20T12:00:00.000Z"));
+    const parsed = parseBackupData(exported);
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    // Reversed order and differing state_before should still match as identical.
+    const reordered = {
+      ...parsed.data,
+      freezes: [...parsed.data.freezes!].reverse().map((f) => ({
+        ...f,
+        state_before: f.state_before === "open" ? ("sealed" as const) : ("open" as const),
+      })),
+    };
+    const { plan: samePlan } = await previewRestore(d1.db, OWNER_ID, reordered);
+    expect(samePlan.bags.changed).toHaveLength(0);
+    expect(samePlan.bags.same).toBe(1);
+
+    // Changing mode between "bag" and "doses" must report a Freezes difference.
+    const modeChanged = {
+      ...parsed.data,
+      freezes: parsed.data.freezes!.map((f) => (f.mode === "doses" ? { ...f, mode: "bag" as const } : f)),
+    };
+    const { plan: diffPlan } = await previewRestore(d1.db, OWNER_ID, modeChanged);
+    expect(diffPlan.bags.changed).toHaveLength(1);
+    expect(diffPlan.bags.changed[0].differences).toEqual([
+      {
+        label: "Freezes",
+        yours: "Dec 3, 2026 to Dec 5, 2026, Dec 7, 2026 to Dec 9, 2026 (doses)",
+        backup: "Dec 3, 2026 to Dec 5, 2026, Dec 7, 2026 to Dec 9, 2026",
+      },
+    ]);
+  });
+
+  it("skips preparing write statements during previewRestore", async () => {
+    const data = await exportOfRichAccount();
+    const other = await createSecondUser(d1.db);
+    const preparedSql: string[] = [];
+    const spyingDb = new Proxy(d1.db, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            preparedSql.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const { plan } = await previewRestore(spyingDb, other, data);
+    expect(plan.bags.new).toHaveLength(1);
+    expect(preparedSql.some((sql) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql))).toBe(false);
   });
 });
