@@ -151,6 +151,9 @@ describe("header actions and overflow menu", () => {
     const { container } = setup(frozenFrom("sealed"));
     const row = screen.getByRole("button", { name: "Thaw" }).parentElement!;
     expect([...row.children].map((el) => el.textContent?.trim())).toEqual(["Thaw", "Add note", "Edit"]);
+    expect(row.classList.contains("max-sm:grid-cols-[1fr_1fr_auto]")).toBe(true);
+    expect(row.classList.contains("max-sm:grid-cols-2")).toBe(false);
+    expect(screen.getByRole("link", { name: "Edit" }).classList.contains("max-sm:last:col-span-2")).toBe(false);
     expect(container.querySelector('[role="menu"]')).toBeNull();
   });
 

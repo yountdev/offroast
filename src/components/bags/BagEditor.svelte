@@ -74,6 +74,9 @@
     bagMenuItems(bag.state, doses).filter((item) => item.action !== primaryAction?.action),
   );
   const editInMenu = $derived(compact?.current && primaryAction && menuItems.length > 0);
+  const mobileActionCols = $derived(
+    primaryAction || menuItems.length > 0 ? "max-sm:grid-cols-[1fr_1fr_auto]" : "max-sm:grid-cols-2",
+  );
   const meta = $derived(
     [
       bag.roaster && { label: bag.roaster.name, href: `/all?roaster=${bag.roaster.id}` },
@@ -318,7 +321,7 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-[1fr_1fr_auto] max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
+    <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full {mobileActionCols} max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
       {#if primaryAction}
         <button
           type="button"
@@ -332,7 +335,7 @@
       <button type="button" class="btn btn-small btn-quiet" onclick={() => document.getElementById("new-note")?.focus()}>
         <Icon name="note-pencil" size={16} /> Add note
       </button>
-      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline max-sm:last:col-span-2" href={route(`/bags/${bag.id}/edit`)}>
+      {#if !editInMenu}<a class="btn btn-small btn-quiet no-underline" href={route(`/bags/${bag.id}/edit`)}>
         <Icon name="pencil-simple" size={16} /> Edit
       </a>{/if}
       {#if menuItems.length > 0}
