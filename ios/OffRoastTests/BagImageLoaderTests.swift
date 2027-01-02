@@ -164,6 +164,95 @@ struct BagImageLoaderTests {
         #expect(try bagFiles(in: directory, bagID: 7).isEmpty)
     }
 
+    @Test func transientListDirectoryFailureRetriesOnNextCall() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let staleKey = "users/1/images/bags/5-stale.png"
+        try tinyPNG().write(to: directory.appending(path: BagImageLoader.name(for: staleKey)))
+
+        let counter = DirectoryScanCounter()
+        let loader = BagImageLoader(directory: directory) { url in
+            let attempt = counter.increment()
+            if attempt == 1 {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return try FileManager.default.contentsOfDirectory(atPath: url.path())
+        }
+
+        await loader.remove(bagID: 5)
+        #expect(counter.value == 1)
+        #expect(try bagFiles(in: directory, bagID: 5) == [BagImageLoader.name(for: staleKey)])
+
+        await loader.remove(bagID: 5)
+        #expect(counter.value == 2)
+        #expect(try bagFiles(in: directory, bagID: 5).isEmpty)
+
+        await loader.remove(bagID: 5)
+        #expect(counter.value == 2)
+    }
+
+    @Test func failedImageWritePreservesPreviousCachedPhotoWithoutWritingETag() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let oldKey = "users/1/images/bags/5-old.png"
+        let newKey = "users/1/images/bags/5-new.png"
+        let oldName = BagImageLoader.name(for: oldKey)
+        let newName = BagImageLoader.name(for: newKey)
+        let writeAttempts = DirectoryScanCounter()
+        let loader = BagImageLoader(
+            directory: directory,
+            writeData: { data, url in
+                if writeAttempts.increment() == 2 {
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }
+                try data.write(to: url, options: .atomic)
+            }
+        )
+
+        await loader.store(tinyPNG(), for: oldKey, bagID: 5)
+        #expect(try bagFiles(in: directory, bagID: 5) == [oldName])
+
+        let client = APIClient(
+            baseURL: URL(string: "https://api.test/")!,
+            token: "t",
+            session: ImageStubProtocol.install { _ in
+                (200, ["ETag": "\"etag-new\""], tinyPNG())
+            }
+        )
+        let fetched = await loader.image(for: 5, key: newKey, client: client)
+        #expect(fetched != nil)
+
+        let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path())
+        #expect(entries.contains(oldName))
+        #expect(!entries.contains(newName))
+        #expect(!entries.contains(newName + ".etag"))
+    }
+
+    @Test func failedRemoveAllLeavesSurvivingFilesPrunableByRemove() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let key = "users/1/images/bags/5-v1.png"
+        let loader = BagImageLoader(
+            directory: directory,
+            removeDirectory: { _ in
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        )
+
+        await loader.store(tinyPNG(), for: key, bagID: 5)
+        #expect(try bagFiles(in: directory, bagID: 5) == [BagImageLoader.name(for: key)])
+
+        await loader.removeAll()
+        #expect(try bagFiles(in: directory, bagID: 5) == [BagImageLoader.name(for: key)])
+
+        await loader.remove(bagID: 5)
+        #expect(try bagFiles(in: directory, bagID: 5).isEmpty)
+    }
+
     @Test func notModifiedAndOfflineFallbackDecodeAtRequestedSize() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -225,8 +314,12 @@ private nonisolated final class DirectoryScanCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
 
-    func increment() {
-        lock.withLock { count += 1 }
+    @discardableResult
+    func increment() -> Int {
+        lock.withLock {
+            count += 1
+            return count
+        }
     }
 
     var value: Int {

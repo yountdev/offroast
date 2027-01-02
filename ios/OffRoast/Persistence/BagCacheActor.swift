@@ -33,11 +33,8 @@ actor BagCacheActor: ModelActor {
     }
 
     private func saveModelContext() throws {
-        if let saveHook {
-            try saveHook()
-        } else {
-            try modelContext.save()
-        }
+        try saveHook?()
+        try modelContext.save()
     }
 
     func resetMetrics() {
@@ -81,6 +78,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Replacing cached bag \(bag.id) failed: \(error)")
         }
     }
@@ -109,6 +107,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags[bag.id] = bag
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Inserting cached bag \(bag.id) failed: \(error)")
         }
     }
@@ -128,6 +127,7 @@ actor BagCacheActor: ModelActor {
             lastPersistedBags.removeValue(forKey: id)
             metrics.bagSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Removing cached bag \(id) failed: \(error)")
         }
     }
@@ -139,6 +139,7 @@ actor BagCacheActor: ModelActor {
         do {
             let existing = try modelContext.fetch(FetchDescriptor<CachedBag>())
             var existingByID = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var nextPersistedBags = lastPersistedBags
             var didChange = false
 
             for (position, bag) in fresh.enumerated() {
@@ -157,18 +158,18 @@ actor BagCacheActor: ModelActor {
                         row.payload = try encodeBag(bag)
                         didChange = true
                     }
-                    lastPersistedBags[bag.id] = bag
+                    nextPersistedBags[bag.id] = bag
                 } else {
                     let payload = try encodeBag(bag)
                     modelContext.insert(CachedBag(id: bag.id, position: position, payload: payload))
-                    lastPersistedBags[bag.id] = bag
+                    nextPersistedBags[bag.id] = bag
                     didChange = true
                 }
             }
 
             for removed in existingByID.values {
                 modelContext.delete(removed)
-                lastPersistedBags.removeValue(forKey: removed.id)
+                nextPersistedBags.removeValue(forKey: removed.id)
                 didChange = true
             }
 
@@ -176,8 +177,10 @@ actor BagCacheActor: ModelActor {
                 try saveModelContext()
                 metrics.bagSaves += 1
             }
+            lastPersistedBags = nextPersistedBags
             return true
         } catch {
+            modelContext.rollback()
             Log.app.error("Syncing the bag cache failed: \(error)")
             return false
         }
@@ -269,6 +272,7 @@ actor BagCacheActor: ModelActor {
             metrics.noteSaves += 1
             return true
         } catch {
+            modelContext.rollback()
             Log.app.error("Applying changes failed: \(error)")
             return false
         }
@@ -302,6 +306,7 @@ actor BagCacheActor: ModelActor {
             try saveModelContext()
             metrics.noteSaves += 1
         } catch {
+            modelContext.rollback()
             Log.app.error("Caching notes for bag \(bagID) failed: \(error)")
         }
     }
@@ -310,12 +315,14 @@ actor BagCacheActor: ModelActor {
     func clear(generation: Int) {
         guard generation >= minGeneration else { return }
         minGeneration = generation
-        lastPersistedBags.removeAll()
         do {
             try modelContext.delete(model: CachedBag.self)
             try modelContext.delete(model: CachedNote.self)
-            try modelContext.save()
+            try saveModelContext()
+            lastPersistedBags.removeAll()
         } catch {
+            modelContext.rollback()
+            lastPersistedBags.removeAll()
             Log.app.error("Clearing the bag cache failed: \(error)")
         }
     }

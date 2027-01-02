@@ -719,6 +719,114 @@ struct BagStoreTests {
         #expect(store.lastSynced == nil)
     }
 
+    @Test func syncRecoversAfterTransientBagRefreshSaveFailure() async throws {
+        let shouldFailSave = Mutex(true)
+        let (store, container, defaults) = makeStore(
+            saveContext: {
+                if shouldFailSave.withLock({ $0 }) {
+                    throw SaveFailure()
+                }
+            },
+            today: { "2026-12-30" }
+        )
+        defaults.set("c0", forKey: "syncCursor")
+
+        let bagsData = try APIClient.encoder.encode([
+            try makeBag(id: 1, name: "Kamwangi"),
+            try makeBag(id: 2, name: "Nyeri"),
+        ])
+        let statsData = try encodedStats()
+        let client = makeClient { request in
+            switch request.url?.path {
+            case "/api/v1/changes":
+                (200, [:], Data(#"{"cursor":"c1","full":true,"changes":{}}"#.utf8))
+            case "/api/v1/bags":
+                (200, [:], bagsData)
+            case "/api/v1/stats":
+                (200, [:], statsData)
+            default:
+                (404, [:], Data())
+            }
+        }
+
+        try await store.sync(using: client)
+        #expect(defaults.string(forKey: "syncCursor") == "c0")
+        #expect(defaults.string(forKey: "lastHydratedDate") == nil)
+        #expect(store.lastHydratedDate == nil)
+        #expect(store.lastSynced == nil)
+        #expect(try cachedBagCount(container) == 0)
+
+        shouldFailSave.withLock { $0 = false }
+
+        try await store.sync(using: client)
+        #expect(defaults.string(forKey: "syncCursor") == "c1")
+        #expect(defaults.string(forKey: "lastHydratedDate") == "2026-12-30")
+        #expect(store.lastHydratedDate == "2026-12-30")
+        #expect(store.lastSynced != nil)
+
+        let persisted = try ModelContext(container).fetch(
+            FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)])
+        )
+        #expect(persisted.compactMap(\.bag).map(\.id) == [1, 2])
+    }
+
+    @Test func cacheNotesRecoversAfterTransientSaveFailure() async throws {
+        let shouldFailSave = Mutex(true)
+        let (store, container, _) = makeStore(
+            saveContext: {
+                if shouldFailSave.withLock({ $0 }) {
+                    throw SaveFailure()
+                }
+            }
+        )
+        let notes = [
+            BagNote(id: 1, body: "Floral", createdAt: "2026-12-27T16:28:00.063Z")
+        ]
+
+        store.cacheNotes(notes, for: 7)
+        await store.waitForPersistence()
+        #expect(try cachedNoteCount(container) == 0)
+
+        shouldFailSave.withLock { $0 = false }
+
+        store.cacheNotes(notes, for: 7)
+        await store.waitForPersistence()
+        #expect(try cachedNoteCount(container) == 1)
+
+        let persisted = try ModelContext(container).fetch(FetchDescriptor<CachedNote>())
+        #expect(persisted.map(\.note) == notes)
+    }
+
+    @Test func clearRollsBackAndInvalidatesMirrorWhenSaveFails() async throws {
+        let shouldFailSave = Mutex(false)
+        let (store, container, _) = makeStore(
+            saveContext: {
+                if shouldFailSave.withLock({ $0 }) {
+                    throw SaveFailure()
+                }
+            }
+        )
+        let first = try makeBag(id: 1, name: "BeforeClear")
+        store.insert(first)
+        await store.waitForPersistence()
+        #expect(try cachedBagCount(container) == 1)
+
+        shouldFailSave.withLock { $0 = true }
+        store.clear()
+        await store.waitForPersistence()
+        #expect(try cachedBagCount(container) == 1)
+
+        shouldFailSave.withLock { $0 = false }
+        let replacement = try makeBag(id: 2, name: "AfterRecovery")
+        let synced = await store.cache.syncBags([replacement], generation: store.generation)
+        #expect(synced)
+
+        let persisted = try ModelContext(container).fetch(
+            FetchDescriptor<CachedBag>(sortBy: [SortDescriptor(\.position)])
+        )
+        #expect(persisted.compactMap(\.bag).map(\.id) == [2])
+    }
+
     @Test func syncRemovesOrphanedNotesWhenLastBagIsDeleted() async throws {
         let (store, container, defaults) = makeStore()
         store.insert(try makeBag(id: 1))
