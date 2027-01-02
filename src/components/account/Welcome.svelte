@@ -3,6 +3,7 @@
   import type { AddedBags } from "../../demo/added";
   import {
     DEMO_IMPORT_EXCLUDED_NOTE,
+    type ImportAddedResult,
     importAddedBags,
     loadAddedBags,
     missedPhotosMessage,
@@ -25,12 +26,30 @@
   let controls = $state<HTMLDivElement>();
   let primaryLink = $state<HTMLAnchorElement>();
 
-  onMount(async () => {
-    const bags = await loadAddedBags();
-    if (bags && !done && !progress) {
-      found = bags;
-      copy = true;
-    }
+  onMount(() => {
+    let active = true;
+    void loadAddedBags().then((result) => {
+      if (!active) {
+        if (result.status === "ready") result.found.close();
+        return;
+      }
+      if (result.status === "ready") {
+        if (!done && !progress) {
+          found = result.found;
+          copy = true;
+        } else {
+          result.found.close();
+        }
+      } else if (result.status === "error" || result.status === "timeout") {
+        if (!done && !progress) {
+          error = result.error;
+        }
+      }
+    });
+    return () => {
+      active = false;
+      found?.close();
+    };
   });
 
   const count = $derived(found?.bags.length ?? 0);
@@ -41,13 +60,22 @@
     target = next;
     if (!copy || !found) return window.location.assign(next);
     error = "";
-    const outcome = await importAddedBags(found, (message) => {
-      progress = message;
-    });
+    let outcome: ImportAddedResult;
+    try {
+      outcome = await importAddedBags(found, (message) => {
+        progress = message;
+      });
+    } catch {
+      error = "Couldn’t copy your demo bags. Try again.";
+      return;
+    } finally {
+      progress = "";
+    }
     if (!outcome.ok) {
       error = outcome.error;
       return;
     }
+    found.close();
     if (!outcome.missed) return window.location.assign(next);
     const shouldFocusDone = !!controls?.contains(document.activeElement);
     done = true;

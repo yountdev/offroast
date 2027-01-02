@@ -3,6 +3,7 @@
   import type { AddedBags } from "../../demo/added";
   import {
     DEMO_IMPORT_EXCLUDED_NOTE,
+    type ImportAddedResult,
     importAddedBags,
     loadAddedBags,
     missedPhotosMessage,
@@ -23,9 +24,23 @@
   let controls = $state<HTMLDivElement>();
   let doneLink = $state<HTMLAnchorElement>();
 
-  onMount(async () => {
-    const bags = await loadAddedBags();
-    if (bags) found = bags;
+  onMount(() => {
+    let active = true;
+    void loadAddedBags().then((result) => {
+      if (!active) {
+        if (result.status === "ready") result.found.close();
+        return;
+      }
+      if (result.status === "ready") {
+        found = result.found;
+      } else if (result.status === "error" || result.status === "timeout") {
+        error = result.error;
+      }
+    });
+    return () => {
+      active = false;
+      found?.close();
+    };
   });
 
   const count = $derived(found?.bags.length ?? 0);
@@ -39,13 +54,22 @@
   async function importBags() {
     if (!found || progress) return;
     error = "";
-    const outcome = await importAddedBags(found, (message) => {
-      progress = message;
-    });
+    let outcome: ImportAddedResult;
+    try {
+      outcome = await importAddedBags(found, (message) => {
+        progress = message;
+      });
+    } catch {
+      error = "Couldn’t copy your demo bags. Try again.";
+      return;
+    } finally {
+      progress = "";
+    }
     if (!outcome.ok) {
       error = outcome.error;
       return;
     }
+    found.close();
     const shouldFocusDone = !!controls?.contains(document.activeElement);
     copied = outcome.count;
     done = true;
@@ -82,10 +106,10 @@
     </div>
   </div>
   <LiveStatus message={statusMessage} politeness="status" debounce={done ? 0 : 250} />
-  <LiveStatus
-    message={error}
-    politeness="alert"
-    visibility={error ? "visible" : "sr-only"}
-    class={error ? "block note note-error mt-3" : ""}
-  />
 {/if}
+<LiveStatus
+  message={error}
+  politeness="alert"
+  visibility={error ? "visible" : "sr-only"}
+  class={error ? "block note note-error mt-3" : ""}
+/>
