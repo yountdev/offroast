@@ -241,8 +241,8 @@ export interface StoreBagImageOptions {
   defer?: (work: Promise<unknown>) => void;
 }
 
-const imageBytesUsedSql = `(SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2)
-  + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1)`;
+const imageBytesUsedSql = `(SELECT COALESCE(sum(image_bytes), 0) FROM bags WHERE user_id = ?1 AND id != ?2 AND image_bytes > 0)
+  + (SELECT COALESCE(sum(image_bytes), 0) FROM deleted_bags WHERE user_id = ?1 AND image_bytes > 0)`;
 
 export const imageBytesUsedQuery = (db: D1Database, userId: number, bagId: number) =>
   db.prepare(`SELECT ${imageBytesUsedSql} AS n`).bind(userId, bagId);
