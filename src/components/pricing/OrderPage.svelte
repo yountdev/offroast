@@ -366,16 +366,19 @@
       return;
     }
     const picked = availableBags.find((b) => b.id === bagId);
-    const selectHadFocus = document.activeElement === attachTarget();
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
     bagBusy = true;
     bagError = "";
     attachPriceInvalid = false;
-    confirmSplitFallback = false;
+    if (!confirmWeightSplit) confirmSplitFallback = false;
     const res = await actions.bags.update({ id: bagId, order: { kind: "existing", id: currentOrder.id }, item_cents: item.value });
     if (res.error) {
       bagBusy = false;
       bagError = res.error.message;
-      if (selectHadFocus && document.activeElement === document.body) void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
+      if (document.activeElement === document.body) {
+        void restoreFocus(trigger, () => attachPriceInput ?? attachTarget() ?? addBagLink ?? editOrderBtn);
+      }
       return;
     }
     const refreshed = actions.pricing.getOrder ? await actions.pricing.getOrder({ id: currentOrder.id }) : null;
@@ -387,10 +390,12 @@
       availableBags = availableBags.filter((b) => b.id !== bagId);
       selectedBagId = "";
       attachItemPrice = "";
+      confirmSplitFallback = false;
       showToast(switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast);
       void restoreFocus(attachTarget, () => addBagLink ?? editOrderBtn);
       return;
     }
+    confirmSplitFallback = false;
     const switchedToWeight = wasItemPrice && item.value === null;
     reloadWithToast({ message: switchedToWeight ? `${baseToast} Order now splits by weight.` : baseToast });
   }
@@ -533,7 +538,8 @@
                       bind:this={attachPriceInput}
                       class="field field-small w-24 tabular-nums placeholder:normal-nums"
                       inputmode={inputMode}
-                      disabled={busy || bagBusy}
+                      readonly={busy || bagBusy}
+                      aria-disabled={busy || bagBusy || undefined}
                       placeholder="Optional"
                       bind:value={attachItemPrice}
                       oninput={handleAttachPriceInput}
