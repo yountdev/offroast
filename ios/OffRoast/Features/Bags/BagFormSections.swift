@@ -125,8 +125,7 @@ struct BagFormSections: View {
 
     @ViewBuilder private var agtron: some View {
         LabeledContent("Agtron (Ground)") {
-            TextField("Agtron", value: $edit.agtron, format: .number, prompt: Text("Optional"))
-                .keyboardType(.numberPad)
+            LiveIntegerField("Agtron", value: $edit.agtron, prompt: Text("Optional"))
                 .focused($focusedField, equals: .agtron)
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(Color.primary)
@@ -139,22 +138,10 @@ struct BagFormSections: View {
         }
     }
 
-    private var restDaysText: Binding<String> {
-        Binding(
-            get: { edit.restDays.map(String.init) ?? "" },
-            set: { text in
-                let digits = text.filter { $0.isASCII && $0.isNumber }
-                edit.restDays = digits.isEmpty ? nil : (Int(digits) ?? Int.max)
-            }
-        )
-    }
-
     private func restDaysField(prompt: String) -> some View {
-        TextField("Rest (days)", text: restDaysText, prompt: Text(prompt))
-            .keyboardType(.numberPad)
+        LiveIntegerField("Rest (days)", value: $edit.restDays, prompt: Text(prompt))
             .focused($focusedField, equals: .restDays)
             .foregroundStyle(Color.primary)
-            .monospacedDigit()
             .accessibilityIdentifier("edit-rest-days")
     }
 
@@ -216,22 +203,10 @@ struct BagFormSections: View {
         .disabled(isOn)
     }
 
-    private var weightText: Binding<String> {
-        Binding(
-            get: { edit.amountG.map(String.init) ?? "" },
-            set: { text in
-                let digits = text.filter { $0.isASCII && $0.isNumber }
-                edit.amountG = digits.isEmpty ? nil : (Int(digits) ?? Int.max)
-            }
-        )
-    }
-
     private var weightField: some View {
-        TextField("Weight (g)", text: weightText, prompt: Text("250"))
-            .keyboardType(.numberPad)
+        LiveIntegerField("Weight (g)", value: $edit.amountG, prompt: Text("250"))
             .focused($focusedField, equals: .weight)
             .foregroundStyle(Color.primary)
-            .monospacedDigit()
             .accessibilityIdentifier("edit-weight")
     }
 
