@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EmailLink from "../../src/components/EmailLink.svelte";
@@ -318,6 +318,99 @@ describe("TagManager live region", () => {
     });
     expect(screen.getByRole("status")).toBe(status);
   });
+
+  it("keeps #row-error mounted as a persistent alert and binds aria-invalid and aria-describedby per failing field", async () => {
+    const user = userEvent.setup();
+    const options = {
+      roasters: [],
+      origins: [],
+      tags: [{ id: 10, kind: "tasting_note", name: "Bergamot", bags: 1, family: "yellow" }],
+    } as unknown as Options;
+
+    let resolveRetry!: (value: { error: { message: string } }) => void;
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { message: "Family save failed." } })
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ error: { message: string } }>((resolve) => {
+            resolveRetry = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ error: { message: "Name already taken." } });
+    actions.options = { update };
+
+    const { container } = render(TagManager, { props: { options, list: "tasting_note" } });
+    await user.click(screen.getByRole("button", { name: /Citrus/ }));
+    await user.click(screen.getByRole("button", { name: /Bergamot/ }));
+
+    const editPanel = container.querySelector("#edit-10")!;
+    const alert = editPanel.querySelector("#row-error-10")!;
+    const nameInput = screen.getByRole("textbox", { name: "Name" });
+    const familySelect = screen.getByRole("combobox", { name: "Flavor family" });
+    expect(nameInput.id).toBe("name-10");
+    expect(familySelect.id).toBe("note-family-10");
+
+    expect(alert).not.toBeNull();
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.getAttribute("aria-atomic")).toBe("true");
+    expect(alert.classList.contains("block")).toBe(true);
+    expect(alert.classList.contains("empty:hidden")).toBe(true);
+    expect(alert.textContent).toBe("");
+    expect(familySelect.getAttribute("aria-invalid")).toBeNull();
+    expect(familySelect.getAttribute("aria-describedby")).toBeNull();
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(nameInput.getAttribute("aria-describedby")).toBeNull();
+
+    // Failing family change binds aria-invalid/aria-describedby on #note-family-10 only
+    await user.selectOptions(familySelect, "pink");
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Family save failed.");
+    });
+    expect(editPanel.querySelector("#row-error-10")).toBe(alert);
+    expect(familySelect.getAttribute("aria-invalid")).toBe("true");
+    expect(familySelect.getAttribute("aria-describedby")).toBe("row-error-10");
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(nameInput.getAttribute("aria-describedby")).toBeNull();
+
+    // Retrying clears then re-announces on the same persistent alert node
+    await user.selectOptions(familySelect, "pink");
+    await waitFor(() => {
+      expect(alert.textContent).toBe("");
+    });
+    expect(editPanel.querySelector("#row-error-10")).toBe(alert);
+
+    resolveRetry({ error: { message: "Family save failed." } });
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Family save failed.");
+    });
+    expect(editPanel.querySelector("#row-error-10")).toBe(alert);
+
+    // Editing #name-10 clears the error and invalid state
+    await user.type(nameInput, " Tea");
+    expect(alert.textContent).toBe("");
+    expect(familySelect.getAttribute("aria-invalid")).toBeNull();
+    expect(familySelect.getAttribute("aria-describedby")).toBeNull();
+
+    // Failing rename binds aria-invalid/aria-describedby on #name-10 only
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => {
+      expect(alert.textContent).toBe("Name already taken.");
+    });
+    expect(editPanel.querySelector("#row-error-10")).toBe(alert);
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(nameInput.getAttribute("aria-describedby")).toBe("row-error-10");
+    expect(familySelect.getAttribute("aria-invalid")).toBeNull();
+    expect(familySelect.getAttribute("aria-describedby")).toBeNull();
+
+    // Typing clears the rename error and bindings while keeping the alert mounted
+    await user.type(nameInput, "!");
+    expect(alert.textContent).toBe("");
+    expect(editPanel.querySelector("#row-error-10")).toBe(alert);
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+    expect(nameInput.getAttribute("aria-describedby")).toBeNull();
+  });
 });
 
 describe("UpNext live alert", () => {
@@ -460,6 +553,72 @@ describe("RestWindowSettings live region", () => {
       expect(status!.textContent).toBe("");
     });
     expect(levelsSection!.querySelector('[role="status"]')).toBe(status);
+  });
+
+  it("mounts persistent role=alert regions for toggle, decaf, row validation, and form save errors", async () => {
+    const setRestEnabled = vi.fn().mockResolvedValue({ error: { message: "Toggle failed." } });
+    const updateRest = vi.fn().mockResolvedValue({ error: { message: "Save failed." } });
+    actions.settings = { setRestEnabled, updateRest };
+
+    const { container } = render(RestWindowSettings, {
+      props: { initial: { ...DEFAULT_REST_CONFIG, enabled: true }, defaults: DEFAULT_REST_CONFIG },
+    });
+
+    const toggleAlert = container.querySelector('#rest-toggle-error[role="alert"]');
+    const decafAlert = container.querySelector('#decaf-error[role="alert"]');
+    const rowAlert = container.querySelector('#ultralight-rest-error[role="alert"]');
+    const formAlert = container.querySelector('#rest-error[role="alert"]');
+
+    for (const alert of [toggleAlert, decafAlert, rowAlert, formAlert]) {
+      expect(alert).not.toBeNull();
+      expect(alert!.getAttribute("aria-live")).toBe("assertive");
+      expect(alert!.getAttribute("aria-atomic")).toBe("true");
+      expect(alert!.classList.contains("empty:hidden")).toBe(true);
+      expect(alert!.textContent).toBe("");
+    }
+
+    const user = userEvent.setup();
+
+    // 1. Toggle error updates the mounted #rest-toggle-error node without moving focus.
+    const toggle = screen.getByRole("switch", { name: "Use rest windows" });
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(toggleAlert!.textContent).toBe("Toggle failed.");
+    });
+    expect(container.querySelector("#rest-toggle-error")).toBe(toggleAlert);
+    expect(toggle.getAttribute("aria-describedby")).toBe("rest-toggle-hint rest-toggle-error");
+    expect(document.activeElement).toBe(toggle);
+
+    // 2. Decaf validation error updates the mounted #decaf-error node and clears on input.
+    const decafInput = screen.getByLabelText(/Decaf rests sooner/);
+    await fireEvent.input(decafInput, { target: { value: "99" } });
+    await fireEvent.change(decafInput);
+    expect(container.querySelector("#decaf-error")).toBe(decafAlert);
+    expect(decafAlert!.textContent).toBe("Enter a whole percentage from 0 to 90.");
+    expect(decafInput.getAttribute("aria-describedby")).toBe("decaf-error");
+
+    await fireEvent.input(decafInput, { target: { value: "25" } });
+    expect(container.querySelector("#decaf-error")).toBe(decafAlert);
+    expect(decafAlert!.textContent).toBe("");
+
+    // 3. Row validation error updates the mounted #ultralight-rest-error node and clears on input.
+    const peakEnd = screen.getByLabelText("Ultralight peak to (days)");
+    await fireEvent.input(peakEnd, { target: { value: "10" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(container.querySelector("#ultralight-rest-error")).toBe(rowAlert);
+    expect(rowAlert!.textContent).toContain("on or after day 56");
+    expect(peakEnd.getAttribute("aria-describedby")).toBe("ultralight-rest-error");
+    expect(formAlert!.textContent).toBe("");
+
+    // 4. Form-level save error updates the mounted #rest-error node while keeping row alert empty.
+    await fireEvent.input(peakEnd, { target: { value: "120" } });
+    expect(rowAlert!.textContent).toBe("");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(formAlert!.textContent).toBe("Save failed.");
+    });
+    expect(container.querySelector("#rest-error")).toBe(formAlert);
+    expect(rowAlert!.textContent).toBe("");
   });
 });
 

@@ -130,6 +130,22 @@ describe("withRecentSignIn error resilience", () => {
   });
 });
 
+function dispatchPopoverToggle(popover: HTMLElement, newState: "open" | "closed", source?: HTMLElement | null) {
+  const event = new Event("toggle") as Event & { newState: string; oldState: string; source?: Element | null };
+  event.newState = newState;
+  event.oldState = newState === "open" ? "closed" : "open";
+  if (source !== undefined) event.source = source;
+  popover.dispatchEvent(event);
+}
+
+function mockPopoverOpenState(popover: HTMLElement, isOpen: () => boolean) {
+  const nativeMatches = HTMLElement.prototype.matches;
+  vi.spyOn(popover, "matches").mockImplementation((selector: string) => {
+    if (selector === ":popover-open") return isOpen();
+    return nativeMatches.call(popover, selector);
+  });
+}
+
 describe("bag-actions.ts resilience and atomic compound thaws", () => {
   it("unlocks Up Next button, restores label and focus, and announces error on rejected request", async () => {
     rawActions.bags.update = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
@@ -181,8 +197,178 @@ describe("bag-actions.ts resilience and atomic compound thaws", () => {
       expect(btn.hasAttribute("aria-busy")).toBe(false);
       expect(btn.textContent).toBe("Thaw");
       expect(document.querySelector("[data-toast]")?.textContent).toContain(NETWORK_ERROR);
+      expect(document.activeElement).toBe(btn);
     });
     expect(rawActions.bags.update).not.toHaveBeenCalled();
+  });
+
+  it("restores focus to an open bag menu item when the request fails", async () => {
+    rawActions.bags.freeze = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.bagMenuButton = "";
+    trigger.setAttribute("popovertarget", "bag-menu-open-err");
+    trigger.textContent = "Actions";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-open-err";
+    menu.setAttribute("data-bag-menu", "");
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Freeze</button>
+    `;
+    document.body.appendChild(trigger);
+    document.body.appendChild(menu);
+    mockPopoverOpenState(menu, () => true);
+
+    trigger.click();
+    dispatchPopoverToggle(menu, "open", trigger);
+    const btn = menu.querySelector("button")!;
+    expect(document.activeElement).toBe(btn);
+
+    // Simulate browser dropping focus to document.body when the clicked control becomes disabled.
+    btn.blur();
+    expect(document.activeElement).toBe(document.body);
+    btn.click();
+
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+      expect(document.querySelector("[data-toast]")?.textContent).toContain(NETWORK_ERROR);
+      expect(document.activeElement).toBe(btn);
+    });
+  });
+
+  it("falls back to the menu trigger when the popover closes during a failed menu request", async () => {
+    let rejectRequest!: (err: Error) => void;
+    rawActions.bags.freeze = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          rejectRequest = reject;
+        }),
+    );
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.bagMenuButton = "";
+    trigger.setAttribute("popovertarget", "bag-menu-closed-err");
+    trigger.textContent = "Actions";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-closed-err";
+    menu.setAttribute("data-bag-menu", "");
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Freeze</button>
+    `;
+    document.body.appendChild(trigger);
+    document.body.appendChild(menu);
+
+    let open = true;
+    mockPopoverOpenState(menu, () => open);
+
+    trigger.click();
+    dispatchPopoverToggle(menu, "open", trigger);
+    const btn = menu.querySelector("button")!;
+    btn.blur();
+    btn.click();
+
+    // Popover closes while the request is still in flight; busy item prevents premature focus move.
+    open = false;
+    dispatchPopoverToggle(menu, "closed");
+    expect(document.activeElement).toBe(document.body);
+
+    rejectRequest(new TypeError("Failed to fetch"));
+
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
+  it("does not steal focus if the user tabbed elsewhere while a bag menu request failed", async () => {
+    let rejectRequest!: (err: Error) => void;
+    rawActions.bags.freeze = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          rejectRequest = reject;
+        }),
+    );
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.bagMenuButton = "";
+    trigger.setAttribute("popovertarget", "bag-menu-blur-err");
+    trigger.textContent = "Actions";
+
+    const otherBtn = document.createElement("button");
+    otherBtn.type = "button";
+    otherBtn.textContent = "Other control";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-blur-err";
+    menu.setAttribute("data-bag-menu", "");
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Freeze</button>
+    `;
+    document.body.appendChild(trigger);
+    document.body.appendChild(otherBtn);
+    document.body.appendChild(menu);
+    mockPopoverOpenState(menu, () => true);
+
+    trigger.click();
+    dispatchPopoverToggle(menu, "open", trigger);
+    const btn = menu.querySelector("button")!;
+    btn.click();
+
+    otherBtn.focus();
+    expect(document.activeElement).toBe(otherBtn);
+
+    rejectRequest(new TypeError("Failed to fetch"));
+
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+      expect(document.querySelector("[data-toast]")?.textContent).toContain(NETWORK_ERROR);
+    });
+    expect(document.activeElement).toBe(otherBtn);
+  });
+
+  it("skips focusing a disabled or disconnected menu trigger when a closed menu request fails", async () => {
+    let rejectRequest!: (err: Error) => void;
+    rawActions.bags.freeze = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          rejectRequest = reject;
+        }),
+    );
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.bagMenuButton = "";
+    trigger.setAttribute("popovertarget", "bag-menu-disabled-trigger");
+    trigger.textContent = "Actions";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-disabled-trigger";
+    menu.setAttribute("data-bag-menu", "");
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Freeze</button>
+    `;
+    document.body.appendChild(trigger);
+    document.body.appendChild(menu);
+    mockPopoverOpenState(menu, () => false);
+
+    trigger.click();
+    dispatchPopoverToggle(menu, "open", trigger);
+    const btn = menu.querySelector("button")!;
+    btn.blur();
+    btn.click();
+
+    trigger.disabled = true;
+    rejectRequest(new TypeError("Failed to fetch"));
+
+    await vi.waitFor(() => {
+      expect(btn.disabled).toBe(false);
+    });
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
@@ -573,6 +759,37 @@ describe("bag control recovery on offline navigation failure", () => {
     expect(btn.hasAttribute("aria-busy")).toBe(false);
     expect(label.hasAttribute("aria-hidden")).toBe(false);
     expect(busy.getAttribute("aria-hidden")).toBe("true");
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it("bag-actions.ts does not steal focus from another element on Up Next nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.update = vi.fn().mockResolvedValue({ data: { id: 42, state: "open" } });
+
+    const host = document.createElement("div");
+    host.dataset.upNext = "";
+    host.innerHTML = `
+      <button type="button" data-bag-action="open" data-id="42" data-prev-state="sealed" data-bag-name="Bukeye" data-up-next-action>
+        <span data-action-label>Open bag</span>
+        <span data-action-busy aria-hidden="true">Saving…</span>
+      </button>
+    `;
+    const otherBtn = document.createElement("button");
+    otherBtn.type = "button";
+    otherBtn.textContent = "Other control";
+    document.body.appendChild(host);
+    document.body.appendChild(otherBtn);
+
+    const btn = host.querySelector("button")!;
+    btn.click();
+    await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    otherBtn.focus();
+    notifyNavFailed(new URL("/", "https://offroast.app"));
+
+    expect(btn.disabled).toBe(false);
+    expect(document.activeElement).toBe(otherBtn);
   });
 
   it("bag-actions.ts restores menu button children and hides open bag menu popover on nav failure", async () => {
@@ -607,6 +824,100 @@ describe("bag control recovery on offline navigation failure", () => {
     expect(hidePopover).toHaveBeenCalledOnce();
   });
 
+  it("bag-actions.ts restores focus to the menu trigger after hidePopover on nav failure", async () => {
+    vi.spyOn(location, "reload").mockImplementation(() => {});
+    rawActions.bags.freeze = vi.fn().mockResolvedValue({ data: {} });
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.bagMenuButton = "";
+    trigger.setAttribute("popovertarget", "bag-menu-nav-fail");
+    trigger.textContent = "Actions";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-nav-fail";
+    menu.setAttribute("data-bag-menu", "");
+    const hidePopover = vi.fn();
+    menu.hidePopover = hidePopover;
+    menu.innerHTML = `
+      <button type="button" role="menuitem" data-bag-action="freeze" data-id="42" data-prev-state="sealed" data-bag-name="Worka">Freeze</button>
+    `;
+    document.body.appendChild(trigger);
+    document.body.appendChild(menu);
+
+    trigger.click();
+    dispatchPopoverToggle(menu, "open", trigger);
+    const btn = menu.querySelector("button")!;
+    btn.blur();
+    expect(document.activeElement).toBe(document.body);
+    btn.click();
+
+    await vi.waitFor(() => expect(rawActions.bags.freeze).toHaveBeenCalledOnce());
+    await flushMicrotasks();
+
+    notifyNavFailed(new URL("/", "https://offroast.app"));
+
+    expect(btn.disabled).toBe(false);
+    expect(hidePopover).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("bag-actions.ts returns focus to trigger when an idle popover closes, without stealing focus on switch", () => {
+    const triggerA = document.createElement("button");
+    triggerA.type = "button";
+    triggerA.dataset.bagMenuButton = "";
+    triggerA.setAttribute("popovertarget", "bag-menu-toggle-focus");
+    triggerA.dataset.bagId = "1";
+    triggerA.dataset.bagState = "sealed";
+    triggerA.dataset.bagName = "Bag A";
+    triggerA.textContent = "Actions A";
+
+    const triggerB = document.createElement("button");
+    triggerB.type = "button";
+    triggerB.dataset.bagMenuButton = "";
+    triggerB.setAttribute("popovertarget", "bag-menu-toggle-focus");
+    triggerB.dataset.bagId = "2";
+    triggerB.dataset.bagState = "open";
+    triggerB.dataset.bagName = "Bag B";
+    triggerB.textContent = "Actions B";
+
+    const menu = document.createElement("div");
+    menu.id = "bag-menu-toggle-focus";
+    menu.setAttribute("data-bag-menu", "");
+    menu.setAttribute("data-shared-bag-menu", "");
+    document.body.appendChild(triggerA);
+    document.body.appendChild(triggerB);
+    document.body.appendChild(menu);
+
+    triggerA.click();
+    dispatchPopoverToggle(menu, "open", triggerA);
+    expect(menu.contains(document.activeElement)).toBe(true);
+
+    // Idle close returns focus to triggerA.
+    dispatchPopoverToggle(menu, "closed");
+    expect(triggerA.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(triggerA);
+
+    // Switching directly from triggerA to triggerB does not bounce focus back to triggerA.
+    let open = true;
+    mockPopoverOpenState(menu, () => open);
+    menu.hidePopover = vi.fn(() => {
+      open = false;
+      dispatchPopoverToggle(menu, "closed");
+    });
+
+    triggerA.click();
+    dispatchPopoverToggle(menu, "open", triggerA);
+    triggerB.focus();
+    triggerB.click();
+    expect(document.activeElement).toBe(triggerB);
+
+    open = true;
+    dispatchPopoverToggle(menu, "open", triggerB);
+    expect(menu.contains(document.activeElement)).toBe(true);
+    expect(triggerB.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("BagEditor unlocks lifecycle and history controls and restores menu focus on nav failure", async () => {
     vi.spyOn(location, "reload").mockImplementation(() => {});
     rawActions.bags.freeze = vi.fn().mockResolvedValue({ data: {} });
@@ -630,13 +941,15 @@ describe("bag control recovery on offline navigation failure", () => {
     await vi.waitFor(() => expect(rawActions.bags.freeze).toHaveBeenCalledOnce());
     await flushMicrotasks();
 
-    expect(trigger.disabled).toBe(true);
-    expect(freezeBtn.disabled).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    expect(trigger.disabled).toBe(false);
+    expect(freezeBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(freezeBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
 
-    await vi.waitFor(() => expect(trigger.disabled).toBe(false));
-    expect(freezeBtn.disabled).toBe(false);
+    await vi.waitFor(() => expect(trigger.getAttribute("aria-disabled")).toBeNull());
+    expect(freezeBtn.getAttribute("aria-disabled")).toBeNull();
     await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
 
     // History date edit also unlocks on nav failure.
@@ -645,10 +958,11 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(saveBtn);
     await vi.waitFor(() => expect(rawActions.bags.update).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(saveBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
-    await vi.waitFor(() => expect(saveBtn.disabled).toBe(false));
+    await vi.waitFor(() => expect(saveBtn.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("DosesBand keeps Thaw doses disabled on success, then unlocks on nav failure", async () => {
@@ -661,10 +975,11 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(btn);
     await vi.waitFor(() => expect(rawActions.bags.thaw).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(btn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/bags/42", "https://offroast.app"));
-    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    await vi.waitFor(() => expect(btn.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("DeleteBag transitions to a post-delete /all recovery link without re-enabling Yes, delete on nav failure", async () => {
@@ -677,7 +992,8 @@ describe("bag control recovery on offline navigation failure", () => {
     await fireEvent.click(confirmBtn);
     await vi.waitFor(() => expect(rawActions.bags.delete).toHaveBeenCalledOnce());
     await flushMicrotasks();
-    expect(confirmBtn.disabled).toBe(true);
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(confirmBtn.disabled).toBe(false);
 
     notifyNavFailed(new URL("/all", "https://offroast.app"));
 
@@ -701,7 +1017,8 @@ describe("bag control recovery on offline navigation failure", () => {
     notifyNavFailed(new URL("/stats", "https://offroast.app"));
     await flushMicrotasks();
 
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(btn.disabled).toBe(false);
   });
 
   it("OrderPage re-engages unsaved guard on save refresh failure and ignores in-flight nav failures", async () => {

@@ -14,6 +14,7 @@
   import { bagFullTitle, bagTitle, usesExplicitName } from "../../shared/bag-title";
   import Icon, { type IconName } from "../Icon.svelte";
   import DateInput from "../DateInput.svelte";
+  import LiveStatus from "../LiveStatus.svelte";
   import RowActionButton from "../RowActionButton.svelte";
   import { hasFrozenDoses, restAtEmpty, restAtOpen } from "../../shared/rest";
 
@@ -41,6 +42,7 @@
   let dateEditEl = $state<HTMLDivElement>();
   let menuEl = $state<HTMLDivElement>();
   let menuButtonEl = $state<HTMLButtonElement>();
+  let primaryActionBtn = $state<HTMLButtonElement>();
   let menuOpen = $state(false);
   let returnFocusToMenu = false;
   /** Set once a change is saved and only the page refresh is left, so a failed load can't unlock a request in flight. */
@@ -82,6 +84,12 @@
   );
 
   async function act(work: () => Promise<{ error?: { message: string } }>, afterToast?: ToastSpec) {
+    if (busy) return;
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+    const targetKey = errorAt;
     returnFocusToMenu = false;
     busy = true;
     error = "";
@@ -99,11 +107,36 @@
     } catch {
       error = NETWORK_ERROR;
     } finally {
-      if (!succeeded) busy = false;
+      if (!succeeded) {
+        busy = false;
+        if (document.activeElement === document.body) {
+          const fallback = () => {
+            if (targetKey?.startsWith("freeze-")) {
+              return (
+                freezeEditEl?.querySelector<HTMLElement>("button") ??
+                historyEl?.querySelector<HTMLElement>(`[data-freeze-edit="${targetKey.slice(7)}"]`)
+              );
+            }
+            if (targetKey) {
+              return (
+                dateEditEl?.querySelector<HTMLElement>("button") ??
+                historyEl?.querySelector<HTMLElement>(`[data-date-edit="${targetKey}"]`)
+              );
+            }
+            return menuButtonEl;
+          };
+          void restoreFocus(invoker, fallback);
+        }
+      }
     }
   }
 
   async function runLifecycle(action: BagLifecycleAction) {
+    if (busy) return;
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
     const fromMenu = menuOpen;
     returnFocusToMenu = fromMenu;
     if (menuOpen) menuEl?.hidePopover?.();
@@ -135,7 +168,9 @@
       if (!succeeded) {
         busy = false;
         returnFocusToMenu = false;
-        if (fromMenu) void focusAfterTick(() => menuButtonEl);
+        // Only when focus was lost: a slow failure mustn't pull someone out of what they're doing now.
+        const lost = document.activeElement === document.body || Boolean(menuEl?.contains(document.activeElement));
+        if (lost) void restoreFocus(fromMenu ? menuButtonEl : invoker, () => primaryActionBtn ?? menuButtonEl);
       }
     }
   }
@@ -190,6 +225,7 @@
   }
 
   const saveFreeze = (f: Freeze) => {
+    if (busy) return;
     errorAt = `freeze-${f.id}`;
     return act(
       () =>
@@ -291,6 +327,7 @@
   }
 
   const saveDate = (field: DateField, value: string | null) => {
+    if (busy) return;
     errorAt = field;
     return act(() => actions.bags.update({ id: bag.id, [DATE_KEY[field]]: value, today }), {
       message: DATE_SAVED[field],
@@ -321,9 +358,10 @@
     <div class="flex flex-wrap items-center gap-2 pt-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-[1fr_1fr_auto] max-sm:[&>*]:min-h-11 max-sm:[&>*]:justify-center max-sm:[&>*]:gap-1.5 max-sm:[&>*]:px-2 max-sm:[&>*]:leading-tight">
       {#if primaryAction}
         <button
+          bind:this={primaryActionBtn}
           type="button"
           class="btn btn-small"
-          disabled={busy}
+          aria-disabled={busy || undefined}
           onclick={() => runLifecycle(primaryAction.action)}
         >
           <Icon name={primaryAction.icon} size={16} /> {primaryAction.label}
@@ -344,7 +382,10 @@
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label={`Actions for ${fullTitle}`}
-          disabled={busy}
+          aria-disabled={busy || undefined}
+          onclick={(e) => {
+            if (busy) e.preventDefault();
+          }}
         >
           <Icon name="dots-three" size={20} />
         </button>
@@ -374,7 +415,7 @@
           type="button"
           role="menuitem"
           class="bag-menu-item"
-          disabled={busy}
+          aria-disabled={busy || undefined}
           onclick={() => runLifecycle(item.action)}
         >
           <Icon name={item.icon} size={17} />
@@ -384,7 +425,12 @@
     </div>
   {/if}
 
-  {#if error && !errorAt}<p class="note note-error" role="alert">{error}</p>{/if}
+  <LiveStatus
+    message={error && !errorAt ? error : ""}
+    politeness="alert"
+    visibility="visible"
+    class="note note-error block empty:hidden"
+  />
 </div>
 
 {#snippet historySection()}
@@ -423,7 +469,7 @@
                     </label>
                   {/if}
                   <div class="flex flex-wrap gap-[0.4rem]">
-                    <button type="button" class="btn btn-small" disabled={busy} onclick={() => saveFreeze(f)}>Save</button>
+                    <button type="button" class="btn btn-small" aria-disabled={busy || undefined} onclick={() => saveFreeze(f)}>Save</button>
                     <button type="button" class="btn btn-small btn-quiet" onclick={() => cancelEditFreeze(f.id)}>Cancel</button>
                   </div>
                   {#if f.ended_on !== null}
@@ -431,11 +477,12 @@
                       {#if confirmRemove === f.id}
                         <button
                           type="button"
-                          class="{linkButton} font-semibold text-danger hover:text-danger"
-                          disabled={busy}
+                          class="{linkButton} font-semibold text-danger hover:text-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                          aria-disabled={busy || undefined}
                           onclick={() => {
+                            if (busy) return;
                             errorAt = entry.key;
-                            act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
+                            void act(() => actions.bags.deleteFreeze({ id: f.id, today }), { message: "Freeze removed." });
                           }}
                         >
                           Confirm remove<span class="sr-only"> {freezeContext(f)}</span>
@@ -452,7 +499,13 @@
                       {/if}
                     </div>
                   {/if}
-                  {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
+                  <LiveStatus
+                    id={`${entry.key}-error`}
+                    message={rowError === entry.key ? error : ""}
+                    politeness="alert"
+                    visibility="visible"
+                    class="m-0 block w-full text-label text-danger empty:hidden"
+                  />
                 </div>
               {:else}
                 <span class="chip tone-{STATE_TONE.frozen} justify-center">{f.mode === "doses" ? "Frozen doses" : "Frozen"}</span>
@@ -465,7 +518,12 @@
                 <span class={rowActions}>
                   <RowActionButton label="Edit" context={freezeContext(f)} class={linkButton} data-freeze-edit={f.id} onclick={() => startEditFreeze(f)} />
                 </span>
-                {#if rowError === entry.key}<p class="col-span-full m-0 text-label text-danger" role="alert">{error}</p>{/if}
+                <LiveStatus
+                  message={rowError === entry.key ? error : ""}
+                  politeness="alert"
+                  visibility="visible"
+                  class="col-span-full m-0 block text-label text-danger empty:hidden"
+                />
               {/if}
             {:else if editingDate === entry.kind}
               <div bind:this={dateEditEl} class="col-span-full flex flex-wrap items-end gap-[0.6rem]">
@@ -480,13 +538,29 @@
                   />
                 </label>
                 <div class="flex flex-wrap gap-[0.4rem]">
-                  <button type="button" class="btn btn-small" disabled={busy || !dateDraft} onclick={() => saveDate(entry.kind, dateDraft)}>Save</button>
+                  <button
+                    type="button"
+                    class="btn btn-small"
+                    aria-disabled={busy || !dateDraft || undefined}
+                    onclick={() => {
+                      if (busy || !dateDraft) return;
+                      void saveDate(entry.kind, dateDraft);
+                    }}
+                  >
+                    Save
+                  </button>
                   {#if entry.value && entry.kind !== "roasted"}
-                    <button type="button" class="btn btn-small btn-quiet" disabled={busy} onclick={() => saveDate(entry.kind, null)}>Clear</button>
+                    <button type="button" class="btn btn-small btn-quiet" aria-disabled={busy || undefined} onclick={() => saveDate(entry.kind, null)}>Clear</button>
                   {/if}
                   <button type="button" class="btn btn-small btn-quiet" onclick={() => cancelEditDate(entry.kind)}>Cancel</button>
                 </div>
-                {#if rowError === entry.key}<p id="{entry.key}-error" class="m-0 w-full text-label text-danger" role="alert">{error}</p>{/if}
+                <LiveStatus
+                  id={`${entry.key}-error`}
+                  message={rowError === entry.key ? error : ""}
+                  politeness="alert"
+                  visibility="visible"
+                  class="m-0 block w-full text-label text-danger empty:hidden"
+                />
               </div>
             {:else}
               <span class="chip tone-{entry.tone} justify-center">{entry.label}</span>

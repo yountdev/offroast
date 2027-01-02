@@ -1,6 +1,7 @@
 import { handleBagMenuKeydown, positionBagMenu } from "../lib/bag-menu-dom";
 import { type BagTransitionResult, runBagTransition } from "../lib/bag-transitions";
 import { NETWORK_ERROR, onNavFailed } from "../lib/client";
+import { focusElement } from "../lib/focus-element";
 import { announceInRegion } from "../lib/live-region";
 import { reloadWithToast, showToast, type ToastSpec } from "../lib/toast";
 import { bagMenuItems } from "../shared/bag-menu";
@@ -9,6 +10,31 @@ import { localToday } from "../shared/dates";
 import type { BagState } from "../shared/rest";
 
 const pendingRestores = new Set<() => void>();
+const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
+let pendingTrigger: HTMLElement | null = null;
+
+type FocusTarget = HTMLElement | HTMLSelectElement;
+
+function shouldRestoreFocus(control: FocusTarget | null, menu: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  return (
+    !active ||
+    active === document.body ||
+    active === document.documentElement ||
+    active === control ||
+    Boolean(menu?.contains(active))
+  );
+}
+
+function restoreFocus(
+  target: FocusTarget | null | undefined,
+  control: FocusTarget | null,
+  menu: HTMLElement | null,
+): void {
+  if (!target || !shouldRestoreFocus(control, menu)) return;
+  if (target.matches(":disabled")) return;
+  focusElement(target as HTMLElement);
+}
 
 onNavFailed(() => {
   const restores = [...pendingRestores];
@@ -24,6 +50,8 @@ document.addEventListener("astro:after-swap", () => {
 });
 
 async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise<BagTransitionResult>) {
+  const menu = control.closest<HTMLElement>("[data-bag-menu]");
+  const menuTrigger = menu ? (activeTriggers.get(menu) ?? null) : null;
   const upNextError = control.closest("[data-up-next]")?.querySelector<HTMLElement>("[data-up-next-error]");
   const prevUpNextError = upNextError?.textContent?.trim() ?? "";
   if (upNextError) announceInRegion(upNextError, "");
@@ -71,16 +99,18 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
       const bagName = control.dataset.bagName;
       const message = detail || `Couldn’t ${actionLabel} ${bagName || "this bag"}. Try again.`;
       announceInRegion(upNextError, message, { reannounce: message === prevUpNextError });
-      control.focus();
+      restoreFocus(control, control, menu);
       showToast(`Couldn’t ${actionLabel} bag.`, { error: true, description: message });
     } else {
       showToast(detail || "Couldn’t update this bag. Try again.", { error: true });
+      const target = !menu || menu.matches(":popover-open") ? control : menuTrigger;
+      restoreFocus(target, control, menu);
     }
     return false;
   }
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
-    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
+    menu?.hidePopover?.();
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
     if (toast) showToast(toast.message, { tone: toast.tone, undo: toast.undo });
     return true;
@@ -88,7 +118,8 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
   pendingRestores.add(() => {
     restoreControl();
-    control.closest<HTMLElement>("[data-bag-menu]")?.hidePopover?.();
+    menu?.hidePopover?.();
+    restoreFocus(menu ? menuTrigger : control, control, menu);
   });
   reloadWithToast(nextToast);
   return true;
@@ -114,9 +145,6 @@ document.addEventListener("click", (event) => {
     }),
   );
 });
-
-const activeTriggers = new WeakMap<HTMLElement, HTMLElement>();
-let pendingTrigger: HTMLElement | null = null;
 
 function populateSharedMenu(popover: HTMLElement, trigger: HTMLElement) {
   const id = trigger.dataset.bagId;
@@ -183,6 +211,11 @@ document.addEventListener(
     if (!open) {
       previous?.setAttribute("aria-expanded", "false");
       activeTriggers.delete(popover);
+      const switching = Boolean(pendingTrigger && pendingTrigger !== previous);
+      if (pendingTrigger === previous) pendingTrigger = null;
+      if (!switching && !popover.querySelector("button:disabled")) {
+        restoreFocus(previous, null, popover);
+      }
       return;
     }
     const source = (event as ToggleEvent & { source?: Element | null }).source;

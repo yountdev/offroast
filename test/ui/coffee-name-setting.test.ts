@@ -97,7 +97,13 @@ describe("coffee_name_enabled UI", () => {
     expect(screen.queryByLabelText("Name")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add bag" }));
     expect(submit).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("Add an origin, process, variety, or roaster");
+    expect(
+      screen
+        .getAllByRole("alert")
+        .map((el) => el.textContent)
+        .filter(Boolean)
+        .join(" "),
+    ).toContain("Add an origin, process, variety, or roaster");
 
     // Pick an origin and submit
     const originInput = screen.getByLabelText("Origin");

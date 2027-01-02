@@ -4,7 +4,7 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import DateInput from "../DateInput.svelte";
   import LiveStatus from "../LiveStatus.svelte";
-  import { firstFocusable, focusAfterTick } from "../../lib/focus";
+  import { firstFocusable, focusAfterTick, restoreFocus } from "../../lib/focus";
   import { formatShortDate } from "../../lib/ui";
   import { hasBagIdentity } from "../../shared/bag-title";
   import { isIsoDate } from "../../shared/dates";
@@ -158,6 +158,7 @@
   let itemInput = $state<HTMLInputElement>();
   let sellerBox = $state<HTMLDivElement>();
   let extrasBox = $state<HTMLDivElement>();
+  let primarySubmitBtn = $state<HTMLButtonElement>();
   let cancelBtn = $state<HTMLButtonElement>();
   let keepEditingBtn = $state<HTMLButtonElement>();
   let clearDraftBtn = $state<HTMLButtonElement>();
@@ -747,6 +748,7 @@
   );
 
   function handleCancel() {
+    if (busy) return;
     if (dirty && !confirmDiscard) {
       confirmDiscard = true;
       void tick().then(() => keepEditingBtn?.focus());
@@ -761,6 +763,7 @@
   }
 
   function dismissCancelConfirm() {
+    if (busy) return;
     confirmDiscard = false;
     void tick().then(() => cancelBtn?.focus());
   }
@@ -786,8 +789,17 @@
 
   async function onsubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (busy) return;
     flushPendingDraft();
-    const submitter = event.submitter as HTMLButtonElement | null;
+    const submitter =
+      event.submitter instanceof HTMLButtonElement || event.submitter instanceof HTMLInputElement
+        ? event.submitter
+        : null;
+    // Disabling the fields while saving drops focus, so remember where it was.
+    const invoker =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : submitter;
     const addAnother = Boolean(submitAndAddAnother && (submitter?.value === "another" || (skipRoastDate && pendingAddAnother)));
     const nextErrors: Partial<Record<FieldKey, string>> = {};
     let nextBadExtras: string[] = [];
@@ -936,6 +948,7 @@
     formError = "";
     fieldErrors = {};
     badExtras = [];
+    let failed = false;
     try {
       const payload: BagSubmit = {
         ...(order && { order, item_cents: itemCents }),
@@ -952,21 +965,27 @@
       };
       const message = await (addAnother && submitAndAddAnother ? submitAndAddAnother(payload) : submit(payload));
       if (message) {
+        failed = true;
         allowUnload = false;
         formError = message;
       } else {
         clearStoredDraft();
       }
     } catch (err) {
+      failed = true;
       allowUnload = false;
       formError = err instanceof Error ? err.message : "Something went wrong.";
     } finally {
       busy = false;
       busyMode = null;
+      if (failed && document.activeElement === document.body) {
+        void restoreFocus(invoker, () => primarySubmitBtn ?? formEl);
+      }
     }
   }
 
   function saveWithoutDate() {
+    if (busy) return;
     skipRoastDate = true;
     askRoastDate = false;
     formEl.requestSubmit();
@@ -1713,7 +1732,13 @@
     data-form-actions
     class={`sticky bottom-0 z-10 grid min-w-0 gap-[0.6rem] border-t border-line bg-bg/95 py-3 backdrop-blur max-md:-mx-5 max-md:bg-surface/95 max-md:px-5 ${dockBottom ? "max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]"}`}
   >
-    {#if formError}<p id={`${formId}-error`} class="note note-error" role="alert">{formError}</p>{/if}
+    <LiveStatus
+      id={`${formId}-error`}
+      message={formError}
+      politeness="alert"
+      visibility="visible"
+      class="note note-error block empty:hidden"
+    />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
@@ -1725,20 +1750,20 @@
         {#if confirmDiscard && cancelHref}
           <span class="font-ui text-ui text-muted">Discard unsaved changes?</span>
           <div class="flex flex-nowrap items-center gap-2">
-            <button class="btn btn-danger max-sm:flex-1 max-sm:px-3" type="button" disabled={busy} onclick={handleCancel}>Discard</button>
-            <button bind:this={keepEditingBtn} class="btn btn-quiet max-sm:flex-1 max-sm:px-3" type="button" disabled={busy} onclick={dismissCancelConfirm}>Keep editing</button>
+            <button class="btn btn-danger max-sm:flex-1 max-sm:px-3" type="button" aria-disabled={busy || undefined} onclick={handleCancel}>Discard</button>
+            <button bind:this={keepEditingBtn} class="btn btn-quiet max-sm:flex-1 max-sm:px-3" type="button" aria-disabled={busy || undefined} onclick={dismissCancelConfirm}>Keep editing</button>
           </div>
         {:else}
-          <button class="btn max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" disabled={busy}>
+          <button bind:this={primarySubmitBtn} class="btn max-sm:flex-1 max-sm:px-3" type="submit" name="intent" value="primary" aria-disabled={busy || undefined}>
             {busyMode === "primary" ? "Saving…" : submitLabel}
           </button>
           {#if submitAndAddAnother}
-            <button class="btn btn-quiet max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" disabled={busy}>
+            <button class="btn btn-quiet max-sm:px-3" type="submit" name="intent" value="another" aria-label="Save & add another" aria-disabled={busy || undefined}>
               {#if busyMode === "another"}Saving…{:else}<span class="max-sm:hidden">Save & add another</span><span class="sm:hidden">Add another</span>{/if}
             </button>
           {/if}
           {#if cancelHref}
-            <button bind:this={cancelBtn} class={`btn btn-quiet max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" disabled={busy} onclick={handleCancel}>Cancel</button>
+            <button bind:this={cancelBtn} class={`btn btn-quiet max-sm:px-3 ${submitAndAddAnother ? "" : "max-sm:flex-1"}`} type="button" aria-disabled={busy || undefined} onclick={handleCancel}>Cancel</button>
           {/if}
         {/if}
       </div>
