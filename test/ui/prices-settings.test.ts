@@ -20,6 +20,7 @@ vi.mock("../../src/lib/client", () => ({
   actions: Object.assign(actions, { pricing }),
   NETWORK_ERROR: "Couldn't reach Off Roast. Check your connection and try again.",
   navigate,
+  onNavFailed: () => () => {},
   refresh,
   route: (path: string) => path,
 }));

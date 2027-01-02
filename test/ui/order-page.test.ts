@@ -19,6 +19,7 @@ const showToast = vi.hoisted(() => vi.fn());
 vi.mock("../../src/lib/client", () => ({
   actions: { bags, pricing },
   navigate,
+  onNavFailed: () => () => {},
   route: (path: string) => path,
 }));
 vi.mock("../../src/lib/toast", () => ({
