@@ -56,7 +56,8 @@ export async function restoreFocus(
  * `restoreFocus` for a control that may have dropped focus by being disabled while it worked. Does nothing
  * if focus is still somewhere after the update.
  */
-export async function refocusIfLost(target: FocusTarget, fallback?: FocusTarget, options?: FocusOptions) {
+export async function refocusIfLost(target: FocusTarget, fallback?: FocusTarget) {
   await tick();
-  return focusLost() && restoreFocus(target, fallback, options);
+  if (!focusLost()) return false;
+  return focusElement(resolveElement(target) ?? (fallback ? resolveElement(fallback) : null));
 }

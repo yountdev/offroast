@@ -35,7 +35,6 @@
   const uid = $props.id();
   const lc = (s: string) => s.toLocaleLowerCase();
 
-
   let query = $state(untrack(() => (multiple ? "" : ((value as string | null) ?? ""))));
   let open = $state(false);
   let active = $state(0);
