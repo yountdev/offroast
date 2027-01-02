@@ -374,10 +374,27 @@ describe("loadHistory and loadCollection sort modes", () => {
     // Board and Queue still use default daysRested order.
     const board = await loadBoard(local.db, OWNER_ID, TODAY);
     expect(board.bags.map((b) => b.name)).toEqual(["Oldest", "Middle", "Newest"]);
+    expect(board.isNew).toBeUndefined();
     const queue = await loadQueue(local.db, OWNER_ID, TODAY);
     expect(queue.onHand.map((b) => b.name)).toEqual(["Oldest", "Middle", "Newest"]);
 
     titleSpy.mockRestore();
+  });
+
+  it("sets isNew on loadBoard only when the user has zero bags total", async () => {
+    const fresh = await loadBoard(local.db, OWNER_ID, TODAY);
+    expect(fresh.bags).toEqual([]);
+    expect(fresh.isNew).toBe(true);
+
+    await createBag(
+      local.db,
+      OWNER_ID,
+      makeBag({ name: "Finished Bag", state: "empty", roast_date: "2026-03-01" }),
+      TODAY,
+    );
+    const returning = await loadBoard(local.db, OWNER_ID, TODAY);
+    expect(returning.bags).toEqual([]);
+    expect(returning.isNew).toBeUndefined();
   });
 
   it("matches the reference JavaScript filter logic across all 11 filters, accented text, composed titles, and notes", async () => {

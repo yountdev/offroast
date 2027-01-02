@@ -102,7 +102,8 @@ struct EditBagView: View {
 
     /// Shows what the bag is called when it has no name of its own.
     private var namePrompt: String? {
-        bag.fallbackTitle == String(localized: "Untitled bag") ? nil : bag.fallbackTitle
+        let fallback = bag.composedTitle
+        return fallback == String(localized: "Untitled bag") ? nil : fallback
     }
 
     private func loadNames() async {
