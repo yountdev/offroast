@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { definitions } from "../src/actions/definitions";
 import {
+  accountEmail,
   accountOverview,
   addPasskey,
   confirmEmailChange,
@@ -382,6 +383,12 @@ test("devices are listed and ended only by their owner", async () => {
   expect(await endUserSession(db(), OWNER_ID, phone.session.idHash)).toBe(true);
   await pruneSessions(db(), T0);
   expect(await count("SELECT count(*) AS n FROM sessions")).toBe(2);
+});
+
+test("accountEmail returns the user's email and throws when no user row exists", async () => {
+  expect(await accountEmail(db(), OWNER_ID)).toBe(OWNER_EMAIL);
+  expect(await accountEmail(db(), OTHER)).toBe("b@example.com");
+  await expect(accountEmail(db(), 999_999)).rejects.toThrow("No such user");
 });
 
 test("time zones are checked", async () => {

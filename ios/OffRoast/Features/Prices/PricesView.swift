@@ -322,17 +322,10 @@ extension PricesView {
     static func fetchPriceLists(using client: APIClient) async throws(APIError) -> (
         orders: [OrderSummary], subscriptions: [Subscription]
     ) {
-        // `async let` doesn't carry typed throws, so bridge back to `APIError`.
-        do {
+        try await APIError.bridging {
             async let orders = client.orders()
             async let subscriptions = client.subscriptions()
             return try await (orders, subscriptions)
-        } catch let error as APIError {
-            throw error
-        } catch is CancellationError {
-            throw .cancelled
-        } catch {
-            throw .transport(error.localizedDescription)
         }
     }
 }

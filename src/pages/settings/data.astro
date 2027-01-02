@@ -5,15 +5,15 @@ import ConfirmIdentity from "../../components/account/ConfirmIdentity.svelte";
 import DeletedBags from "../../components/account/DeletedBags.svelte";
 import ImportDemoBags from "../../components/account/ImportDemoBags.svelte";
 import SettingsShell from "../../components/settings/SettingsShell.astro";
-import { accountOverview } from "../../lib/auth/account";
-import { listPasskeys } from "../../lib/auth/passkeys";
+import { accountEmail } from "../../lib/auth/account";
+import { hasPasskey } from "../../lib/auth/passkeys";
 import { listDeletedBags } from "../../lib/db/trash";
 import { todayIn } from "../../shared/dates";
 
 const { userId, timeZone } = Astro.locals.session!;
-const [passkeys, account, deleted] = await Promise.all([
-  listPasskeys(env.DB, userId),
-  accountOverview(env.DB, Astro.locals.session!, Date.now(), { includeHasOrders: false }),
+const [userHasPasskey, email, deleted] = await Promise.all([
+  hasPasskey(env.DB, userId),
+  accountEmail(env.DB, userId),
   listDeletedBags(env.DB, userId),
 ]);
 
@@ -26,7 +26,7 @@ const deletedBags = deleted.map((b) => ({
 ---
 
 <SettingsShell page="data" title="Data">
-  <ConfirmIdentity client:load email={account.email} hasPasskey={passkeys.length > 0} />
+  <ConfirmIdentity client:load email={email} hasPasskey={userHasPasskey} />
 
   <section id="export" class="settings-section">
     <h2>Export and import</h2>

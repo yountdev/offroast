@@ -267,6 +267,101 @@ struct PricingTests {
         #expect(!state.isLoading)
         #expect(state.message == nil)
     }
+
+    @Test func formatsParsedAndRawDatesConsistently() throws {
+        let parsed = try #require(LocalDate.parse("2026-12-12"))
+        #expect(Money.date(parsed) == Money.date("2026-12-12"))
+        #expect(Money.date("not-a-date") == "not-a-date")
+    }
+
+    @Test func attachableBagsSortByProximityAndBreakTiesByDescendingID() throws {
+        let bags = [
+            try makeBag(id: 99, name: "Already Linked", roastDate: "2026-12-15", orderId: 42),
+            try makeBag(id: 3, name: "No Date Low", roastDate: nil),
+            try makeBag(id: 12, name: "Two Days Before", roastDate: "2026-12-13"),
+            try makeBag(id: 15, name: "Invalid Date", roastDate: "invalid-date"),
+            try makeBag(id: 5, name: "Five Days Before", roastDate: "2026-12-10"),
+            try makeBag(id: 10, name: "Same Day", roastDate: "2026-12-15"),
+            try makeBag(id: 20, name: "Two Days After", roaster: nil, roastDate: "2026-12-17"),
+            try makeBag(id: 8, name: "No Date High", roastDate: nil),
+        ]
+
+        let sorted = AttachableBag.sorted(from: bags, orderedOn: "2026-12-15")
+        let dec15 = Money.date("2026-12-15")
+        let dec17 = Money.date("2026-12-17")
+        #expect(sorted.map(\.id) == [10, 20, 12, 5, 15, 8, 3])
+        #expect(sorted[0] == AttachableBag(id: 10, title: "Same Day", subtitle: "Sey, 250g, \(dec15)"))
+        #expect(sorted[1] == AttachableBag(id: 20, title: "Two Days After", subtitle: "250g, \(dec17)"))
+        #expect(sorted[4] == AttachableBag(id: 15, title: "Invalid Date", subtitle: "Sey, 250g, invalid-date"))
+        #expect(sorted[5] == AttachableBag(id: 8, title: "No Date High", subtitle: "Sey, 250g"))
+    }
+
+    @Test func attachableBagsKeepAPIOrderWhenOrderDateIsInvalid() throws {
+        let bags = [
+            try makeBag(id: 1, name: "First", roastDate: "2026-12-01"),
+            try makeBag(id: 4, name: "Linked", roastDate: "2026-12-15", orderId: 1),
+            try makeBag(id: 3, name: "Second", roastDate: "bad-date"),
+            try makeBag(id: 2, name: "Third", roaster: nil, roastDate: nil),
+        ]
+
+        let result = AttachableBag.sorted(from: bags, orderedOn: "not-a-date")
+        #expect(result.map(\.id) == [1, 3, 2])
+        #expect(result[0].subtitle == "Sey, 250g, \(Money.date("2026-12-01"))")
+        #expect(result[1].subtitle == "Sey, 250g, bad-date")
+        #expect(result[2].subtitle == "250g")
+    }
+
+    @Test func attachableBagsParseDatesLinearlyFor500UnlinkedBags() throws {
+        let baseDay = try #require(LocalDate.parse("2026-01-01"))
+        let calendar = Calendar.current
+        var bags: [Bag] = []
+        bags.reserveCapacity(525)
+        for index in 1...500 {
+            let offset = (index * 37) % 365
+            let day = try #require(calendar.date(byAdding: .day, value: offset, to: baseDay))
+            bags.append(try makeBag(id: index, name: "Bag \(index)", roastDate: LocalDate.string(from: day)))
+        }
+        for index in 501...525 {
+            bags.append(try makeBag(id: index, name: "Linked \(index)", roastDate: "2026-06-15", orderId: 7))
+        }
+
+        var parseCount = 0
+        let result = AttachableBag.sorted(from: bags, orderedOn: "2026-06-15") { value in
+            parseCount += 1
+            return LocalDate.parse(value)
+        }
+
+        #expect(result.count == 500)
+        #expect(parseCount == 501)
+        #expect(result.first?.id == 330)
+    }
+
+    private func makeBag(
+        id: Int,
+        name: String = "Lot",
+        roaster: String? = "Sey",
+        amountG: Int = 250,
+        roastDate: String? = "2026-12-12",
+        orderId: Int? = nil
+    ) throws -> Bag {
+        var object: [String: Any] = [
+            "id": id,
+            "name": name,
+            "state": "sealed",
+            "caffeine": "regular",
+            "amount_g": amountG,
+            "processing": [String](),
+            "varietals": [String](),
+            "tasting_notes": [String](),
+        ]
+        if let roaster {
+            let ref: [String: Any] = ["id": id, "name": roaster]
+            object["roaster"] = ref
+        }
+        if let roastDate { object["roast_date"] = roastDate }
+        if let orderId { object["order_id"] = orderId }
+        return try APIClient.decoder.decode(Bag.self, from: JSONSerialization.data(withJSONObject: object))
+    }
 }
 
 @MainActor
@@ -298,17 +393,12 @@ struct ConcurrentViewLoadTests {
     }
 
     @Test func orderViewFetchDataRunsOrderBagsAndOrdersInParallel() async throws {
-        let orderGate = AsyncGate()
         let bagsGate = AsyncGate()
         let ordersGate = AsyncGate()
-        let orderDetailJSON = orderDetailJSON
         let bagsJSON = bagsJSON
         let ordersJSON = ordersJSON
         let (client, _) = makeClient { request in
             switch request.path {
-            case "/api/v1/orders/1":
-                await orderGate.enterAndWait()
-                return .json(orderDetailJSON)
             case "/api/v1/bags":
                 await bagsGate.enterAndWait()
                 return .json(bagsJSON)
@@ -321,16 +411,13 @@ struct ConcurrentViewLoadTests {
             }
         }
 
-        let loadTask = Task { try await OrderView.fetchData(id: 1, using: client) }
-        await orderGate.waitUntilEntered()
+        let loadTask = Task { try await OrderView.fetchLinks(using: client) }
         await bagsGate.waitUntilEntered()
         await ordersGate.waitUntilEntered()
-        await orderGate.release()
         await bagsGate.release()
         await ordersGate.release()
 
         let loaded = try await loadTask.value
-        #expect(loaded.order.id == 1)
         #expect(loaded.unlinked.map(\.id) == [2])
         #expect(loaded.sellers == ["Sey"])
     }

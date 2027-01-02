@@ -38,6 +38,16 @@ interface Piece {
   end: string;
 }
 
+interface PieceEntry {
+  key: string;
+  size: number;
+}
+
+interface PieceManifest {
+  wanted: string[];
+  entries: PieceEntry[];
+}
+
 interface Uploaded {
   name: string;
   bytes: number;
@@ -112,31 +122,34 @@ export async function planCopy(
   const perPrefix = await Promise.all(
     PREFIXES.map(async (prefix) => {
       const prefixPieces: Piece[] = [];
-      const keysByPiece: string[][] = [];
+      const entriesByPiece: PieceEntry[][] = [];
       let bytes = 0;
       let piece: Piece | undefined;
       for await (const { key: name, size } of listed(env.PHOTOS, prefix)) {
         if (!piece || bytes + size > pieceBytes) {
           piece = { prefix, after: piece?.end, end: name };
           prefixPieces.push(piece);
-          keysByPiece.push([]);
+          entriesByPiece.push([]);
           bytes = 0;
         }
         piece.end = name;
         bytes += size;
-        keysByPiece.at(-1)!.push(name);
+        entriesByPiece.at(-1)!.push({ key: name, size });
       }
-      return { prefixPieces, keysByPiece };
+      return { prefixPieces, entriesByPiece };
     }),
   );
 
   const pieces: Piece[] = [];
+  const pieceEntries: PieceEntry[][] = [];
   const pieceByKey = new Map<string, number>();
-  for (const { prefixPieces, keysByPiece } of perPrefix) {
+  for (const { prefixPieces, entriesByPiece } of perPrefix) {
     for (let i = 0; i < prefixPieces.length; i++) {
       const pieceIndex = pieces.length;
       pieces.push(prefixPieces[i]!);
-      for (const name of keysByPiece[i]!) pieceByKey.set(name, pieceIndex);
+      const entries = entriesByPiece[i]!;
+      pieceEntries.push(entries);
+      for (const { key: name } of entries) pieceByKey.set(name, pieceIndex);
     }
   }
 
@@ -157,7 +170,11 @@ export async function planCopy(
       const batch = pieceWanted.slice(i, i + 10);
       attemptedCount = i + batch.length;
       const results = await Promise.allSettled(
-        batch.map(async (keys, offset) => env.DUMPS.put(`${manifestPrefix}${i + offset}.json`, JSON.stringify(keys))),
+        batch.map(async (keys, offset) => {
+          const pieceIndex = i + offset;
+          const pieceManifest: PieceManifest = { wanted: keys, entries: pieceEntries[pieceIndex]! };
+          return env.DUMPS.put(`${manifestPrefix}${pieceIndex}.json`, JSON.stringify(pieceManifest));
+        }),
       );
       const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
       if (rejected) throw rejected.reason;
@@ -230,11 +247,16 @@ export async function upload(
   return { name: name.split("/").pop()!, bytes: file.length, sha256: hex(await crypto.subtle.digest("SHA-256", file)) };
 }
 
-async function packPiece(bucket: OffsiteEnv["PHOTOS"], piece: Piece) {
-  const found: { key: string; size: number }[] = [];
-  for await (const { key, size } of listed(bucket, piece.prefix, piece.after)) {
-    if (key > piece.end) break;
-    found.push({ key, size });
+async function packPiece(bucket: OffsiteEnv["PHOTOS"], piece: Piece, entries?: PieceEntry[]) {
+  let found: PieceEntry[];
+  if (entries) {
+    found = entries;
+  } else {
+    found = [];
+    for await (const { key, size } of listed(bucket, piece.prefix, piece.after)) {
+      if (key > piece.end) break;
+      found.push({ key, size });
+    }
   }
   const archive = tarWriter(found.map(({ size }) => size));
   const names: string[] = [];
@@ -307,8 +329,10 @@ export async function copyOffsite(
             const manifestKey = `${plan.manifestPrefix}${i}.json`;
             const list = await env.DUMPS.get(manifestKey);
             if (!list) throw new Error(`${manifestKey} isn't in the bucket`);
-            const wanted = await list.json<string[]>();
-            const { archive, names } = await packPiece(env.PHOTOS, piece);
+            const raw = await list.json<PieceManifest | string[]>();
+            const wanted = Array.isArray(raw) ? raw : raw.wanted;
+            const entries = Array.isArray(raw) || !Array.isArray(raw.entries) ? undefined : raw.entries;
+            const { archive, names } = await packPiece(env.PHOTOS, piece, entries);
             const copied = new Set(names);
             const purged = names.filter((photo) => photo.startsWith(PURGED_PREFIX)).length;
             return {

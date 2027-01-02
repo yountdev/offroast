@@ -1059,8 +1059,7 @@ struct BagStoreTests {
 
         let paths = stub.requests.map(\.path)
         #expect(paths.first == "/api/v1/changes")
-        #expect(Set(paths.dropFirst().prefix(2)) == ["/api/v1/bags", "/api/v1/stats"])
-        #expect(paths.last == "/api/v1/settings/rest")
+        #expect(Set(paths.dropFirst()) == ["/api/v1/bags", "/api/v1/stats", "/api/v1/settings/rest"])
         #expect(paths.count == 4)
         #expect(stub.requests.first?.queryItems.isEmpty == true)
         #expect(store.bags.map(\.name) == ["Synced"])

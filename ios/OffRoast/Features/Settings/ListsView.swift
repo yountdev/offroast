@@ -193,18 +193,11 @@ extension OptionListView {
         options: [ListOption], restEnabled: Bool
     ) {
         if list == .roasters {
-            // `async let` doesn't carry typed throws, so bridge back to `APIError`.
-            do {
+            return try await APIError.bridging {
                 async let restEnabled = client.restWindowsEnabled()
                 async let allOptions = client.listOptions()
                 let (loadedRest, loadedOptions) = try await (restEnabled, allOptions)
                 return (loadedOptions.options(in: list), loadedRest)
-            } catch let error as APIError {
-                throw error
-            } catch is CancellationError {
-                throw .cancelled
-            } catch {
-                throw .transport(error.localizedDescription)
             }
         }
         return (try await client.listOptions().options(in: list), false)

@@ -98,8 +98,12 @@ nonisolated enum Money {
         Rewind.grams(value)
     }
 
+    static func date(_ value: Date) -> String {
+        value.formatted(.dateTime.month().day().year())
+    }
+
     static func date(_ value: String) -> String {
-        LocalDate.parse(value)?.formatted(.dateTime.month().day().year()) ?? value
+        LocalDate.parse(value).map { date($0) } ?? value
     }
 }
 
