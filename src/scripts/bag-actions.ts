@@ -108,9 +108,10 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
     }
     return false;
   }
+  menu?.hidePopover?.();
+  if (menu) restoreFocus(menuTrigger, control, menu);
   const onBoard = Boolean(document.querySelector("[data-board]"));
   if (onBoard) {
-    menu?.hidePopover?.();
     window.dispatchEvent(new CustomEvent("offroast:sync-board"));
     if (toast) showToast(toast.message, { tone: toast.tone, undo: toast.undo });
     return true;
@@ -118,7 +119,6 @@ async function run(control: HTMLButtonElement | HTMLSelectElement, work: Promise
   const nextToast = toast && control.hasAttribute("data-up-next-action") ? { ...toast, focusUpNext: true } : toast;
   pendingRestores.add(() => {
     restoreControl();
-    menu?.hidePopover?.();
     restoreFocus(menu ? menuTrigger : control, control, menu);
   });
   reloadWithToast(nextToast);
