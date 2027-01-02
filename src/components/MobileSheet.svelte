@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { HTMLDialogAttributes } from "svelte/elements";
+  import type { HTMLAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
 
   type SheetBreakpoint = "40rem" | "48rem" | "64rem";
@@ -11,7 +11,7 @@
     "64rem": "lg:hidden",
   };
 
-  interface Props extends Omit<HTMLDialogAttributes, "id" | "class" | "children"> {
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "id" | "class" | "children"> {
     id: string;
     title: string;
     closeLabel?: string;
@@ -33,13 +33,12 @@
   }: Props = $props();
 
   const titleId = $derived(`${id}-title`);
-  const dialogClass = $derived(className ? `mobile-sheet ${className}` : "mobile-sheet");
+  const sheetClass = $derived(className ? `mobile-sheet ${className}` : "mobile-sheet");
 </script>
 
-<dialog
+<div
   {id}
-  class={dialogClass}
-  role="generic"
+  class={sheetClass}
   data-mobile-sheet
   data-sheet-breakpoint={breakpoint}
   data-sheet-labelledby={titleId}
@@ -60,4 +59,4 @@
     </div>
   </div>
   {@render children()}
-</dialog>
+</div>

@@ -878,20 +878,19 @@ html:has([data-form-actions]) [data-toast-host] {
   }
 }
 
-.history-filters:modal {
+dialog[data-mobile-sheet-dialog].history-filters:modal {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
-.history-filters:modal > .mobile-sheet-header {
+dialog[data-mobile-sheet-dialog].history-filters:modal > .mobile-sheet > .mobile-sheet-header {
   flex-shrink: 0;
   padding: 1rem 1rem 0.5rem;
 }
 
 @media (min-width: 40rem) {
-  .history-filters:not(:modal) {
-    position: static;
+  .mobile-sheet.history-filters {
     display: contents;
   }
 }
