@@ -25,19 +25,25 @@ struct BagFormSections: View {
 
     var body: some View {
         Section {
-            // A long name needs the whole row at accessibility sizes.
-            if typeSize.isAccessibilitySize {
-                nameField(prompt: namePrompt ?? String(localized: "Name"))
-            } else {
-                LabeledContent("Name") {
-                    nameField(prompt: namePrompt ?? String(localized: "Optional")).multilineTextAlignment(.trailing)
+            if store.coffeeNameEnabled {
+                // A long name needs the whole row at accessibility sizes.
+                if typeSize.isAccessibilitySize {
+                    nameField(prompt: namePrompt ?? String(localized: "Name"))
+                } else {
+                    LabeledContent("Name") {
+                        nameField(prompt: namePrompt ?? String(localized: "Optional")).multilineTextAlignment(.trailing)
+                    }
                 }
             }
             NamePickerRow(title: "Roaster", options: SavedNames.names(saved.roasters), selection: $edit.roaster)
         } footer: {
             if showsRequirement, !edit.isIdentifiable {
-                SectionNote("Add a name, roaster, origin, process or variety to save.")
-                    .padding(.bottom, 8)
+                SectionNote(
+                    store.coffeeNameEnabled
+                        ? "Add a name, roaster, origin, process or variety to save."
+                        : "Add a roaster, origin, process or variety to save."
+                )
+                .padding(.bottom, 8)
             }
         }
 

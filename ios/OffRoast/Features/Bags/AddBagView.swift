@@ -202,7 +202,7 @@ struct AddBagView: View {
                     } catch {
                         photoProblem = String(
                             localized:
-                                "Added \(bag.fullTitle), but the photo couldn't be uploaded. Add it from the bag's page."
+                                "Added \(bag.fullTitle(coffeeName: store.coffeeNameEnabled)), but the photo couldn't be uploaded. Add it from the bag's page."
                         )
                         session.handle(error)
                     }
@@ -225,7 +225,7 @@ struct AddBagView: View {
                 // Later bags join the order this one started or joined.
                 order = OrderDraft(orderID: bag.orderId)
                 blankOrder = order
-                added.append(bag.fullTitle)
+                added.append(bag.fullTitle(coffeeName: store.coffeeNameEnabled))
                 await loadNames()
             } catch {
                 self.error = error.localizedDescription

@@ -457,6 +457,23 @@ struct RewindTests {
         #expect(state.presentation(slidesEmpty: false, hasBags: true) == .none)
     }
 
+    @Test func rewindTitleMatchesBagTitleForBothCoffeeNameStates() throws {
+        let sample = try bag(
+            1,
+            extra: [
+                "name": "Kamwangi AA",
+                "roaster": ["id": 1, "name": "Hydrangea"],
+                "origin": ["id": 2, "name": "Kenya"],
+                "processing": [["id": 3, "name": "Washed", "family": NSNull()]],
+                "varietals": [["id": 4, "name": "SL28", "family": NSNull()]],
+            ])
+        for coffeeName in [true, false] {
+            #expect(Rewind.title(of: sample, coffeeName: coffeeName) == sample.title(coffeeName: coffeeName))
+        }
+        #expect(Rewind.title(of: sample, coffeeName: true) == "Kamwangi AA")
+        #expect(Rewind.title(of: sample, coffeeName: false) == "Washed Kenya SL28")
+    }
+
     private func bag(
         _ id: Int, roasted: String? = "2026-03-01", created: String = "2026-03-01T00:00:00.000Z",
         grams: Int = 250, extra: [String: Any] = [:]

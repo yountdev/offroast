@@ -75,21 +75,46 @@ nonisolated struct Bag: Codable, Hashable, Identifiable, Sendable {
     var dosesSince: String? { freezes?.first { $0.mode == "doses" && $0.endedOn == nil }?.startedOn }
     var dosesFrozen: Bool { dosesSince != nil }
 
-    /// Mirrors the web app: the name, else what identifies the coffee.
-    var title: String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? fallbackTitle : trimmed
+    /// True when this bag renders its stored explicit name rather than a composed title.
+    func usesExplicitName(coffeeName: Bool) -> Bool {
+        coffeeName && !name.trimmed.isEmpty
     }
 
-    /// What identifies the coffee when the bag has no name.
-    var fallbackTitle: String {
-        let parts = [origin?.name, processing.first?.name, varietals.first?.name].compactMap(\.self)
-        if !parts.isEmpty { return parts.joined(separator: " ") }
-        return roaster?.name ?? String(localized: "Untitled bag")
+    /// Structured-field composition matching `composeTitle` in `src/shared/bag-title.ts`.
+    func composeTitle() -> (text: String, usedExtra: Bool, usedRoaster: Bool) {
+        let trimmedName = name.trimmed
+        let origin = origin?.name.trimmed ?? ""
+        let processPart = processing.map { $0.name.trimmed }.filter { !$0.isEmpty }.joined(separator: ", ")
+        let varietyPart = varietals.map { $0.name.trimmed }.filter { !$0.isEmpty }.joined(separator: ", ")
+        let extra = [region, farm, producer].compactMap { $0?.trimmed }.first { !$0.isEmpty } ?? ""
+
+        if processPart.isEmpty, varietyPart.isEmpty, !origin.isEmpty, !extra.isEmpty {
+            return ("\(origin), \(extra)", true, false)
+        }
+
+        let core = [processPart, origin, varietyPart].filter { !$0.isEmpty }.joined(separator: " ")
+        if !core.isEmpty { return (core, false, false) }
+
+        if !extra.isEmpty { return (extra, true, false) }
+
+        let roaster = roaster?.name.trimmed ?? ""
+        if !roaster.isEmpty { return (roaster, false, true) }
+
+        return (trimmedName.isEmpty ? String(localized: "Untitled bag") : trimmedName, false, false)
+    }
+
+    /// Composed title from structured fields: "[Process] [Origin] [Variety]", with clean fallbacks.
+    var composedTitle: String { composeTitle().text }
+
+    /// Mirrors the website's `bagTitle`: the explicit name when Coffee Name is on, else the composed title.
+    func title(coffeeName: Bool) -> String {
+        usesExplicitName(coffeeName: coffeeName) ? name.trimmed : composedTitle
     }
 
     /// The title with its roaster, for messages that don't show the roaster separately.
-    var fullTitle: String { Self.prefixing(title, roaster: roaster?.name) }
+    func fullTitle(coffeeName: Bool) -> String {
+        Self.prefixing(title(coffeeName: coffeeName), roaster: roaster?.name)
+    }
 
     /// The website's `bagFullTitle`.
     static func prefixing(_ title: String, roaster: String?) -> String {
@@ -147,19 +172,20 @@ nonisolated struct NewBag: Encodable, Sendable {
     var itemCents: Int?
     var today: String = LocalDate.today
 
-    /// The server refuses a bag with nothing to identify it.
+    /// The server refuses a bag with nothing to identify it; mirrors `hasBagIdentity` on the website.
     var isIdentifiable: Bool {
-        [name, roaster ?? "", origin ?? ""].contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            || !processing.isEmpty || !varietals.isEmpty
+        [name, roaster ?? "", origin ?? "", region ?? "", producer ?? "", farm ?? ""].contains { !$0.trimmed.isEmpty }
+            || processing.contains { !$0.trimmed.isEmpty }
+            || varietals.contains { !$0.trimmed.isEmpty }
     }
 }
 
 extension Bag {
-    /// Whether a search matches the bag's name, roaster, origin, region, producer, farm, process, variety or tasting notes.
-    nonisolated func matches(_ query: String) -> Bool {
+    /// Whether a search matches the bag's active title, roaster, origin, region, producer, farm, process, variety or tasting notes.
+    nonisolated func matches(_ query: String, coffeeName: Bool) -> Bool {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return true }
-        let fields: [String?] = [title, roaster?.name, origin?.name, region, producer, farm]
+        let fields: [String?] = [title(coffeeName: coffeeName), roaster?.name, origin?.name, region, producer, farm]
         let tags = (processing + varietals + tastingNotes).map(\.name)
         return (fields.compactMap(\.self) + tags).contains { $0.localizedStandardContains(query) }
     }
