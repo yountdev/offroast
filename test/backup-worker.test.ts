@@ -995,4 +995,128 @@ describe("backup worker cron and workflow", () => {
       logSpy.mockRestore();
     }
   });
+
+  it("usage cron logs every failed activity check once with check name, cron, worker, and jobId", async () => {
+    await d1.reset();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const scheduledTime = Date.parse("2027-02-01T07:15:00Z");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const href = String(url);
+        if (href === "https://api.cloudflare.com/client/v4/graphql") return usageGraphql();
+        if (href === "https://api.day.app/push") return new Response(null, { status: 200 });
+        throw new Error(`Unexpected fetch: ${href}`);
+      }),
+    );
+    try {
+      // 1. Single activity check failure logs once with check name and rethrows the original error.
+      await expect(
+        backupWorker.scheduled(
+          { cron: "15 * * * *", scheduledTime } as never,
+          {
+            DB: d1.db,
+            DUMPS: {
+              head: async () => {
+                throw new Error("r2 head failed");
+              },
+            },
+            ACCOUNT_ID: "acc",
+            D1_EXPORT_TOKEN: "tok",
+            EMAIL: { send: vi.fn(async () => ({})) },
+            OWNER_EMAIL: "owner@example.com",
+            MAIL_FROM: "no-reply@example.com",
+            ORIGIN: "https://a.example",
+          } as never,
+        ),
+      ).rejects.toThrow("r2 head failed");
+
+      const singleEntries = errSpy.mock.calls
+        .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+        .filter((entry) => entry.event === "activity.check_failed");
+      expect(singleEntries).toHaveLength(1);
+      expect(singleEntries[0]).toMatchObject({
+        level: "error",
+        event: "activity.check_failed",
+        worker: "offroast-backup",
+        jobId: expect.any(String),
+        cron: "15 * * * *",
+        check: "missing_dump",
+        errorName: "Error",
+        errorMessage: "r2 head failed",
+      });
+
+      // 2. Multiple activity check failures log each check once with the same jobId and throw AggregateError.
+      errSpy.mockClear();
+      await d1.db
+        .prepare("INSERT INTO settings (user_id, key, value) VALUES (0, 'email_quota', ?)")
+        .bind(JSON.stringify({ quota: 200, sent: 100, resets_at: new Date(scheduledTime + 3_600_000).toISOString() }))
+        .run();
+
+      let caught: unknown;
+      try {
+        await backupWorker.scheduled(
+          { cron: "15 * * * *", scheduledTime } as never,
+          {
+            DB: d1.db,
+            DUMPS: {
+              head: async () => {
+                throw new Error("r2 head failed");
+              },
+            },
+            ACCOUNT_ID: "acc",
+            D1_EXPORT_TOKEN: "tok",
+            EMAIL: {
+              send: vi.fn(async () => {
+                throw new Error("email send failed");
+              }),
+            },
+            OWNER_EMAIL: "owner@example.com",
+            MAIL_FROM: "no-reply@example.com",
+            ORIGIN: "https://a.example",
+          } as never,
+        );
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(AggregateError);
+      expect((caught as AggregateError).errors).toHaveLength(2);
+
+      const multiEntries = errSpy.mock.calls
+        .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+        .filter((entry) => entry.event === "activity.check_failed");
+      expect(multiEntries).toHaveLength(2);
+      expect(multiEntries[0]?.jobId).toBe(multiEntries[1]?.jobId);
+      expect(multiEntries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: "error",
+            event: "activity.check_failed",
+            worker: "offroast-backup",
+            jobId: expect.any(String),
+            cron: "15 * * * *",
+            check: "missing_dump",
+            errorName: "Error",
+            errorMessage: "r2 head failed",
+          }),
+          expect.objectContaining({
+            level: "error",
+            event: "activity.check_failed",
+            worker: "offroast-backup",
+            jobId: expect.any(String),
+            cron: "15 * * * *",
+            check: "email_use",
+            errorName: "Error",
+            errorMessage: "email send failed",
+          }),
+        ]),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      errSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
 });
