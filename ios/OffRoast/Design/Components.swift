@@ -160,6 +160,47 @@ private struct EditorToolbar: ViewModifier {
     }
 }
 
+/// Guards Back navigation in a pushed editor while there are unsaved edits or an active save.
+private struct NavigationBackGuard: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingDiscard = false
+
+    let hasEdits: Bool
+    let isSaving: Bool
+    let discardTitle: LocalizedStringResource
+    let onBeforeBack: (() -> Void)?
+
+    private var shouldGuard: Bool { hasEdits || isSaving }
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(shouldGuard)
+            .toolbar {
+                if shouldGuard {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            onBeforeBack?()
+                            if hasEdits {
+                                isConfirmingDiscard = true
+                            } else {
+                                dismiss()
+                            }
+                        } label: {
+                            Label("Back", systemImage: "chevron.backward")
+                        }
+                        .disabled(isSaving)
+                        .confirmationDialog(
+                            discardTitle, isPresented: $isConfirmingDiscard, titleVisibility: .visible
+                        ) {
+                            Button("Discard Changes", role: .destructive) { dismiss() }
+                            Button("Keep Editing", role: .cancel) {}
+                        }
+                    }
+                }
+            }
+    }
+}
+
 extension View {
     /// Brings a List or Form closer to an inline navigation title.
     func inlineTitleSpacing() -> some View { contentMargins(.top, 8, for: .scrollContent) }
@@ -184,6 +225,22 @@ extension View {
                 discardTitle: discardTitle,
                 saveAccessibilityID: saveAccessibilityID,
                 onSave: onSave
+            ))
+    }
+
+    /// Hides the system Back button while editing or saving, replacing it with a guarded Back action.
+    func navigationBackGuard(
+        hasEdits: Bool,
+        isSaving: Bool,
+        discardTitle: LocalizedStringResource = "Discard your changes?",
+        onBeforeBack: (() -> Void)? = nil
+    ) -> some View {
+        modifier(
+            NavigationBackGuard(
+                hasEdits: hasEdits,
+                isSaving: isSaving,
+                discardTitle: discardTitle,
+                onBeforeBack: onBeforeBack
             ))
     }
 }
