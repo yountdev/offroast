@@ -5,7 +5,7 @@
   import Icon from "./Icon.svelte";
   import LiveStatus from "./LiveStatus.svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { focusElement, restoreFocus } from "../lib/focus";
+  import { focusElement, restoreFocus, focusLost } from "../lib/focus";
   import { buildRewindReceipt, formatRewindText, GRAMS_PER_CUP, type BagHighlight, type RewindReport } from "../lib/rewind";
   import { canShareRewindCard, downloadRewindCardPng, shareRewindCardPng, TONE_HEX } from "../lib/rewind-card";
   import { compareFamilies, FAMILY_LABEL, FAMILY_TONE, formatDate, formatGrams, formatWeight, plural, STATE_LABEL, STATE_TONE } from "../lib/ui";
@@ -398,7 +398,7 @@
       actionError = "Could not make the receipt image in this browser. Try Copy summary instead.";
     } finally {
       downloading = false;
-      if (hadFocus && document.activeElement === document.body) {
+      if (hadFocus && focusLost()) {
         void restoreFocus(() => saveReceiptBtn);
       }
     }
@@ -416,7 +416,7 @@
       actionError = "Could not open the share sheet. Try Save receipt instead.";
     } finally {
       sharing = false;
-      if (hadFocus && document.activeElement === document.body) {
+      if (hadFocus && focusLost()) {
         void restoreFocus(() => shareReceiptBtn);
       }
     }

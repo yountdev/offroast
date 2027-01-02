@@ -2,7 +2,7 @@
   import { NETWORK_ERROR, actions, demo } from "../../lib/client";
   import { onDestroy, untrack } from "svelte";
   import { showToast } from "../../lib/toast";
-  import { focusAfterTick, restoreFocus } from "../../lib/focus";
+  import { focusAfterTick, restoreFocus, focusLost } from "../../lib/focus";
   import { fieldErrorAttrs } from "../../lib/form-error";
   import { bagImageSrc } from "../../lib/ui";
   import {
@@ -57,8 +57,7 @@
     target: () => HTMLElement | null | undefined,
     fallback: () => HTMLElement | null | undefined = () => uploadInput,
   ) {
-    const active = document.activeElement;
-    if (!active || active === document.body) {
+    if (focusLost()) {
       void restoreFocus(target, fallback);
     }
   }
@@ -150,8 +149,7 @@
     }
     if (!input.files?.[0]) return;
     await runUploadPhoto(event);
-    const active = document.activeElement;
-    if (!active || active === document.body || active === uploadInput) {
+    if (focusLost() || document.activeElement === uploadInput) {
       void restoreFocus(() => uploadInput);
     }
   }

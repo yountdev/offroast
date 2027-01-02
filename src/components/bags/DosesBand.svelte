@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { NETWORK_ERROR, actions, onNavFailed } from "../../lib/client";
   import { deviceToday } from "../../lib/device-today.svelte";
-  import { restoreFocus } from "../../lib/focus";
+  import { restoreFocus, focusLost, focusedElement } from "../../lib/focus";
   import { reloadWithToast } from "../../lib/toast";
   import { formatDate, plural } from "../../lib/ui";
   import { daysBetween } from "../../shared/dates";
@@ -23,16 +23,13 @@
       if (!refreshing) return;
       refreshing = false;
       busy = false;
-      if (document.activeElement === document.body) void restoreFocus(() => thawBtn);
+      if (focusLost()) void restoreFocus(() => thawBtn);
     }),
   );
 
   async function thaw() {
     if (busy) return;
-    const invoker =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : thawBtn;
+    const invoker = focusedElement() ?? thawBtn;
     busy = true;
     error = "";
     let succeeded = false;
@@ -50,7 +47,7 @@
     } finally {
       if (!succeeded) {
         busy = false;
-        if (document.activeElement === document.body) void restoreFocus(invoker, () => thawBtn);
+        if (focusLost()) void restoreFocus(invoker, () => thawBtn);
       }
     }
   }

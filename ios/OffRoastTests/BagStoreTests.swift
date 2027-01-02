@@ -314,12 +314,14 @@ struct BagStoreTests {
                 weeklyGrams: 250, upNextEnabled: true, showRoastLevel: false, coffeeNameEnabled: true))
         defaults.set(try APIClient.encoder.encode(stats), forKey: "stats")
         let reloaded = BagStore(container: container, defaults: defaults)
+        #expect(reloaded.coffeeNameEnabled)
 
         let settings = AccountSettings(
             weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false)
         reloaded.settingsChanged(settings)
 
         #expect(reloaded.stats?.settings == settings)
+        #expect(!reloaded.coffeeNameEnabled)
         #expect(reloaded.stats?.weeklyGrams == 100)
         #expect(reloaded.stats?.gramsOnHand == 500)
         #expect(reloaded.stats?.bagsOnHand == 2)
@@ -328,9 +330,11 @@ struct BagStoreTests {
 
     @Test func settingsChangedDoesNothingWithoutStats() throws {
         let (store, _, _) = makeStore()
+        #expect(store.coffeeNameEnabled)
         store.settingsChanged(
             AccountSettings(weeklyGrams: 100, upNextEnabled: false, showRoastLevel: true, coffeeNameEnabled: false))
         #expect(store.stats == nil)
+        #expect(store.coffeeNameEnabled)
     }
 
     @Test func finishedBagsOrdersDescendingWithMissingDatesLast() throws {
@@ -1043,6 +1047,8 @@ struct BagStoreTests {
                 return .json(bagsPayload)
             case "/api/v1/stats":
                 return .json(statsPayload)
+            case "/api/v1/settings/rest":
+                return .json(#"{"enabled":true}"#)
             default:
                 Issue.record("Unexpected path: \(request.path)")
                 return .empty(status: 404)
@@ -1053,12 +1059,15 @@ struct BagStoreTests {
 
         let paths = stub.requests.map(\.path)
         #expect(paths.first == "/api/v1/changes")
-        #expect(Set(paths.dropFirst()) == ["/api/v1/bags", "/api/v1/stats"])
-        #expect(paths.count == 3)
+        #expect(Set(paths.dropFirst().prefix(2)) == ["/api/v1/bags", "/api/v1/stats"])
+        #expect(paths.last == "/api/v1/settings/rest")
+        #expect(paths.count == 4)
         #expect(stub.requests.first?.queryItems.isEmpty == true)
         #expect(store.bags.map(\.name) == ["Synced"])
         #expect(await store.cachedNotes(for: 1).map(\.body) == ["Sweet"])
         #expect(store.stats?.weeklyGrams == 200)
+        #expect(store.restWindowsEnabled == true)
+        #expect(defaults.bool(forKey: "restWindowsEnabled") == true)
         #expect(store.lastSynced != nil)
         #expect(store.isOffline == false)
         #expect(store.lastError == nil)
@@ -1083,6 +1092,8 @@ struct BagStoreTests {
             case "/api/v1/stats":
                 await statsGate.enterAndWait()
                 return .json(statsPayload)
+            case "/api/v1/settings/rest":
+                return .json(#"{"enabled":true}"#)
             default:
                 Issue.record("Unexpected path: \(request.path)")
                 return .empty(status: 404)
@@ -1120,6 +1131,8 @@ struct BagStoreTests {
                 )
             case "/api/v1/stats":
                 return .json(statsPayload)
+            case "/api/v1/settings/rest":
+                return .json(#"{"enabled":false}"#)
             default:
                 Issue.record("Unexpected path: \(request.path)")
                 return .empty(status: 404)
@@ -1128,10 +1141,46 @@ struct BagStoreTests {
 
         try await reloaded.sync(using: client)
 
-        #expect(stub.requests.map(\.path) == ["/api/v1/changes", "/api/v1/stats"])
+        #expect(stub.requests.map(\.path) == ["/api/v1/changes", "/api/v1/stats", "/api/v1/settings/rest"])
         #expect(stub.requests.first?.queryValue(for: "since") == "c-10")
         #expect(await reloaded.cachedNotes(for: 1).map(\.body) == ["Clean"])
         #expect(defaults.string(forKey: "syncCursor") == "c-11")
+    }
+
+    @Test func restWindowsEnabledPersistsSurvivesFailedSyncAndResetsOnClear() async throws {
+        let (store, _, defaults) = makeStore()
+        #expect(store.restWindowsEnabled == false)
+
+        store.setRestWindowsEnabled(true)
+        #expect(store.restWindowsEnabled == true)
+        #expect(defaults.bool(forKey: "restWindowsEnabled") == true)
+
+        let reloaded = BagStore(container: container, defaults: defaults, today: { "2026-12-30" })
+        #expect(reloaded.restWindowsEnabled == true)
+
+        let statsPayload = statsJSON(currency: "USD")
+        let (client, _) = makeClient { request in
+            switch request.path {
+            case "/api/v1/changes":
+                return .json(#"{"cursor":"c-rest-fail","full":false,"changes":{}}"#)
+            case "/api/v1/bags":
+                return .json("[]")
+            case "/api/v1/stats":
+                return .json(statsPayload)
+            case "/api/v1/settings/rest":
+                return .empty(status: 500)
+            default:
+                return .empty(status: 404)
+            }
+        }
+
+        try await reloaded.sync(using: client)
+        #expect(reloaded.restWindowsEnabled == true)
+        #expect(defaults.bool(forKey: "restWindowsEnabled") == true)
+
+        reloaded.clear()
+        #expect(reloaded.restWindowsEnabled == false)
+        #expect(defaults.object(forKey: "restWindowsEnabled") == nil)
     }
 
     @Test func concurrentSyncCallsCoalesceIntoOneRequest() async throws {

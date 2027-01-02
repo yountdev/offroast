@@ -22,7 +22,7 @@
     @apply outline-none focus-visible:rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
   .help-anchor {
-    @apply absolute top-0 right-full pr-2 font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink;
+    @apply ms-1.5 inline-block font-normal text-muted no-underline opacity-0 transition-opacity duration-100 motion-reduce:transition-none hover:text-ink lg:absolute lg:top-0 lg:right-full lg:ms-0 lg:pr-2;
   }
   .help-doc h2:hover > .help-anchor,
   .help-doc h2:focus-within > .help-anchor,

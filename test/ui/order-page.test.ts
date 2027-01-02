@@ -1059,4 +1059,56 @@ describe("OrderPage inline bag linking and delete return path", () => {
     });
     expect(document.activeElement).toBe(editBtn);
   });
+
+  it("renders a desktop-only inline return link above .page-head with context-aware labels and focus before Edit order", async () => {
+    const user = userEvent.setup();
+    const { container } = render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20" },
+    });
+
+    const pricesLink = screen.getByRole("link", { name: "Prices" });
+    expect(pricesLink.getAttribute("href")).toBe("/settings/prices");
+    expect(pricesLink.classList.contains("row-action")).toBe(true);
+    expect(pricesLink.classList.contains("hidden")).toBe(true);
+    expect(pricesLink.classList.contains("md:inline-flex")).toBe(true);
+    expect(pricesLink.querySelector('[data-icon="caret-left"]')).not.toBeNull();
+
+    const pageHead = container.querySelector(".page-head")!;
+    expect(pricesLink.compareDocumentPosition(pageHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.tab();
+    expect(document.activeElement).toBe(pricesLink);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit order" }));
+
+    // Linked bag returnTo uses the matching bag's name.
+    cleanup();
+    render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", returnTo: "/bags/2" },
+    });
+    const bagReturnLink = screen.getAllByRole("link", { name: /El Paraiso$/ })[0];
+    expect(bagReturnLink.getAttribute("href")).toBe("/bags/2");
+    expect(bagReturnLink.classList.contains("row-action")).toBe(true);
+
+    // Unlinked bag returnTo falls back to "Back to bag".
+    cleanup();
+    render(OrderPage, {
+      props: { order: makeOrder(), sellers: ["La Cabra"], today: "2026-12-20", returnTo: "/bags/999" },
+    });
+    const unlinkedBagReturn = screen.getByRole("link", { name: "Back to bag" });
+    expect(unlinkedBagReturn.getAttribute("href")).toBe("/bags/999");
+
+    // Unsafe returnTo falls back to Prices (/settings/prices).
+    cleanup();
+    render(OrderPage, {
+      props: {
+        order: makeOrder(),
+        sellers: ["La Cabra"],
+        today: "2026-12-20",
+        returnTo: "https://evil.example/bags/2",
+      },
+    });
+    const safeFallback = screen.getByRole("link", { name: "Prices" });
+    expect(safeFallback.getAttribute("href")).toBe("/settings/prices");
+  });
 });
